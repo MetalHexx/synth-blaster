@@ -16,6 +16,7 @@ synthesizer. Today the repo holds its dev CLI, `synblast`. Plans and status live
 | `tools/` | The `synblast` CLI, its libraries and its unit tests | [tools/AGENTS.md](tools/AGENTS.md) |
 | `src/` | The DOS program's C source and `targets.json` | [src/AGENTS.md](src/AGENTS.md) |
 | `env/` | The pinned tool manifest: the definition of the dev environment | [env/AGENTS.md](env/AGENTS.md) |
+| `release/` | The package's hand-made files (`README.TXT`) | [release/AGENTS.md](release/AGENTS.md) |
 | `build/` | Build output (ignored) | — |
 
 ## 3. Orient fast
@@ -39,6 +40,10 @@ The environment lives **outside the repo**, in `~/.synblast` (override with `SYN
 | Re-check a fetched tool's files | `synblast tool verify` |
 | Compile `build/SYNBLAST.EXE` | `synblast build run` (`npm run build`) |
 | Delete `build/` | `synblast build clean` |
+| Package the release into `build/release/` | `synblast release create` (`--skip-build` packages the current `build/`) |
+| Show the version and its changelog state | `synblast version show` |
+| Check the version in every place agrees | `synblast version check` (`--release`, `--tag vX.Y.Z`) |
+| Date `[Unreleased]` as a new version | `synblast version bump <major\|minor\|patch\|X.Y.Z>` |
 | Unit tests | `synblast test run --suite tools` (`npm test`) |
 | List the test suites | `synblast test list` |
 | Payload guard | `synblast repo check` (`npm run check`) |

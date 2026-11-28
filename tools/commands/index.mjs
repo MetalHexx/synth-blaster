@@ -2,7 +2,9 @@ import env from './env.mjs';
 import tool from './tool.mjs';
 import build from './build.mjs';
 import test from './test.mjs';
+import release from './release.mjs';
+import version from './version.mjs';
 import repo from './repo.mjs';
 
 /** Every noun, in the order help lists them. */
-export default [env, tool, build, test, repo];
+export default [env, tool, build, test, release, version, repo];

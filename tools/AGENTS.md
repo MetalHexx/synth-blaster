@@ -6,7 +6,7 @@
 
 | Path | Role |
 |---|---|
-| `synblast.mjs` · `commands/<noun>.mjs` | Entry point (Node 22 guard) · one file per noun (`env tool build test repo`); `commands/index.mjs` fixes the order help lists them in |
+| `synblast.mjs` · `commands/<noun>.mjs` | Entry point (Node 22 guard) · one file per noun (`env tool build test release version repo`); `commands/index.mjs` fixes the order help lists them in |
 | `lib/cli` | Spec validation, argument parsing, help, the `--json` envelope, `CliError` and `UsageError` |
 | `lib/paths` | Home layout (`~/.synblast`) and repo layout; `NameError` for unsafe folder names |
 | `lib/log` · `lib/fsx` | Output (stdout, stderr, colour, tables) · atomic writes and swaps (use `fsx` to replace a file or folder you built elsewhere; `tool fetch` swaps its own staging folder) |
@@ -14,6 +14,9 @@
 | `lib/run` | `runProcess` (no shell), `resolveBinary` (env override, then the tool manifest), `runTool`, `versionParts` |
 | `commands/build` | `build run` compiles each target in `src/targets.json` into `build/` and writes `build/build.json`; `build clean` deletes `build/`. Exports `readPackageVersion` |
 | `lib/watcom` | `resolveWatcom`, `watcomVersion`, `compileExe`: runs `wcl` with the DOS flags and writes `build/gen/version.h` from the `package.json` version |
+| `lib/fat` · `lib/bootsector` | FAT12/FAT16 images in pure JS (`buildFloppy`, `checkImage`, `readImage`, `to83`, `toCrlf`) · the floppy's boot sector, carried as bytes of ReBeep's `fdboot.asm` (no assembler here), code pinned at `0x3E` |
+| `lib/version` · `commands/version` | `package.json` and `CHANGELOG.md` kept in lockstep; `version show` reports `prerelease` (`0.0.x`) for CI |
+| `lib/release` · `commands/release` | `release create` packs `build/SYNBLAST.EXE` and `release/` into the zip, floppy image, `SHA256SUMS.txt`, `release.json` and `NOTES.md` in `build/release/`; fails listing every text-rule problem and a stale EXE banner |
 | `lib/guard` | The payload guard behind `repo check`: extension, size, name and magic-byte rules |
 | `test/` | `*.test.mjs`; shared helpers in `helpers.mjs` (`runSynblast`, `captureStreams`, temp folders) |
 
