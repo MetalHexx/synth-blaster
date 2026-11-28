@@ -14,7 +14,7 @@ import { readPackageVersion } from './build.mjs';
 const RELEASE_DATE = new Date(1996, 0, 1, 12, 0, 0);
 const FLOPPY_LABEL = 'SYNBLAST';
 
-/** Runs the `build run` verb through the registry, as `build run --deploy` does for `disk deploy`. */
+/** Runs the registered `build run` verb. `index.mjs` is imported on demand because it imports this file. */
 async function buildAll(ctx) {
   const { default: nouns } = await import('./index.mjs');
   const build = nouns.find((n) => n.name === 'build')?.verbs.find((v) => v.name === 'run');

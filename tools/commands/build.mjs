@@ -2,15 +2,14 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { CliError } from '../lib/cli.mjs';
+import { readVersion } from '../lib/version.mjs';
 import { compileExe, resolveWatcom, watcomVersion } from '../lib/watcom.mjs';
 
 const NAME_83 = /^[A-Z0-9_]{1,8}\.[A-Z0-9_]{1,3}$/;
 
 const isPlainObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 
-export function readPackageVersion(repo) {
-  return JSON.parse(fs.readFileSync(path.join(repo.root, 'package.json'), 'utf8')).version;
-}
+export { readVersion as readPackageVersion };
 
 /**
  * Validates `targets.json`'s `targets` and returns them as `{ name, source, format }`. `source` is
@@ -75,7 +74,7 @@ async function buildRun(ctx) {
   const repo = ctx.repo;
   fs.rmSync(path.join(repo.build, 'build.json'), { force: true });
   const targets = loadTargets(repo);
-  const version = readPackageVersion(repo);
+  const version = readVersion(repo);
   const sources = new Map(targets.map((t) => [t.name, cSources(repo, t)]));
   const watcom = await resolveWatcom(ctx);
   const compiler = { bin: watcom.bin, version: await watcomVersion(watcom) };

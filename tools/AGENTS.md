@@ -14,7 +14,7 @@
 | `lib/run` | `runProcess` (no shell), `resolveBinary` (env override, then the tool manifest), `runTool`, `versionParts` |
 | `commands/build` | `build run` compiles each target in `src/targets.json` into `build/` and writes `build/build.json`; `build clean` deletes `build/`. Exports `readPackageVersion` |
 | `lib/watcom` | `resolveWatcom`, `watcomVersion`, `compileExe`: runs `wcl` with the DOS flags and writes `build/gen/version.h` from the `package.json` version |
-| `lib/fat` · `lib/bootsector` | FAT12/FAT16 images in pure JS (`buildFloppy`, `checkImage`, `readImage`, `to83`, `toCrlf`) · the floppy's boot sector, carried as bytes of ReBeep's `fdboot.asm` (no assembler here), code pinned at `0x3E` |
+| `lib/fat` · `lib/bootsector` | FAT12 floppy images in pure JS (`buildFloppy`, `checkImage`, `readImage`, `to83`, `toCrlf`) · the floppy's boot sector, carried as bytes (no assembler here; its source is in the file's header comment), code pinned at `0x3E` |
 | `lib/version` · `commands/version` | `package.json` and `CHANGELOG.md` kept in lockstep; `version show` reports `prerelease` (`0.0.x`) for CI |
 | `lib/release` · `commands/release` | `release create` packs `build/SYNBLAST.EXE` and `release/` into the zip, floppy image, `SHA256SUMS.txt`, `release.json` and `NOTES.md` in `build/release/`; fails listing every text-rule problem and a stale EXE banner |
 | `lib/guard` | The payload guard behind `repo check`: extension, size, name and magic-byte rules |

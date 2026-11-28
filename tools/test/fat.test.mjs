@@ -5,14 +5,16 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { SECTOR, buildFloppy, buildImage, checkImage, readImage, to83, toCrlf } from '../lib/fat.mjs';
+import { buildFloppy, checkImage, readImage, to83, toCrlf } from '../lib/fat.mjs';
 
-const PART = 63 * SECTOR;
-const SMALL = { cylinders: 30 };
-const D_GEOMETRY = { cylinders: 130 };
-const C_GEOMETRY = { cylinders: 260 };
+const SECTOR = 512;
+const CLUSTERS = 2847;
+const FAT_START = SECTOR;
+const FAT_SECTORS = 9;
+const ROOT_START = FAT_START + 2 * FAT_SECTORS * SECTOR;
+const DATA_START = ROOT_START + 224 * 32;
 
-const build = (extra = {}) => buildImage({ geometry: SMALL, clusterSize: 2048, ...extra });
+const build = (extra = {}) => buildFloppy(extra);
 
 function pattern(length, seed) {
   const out = Buffer.alloc(length);
@@ -25,9 +27,9 @@ function fixture() {
   const files = [
     { path: 'AUTOEXEC.BAT', bytes: toCrlf(Buffer.from('@echo off\nPATH C:\\DOS\nsynblast\n')) },
     { path: 'GAMES/ONE/TWO/DEEP.DAT', bytes: pattern(5000, 1) },
-    { path: 'DATA/MULTI.BIN', bytes: pattern(2048 * 3 + 100, 2) },
-    { path: 'DATA/ONE.BIN', bytes: pattern(2048, 3) },
-    { path: 'DATA/TWO.BIN', bytes: pattern(4096, 4) },
+    { path: 'DATA/MULTI.BIN', bytes: pattern(SECTOR * 3 + 100, 2) },
+    { path: 'DATA/ONE.BIN', bytes: pattern(SECTOR, 3) },
+    { path: 'DATA/TWO.BIN', bytes: pattern(SECTOR * 2, 4) },
     { path: 'EMPTY.TXT', bytes: Buffer.alloc(0) },
     { path: 'lower\\case.txt', read: () => pattern(10, 5) },
   ];
@@ -56,34 +58,18 @@ function assertClean(image) {
   assert.deepEqual(checkImage(image).errors, []);
 }
 
-/** Independent decoding of the partition layout, straight from the boot sector bytes. */
-function layoutOf(image) {
-  const spc = image[PART + 0x0d];
-  const reserved = image.readUInt16LE(PART + 0x0e);
-  const fats = image[PART + 0x10];
-  const rootEntries = image.readUInt16LE(PART + 0x11);
-  const spf = image.readUInt16LE(PART + 0x16);
-  const fatStart = PART + reserved * SECTOR;
-  const rootStart = fatStart + fats * spf * SECTOR;
-  const dataStart = rootStart + rootEntries * 32;
-  const clusterBytes = spc * SECTOR;
-  return {
-    spc,
-    spf,
-    fatStart,
-    rootStart,
-    dataStart,
-    clusterBytes,
-    fatAt: (copy, cluster) => fatStart + copy * spf * SECTOR + cluster * 2,
-    clusterAt: (cluster) => dataStart + (cluster - 2) * clusterBytes,
-    fat: (cluster) => image.readUInt16LE(fatStart + cluster * 2),
-  };
+/** FAT12 entry `n` (copy 0), unpacked the long way: three bytes hold two entries. */
+function fat(image, n) {
+  const at = FAT_START + Math.floor((n * 3) / 2);
+  const pair = image[at] | (image[at + 1] << 8);
+  return n % 2 === 0 ? pair & 0xfff : pair >> 4;
 }
 
+const clusterAt = (cluster) => DATA_START + (cluster - 2) * SECTOR;
+
 function rootEntries(image) {
-  const { rootStart } = layoutOf(image);
   const out = [];
-  for (let at = rootStart; image[at] !== 0; at += 32) {
+  for (let at = ROOT_START; image[at] !== 0; at += 32) {
     out.push({
       at,
       name: image.toString('latin1', at, at + 11),
@@ -96,28 +82,20 @@ function rootEntries(image) {
 }
 
 function setFat(image, cluster, value, copies = [0, 1]) {
-  const layout = layoutOf(image);
-  for (const copy of copies) image.writeUInt16LE(value, layout.fatAt(copy, cluster));
-}
-
-/** Smallest FAT that covers the clusters, by brute force. */
-function expectedSizing(cylinders, clusterSize) {
-  const partition = cylinders * 16 * 63 - 63;
-  const spc = clusterSize / SECTOR;
-  for (let spf = 1; ; spf++) {
-    const clusters = Math.floor((partition - 1 - 2 * spf - 32) / spc);
-    if (Math.ceil(((clusters + 2) * 2) / SECTOR) <= spf) return { spf, spc, clusters, partition };
+  for (const copy of copies) {
+    const at = FAT_START + copy * FAT_SECTORS * SECTOR + ((cluster * 3) >> 1);
+    const word = image.readUInt16LE(at);
+    image.writeUInt16LE(cluster & 1 ? (word & 0x000f) | (value << 4) : (word & 0xf000) | value, at);
   }
 }
 
 describe('round trip', () => {
   const { files, dirs, expectedFiles, expectedDirs } = fixture();
-  const { image, skipped } = build({ files, dirs, label: 'synblast d' });
+  const { image } = build({ files, dirs, label: 'synblast d' });
 
   it('lists exactly the tree and every file reads back byte for byte', () => {
     const disk = readImage(image);
     const listing = disk.list();
-    assert.deepEqual(skipped, []);
     assert.deepEqual(
       listing.filter((e) => e.isDir).map((e) => e.path).sort(),
       [...expectedDirs].sort(),
@@ -135,22 +113,20 @@ describe('round trip', () => {
     for (const dir of expectedDirs) assert.equal(listing.find((e) => e.path === dir).attr, 0x10, dir);
   });
 
-  it('is clean, including a directory that spans two clusters', () => {
+  it('is clean, including a directory that spans several clusters', () => {
     assertClean(image);
-    const layout = layoutOf(image);
     const big = rootEntries(image).find((e) => e.name.startsWith('BIG'));
-    assert.equal(layout.fat(big.cluster), big.cluster + 1);
-    assert.equal(layout.fat(big.cluster + 1), 0xffff);
+    assert.deepEqual([0, 1, 2, 3, 4].map((i) => fat(image, big.cluster + i)),
+      [big.cluster + 1, big.cluster + 2, big.cluster + 3, big.cluster + 4, 0xfff]);
   });
 
   it('keeps empty files at cluster 0 and exact multiples of the cluster size at exact lengths', () => {
-    const layout = layoutOf(image);
     const empty = rootEntries(image).find((e) => e.name.startsWith('EMPTY'));
     assert.equal(empty.cluster, 0);
     assert.equal(empty.size, 0);
     const disk = readImage(image);
-    assert.equal(disk.readFile('DATA/ONE.BIN').length, layout.clusterBytes);
-    assert.equal(disk.readFile('DATA/TWO.BIN').length, layout.clusterBytes * 2);
+    assert.equal(disk.readFile('DATA/ONE.BIN').length, SECTOR);
+    assert.equal(disk.readFile('DATA/TWO.BIN').length, SECTOR * 2);
   });
 
   it('lists depth first in input order', () => {
@@ -184,23 +160,21 @@ describe('round trip', () => {
       { path: 'TWO.BIN', bytes: pattern(3000, 1) },
       { path: 'SUB/ONE.BIN', bytes: pattern(1, 2) },
     ] });
-    const layout = layoutOf(img);
-    assert.equal(stats.usedClusters, 4);
-    assert.equal(stats.freeClusters, stats.clusterCount - 4);
+    assert.equal(stats.usedClusters, 8);
+    assert.equal(stats.freeClusters, stats.clusterCount - 8);
     let allocated = 0;
-    for (let c = 2; c < stats.clusterCount + 2; c++) if (layout.fat(c) !== 0) allocated++;
+    for (let c = 2; c < stats.clusterCount + 2; c++) if (fat(img, c) !== 0) allocated++;
     assert.equal(allocated, stats.usedClusters);
-    assert.equal(stats.sectorsPerCluster, 4);
-    assert.equal(stats.totalSectors, 30 * 16 * 63);
-    assert.equal(stats.partitionSectors, stats.totalSectors - 63);
+    assert.equal(stats.sectorsPerCluster, 1);
+    assert.equal(stats.totalSectors, 2880);
   });
 });
 
 describe('checkImage', () => {
   const { image: baseline } = build({
     files: [
-      { path: 'A.BIN', bytes: pattern(2048 * 2 + 5, 1) },
-      { path: 'B.BIN', bytes: pattern(2048 + 5, 2) },
+      { path: 'A.BIN', bytes: pattern(SECTOR * 2 + 5, 1) },
+      { path: 'B.BIN', bytes: pattern(SECTOR + 5, 2) },
       { path: 'SUB/C.BIN', bytes: pattern(100, 3) },
     ],
   });
@@ -225,13 +199,13 @@ describe('checkImage', () => {
   });
 
   it('catches FATs that differ', () => {
-    const result = corrupt((img) => setFat(img, 3000, 0xffff, [1]));
+    const result = corrupt((img) => setFat(img, 3000, 0xfff, [1]));
     assert.equal(result.ok, false);
     assert.match(result.errors.join('\n'), /FAT 2 differs/);
   });
 
   it('catches a truncated chain and the clusters it orphans', () => {
-    const result = corrupt((img) => setFat(img, find(img, 'A').cluster + 1, 0xffff));
+    const result = corrupt((img) => setFat(img, find(img, 'A').cluster + 1, 0xfff));
     const text = result.errors.join('\n');
     assert.match(text, /A\.BIN: size \d+ needs 3 cluster\(s\) but the chain has 2/);
     assert.match(text, /1 lost cluster/);
@@ -239,19 +213,19 @@ describe('checkImage', () => {
 
   it('catches a chain that runs into a free cluster or out of range', () => {
     assert.match(corrupt((img) => setFat(img, find(img, 'A').cluster, 0)).errors.join('\n'), /free cluster/);
-    assert.match(corrupt((img) => setFat(img, find(img, 'A').cluster, 0xfff0)).errors.join('\n'), /outside the data area/);
+    assert.match(corrupt((img) => setFat(img, find(img, 'A').cluster, 0xff0)).errors.join('\n'), /outside the data area/);
   });
 
   it('catches a size that disagrees with the chain', () => {
-    const result = corrupt((img) => img.writeUInt32LE(2048 * 10, find(img, 'B').at + 28));
-    assert.match(result.errors.join('\n'), /B\.BIN: size 20480 needs 10 cluster/);
+    const result = corrupt((img) => img.writeUInt32LE(SECTOR * 10, find(img, 'B').at + 28));
+    assert.match(result.errors.join('\n'), /B\.BIN: size 5120 needs 10 cluster/);
   });
 
   it('catches a bad "." or ".." entry', () => {
     const sub = find(baseline, 'SUB').cluster;
-    const dotdot = corrupt((img) => img.writeUInt16LE(sub + 40, layoutOf(img).clusterAt(sub) + 32 + 26));
+    const dotdot = corrupt((img) => img.writeUInt16LE(sub + 40, clusterAt(sub) + 32 + 26));
     assert.match(dotdot.errors.join('\n'), /"\.\." entry/);
-    const dot = corrupt((img) => img.writeUInt16LE(sub + 40, layoutOf(img).clusterAt(sub) + 26));
+    const dot = corrupt((img) => img.writeUInt16LE(sub + 40, clusterAt(sub) + 26));
     assert.match(dot.errors.join('\n'), /"\." entry/);
   });
 
@@ -285,7 +259,7 @@ describe('checkImage', () => {
 
     it('also checks the "." and ".." entries of a subdirectory', () => {
       const sub = find(baseline, 'SUB').cluster;
-      const result = corrupt((img) => img.writeUInt16LE(word(2001, 14, 1), layoutOf(img).clusterAt(sub) + 24));
+      const result = corrupt((img) => img.writeUInt16LE(word(2001, 14, 1), clusterAt(sub) + 24));
       assert.match(result.errors.join('\n'), /SUB\/\.: invalid write date/);
     });
 
@@ -298,12 +272,11 @@ describe('checkImage', () => {
     });
   });
 
-  it('catches a damaged FAT[0], signatures and BPB', () => {
-    assert.match(corrupt((img) => setFat(img, 0, 0xfff0)).errors.join('\n'), /FAT\[0\]/);
-    assert.match(corrupt((img) => { img[510] = 0; }).errors.join('\n'), /MBR signature/);
-    assert.match(corrupt((img) => { img[PART + 510] = 0; }).errors.join('\n'), /boot sector signature/);
-    assert.match(corrupt((img) => img.writeUInt32LE(0, PART + 0x1c)).errors.join('\n'), /hidden sectors/);
-    assert.match(corrupt((img) => img.writeUInt16LE(1, PART + 0x16)).errors.join('\n'), /cannot cover/);
+  it('catches a damaged FAT[0], signature and BPB', () => {
+    assert.match(corrupt((img) => setFat(img, 0, 0xfe0)).errors.join('\n'), /FAT\[0\]/);
+    assert.match(corrupt((img) => { img[510] = 0; }).errors.join('\n'), /oot sector signature/);
+    assert.match(corrupt((img) => img.writeUInt32LE(1, 0x1c)).errors.join('\n'), /hidden sectors/);
+    assert.match(corrupt((img) => img.writeUInt16LE(1, 0x16)).errors.join('\n'), /cannot cover/);
   });
 
   it('reports an image that is too short instead of throwing', () => {
@@ -312,125 +285,14 @@ describe('checkImage', () => {
   });
 });
 
-describe('MBR', () => {
-  it('describes one active type-06 partition at LBA 63 for D:', () => {
-    const { image, stats } = buildImage({ geometry: D_GEOMETRY, clusterSize: 2048 });
-    assert.equal(image.length, 131040 * SECTOR);
-    assert.equal(image.readUInt16LE(510), 0xaa55);
-    const entry = 0x1be;
-    assert.equal(image[entry], 0x80);
-    assert.deepEqual([...image.subarray(entry + 1, entry + 4)], [1, 1, 0]);
-    assert.equal(image[entry + 4], 0x06);
-    assert.deepEqual([...image.subarray(entry + 5, entry + 8)], [15, 63, 129]);
-    assert.equal(image.readUInt32LE(entry + 8), 63);
-    assert.equal(image.readUInt32LE(entry + 12), 131040 - 63);
-    assert.equal(stats.partitionSectors, 131040 - 63);
-    for (const slot of [1, 2, 3]) {
-      assert.ok(image.subarray(entry + slot * 16, entry + slot * 16 + 16).every((b) => b === 0));
-    }
-    assert.ok(image.subarray(0, 446).every((b) => b === 0));
-    assertClean(image);
-  });
-
-  it('packs high cylinder bits into the end CHS for C:', () => {
-    const { image } = buildImage({ geometry: C_GEOMETRY, clusterSize: 4096 });
-    assert.deepEqual([...image.subarray(0x1be + 5, 0x1be + 8)], [15, 63 | 0x40, 259 & 0xff]);
-    assert.equal(image.readUInt32LE(0x1be + 12), 262080 - 63);
-    assertClean(image);
-  });
-
-  it('clamps the end CHS beyond cylinder 1023', () => {
-    const { image } = buildImage({ geometry: { cylinders: 1100 }, clusterSize: 16384 });
-    assert.deepEqual([...image.subarray(0x1be + 5, 0x1be + 8)], [15, 0xff, 0xff]);
-    assert.equal(image.readUInt32LE(0x1be + 12), 1100 * 1008 - 63);
-    assert.equal(readImage(image).mbr.partitions[0].sectors, 1100 * 1008 - 63);
-  });
-
-  it('copies the boot code when given and zero-pads it', () => {
-    const code = pattern(300, 9);
-    const { image } = build({ mbrBootCode: code });
-    assert.ok(image.subarray(0, 300).equals(code));
-    assert.ok(image.subarray(300, 446).every((b) => b === 0));
-    assert.ok(readImage(image).mbr.bootCode.subarray(0, 300).equals(code));
-    assert.throws(() => build({ mbrBootCode: Buffer.alloc(447) }), /446/);
-  });
-
-  it('reads back through readImage', () => {
-    const { image } = build();
-    assert.deepEqual(readImage(image).mbr.partitions, [
-      { index: 0, active: true, type: 6, startLba: 63, sectors: 30 * 1008 - 63 },
-    ]);
-  });
-});
-
-describe('boot sector and BPB', () => {
-  const cases = [
-    { name: 'D: (130 cylinders, 2 KiB clusters)', geometry: D_GEOMETRY, clusterSize: 2048, spf: 128, spc: 4 },
-    { name: 'C: (260 cylinders, 4 KiB clusters)', geometry: C_GEOMETRY, clusterSize: 4096, spf: 128, spc: 8 },
-  ];
-  for (const c of cases) {
-    it(`writes every field for ${c.name}`, () => {
-      const { image, stats } = buildImage({
-        geometry: c.geometry, clusterSize: c.clusterSize, label: 'synblast d', volumeId: 0x1234abcd,
-      });
-      const sizing = expectedSizing(c.geometry.cylinders, c.clusterSize);
-      assert.equal(sizing.spf, c.spf);
-      const bs = image.subarray(PART, PART + SECTOR);
-      assert.deepEqual([...bs.subarray(0, 3)], [0xeb, 0x3c, 0x90]);
-      assert.equal(bs.toString('latin1', 3, 11), 'MSDOS5.0');
-      assert.equal(bs.readUInt16LE(0x0b), 512);
-      assert.equal(bs[0x0d], c.spc);
-      assert.equal(bs.readUInt16LE(0x0e), 1);
-      assert.equal(bs[0x10], 2);
-      assert.equal(bs.readUInt16LE(0x11), 512);
-      assert.equal(bs.readUInt16LE(0x13), 0);
-      assert.equal(bs[0x15], 0xf8);
-      assert.equal(bs.readUInt16LE(0x16), c.spf);
-      assert.equal(bs.readUInt16LE(0x18), 63);
-      assert.equal(bs.readUInt16LE(0x1a), 16);
-      assert.equal(bs.readUInt32LE(0x1c), 63);
-      assert.equal(bs.readUInt32LE(0x20), sizing.partition);
-      assert.equal(bs[0x24], 0x80);
-      assert.equal(bs[0x25], 0);
-      assert.equal(bs[0x26], 0x29);
-      assert.equal(bs.readUInt32LE(0x27), 0x1234abcd);
-      assert.equal(bs.toString('latin1', 0x2b, 0x36), 'SYNBLAST D ');
-      assert.equal(bs.toString('latin1', 0x36, 0x3e), 'FAT16   ');
-      assert.deepEqual([...bs.subarray(0x3e, 0x42)], [0xcd, 0x18, 0xeb, 0xfe]);
-      assert.equal(bs.readUInt16LE(510), 0xaa55);
-      assert.equal(stats.clusterCount, sizing.clusters);
-      assert.equal(stats.sectorsPerFat, c.spf);
-
-      const layout = layoutOf(image);
-      assert.equal(layout.fat(0), 0xfff8);
-      assert.equal(layout.fat(1), 0xffff);
-      const fatBytes = c.spf * SECTOR;
-      assert.ok(image.subarray(layout.fatStart, layout.fatStart + fatBytes)
-        .equals(image.subarray(layout.fatStart + fatBytes, layout.fatStart + 2 * fatBytes)));
-      assert.equal(layout.dataStart, PART + (1 + 2 * c.spf + 32) * SECTOR);
-
-      const root = rootEntries(image);
-      assert.equal(root.length, 1);
-      assert.equal(root[0].name, 'SYNBLAST D ');
-      assert.equal(root[0].attr, 0x08);
-      assertClean(image);
-
-      const bpb = readImage(image).bpb;
-      assert.deepEqual(bpb, {
-        bytesPerSector: 512, sectorsPerCluster: c.spc, reservedSectors: 1, fatCount: 2, rootEntries: 512,
-        totalSectors: sizing.partition, media: 0xf8, sectorsPerFat: c.spf, sectorsPerTrack: 63, heads: 16,
-        hiddenSectors: 63, volumeId: 0x1234abcd, label: 'SYNBLAST D', fsType: 'FAT16',
-      });
-    });
-  }
-
+describe('labels', () => {
   it('defaults the label to NO NAME and derives a stable volume ID from the label', () => {
     const plain = build().image;
-    assert.equal(plain.toString('latin1', PART + 0x2b, PART + 0x36), 'NO NAME    ');
+    assert.equal(plain.toString('latin1', 0x2b, 0x36), 'NO NAME    ');
     assert.equal(rootEntries(plain).length, 0);
-    const a = build({ label: 'ONE' }).image.readUInt32LE(PART + 0x27);
-    const b = build({ label: 'one' }).image.readUInt32LE(PART + 0x27);
-    const c = build({ label: 'TWO' }).image.readUInt32LE(PART + 0x27);
+    const a = build({ label: 'ONE' }).image.readUInt32LE(0x27);
+    const b = build({ label: 'one' }).image.readUInt32LE(0x27);
+    const c = build({ label: 'TWO' }).image.readUInt32LE(0x27);
     assert.equal(a, b);
     assert.notEqual(a, c);
   });
@@ -440,125 +302,69 @@ describe('boot sector and BPB', () => {
     assert.throws(() => build({ label: 'BAD.LABEL' }), /characters/);
   });
 
-  it('keeps a template boot sector outside the BPB area and overwrites the BPB area', () => {
-    const template = pattern(SECTOR, 11);
-    template.set([0xeb, 0x58, 0x90]);
-    template.write('FRDOS4.1', 3, 8, 'latin1');
-    template.writeUInt16LE(0xaa55, 510);
-    const { image } = build({ bootSectorTemplate: template, label: 'TPL' });
-    const bs = image.subarray(PART, PART + SECTOR);
-    assert.ok(bs.subarray(0, 0x0b).equals(template.subarray(0, 0x0b)));
-    assert.ok(bs.subarray(0x3e).equals(template.subarray(0x3e)));
-    assert.ok(!bs.subarray(0x0b, 0x3e).equals(template.subarray(0x0b, 0x3e)));
-    assert.equal(bs.readUInt16LE(0x0b), 512);
-    assert.equal(bs[0x0d], 4);
-    assert.equal(bs.toString('latin1', 0x36, 0x3e), 'FAT16   ');
-    assert.equal(bs.toString('latin1', 0x2b, 0x36), 'TPL        ');
-    assertClean(image);
-    assert.throws(() => build({ bootSectorTemplate: Buffer.alloc(100) }), /512/);
-  });
-
-  it('uses the 16-bit sector count only for partitions below 65536 sectors', () => {
-    const { image } = buildImage({ geometry: { cylinders: 10 }, clusterSize: 512 });
-    assert.equal(image.readUInt16LE(PART + 0x13), 10 * 1008 - 63);
-    assert.equal(image.readUInt32LE(PART + 0x20), 0);
-    assertClean(image);
-    assert.equal(readImage(image).bpb.totalSectors, 10 * 1008 - 63);
+  it('writes the label as the first root entry', () => {
+    const root = rootEntries(build({ label: 'synblast' }).image);
+    assert.equal(root.length, 1);
+    assert.equal(root[0].name, 'SYNBLAST   ');
+    assert.equal(root[0].attr, 0x08);
   });
 });
 
-describe('sizing', () => {
-  it('rejects too few clusters', () => {
-    assert.throws(
-      () => buildImage({ geometry: D_GEOMETRY, clusterSize: 32768 }),
-      /130 cylinders.*32768-byte clusters.*below the FAT16 minimum/s,
-    );
+describe('capacity is enforced without reading every lazy file', () => {
+  const MIB = 1 << 20;
+  const lazyFiles = (count, bytesEach, { declare }) => {
+    const state = { reads: 0 };
+    const files = Array.from({ length: count }, (_, i) => ({
+      path: `L${i}.BIN`,
+      ...(declare ? { size: bytesEach } : {}),
+      read: () => {
+        state.reads++;
+        return Buffer.alloc(bytesEach);
+      },
+    }));
+    return { files, state };
+  };
+
+  it('uses a declared size to fail before any read', () => {
+    const { files, state } = lazyFiles(6, 8 * MIB, { declare: true });
+    assert.throws(() => build({ files }), /need at least \d+ clusters of 512 bytes but the volume has/);
+    assert.equal(state.reads, 0);
   });
 
-  it('rejects too many clusters', () => {
-    assert.throws(
-      () => buildImage({ geometry: C_GEOMETRY, clusterSize: 512 }),
-      /260 cylinders.*512-byte clusters.*above the FAT16 maximum/s,
-    );
+  it('stops reading as soon as the running total no longer fits', () => {
+    const perFile = MIB;
+    const { files, state } = lazyFiles(6, perFile, { declare: false });
+    assert.throws(() => build({ files }), /need at least/);
+    assert.equal(state.reads, Math.floor(CLUSTERS / (perFile / SECTOR)) + 1);
+    assert.ok(state.reads < 6);
   });
 
-  it('rejects cluster sizes that are not a power of two in range', () => {
-    for (const size of [0, 256, 3000, 65536, '2048']) {
-      assert.throws(() => build({ clusterSize: size }), /clusterSize/);
+  it('counts files whose bytes are known before it reads a lazy file', () => {
+    const { files, state } = lazyFiles(1, 1, { declare: false });
+    assert.throws(
+      () => build({ files: [{ path: 'BIG.BIN', bytes: Buffer.alloc(SECTOR * CLUSTERS + 1) }, ...files] }),
+      /need at least/,
+    );
+    assert.equal(state.reads, 0);
+  });
+
+  it('reads each declared file once when it fits and checks the declared size', () => {
+    const { files, state } = lazyFiles(3, 5000, { declare: true });
+    const { image } = build({ files });
+    assert.equal(state.reads, 3);
+    assert.equal(readImage(image).readFile('L1.BIN').length, 5000);
+    assertClean(image);
+    assert.throws(
+      () => build({ files: [{ path: 'A.BIN', size: 10, read: () => Buffer.alloc(11) }] }),
+      /read\(\) returned 11 bytes but size is 10/,
+    );
+    assert.throws(
+      () => build({ files: [{ path: 'A.BIN', size: 10, bytes: Buffer.alloc(11) }] }),
+      /size is 10 but bytes holds 11/,
+    );
+    for (const size of [-1, 1.5, '10']) {
+      assert.throws(() => build({ files: [{ path: 'A.BIN', size, read: () => Buffer.alloc(0) }] }), /non-negative integer/);
     }
-  });
-
-  it('rejects contents that do not fit', () => {
-    const big = Buffer.alloc(2048 * 8000);
-    assert.throws(() => build({ files: [{ path: 'BIG.BIN', bytes: big }] }), /clusters/);
-  });
-
-  describe('capacity is enforced without reading every lazy file', () => {
-    const { clusterCount } = build().stats;
-    const MIB = 1 << 20;
-    const lazyFiles = (count, bytesEach, { declare }) => {
-      const state = { reads: 0 };
-      const files = Array.from({ length: count }, (_, i) => ({
-        path: `L${i}.BIN`,
-        ...(declare ? { size: bytesEach } : {}),
-        read: () => {
-          state.reads++;
-          return Buffer.alloc(bytesEach);
-        },
-      }));
-      return { files, state };
-    };
-
-    it('uses a declared size to fail before any read', () => {
-      const { files, state } = lazyFiles(6, 8 * MIB, { declare: true });
-      assert.throws(() => build({ files }), /need at least \d+ clusters of 2048 bytes but the volume has/);
-      assert.equal(state.reads, 0);
-    });
-
-    it('stops reading as soon as the running total no longer fits', () => {
-      const perFile = 4 * MIB;
-      const { files, state } = lazyFiles(6, perFile, { declare: false });
-      assert.throws(() => build({ files }), /need at least/);
-      assert.equal(state.reads, Math.floor(clusterCount / (perFile / 2048)) + 1);
-      assert.ok(state.reads < 6);
-    });
-
-    it('counts files whose bytes are known before it reads a lazy file', () => {
-      const { files, state } = lazyFiles(1, 1, { declare: false });
-      assert.throws(
-        () => build({ files: [{ path: 'BIG.BIN', bytes: Buffer.alloc(2048 * clusterCount + 1) }, ...files] }),
-        /need at least/,
-      );
-      assert.equal(state.reads, 0);
-    });
-
-    it('reads each declared file once when it fits and checks the declared size', () => {
-      const { files, state } = lazyFiles(3, 5000, { declare: true });
-      const { image } = build({ files });
-      assert.equal(state.reads, 3);
-      assert.equal(readImage(image).readFile('L1.BIN').length, 5000);
-      assertClean(image);
-      assert.throws(
-        () => build({ files: [{ path: 'A.BIN', size: 10, read: () => Buffer.alloc(11) }] }),
-        /read\(\) returned 11 bytes but size is 10/,
-      );
-      assert.throws(
-        () => build({ files: [{ path: 'A.BIN', size: 10, bytes: Buffer.alloc(11) }] }),
-        /size is 10 but bytes holds 11/,
-      );
-      for (const size of [-1, 1.5, '10']) {
-        assert.throws(() => build({ files: [{ path: 'A.BIN', size, read: () => Buffer.alloc(0) }] }), /non-negative integer/);
-      }
-    });
-  });
-
-  it('finishes 64 MiB and 128 MiB builds quickly', () => {
-    const started = Date.now();
-    const d = buildImage({ geometry: D_GEOMETRY, clusterSize: 2048, files: [{ path: 'A.BIN', bytes: pattern(1 << 20, 1) }] });
-    const c = buildImage({ geometry: C_GEOMETRY, clusterSize: 4096, files: [{ path: 'A.BIN', bytes: pattern(1 << 20, 1) }] });
-    assert.ok(Date.now() - started < 5000);
-    assertClean(d.image);
-    assertClean(c.image);
   });
 });
 
@@ -590,25 +396,6 @@ describe('names', () => {
     assert.throws(() => build({ dirs: ['TOOLONGDIRNAME'] }), /TOOLONGDIRNAME/);
   });
 
-  it('skips bad paths and reports them when onInvalid is "skip"', () => {
-    let reads = 0;
-    const kept = Buffer.from('kept');
-    const { image, skipped } = build({
-      onInvalid: 'skip',
-      files: [
-        { path: 'LONGFILENAME.TXT', read: () => { reads++; return kept; } },
-        { path: 'NEWDIR/A.TOOLONG', bytes: kept },
-        { path: 'OK.TXT', read: () => { reads++; return kept; } },
-        { path: 'nul.txt', bytes: kept },
-      ],
-      dirs: ['BAD*DIR'],
-    });
-    assert.deepEqual(skipped, ['LONGFILENAME.TXT', 'NEWDIR/A.TOOLONG', 'nul.txt', 'BAD*DIR']);
-    assert.equal(reads, 1);
-    assert.deepEqual(readImage(image).list().map((e) => e.path), ['OK.TXT']);
-    assertClean(image);
-  });
-
   it('rejects two inputs that collide after uppercasing', () => {
     const f = (path) => ({ path, bytes: Buffer.alloc(1) });
     assert.throws(() => build({ files: [f('dir/file.txt'), f('DIR/FILE.TXT')] }), /conflicts with dir\/file\.txt/);
@@ -637,55 +424,17 @@ describe('names', () => {
 describe('root directory', () => {
   const entries = (n) => Array.from({ length: n }, (_, i) => ({ path: `F${i}.TXT`, bytes: Buffer.alloc(0) }));
 
-  it('holds 512 entries including the label and no more', () => {
-    const full = build({ label: 'FULL', files: entries(511) }).image;
-    assert.equal(rootEntries(full).length, 512);
+  it('holds 224 entries including the label and no more', () => {
+    const full = build({ label: 'FULL', files: entries(223) }).image;
+    assert.equal(rootEntries(full).length, 224);
     assertClean(full);
-    assert.throws(() => build({ label: 'FULL', files: entries(512) }), /512/);
-    assert.equal(rootEntries(build({ files: entries(512) }).image).length, 512);
-    assert.throws(() => build({ files: entries(513) }), /513 entries/);
+    assert.throws(() => build({ label: 'FULL', files: entries(224) }), /224/);
+    assert.equal(rootEntries(build({ files: entries(224) }).image).length, 224);
+    assert.throws(() => build({ files: entries(225) }), /225 entries/);
   });
 
   it('counts root directories toward the limit', () => {
-    assert.throws(() => build({ files: entries(512), dirs: ['SUB'] }), /513 entries/);
-  });
-});
-
-describe('bootFiles', () => {
-  it('puts boot files first in the root and contiguously from cluster 2', () => {
-    const kernel = pattern(5000, 1);
-    const command = pattern(3000, 2);
-    const { image } = build({
-      label: 'TEST',
-      files: [
-        { path: 'AUTOEXEC.BAT', bytes: Buffer.from('echo') },
-        { path: 'DOS/X.TXT', bytes: Buffer.from('x') },
-        { path: 'COMMAND.COM', bytes: command },
-        { path: 'KERNEL.SYS', bytes: kernel },
-        { path: 'ZZZ.TXT', bytes: Buffer.from('z') },
-      ],
-      bootFiles: ['kernel.sys', 'COMMAND.COM'],
-    });
-    const root = rootEntries(image);
-    assert.deepEqual(root.map((e) => e.name.trimEnd()), [
-      'TEST', 'KERNEL  SYS', 'COMMAND COM', 'AUTOEXECBAT', 'DOS', 'ZZZ     TXT',
-    ]);
-    assert.equal(root[1].cluster, 2);
-    assert.equal(root[2].cluster, 5);
-    const layout = layoutOf(image);
-    assert.deepEqual([2, 3, 4, 5, 6].map((c) => layout.fat(c)), [3, 4, 0xffff, 6, 0xffff]);
-    const disk = readImage(image);
-    assert.ok(disk.readFile('KERNEL.SYS').equals(kernel));
-    assert.ok(disk.readFile('COMMAND.COM').equals(command));
-    assertClean(image);
-  });
-
-  it('rejects boot files that are missing, nested or repeated', () => {
-    const files = [{ path: 'DOS/X.TXT', bytes: Buffer.from('x') }, { path: 'A.TXT', bytes: Buffer.from('a') }];
-    assert.throws(() => build({ files, bootFiles: ['NOPE.SYS'] }), /NOPE\.SYS/);
-    assert.throws(() => build({ files, bootFiles: ['DOS/X.TXT'] }), /root directory/);
-    assert.throws(() => build({ files, bootFiles: ['DOS'] }), /root directory/);
-    assert.throws(() => build({ files, bootFiles: ['A.TXT', 'a.txt'] }), /more than once/);
+    assert.throws(() => build({ files: entries(224), dirs: ['SUB'] }), /225 entries/);
   });
 });
 
@@ -741,44 +490,29 @@ describe('readImage on images it did not write', () => {
   ];
   const base = () => Buffer.from(build({ files }).image);
 
-  it('opens FAT16 partitions of type 0x04, 0x06 and 0x0E', () => {
-    for (const type of [0x04, 0x06, 0x0e]) {
-      const image = base();
-      image[0x1be + 4] = type;
-      const disk = readImage(image);
-      assert.equal(disk.mbr.partitions[0].type, type);
-      assert.ok(disk.readFile('A.TXT').equals(Buffer.from('aaa')));
-    }
-  });
-
   it('skips long-name and deleted entries and stops at the first empty entry', () => {
     const image = base();
-    const { rootStart } = layoutOf(image);
-    image[rootStart + 11] = 0x0f;
-    image[rootStart + 32] = 0xe5;
-    image.copy(image, rootStart + 4 * 32, rootStart + 3 * 32, rootStart + 4 * 32);
-    image.fill(0, rootStart + 3 * 32, rootStart + 4 * 32);
+    image[ROOT_START + 11] = 0x0f;
+    image[ROOT_START + 32] = 0xe5;
+    image.copy(image, ROOT_START + 4 * 32, ROOT_START + 3 * 32, ROOT_START + 4 * 32);
+    image.fill(0, ROOT_START + 3 * 32, ROOT_START + 4 * 32);
     const names = readImage(image).list().map((e) => e.path);
     assert.deepEqual(names, ['C.TXT']);
   });
 
-  it('refuses FAT12, FAT32 and other partition types with a clear error', () => {
-    const fat12 = base();
-    fat12[PART + 0x0d] = 64;
-    assert.throws(() => readImage(fat12), /FAT12.*not supported/);
+  it('refuses FAT32 and volumes with too many clusters for FAT12', () => {
     const fat32 = base();
-    fat32.writeUInt16LE(0, PART + 0x11);
+    fat32.writeUInt16LE(0, 0x11);
     assert.throws(() => readImage(fat32), /FAT32.*not supported/);
-    const ntfs = base();
-    ntfs[0x1be + 4] = 0x07;
-    assert.throws(() => readImage(ntfs), /unsupported/);
-    assert.throws(() => readImage(base(), { partition: 1 }), /not defined/);
+    const big = base();
+    big.writeUInt16LE(8000, 0x13);
+    assert.throws(() => readImage(big), /not FAT12/);
   });
 
-  it('refuses images that are not disks', () => {
-    const noMbr = base();
-    noMbr[511] = 0;
-    assert.throws(() => readImage(noMbr), /MBR signature/);
+  it('refuses other sector sizes, short images and truncated images', () => {
+    const wide = base();
+    wide.writeUInt16LE(1024, 0x0b);
+    assert.throws(() => readImage(wide), /sector size/);
     assert.throws(() => readImage(Buffer.alloc(10)), /smaller than one sector/);
     const image = base();
     assert.throws(() => readImage(image.subarray(0, image.length - SECTOR * 100)), /truncated/);
@@ -815,28 +549,6 @@ describe('toCrlf', () => {
     const input = Buffer.from('a\nb');
     toCrlf(input);
     assert.equal(input.toString(), 'a\nb');
-  });
-});
-
-describe('fsck.fat', () => {
-  const tool = ['fsck.fat', 'dosfsck'].find((name) => !spawnSync(name, ['--help']).error);
-
-  it('finds a built D: partition clean', (t) => {
-    if (!tool) {
-      t.skip('fsck.fat (or dosfsck) is not on PATH');
-      return;
-    }
-    const { files, dirs } = fixture();
-    const { image } = buildImage({ geometry: D_GEOMETRY, clusterSize: 2048, files, dirs, label: 'SYNBLAST D' });
-    const dir = mkdtempSync(join(tmpdir(), 'synblast-fat-'));
-    try {
-      const slice = join(dir, 'partition.img');
-      writeFileSync(slice, image.subarray(PART));
-      const result = spawnSync(tool, ['-n', slice], { encoding: 'utf8' });
-      assert.equal(result.status, 0, `${result.stdout}${result.stderr}`);
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
   });
 });
 
@@ -897,7 +609,6 @@ describe('buildFloppy', () => {
     const { image, stats } = buildFloppy({ files, label: 'TEST', date: new Date(2026, 5, 1, 8, 30, 10) });
     assert.deepEqual(checkImage(image), { ok: true, errors: [] });
     const read = readImage(image);
-    assert.equal(read.mbr, null);
     assert.equal(read.bpb.fsType, 'FAT12');
     for (const f of files) assert.deepEqual(read.readFile(f.path), f.bytes);
     assert.ok(read.exists('sub'));
@@ -945,12 +656,6 @@ describe('buildFloppy', () => {
     assert.equal(checkImage(image).ok, false);
   });
 
-  it('still reads hard-disk images as before', () => {
-    const { image } = build({ files: [{ path: 'A.TXT', bytes: Buffer.from('hi') }] });
-    assert.equal(readImage(image).readFile('A.TXT').toString(), 'hi');
-    assert.notEqual(readImage(image).mbr, null);
-  });
-
   const fsck = ['fsck.fat', 'dosfsck'].find((name) => !spawnSync(name, ['--help']).error);
 
   it('is clean under fsck.fat', (t) => {
@@ -958,7 +663,8 @@ describe('buildFloppy', () => {
       t.skip('fsck.fat (or dosfsck) is not on PATH');
       return;
     }
-    const { image } = buildFloppy({ files: floppyTree(), label: 'SYNBLAST' });
+    const { files, dirs } = fixture();
+    const { image } = buildFloppy({ files, dirs, label: 'SYNBLAST' });
     const dir = mkdtempSync(join(tmpdir(), 'synblast-fat-'));
     try {
       const file = join(dir, 'floppy.img');

@@ -1,34 +1,21 @@
 /**
- * FAT16 hard-disk images and FAT12 floppy images in pure JavaScript.
+ * FAT12 floppy images in pure JavaScript.
  *
- * `buildImage` writes a raw disk (MBR plus one FAT16 partition) from an in-memory file tree,
- * `buildFloppy` writes a 1.44 MB FAT12 floppy (no MBR), `readImage` reads both (including images
- * this module did not write), `checkImage` is a small fsck, and `toCrlf` / `to83` are the text and
- * name helpers the CLI needs around them.
+ * `buildFloppy` writes a 1.44 MB floppy (no MBR) from an in-memory file tree, `readImage` reads a
+ * floppy image (including ones this module did not write), `checkImage` is a small fsck, and
+ * `toCrlf` / `to83` are the text and name helpers the CLI needs around them.
  * Everything works on Buffers; nothing here touches the file system.
  *
- * Disk layout (sector size 512): LBA 0 is the MBR, the single partition starts at LBA 63 and runs
- * to the end of the disk. Inside it: 1 reserved sector (the boot sector), 2 FATs, a 512-entry
- * root directory, then the data area whose first cluster is number 2. The floppy is the same
- * layout starting at LBA 0, with a 12-bit FAT.
+ * Layout (sector size 512): 1 reserved sector (the boot sector), 2 FATs of 9 sectors, a 224-entry
+ * root directory, then the data area whose first cluster is number 2; one sector per cluster.
  */
 
-export const SECTOR = 512;
+const SECTOR = 512;
 
-const PARTITION_START = 63;
-const PARTITION_TABLE = 0x1be;
-const BOOT_CODE_SIZE = 446;
 const DIR_ENTRY = 32;
-const ROOT_ENTRIES = 512;
 const FAT_COUNT = 2;
-const MEDIA = 0xf8;
-const MIN_CLUSTERS = 4085;
-const MAX_CLUSTERS = 65524;
-const MAX_FAT_SECTORS = 256;
 const MAX_DIR_ENTRIES = 65536;
-const FAT_EOC = 0xffff;
-const FAT_EOC_MIN = 0xfff8;
-const FAT_BAD = 0xfff7;
+const MIN_FAT16_CLUSTERS = 4085;
 const FAT12_EOC = 0xfff;
 const FAT12_EOC_MIN = 0xff8;
 const FAT12_BAD = 0xff7;
@@ -41,7 +28,6 @@ const FLOPPY_HEADS = 2;
 const ATTR_VOLUME = 0x08;
 const ATTR_DIRECTORY = 0x10;
 const ATTR_ARCHIVE = 0x20;
-const FAT16_TYPES = new Set([0x04, 0x06, 0x0e]);
 const MAX_REPORTED_ERRORS = 50;
 
 // ---------------------------------------------------------------------------------------------
@@ -174,91 +160,6 @@ function dosStamp(date) {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Layout
-
-function normalizeGeometry(geometry) {
-  if (!geometry || typeof geometry !== 'object') throw new TypeError('geometry is required');
-  const { cylinders, heads = 16, sectorsPerTrack = 63 } = geometry;
-  if (!Number.isInteger(cylinders) || cylinders < 1) {
-    throw new RangeError('geometry.cylinders must be a positive integer');
-  }
-  if (!Number.isInteger(heads) || heads < 1 || heads > 255) {
-    throw new RangeError('geometry.heads must be an integer from 1 to 255');
-  }
-  if (!Number.isInteger(sectorsPerTrack) || sectorsPerTrack < 1 || sectorsPerTrack > 63) {
-    throw new RangeError('geometry.sectorsPerTrack must be an integer from 1 to 63');
-  }
-  const totalSectors = cylinders * heads * sectorsPerTrack;
-  if (totalSectors <= PARTITION_START || totalSectors > 0xffffffff) {
-    throw new RangeError(`geometry of ${totalSectors} sectors cannot hold a partition at LBA ${PARTITION_START}`);
-  }
-  return { cylinders, heads, sectorsPerTrack, totalSectors };
-}
-
-/**
- * Sizes the FAT16 partition: the smallest FAT that covers every data cluster, then the range
- * assertions that keep the volume unambiguously FAT16.
- */
-function computeLayout(geo, clusterSize) {
-  const where = `${geo.cylinders} cylinders x ${geo.heads} heads x ${geo.sectorsPerTrack} sectors ` +
-    `with ${clusterSize}-byte clusters`;
-  if (!Number.isInteger(clusterSize) || clusterSize < SECTOR || clusterSize > 32768 || !isPowerOfTwo(clusterSize)) {
-    throw new RangeError(`clusterSize must be a power of two from 512 to 32768 bytes, got ${clusterSize}`);
-  }
-  const sectorsPerCluster = clusterSize / SECTOR;
-  const partitionSectors = geo.totalSectors - PARTITION_START;
-  const rootSectors = (ROOT_ENTRIES * DIR_ENTRY) / SECTOR;
-
-  const sizeFor = (sectorsPerFat) => {
-    const dataSectors = partitionSectors - 1 - FAT_COUNT * sectorsPerFat - rootSectors;
-    if (dataSectors < sectorsPerCluster) throw new Error(`${where}: the disk is too small to hold any data`);
-    const clusterCount = Math.floor(dataSectors / sectorsPerCluster);
-    return { clusterCount, needed: Math.ceil(((clusterCount + 2) * 2) / SECTOR) };
-  };
-
-  // A bigger FAT only ever shrinks the data area, so the need for a FAT of `n` sectors falls as `n`
-  // grows: start from the need at 1 sector (always enough), then walk down to the smallest that fits.
-  let sectorsPerFat = sizeFor(1).needed;
-  while (sectorsPerFat > 1 && sizeFor(sectorsPerFat - 1).needed <= sectorsPerFat - 1) sectorsPerFat--;
-  const { clusterCount } = sizeFor(sectorsPerFat);
-
-  if (clusterCount < MIN_CLUSTERS) {
-    throw new Error(`${where}: ${clusterCount} clusters is below the FAT16 minimum of ${MIN_CLUSTERS}; ` +
-      'use smaller clusters or a larger disk');
-  }
-  if (clusterCount > MAX_CLUSTERS) {
-    throw new Error(`${where}: ${clusterCount} clusters is above the FAT16 maximum of ${MAX_CLUSTERS}; ` +
-      'use larger clusters or a smaller disk');
-  }
-  if (sectorsPerFat > MAX_FAT_SECTORS) {
-    throw new Error(`${where}: a ${sectorsPerFat}-sector FAT exceeds the FAT16 limit of ${MAX_FAT_SECTORS}`);
-  }
-  return {
-    partitionSectors,
-    sectorsPerCluster,
-    sectorsPerFat,
-    rootSectors,
-    clusterCount,
-    rootStart: 1 + FAT_COUNT * sectorsPerFat,
-    dataStart: 1 + FAT_COUNT * sectorsPerFat + rootSectors,
-  };
-}
-
-/** CHS bytes for a partition table entry (head, sector|cylinder-high, cylinder-low). */
-function chs(lba, geo) {
-  const perCylinder = geo.heads * geo.sectorsPerTrack;
-  let cylinder = Math.floor(lba / perCylinder);
-  let head = Math.floor(lba / geo.sectorsPerTrack) % geo.heads;
-  let sector = (lba % geo.sectorsPerTrack) + 1;
-  if (cylinder > 1023) {
-    cylinder = 1023;
-    head = geo.heads - 1;
-    sector = geo.sectorsPerTrack;
-  }
-  return [head, (sector & 0x3f) | ((cylinder >> 2) & 0xc0), cylinder & 0xff];
-}
-
-// ---------------------------------------------------------------------------------------------
 // Building
 
 function createNode(name, parent, isDir, source) {
@@ -272,7 +173,6 @@ function createNode(name, parent, isDir, source) {
     bytes: null,
     cluster: 0,
     clusters: 0,
-    placed: false,
   };
 }
 
@@ -283,9 +183,8 @@ function nodePath(node) {
 }
 
 /** Builds the directory tree from the caller's paths; collisions and bad names throw together. */
-function buildTree(files, dirs, onInvalid) {
+function buildTree(files, dirs) {
   const root = createNode('', null, true, '');
-  const skipped = [];
   const invalid = [];
   const collisions = [];
 
@@ -296,8 +195,7 @@ function buildTree(files, dirs, onInvalid) {
       const upper = upperAscii(segment);
       const problem = nameProblem(upper);
       if (problem) {
-        if (onInvalid === 'skip') skipped.push(path);
-        else invalid.push(`${path} (${problem})`);
+        invalid.push(`${path} (${problem})`);
         return;
       }
       names.push(upper);
@@ -332,7 +230,7 @@ function buildTree(files, dirs, onInvalid) {
   if (invalid.length) problems.push(`Not valid 8.3 paths:\n  ${invalid.join('\n  ')}`);
   if (collisions.length) problems.push(`Colliding paths:\n  ${collisions.join('\n  ')}`);
   if (problems.length) throw new Error(problems.join('\n'));
-  return { root, skipped };
+  return { root };
 }
 
 /** Pre-order walk in directory order. */
@@ -375,23 +273,6 @@ function knownSize(node) {
   return size;
 }
 
-/** Moves the boot files to the front of the root directory and returns their nodes in order. */
-function orderBootFiles(root, bootFiles) {
-  const boot = [];
-  for (const entry of bootFiles) {
-    if (typeof entry !== 'string') throw new TypeError('bootFiles entries must be strings');
-    const segments = splitPath(entry);
-    const node = segments.length === 1 ? root.children.get(upperAscii(segments[0])) : undefined;
-    if (!node || node.isDir) throw new Error(`bootFiles entry "${entry}" is not a file in the root directory`);
-    if (boot.includes(node)) throw new Error(`bootFiles lists "${entry}" more than once`);
-    boot.push(node);
-  }
-  const ordered = new Map(boot.map((node) => [node.name, node]));
-  for (const [name, node] of root.children) if (!ordered.has(name)) ordered.set(name, node);
-  root.children = ordered;
-  return boot;
-}
-
 function writeEntry(out, offset, name11, attr, cluster, size, stamp) {
   out.write(name11, offset, 11, 'latin1');
   out[offset + 11] = attr;
@@ -404,36 +285,12 @@ function writeEntry(out, offset, name11, attr, cluster, size, stamp) {
   out.writeUInt32LE(size, offset + 28);
 }
 
-function writeBpb(bs, { geo, layout, label, volumeId }) {
-  const small = layout.partitionSectors < 0x10000;
-  bs.writeUInt16LE(SECTOR, 0x0b);
-  bs[0x0d] = layout.sectorsPerCluster;
-  bs.writeUInt16LE(1, 0x0e);
-  bs[0x10] = FAT_COUNT;
-  bs.writeUInt16LE(ROOT_ENTRIES, 0x11);
-  bs.writeUInt16LE(small ? layout.partitionSectors : 0, 0x13);
-  bs[0x15] = MEDIA;
-  bs.writeUInt16LE(layout.sectorsPerFat, 0x16);
-  bs.writeUInt16LE(geo.sectorsPerTrack, 0x18);
-  bs.writeUInt16LE(geo.heads, 0x1a);
-  bs.writeUInt32LE(PARTITION_START, 0x1c);
-  bs.writeUInt32LE(small ? 0 : layout.partitionSectors, 0x20);
-  bs[0x24] = 0x80;
-  bs[0x25] = 0;
-  bs[0x26] = 0x29;
-  bs.writeUInt32LE(volumeId, 0x27);
-  bs.write((label ?? 'NO NAME').padEnd(11), 0x2b, 11, 'latin1');
-  bs.write('FAT16   ', 0x36, 8, 'latin1');
-}
-
 /**
- * Builds the tree, orders the boot files and checks capacity: first against the sizes already
- * known, then as each lazy read() returns, so an oversized tree fails without calling every read().
- * Shared by the hard-disk and floppy builders.
+ * Builds the tree and checks capacity: first against the sizes already known, then as each lazy
+ * read() returns, so an oversized tree fails without calling every read().
  */
-function loadTree({ files, dirs, bootFiles, onInvalid, volumeLabel, clusterBytes, clusterCount, rootEntries, fatName }) {
-  const { root, skipped } = buildTree(files, dirs, onInvalid);
-  const bootNodes = orderBootFiles(root, bootFiles);
+function loadTree({ files, dirs, volumeLabel, clusterBytes, clusterCount, rootEntries, fatName }) {
+  const { root } = buildTree(files, dirs);
   const { fileNodes, dirNodes } = collect(root);
 
   let needed = 0;
@@ -481,16 +338,16 @@ function loadTree({ files, dirs, bootFiles, onInvalid, volumeLabel, clusterBytes
     }
     node.bytes = data;
   }
-  return { root, skipped, bootNodes, fileNodes, dirNodes };
+  return { root, fileNodes, dirNodes };
 }
 
 /**
- * Allocates clusters (boot files first, then the tree in directory order), writes file data and
+ * Allocates clusters (the tree in directory order), writes file data and
  * directory contents into `image` and records chains through `setFat(cluster, value)`.
  * Returns how many clusters were used.
  */
 function placeTree(tree, { image, setFat, eoc, volumeLabel, stamp, clusterBytes, rootSectors, rootOffset, dataOffset }) {
-  const { root, bootNodes, fileNodes, dirNodes } = tree;
+  const { root, fileNodes, dirNodes } = tree;
   let next = 2;
   const allocate = (count) => {
     if (count === 0) return 0;
@@ -499,21 +356,16 @@ function placeTree(tree, { image, setFat, eoc, volumeLabel, stamp, clusterBytes,
     next += count;
     return first;
   };
-  const placeFile = (node) => {
-    node.cluster = allocate(node.clusters);
-    node.placed = true;
-  };
   const placeDir = (dir) => {
     for (const child of dir.children.values()) {
       if (child.isDir) {
         child.cluster = allocate(child.clusters);
         placeDir(child);
-      } else if (!child.placed) {
-        placeFile(child);
+      } else {
+        child.cluster = allocate(child.clusters);
       }
     }
   };
-  for (const node of bootNodes) placeFile(node);
   placeDir(root);
 
   const clusterOffset = (cluster) => dataOffset + (cluster - 2) * clusterBytes;
@@ -541,129 +393,6 @@ function placeTree(tree, { image, setFat, eoc, volumeLabel, stamp, clusterBytes,
   return next - 2;
 }
 
-/**
- * Builds a complete hard-disk image: MBR, one active FAT16 partition (type 0x06) at LBA 63,
- * two FATs, a 512-entry root and the file tree. Output is byte-for-byte reproducible for the
- * same input.
- *
- * @param {object} options
- * @param {{cylinders: number, heads?: number, sectorsPerTrack?: number}} options.geometry
- *   Disk geometry; heads default to 16 and sectors per track to 63.
- * @param {number} options.clusterSize Bytes per cluster: a power of two from 512 to 32768.
- * @param {{path: string, bytes?: Buffer, read?: () => Buffer, size?: number}[]} [options.files]
- *   Files by 8.3 path (`/` or `\` separators). `read` is called once, only for files that are kept.
- *   Give `size` with `read` to let a volume overflow be caught before any file is read; `read` must
- *   then return exactly that many bytes. Without it the overflow is caught as soon as the running
- *   total exceeds the volume.
- * @param {string[]} [options.dirs] Extra (possibly empty) directories to create.
- * @param {string} [options.label] Volume label, up to 11 characters.
- * @param {number} [options.volumeId] Volume serial number; derived from the label when omitted.
- * @param {Date} [options.date] Timestamp for every entry (local wall-clock fields);
- *   defaults to 1996-01-01 12:00:00.
- * @param {Buffer} [options.mbrBootCode] Up to 446 bytes of MBR boot code.
- * @param {Buffer} [options.bootSectorTemplate] A 512-byte boot sector whose code is kept; only
- *   its BPB area (bytes 0x0B-0x3D) is replaced.
- * @param {string[]} [options.bootFiles] Root files placed first in the root directory and first,
- *   contiguously, in the data area.
- * @param {'error'|'skip'} [options.onInvalid] What to do with paths that are not valid 8.3 names.
- * @returns {{image: Buffer, skipped: string[], stats: object}}
- */
-export function buildImage(options = {}) {
-  const {
-    geometry,
-    clusterSize,
-    files = [],
-    dirs = [],
-    label,
-    volumeId,
-    date,
-    mbrBootCode,
-    bootSectorTemplate,
-    bootFiles = [],
-    onInvalid = 'error',
-  } = options;
-
-  if (onInvalid !== 'error' && onInvalid !== 'skip') throw new TypeError("onInvalid must be 'error' or 'skip'");
-  const geo = normalizeGeometry(geometry);
-  const layout = computeLayout(geo, clusterSize);
-  const volumeLabel = normalizeLabel(label);
-  const serial = volumeId === undefined ? volumeIdFromLabel(volumeLabel) : volumeId;
-  if (!Number.isInteger(serial) || serial < 0 || serial > 0xffffffff) {
-    throw new RangeError('volumeId must be an unsigned 32-bit integer');
-  }
-  const stamp = dosStamp(date);
-  const bootCode = mbrBootCode === undefined ? null : asBuffer(mbrBootCode, 'mbrBootCode');
-  if (bootCode && bootCode.length > BOOT_CODE_SIZE) {
-    throw new RangeError(`mbrBootCode is ${bootCode.length} bytes; the MBR holds ${BOOT_CODE_SIZE}`);
-  }
-  const template = bootSectorTemplate === undefined ? null : asBuffer(bootSectorTemplate, 'bootSectorTemplate');
-  if (template && template.length !== SECTOR) {
-    throw new RangeError(`bootSectorTemplate must be ${SECTOR} bytes, got ${template.length}`);
-  }
-
-  const { clusterCount, sectorsPerFat, rootSectors } = layout;
-  const tree = loadTree({
-    files, dirs, bootFiles, onInvalid, volumeLabel, clusterBytes: clusterSize, clusterCount,
-    rootEntries: ROOT_ENTRIES, fatName: 'FAT16',
-  });
-  const { skipped } = tree;
-
-  const image = Buffer.alloc(geo.totalSectors * SECTOR);
-  const partitionOffset = PARTITION_START * SECTOR;
-  const fat = Buffer.alloc(sectorsPerFat * SECTOR);
-  fat.writeUInt16LE(0xff00 | MEDIA, 0);
-  fat.writeUInt16LE(FAT_EOC, 2);
-  const used = placeTree(tree, {
-    image,
-    setFat: (cluster, value) => fat.writeUInt16LE(value, cluster * 2),
-    eoc: FAT_EOC,
-    volumeLabel,
-    stamp,
-    clusterBytes: clusterSize,
-    rootSectors,
-    rootOffset: partitionOffset + layout.rootStart * SECTOR,
-    dataOffset: partitionOffset + layout.dataStart * SECTOR,
-  });
-
-  fat.copy(image, partitionOffset + SECTOR);
-  fat.copy(image, partitionOffset + SECTOR + sectorsPerFat * SECTOR);
-
-  const bs = image.subarray(partitionOffset, partitionOffset + SECTOR);
-  if (template) {
-    template.copy(bs);
-  } else {
-    bs.set([0xeb, 0x3c, 0x90]);
-    bs.write('MSDOS5.0', 3, 8, 'latin1');
-    bs.set([0xcd, 0x18, 0xeb, 0xfe], 0x3e);
-  }
-  writeBpb(bs, { geo, layout, label: volumeLabel, volumeId: serial });
-  bs.writeUInt16LE(0xaa55, 510);
-
-  if (bootCode) bootCode.copy(image, 0);
-  const entry = PARTITION_TABLE;
-  image[entry] = 0x80;
-  image.set(chs(PARTITION_START, geo), entry + 1);
-  image[entry + 4] = 0x06;
-  image.set(chs(geo.totalSectors - 1, geo), entry + 5);
-  image.writeUInt32LE(PARTITION_START, entry + 8);
-  image.writeUInt32LE(layout.partitionSectors, entry + 12);
-  image.writeUInt16LE(0xaa55, 510);
-
-  return {
-    image,
-    skipped,
-    stats: {
-      totalSectors: geo.totalSectors,
-      partitionSectors: layout.partitionSectors,
-      clusterCount,
-      sectorsPerFat,
-      sectorsPerCluster: layout.sectorsPerCluster,
-      usedClusters: used,
-      freeClusters: clusterCount - used,
-    },
-  };
-}
-
 function writeFloppyBpb(bs, { label, volumeId }) {
   bs.write('MSDOS5.0', 3, 8, 'latin1');
   bs.writeUInt16LE(SECTOR, 0x0b);
@@ -689,18 +418,21 @@ function writeFloppyBpb(bs, { label, volumeId }) {
 /**
  * Builds a raw 1,474,560-byte FAT12 floppy with no MBR: 1 reserved sector, 2 FATs of 9 sectors, a
  * 224-entry root, 1 sector per cluster (data clusters 2-2848), media 0xF0, 18 sectors per track and
- * 2 heads. Output is byte-for-byte reproducible for the same input. Paths and file options are as
- * for `buildImage`; paths that are not valid 8.3 names are an error.
+ * 2 heads. Output is byte-for-byte reproducible for the same input. Paths that are not valid 8.3
+ * names are an error.
  *
  * @param {object} options
  * @param {{path: string, bytes?: Buffer, read?: () => Buffer, size?: number}[]} [options.files]
+ *   Files by 8.3 path (`/` or `` separators). `read` is called once. Give `size` with `read` to let
+ *   a volume overflow be caught before any file is read; `read` must then return exactly that many
+ *   bytes. Without it the overflow is caught as soon as the running total exceeds the volume.
  * @param {string[]} [options.dirs] Extra (possibly empty) directories to create.
  * @param {string} [options.label] Volume label, up to 11 characters.
  * @param {number} [options.volumeId] Volume serial number; derived from the label when omitted.
  * @param {Date} [options.date] Timestamp for every entry; defaults to 1996-01-01 12:00:00.
  * @param {Buffer} [options.bootSectorTemplate] A 512-byte boot sector whose code is kept; only
  *   its BPB area (bytes 0x03-0x3D) is replaced. Without one the code is a bare `INT 18h`.
- * @returns {{image: Buffer, skipped: string[], stats: object}}
+ * @returns {{image: Buffer, stats: object}}
  * @throws {Error} when the contents do not fit
  */
 export function buildFloppy(options = {}) {
@@ -722,7 +454,7 @@ export function buildFloppy(options = {}) {
   const clusterCount = FLOPPY_SECTORS - dataStart;
 
   const tree = loadTree({
-    files, dirs, bootFiles: [], onInvalid: 'error', volumeLabel, clusterBytes: SECTOR, clusterCount,
+    files, dirs, volumeLabel, clusterBytes: SECTOR, clusterCount,
     rootEntries: FLOPPY_ROOT_ENTRIES, fatName: 'FAT12',
   });
 
@@ -762,7 +494,6 @@ export function buildFloppy(options = {}) {
 
   return {
     image,
-    skipped: tree.skipped,
     stats: {
       totalSectors: FLOPPY_SECTORS,
       clusterCount,
@@ -776,25 +507,6 @@ export function buildFloppy(options = {}) {
 
 // ---------------------------------------------------------------------------------------------
 // Reading
-
-function parseMbr(buf) {
-  if (buf.length < SECTOR) throw new Error('Image is smaller than one sector');
-  if (buf.readUInt16LE(510) !== 0xaa55) throw new Error('MBR signature 0x55AA not found');
-  const partitions = [];
-  for (let index = 0; index < 4; index++) {
-    const at = PARTITION_TABLE + index * 16;
-    const type = buf[at + 4];
-    if (type === 0) continue;
-    partitions.push({
-      index,
-      active: buf[at] === 0x80,
-      type,
-      startLba: buf.readUInt32LE(at + 8),
-      sectors: buf.readUInt32LE(at + 12),
-    });
-  }
-  return { bootCode: Buffer.from(buf.subarray(0, BOOT_CODE_SIZE)), partitions };
-}
 
 function parseBpb(bs) {
   const totalSectors16 = bs.readUInt16LE(0x13);
@@ -819,42 +531,11 @@ function parseBpb(bs) {
 }
 
 /**
- * Whether `buf` is a partitionless volume (a floppy): sector 0 is a boot sector that starts with a
- * jump, ends in 0x55AA, has a plausible BPB, and no MBR partition entry that fits in the image.
+ * Locates the FAT12 floppy volume in `buf` and validates its BPB; throws a clear error otherwise.
  */
-function looksLikeFloppy(buf) {
-  if (buf.length < SECTOR || (buf[0] !== 0xeb && buf[0] !== 0xe9) || buf.readUInt16LE(510) !== 0xaa55) return false;
-  const bpb = parseBpb(buf.subarray(0, SECTOR));
-  const plausible = bpb.bytesPerSector === SECTOR && isPowerOfTwo(bpb.sectorsPerCluster) &&
-    bpb.sectorsPerCluster <= 128 && bpb.reservedSectors > 0 && bpb.fatCount > 0 && bpb.rootEntries > 0 &&
-    bpb.sectorsPerFat > 0 && bpb.totalSectors > 0;
-  if (!plausible) return false;
-  const fits = (p) => p.sectors > 0 && p.startLba > 0 && (p.startLba + p.sectors) * SECTOR <= buf.length;
-  return !parseMbr(buf).partitions.some(fits);
-}
-
-/**
- * Locates the FAT volume in `buf` (a FAT16 partition, or the whole image when it is a FAT12
- * floppy) and validates its BPB; throws a clear error otherwise.
- */
-function openVolume(buf, partitionIndex) {
-  const floppy = partitionIndex === 0 && looksLikeFloppy(buf);
-  let mbr = null;
-  let entry;
-  if (floppy) {
-    entry = { index: 0, active: false, type: 0, startLba: 0, sectors: parseBpb(buf.subarray(0, SECTOR)).totalSectors };
-  } else {
-    mbr = parseMbr(buf);
-    entry = mbr.partitions.find((p) => p.index === partitionIndex);
-    if (!entry) throw new Error(`Partition ${partitionIndex} is not defined in the MBR`);
-    if (!FAT16_TYPES.has(entry.type)) {
-      throw new Error(`Partition ${partitionIndex} has type ${hex(entry.type)}: unsupported ` +
-        '(only FAT16 types 0x04, 0x06 and 0x0E can be read)');
-    }
-  }
-  const partitionOffset = entry.startLba * SECTOR;
-  if (partitionOffset + SECTOR > buf.length) throw new Error('Image ends before the partition boot sector');
-  const bootSector = Buffer.from(buf.subarray(partitionOffset, partitionOffset + SECTOR));
+function openVolume(buf) {
+  if (buf.length < SECTOR) throw new Error('Image is smaller than one sector');
+  const bootSector = Buffer.from(buf.subarray(0, SECTOR));
   const bpb = parseBpb(bootSector);
 
   if (bpb.bytesPerSector !== SECTOR) {
@@ -873,35 +554,25 @@ function openVolume(buf, partitionIndex) {
   const firstData = bpb.reservedSectors + bpb.fatCount * bpb.sectorsPerFat + rootSectors;
   if (bpb.totalSectors <= firstData) throw new Error('Invalid BPB: total sectors do not cover the FAT and root directory');
   const clusterCount = Math.floor((bpb.totalSectors - firstData) / bpb.sectorsPerCluster);
-  const fat12 = clusterCount < MIN_CLUSTERS;
-  if (fat12 && !floppy) {
-    throw new Error(`Unsupported file system: ${clusterCount} clusters means FAT12, which is not supported in a partition`);
+  if (clusterCount >= MIN_FAT16_CLUSTERS) {
+    throw new Error(`Unsupported file system: ${clusterCount} clusters is not FAT12; only FAT12 floppies are supported`);
   }
-  if (!fat12 && floppy) {
-    throw new Error(`Unsupported file system: a partitionless volume with ${clusterCount} clusters; only FAT12 floppies are supported`);
-  }
-  if (clusterCount > MAX_CLUSTERS) {
-    throw new Error(`Unsupported file system: ${clusterCount} clusters means FAT32, which is not supported`);
-  }
-  const fatEntries = fat12 ? Math.floor((bpb.sectorsPerFat * SECTOR * 2) / 3) : bpb.sectorsPerFat * (SECTOR / 2);
+  const fatEntries = Math.floor((bpb.sectorsPerFat * SECTOR * 2) / 3);
   if (fatEntries < clusterCount + 2) {
     throw new Error(`Invalid BPB: a ${bpb.sectorsPerFat}-sector FAT cannot cover ${clusterCount} clusters`);
   }
-  if (partitionOffset + bpb.totalSectors * SECTOR > buf.length) {
+  if (bpb.totalSectors * SECTOR > buf.length) {
     throw new Error('Image is truncated: the file system extends past the end of the data');
   }
 
-  const fatOffset = partitionOffset + bpb.reservedSectors * SECTOR;
+  const fatOffset = bpb.reservedSectors * SECTOR;
   const rootOffset = fatOffset + bpb.fatCount * bpb.sectorsPerFat * SECTOR;
   const dataOffset = rootOffset + rootSectors * SECTOR;
   const clusterBytes = bpb.sectorsPerCluster * SECTOR;
   return {
     buf,
-    mbr,
-    entry,
     bootSector,
     bpb,
-    partitionOffset,
     fatOffset,
     rootOffset,
     rootBytes: rootSectors * SECTOR,
@@ -909,15 +580,12 @@ function openVolume(buf, partitionIndex) {
     clusterBytes,
     clusterCount,
     maxCluster: clusterCount + 1,
-    fatBits: fat12 ? 12 : 16,
-    eocMin: fat12 ? FAT12_EOC_MIN : FAT_EOC_MIN,
-    badCluster: fat12 ? FAT12_BAD : FAT_BAD,
-    fatEntry: fat12
-      ? (cluster) => {
-        const word = buf.readUInt16LE(fatOffset + ((cluster * 3) >> 1));
-        return cluster & 1 ? word >> 4 : word & 0xfff;
-      }
-      : (cluster) => buf.readUInt16LE(fatOffset + cluster * 2),
+    eocMin: FAT12_EOC_MIN,
+    badCluster: FAT12_BAD,
+    fatEntry: (cluster) => {
+      const word = buf.readUInt16LE(fatOffset + ((cluster * 3) >> 1));
+      return cluster & 1 ? word >> 4 : word & 0xfff;
+    },
     clusterOffset: (cluster) => dataOffset + (cluster - 2) * clusterBytes,
   };
 }
@@ -999,18 +667,14 @@ function validDateWord(word) {
 }
 
 /**
- * Reads a FAT16 disk image (an MBR with a FAT16 partition of type 0x04, 0x06 or 0x0E and any
- * cluster size) or a partitionless FAT12 floppy image. Long-file-name entries and deleted entries
- * are skipped.
+ * Reads a partitionless FAT12 floppy image. Long-file-name entries and deleted entries are skipped.
  *
- * @param {Buffer} buf The whole disk image.
- * @param {{partition?: number}} [options] MBR slot (0-3) of the partition to open.
- * @returns {object} `mbr` (null for a floppy), `partitionOffset`, `bootSector`, `bpb` (its `label` and `fsType` have
- *   trailing spaces trimmed), plus `list()`, `readFile(path)` and `exists(path)`; paths use `/` or
+ * @param {Buffer} buf The whole floppy image.
+ * @returns {object} `bootSector`, `bpb` (its `label` and `fsType` have trailing spaces trimmed), plus `list()`, `readFile(path)` and `exists(path)`; paths use `/` or
  *   `\` and ignore case.
  */
-export function readImage(buf, { partition = 0 } = {}) {
-  const vol = openVolume(asBuffer(buf, 'image'), partition);
+export function readImage(buf) {
+  const vol = openVolume(asBuffer(buf, 'image'));
   const root = { name: '', isDir: true, cluster: 0, children: null };
 
   const childrenOf = (dir, path) => {
@@ -1042,8 +706,6 @@ export function readImage(buf, { partition = 0 } = {}) {
   };
 
   return {
-    mbr: vol.mbr,
-    partitionOffset: vol.partitionOffset,
     bootSector: vol.bootSector,
     bpb: vol.bpb,
 
@@ -1094,13 +756,13 @@ export function readImage(buf, { partition = 0 } = {}) {
 // Checking
 
 /**
- * A small fsck for the first partition of an image, or for a partitionless FAT12 floppy: signatures, BPB sanity, identical FATs,
+ * A small fsck for a partitionless FAT12 floppy image: signatures, BPB sanity, identical FATs,
  * FAT[0]/FAT[1], every chain in range with no loops or cross-links, chain length matching file
  * size, correct `.` and `..` entries, no duplicate names in a directory, no directory with a
  * non-zero size, valid month and day in every timestamp (an unset zero date is fine), and no lost
  * clusters. Never throws on a damaged image.
  *
- * @param {Buffer} buf The whole disk image.
+ * @param {Buffer} buf The whole floppy image.
  * @returns {{ok: boolean, errors: string[]}}
  */
 export function checkImage(buf) {
@@ -1117,27 +779,15 @@ export function checkImage(buf) {
 
   let vol;
   try {
-    const image = asBuffer(buf, 'image');
-    if (looksLikeFloppy(image)) {
-      vol = openVolume(image, 0);
-    } else {
-      const [first] = parseMbr(image).partitions;
-      if (!first) throw new Error('MBR has no partitions');
-      vol = openVolume(image, first.index);
-    }
+    vol = openVolume(asBuffer(buf, 'image'));
   } catch (err) {
     report(err.message);
     return finish();
   }
-  const { bpb, entry } = vol;
+  const { bpb } = vol;
 
-  if (vol.bootSector.readUInt16LE(510) !== 0xaa55) report('Partition boot sector signature 0x55AA not found');
-  if (bpb.hiddenSectors !== entry.startLba) {
-    report(`BPB hidden sectors (${bpb.hiddenSectors}) differ from the partition start LBA (${entry.startLba})`);
-  }
-  if (bpb.totalSectors > entry.sectors) {
-    report(`BPB total sectors (${bpb.totalSectors}) exceed the partition size (${entry.sectors})`);
-  }
+  if (vol.bootSector.readUInt16LE(510) !== 0xaa55) report('Boot sector signature 0x55AA not found');
+  if (bpb.hiddenSectors !== 0) report(`BPB hidden sectors (${bpb.hiddenSectors}) must be 0 on a floppy`);
 
   const fatBytes = bpb.sectorsPerFat * SECTOR;
   const fatCopy = (n) => vol.buf.subarray(vol.fatOffset + n * fatBytes, vol.fatOffset + (n + 1) * fatBytes);
@@ -1150,7 +800,7 @@ export function checkImage(buf) {
       report(`FAT ${n + 1} differs from FAT 1 (first difference at FAT entry ${at >> 1})`);
     }
   }
-  const fatMask = vol.fatBits === 12 ? 0xfff : 0xffff;
+  const fatMask = 0xfff;
   const media0 = (fatMask & ~0xff) | bpb.media;
   if (vol.fatEntry(0) !== media0) {
     report(`FAT[0] is ${hex(vol.fatEntry(0), 4)}; expected ${hex(media0, 4)} (media byte ${hex(bpb.media)})`);
