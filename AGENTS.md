@@ -18,6 +18,7 @@ synthesizer. Today the repo holds its dev CLI, `synblast`. Plans and status live
 | `env/` | The pinned tool manifest: the definition of the dev environment | [env/AGENTS.md](env/AGENTS.md) |
 | `release/` | The package's hand-made files (`README.TXT`) | [release/AGENTS.md](release/AGENTS.md) |
 | `site/` | The product page: plain HTML, CSS and JS, built into `build/site/` | [site/AGENTS.md](site/AGENTS.md) |
+| `.github/` | The CI, release and Pages workflows, the PR template and the issue templates | [ci.yml](.github/workflows/ci.yml) |
 | `.claude/skills/` | Agent skills: `update-site` edits and previews the page and remakes the wordmark images | [update-site](.claude/skills/update-site/SKILL.md) |
 | `build/` | Build output (ignored) | — |
 
@@ -78,6 +79,7 @@ placeholder for now. [src/AGENTS.md](src/AGENTS.md) holds the build rules and
 
 - `synblast test run --suite tools` runs the CLI's `node --test` suites in `tools/test/`.
 - Tests build their own fixtures in a temp folder; no binary fixtures are committed.
+- CI runs on every PR as `tools (windows-latest)`, `tools (ubuntu-latest)` and `tools (macos-latest)`, the three checks the `main` ruleset requires. Each runs `env check`, `version check`, the tools suite, `tool fetch open-watcom`, `build run`, `release create --skip-build`, `site create --offline` with `site check`, and `repo check --strict`. Ubuntu also runs `fsck.fat` on the floppy image.
 
 ## 8. Commits & PRs
 
