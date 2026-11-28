@@ -19,7 +19,7 @@ workflow marks the release as one. The first version past `0.0.x` publishes as a
 
 ## 2. The automatic checks
 
-The same commands CI runs:
+The checks CI and the release workflow run:
 
 1. `synblast env check`
 2. `synblast version check`, and `synblast version check --release` once the entry is dated

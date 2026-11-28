@@ -14,7 +14,7 @@
   `release create` fails listing every line that breaks them.
 - `@VERSION@` is the only placeholder and appears only in `README.TXT`'s title;
   `release create` refuses one anywhere else.
-- Once `docs/guide/getting-started.md` exists, `README.TXT` mirrors it: change them together.
+- `README.TXT` mirrors `docs/guide/getting-started.md`: change them together.
 
 ## Pitfalls
 

@@ -9,6 +9,8 @@ The page is plain HTML, CSS and JS in `site/` ([site/AGENTS.md](../../../site/AG
 loop for changing it fast and seeing every width before a commit. The bar is the page as it stands: every change looks
 as finished as the rest of it ([references/design.md](references/design.md)).
 
+A release checks and republishes this page too: [docs/lab/releasing.md](../../../docs/lab/releasing.md).
+
 ## The loop
 
 1. **Serve it.** Start the dev server in the background and leave it running:

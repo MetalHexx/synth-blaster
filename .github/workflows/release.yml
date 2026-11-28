@@ -56,7 +56,8 @@ jobs:
           assets=$(gh release view "$tag" --json assets --jq '.assets[].name' 2>/dev/null || true)
           if git rev-parse -q --verify "refs/tags/$tag" >/dev/null \
             && grep -qFx "synth-blaster-$version.zip" <<<"$assets" \
-            && grep -qFx "synth-blaster-$version-floppy.img" <<<"$assets"; then
+            && grep -qFx "synth-blaster-$version-floppy.img" <<<"$assets" \
+            && grep -qFx "SHA256SUMS.txt" <<<"$assets"; then
             echo "$tag is already released."
             echo "release=false" >> "$GITHUB_OUTPUT"
             exit 0

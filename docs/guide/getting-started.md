@@ -1,14 +1,15 @@
 # Getting started
 
-SYNTH-BLASTER is a DOS program for Sound Blaster cards. The first pre-release is a placeholder: it
-makes no sound. `SYNBLAST.EXE` prints its name and version and exits, which proves that the program
-builds, packages and runs on a DOS machine.
+SYNTH-BLASTER is a program for Sound Blaster cards that runs on DOS, the command-line operating
+system of early PCs. The first pre-release is a placeholder: it makes no sound. `SYNBLAST.EXE`
+prints its name and version and exits, which proves that the program builds, packages and runs on a
+DOS machine.
 
 ## What you need
 
 | You need | Why |
 |---|---|
-| A DOS PC, or a DOS emulator | The program is a real-mode DOS program |
+| A DOS PC, or a DOS emulator (software that imitates one) | The program is a real-mode DOS program |
 | A 386 or better | The program's code is built for a 386 |
 
 ## Download it
@@ -18,7 +19,7 @@ Open [Releases](https://github.com/MetalHexx/synth-blaster/releases) and take on
 | File | What it is |
 |---|---|
 | `synth-blaster-X.Y.Z.zip` | The package: `SYNBLAST.EXE`, `README.TXT` and `CHANGES.TXT` |
-| `synth-blaster-X.Y.Z-floppy.img` | The same files on a 1.44 MB floppy disk image |
+| `synth-blaster-X.Y.Z-floppy.img` | The same files on a 1.44 MB floppy disk image (a whole disk saved as one file) |
 
 Pre-releases are marked as such on that page. `SHA256SUMS.txt` lists the checksum of both files: to
 check a download on Windows, run `certutil -hashfile <file> SHA256` and compare the result. On Linux or macOS, run

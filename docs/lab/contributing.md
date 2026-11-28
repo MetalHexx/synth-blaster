@@ -56,8 +56,8 @@ description.
 
 ## Rules that keep the repo safe to publish
 
-- **No payloads.** No DOS disk images, ROMs, emulator binaries, game files, disk images or
-  archives. `synblast repo check` scans the tree, the index and your commits, and CI runs it too.
+- **No payloads.** No DOS disk images, ROMs, emulator binaries, disk images or archives.
+  `synblast repo check` scans the tree, the index and your commits, and CI runs it too.
 - **Zero npm dependencies.** The tooling is Node 22+ built-ins only.
 - **Ask before adding a dependency.** A new library, tool or download needs the maintainer's OK
   first, and the PR says why: what it does, why the code can't do without it, and what else was

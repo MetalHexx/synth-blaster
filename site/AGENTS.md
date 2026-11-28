@@ -14,7 +14,7 @@
 
 `synblast site create` copies this folder to `build/site/` (never committed) and stamps the newest
 release, pre-releases included, between `<!-- release:start -->` and `<!-- release:end -->`. The
-Pages workflow deploys that build.
+Pages workflow deploys that build; [releasing](../docs/lab/releasing.md) covers the live check.
 
 ## Rules
 
