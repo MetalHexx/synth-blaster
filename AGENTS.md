@@ -5,9 +5,10 @@
 
 ## 1. Overview
 
-SYNTH-BLASTER is becoming a DOS program that plays a Sound Blaster's real OPL3 as an FM
-synthesizer. Today the repo holds its dev CLI, `synblast`. Plans and status live in the
-[roadmap](docs/roadmap.md).
+What exists: the first pre-release, a placeholder `SYNBLAST.EXE` that prints its name and version;
+the dev CLI, `synblast`; the build with the pinned Open Watcom; and the release path, from the
+package to the GitHub pre-release and the product page. SYNTH-BLASTER is becoming a DOS program
+that plays a Sound Blaster's real OPL3 as an FM synthesizer: see the [roadmap](docs/roadmap.md).
 
 ## 2. Repo map
 
@@ -18,9 +19,15 @@ synthesizer. Today the repo holds its dev CLI, `synblast`. Plans and status live
 | `env/` | The pinned tool manifest: the definition of the dev environment | [env/AGENTS.md](env/AGENTS.md) |
 | `release/` | The package's hand-made files (`README.TXT`) | [release/AGENTS.md](release/AGENTS.md) |
 | `site/` | The product page: plain HTML, CSS and JS, built into `build/site/` | [site/AGENTS.md](site/AGENTS.md) |
+| `docs/` | The guide, the lab docs, the roadmap and the images | [docs/AGENTS.md](docs/AGENTS.md) |
 | `.github/` | The CI, release and Pages workflows, the PR template and the issue templates | [ci.yml](.github/workflows/ci.yml) |
-| `.claude/skills/` | Agent skills: `update-site` edits and previews the page and remakes the wordmark images | [update-site](.claude/skills/update-site/SKILL.md) |
+| `.claude/skills/` | Agent skills (below) | [synblast-dev](.claude/skills/synblast-dev/SKILL.md) |
 | `build/` | Build output (ignored) | — |
+
+Skills: [`synblast-dev`](.claude/skills/synblast-dev/SKILL.md) drives the CLI: environment, tools, the build, tests,
+adding a command · [`update-docs`](.claude/skills/update-docs/SKILL.md) keeps the docs true before a commit ·
+[`release`](.claude/skills/release/SKILL.md) cuts a release · [`update-site`](.claude/skills/update-site/SKILL.md)
+edits and previews the page and remakes the wordmark images.
 
 ## 3. Orient fast
 
@@ -56,9 +63,18 @@ The environment lives **outside the repo**, in `~/.synblast` (override with `SYN
 
 ## 5. Architecture
 
-The dev loop: edit `src/`, run `synblast build run`, then run `SYNBLAST` in DOS. The program is a
-placeholder for now. [src/AGENTS.md](src/AGENTS.md) holds the build rules and
-[tools/AGENTS.md](tools/AGENTS.md) covers how the CLI is put together.
+The dev loop: edit `src/`, run `synblast build run`, then run `SYNBLAST` in DOS. The release path:
+
+```mermaid
+flowchart LR
+  src["src/"] --> build["synblast build run"] --> pkg["synblast release create"]
+  pkg --> rel["release.yml"] --> gh["GitHub pre-release"]
+  rel --> pages["pages.yml"] --> site["product page"]
+```
+
+`release.yml` runs on `main`, tags the version and publishes the package; `pages.yml` runs after it and
+stamps the newest release into the page built from `site/`. [src/AGENTS.md](src/AGENTS.md) holds the
+build rules and [tools/AGENTS.md](tools/AGENTS.md) covers how the CLI is put together.
 
 ## 6. Hard rules
 
@@ -104,7 +120,7 @@ Each doc has one job. When two docs need the same fact, one owns it and the othe
 | `README.md` | The front door: a short undated vision, the pre-release status, what the current release is, what you need, how to get it, and the docs index |
 | `docs/guide/` | The guide, for a DOS user with no dev tools: getting started and using it |
 | `docs/architecture/` | How it works, for the curious; its first page comes when there is a design to describe |
-| `docs/roadmap.md` | Where SYNTH-BLASTER is headed: now, ideas, and how to help |
+| `docs/roadmap.md` | Where SYNTH-BLASTER is headed: now, next, and how to help |
 | `docs/lab/` | For contributors: setup, contributing and releasing |
 | `CHANGELOG.md` | Changes players notice |
 | Folder `AGENTS.md` | That folder's rules and pitfalls |

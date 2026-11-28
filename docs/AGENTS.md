@@ -1,0 +1,52 @@
+# docs
+
+> Docs for people, in three levels: the DOS user's guide, how it works, and the lab for contributors.
+
+## What's here
+
+| Path | Level | Role |
+|---|---|---|
+| `guide/getting-started.md` | Guide | What the pre-release is, downloading it, running it from the zip or the floppy image. `release/README.TXT` mirrors it |
+| `lab/setup.md` | Lab | Clone to a built `SYNBLAST.EXE`, the home folder, the Verified-on table |
+| `lab/contributing.md` | Lab | Workflow and checks, commits, PR and payload rules |
+| `lab/releasing.md` | Lab | The release procedure and the checks by a person. The `release` skill cites its sections by number |
+| `roadmap.md` | — | Where SYNTH-BLASTER is headed, and how to help. The only page with plans |
+| `images/` | — | Pictures. `synth-blaster-logo.png` is the README's wordmark |
+
+`architecture/` does not exist yet: its first page comes when there is a design to describe.
+
+## Rules
+
+**Who reads these docs, and how we write for them.**
+- **Guide:** a DOS user who is a little technical, as every DOS user was, with no dev tools. Teach what
+  they would not know: whole examples, what each step should show, how to undo.
+- **Architecture:** the curious. Technical and exact: the design and its measured cost.
+- **Lab:** contributors. Commands, the `synblast` CLI, the build.
+- **The voice:** concise and high signal. Steps first; tables and code blocks over prose; no filler;
+  link, never repeat. Never paper over what a newcomer can't know: show the real command, not "turn
+  that feature off". Complete but lean: a cold reader needs nothing else, and reads nothing extra. Each page at one level.
+
+**Guide pages:**
+- Explain each term on first use, in a few words: DOS, an emulator, a floppy image.
+- Every step is a command to copy, then what you should see.
+- No `synblast` CLI, Node or repo; architecture only as "want to know why?". Verified facts only.
+
+**Everywhere:** style and budgets are in the root [AGENTS.md](../AGENTS.md) "Writing docs". A new
+page gets a row here, and a line in its level's group of the [README](../README.md)'s index.
+
+## Pitfalls
+
+- `guide/getting-started.md` and `release/README.TXT` hold the same steps and file list. Change both.
+- No version number in a doc: `synblast version check` rejects one. Write `X.Y.Z`.
+- Host-specific lab steps (Windows, Linux, macOS) drift fastest. Mark anything not verified.
+- A release link goes to `/releases`, never GitHub's latest-release link: that one skips pre-releases.
+
+## Run / test
+
+```sh
+synblast version check
+```
+
+## Related
+
+- [../README.md](../README.md) · [../AGENTS.md](../AGENTS.md)
