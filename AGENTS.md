@@ -17,6 +17,8 @@ synthesizer. Today the repo holds its dev CLI, `synblast`. Plans and status live
 | `src/` | The DOS program's C source and `targets.json` | [src/AGENTS.md](src/AGENTS.md) |
 | `env/` | The pinned tool manifest: the definition of the dev environment | [env/AGENTS.md](env/AGENTS.md) |
 | `release/` | The package's hand-made files (`README.TXT`) | [release/AGENTS.md](release/AGENTS.md) |
+| `site/` | The product page: plain HTML, CSS and JS, built into `build/site/` | [site/AGENTS.md](site/AGENTS.md) |
+| `.claude/skills/` | Agent skills: `update-site` edits and previews the page and remakes the wordmark images | [update-site](.claude/skills/update-site/SKILL.md) |
 | `build/` | Build output (ignored) | — |
 
 ## 3. Orient fast
