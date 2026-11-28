@@ -1,0 +1,6 @@
+blank_issues_enabled: true
+# Discord is hidden for now. Uncomment to show the contact link again.
+# contact_links:
+#   - name: Chat on Discord
+#     url: https://discord.gg/4wkPZnCfz
+#     about: Questions, setup help, and ideas for SYNTH-BLASTER or other DOS sound projects

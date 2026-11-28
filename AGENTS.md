@@ -1,0 +1,184 @@
+# AGENTS.md
+
+> Orientation for AI agents and human contributors. Read this first; each folder's own
+> `AGENTS.md` holds the detail for that folder.
+
+## 1. Overview
+
+What exists: the first pre-release, a placeholder `SYNBLAST.EXE` that prints its name and version;
+the dev CLI, `synblast`; the build with the pinned Open Watcom; and the release path, from the
+package to the GitHub pre-release and the product page. SYNTH-BLASTER is becoming a DOS program
+that plays a Sound Blaster's real OPL3 as an FM synthesizer: see the [roadmap](docs/roadmap.md).
+
+## 2. Repo map
+
+| Folder | What it holds | Guide |
+|---|---|---|
+| `tools/` | The `synblast` CLI, its libraries and its unit tests | [tools/AGENTS.md](tools/AGENTS.md) |
+| `src/` | The DOS program's C source and `targets.json` | [src/AGENTS.md](src/AGENTS.md) |
+| `env/` | The pinned tool manifest: the definition of the dev environment | [env/AGENTS.md](env/AGENTS.md) |
+| `release/` | The package's hand-made files (`README.TXT`) | [release/AGENTS.md](release/AGENTS.md) |
+| `site/` | The product page: plain HTML, CSS and JS, built into `build/site/` | [site/AGENTS.md](site/AGENTS.md) |
+| `docs/` | The guide, the lab docs, the roadmap and the images | [docs/AGENTS.md](docs/AGENTS.md) |
+| `.github/` | The CI, release and Pages workflows, the PR template and the issue templates | [ci.yml](.github/workflows/ci.yml) |
+| `.claude/skills/` | Agent skills (below) | [synblast-dev](.claude/skills/synblast-dev/SKILL.md) |
+| `build/` | Build output (ignored) | — |
+
+Skills: [`synblast-dev`](.claude/skills/synblast-dev/SKILL.md) drives the CLI: environment, tools, the build, tests,
+adding a command · [`update-docs`](.claude/skills/update-docs/SKILL.md) keeps the docs true before a commit ·
+[`release`](.claude/skills/release/SKILL.md) cuts a release · [`update-site`](.claude/skills/update-site/SKILL.md)
+edits and previews the page and remakes the wordmark images.
+
+## 3. Orient fast
+
+```sh
+node tools/synblast.mjs                # list nouns
+node tools/synblast.mjs <noun> --help  # verbs for a noun
+node tools/synblast.mjs env check      # is this host ready?
+```
+
+The environment lives **outside the repo**, in `~/.synblast` (override with `SYNBLAST_HOME` or
+`--home`). `npm link` puts `synblast` on your PATH.
+
+## 4. Commands
+
+| Task | Command |
+|---|---|
+| Check the host and the fetched tools | `synblast env check` |
+| List the pinned tools | `synblast tool list` |
+| Fetch the pinned Open Watcom | `synblast tool fetch open-watcom` |
+| Re-check a fetched tool's files | `synblast tool verify` |
+| Compile `build/SYNBLAST.EXE` | `synblast build run` (`npm run build`) |
+| Delete `build/` | `synblast build clean` |
+| Package the release into `build/release/` | `synblast release create` (`--skip-build` packages the current `build/`) |
+| Show the version and its changelog state | `synblast version show` |
+| Check the version in every place agrees | `synblast version check` (`--release`, `--tag vX.Y.Z`) |
+| Date `[Unreleased]` as a new version | `synblast version bump <major\|minor\|patch\|X.Y.Z>` |
+| Unit tests | `synblast test run --suite tools` (`npm test`) |
+| List the test suites | `synblast test list` |
+| Preview the product page at `http://127.0.0.1:8087/synth-blaster/` | `synblast site run` (`npm run site`; `--port <n>`, `--offline`) |
+| Build the product page into `build/site/` | `synblast site create` (`--offline` skips the release stamp) |
+| Check the built page | `synblast site check` |
+| Payload guard | `synblast repo check` (`npm run check`) |
+
+## 5. Architecture
+
+The dev loop: edit `src/`, run `synblast build run`, then run `SYNBLAST` in DOS. The release path:
+
+```mermaid
+flowchart LR
+  src["src/"] --> build["synblast build run"] --> pkg["synblast release create"]
+  pkg --> rel["release.yml"] --> gh["GitHub pre-release"]
+  rel --> pages["pages.yml"] --> site["product page"]
+```
+
+`release.yml` runs on `main`, tags the version and publishes the package; `pages.yml` runs after it and
+stamps the newest release into the page built from `site/`. [src/AGENTS.md](src/AGENTS.md) holds the
+build rules and [tools/AGENTS.md](tools/AGENTS.md) covers how the CLI is put together.
+
+## 6. Hard rules
+
+- **The CPU and mode boundary.** A real-mode DOS program built with Open Watcom, with a 386 as its
+  floor.
+- **Pinned compilers.** The program builds with the pinned compilers, never whatever is on the host.
+- **No payloads.** Never commit DOS images, ROMs, emulator binaries, disk images or archives.
+  `synblast repo check` enforces this, and CI runs it.
+- **DOS text files are CRLF.** `.BAT`, `.SYS` and `release/*.TXT` (see `.gitattributes`).
+- **Names on the DOS side are 8.3 and uppercase.**
+- **Zero npm dependencies.** Tooling is Node ≥ 22 built-ins only.
+- **Ask before adding a dependency.** Never install or add a library, tool, download or other
+  external dependency without asking the operator first.
+- **Cross-platform.** Windows, Linux and macOS. Use `path.join` and no shell.
+- **Pin every download** in `env/manifest.json` with its SHA-256.
+
+## 7. Testing
+
+- `synblast test run --suite tools` runs the CLI's `node --test` suites in `tools/test/`.
+- Tests build their own fixtures in a temp folder; no binary fixtures are committed.
+- CI runs on every PR as `tools (windows-latest)`, `tools (ubuntu-latest)` and `tools (macos-latest)`, the three checks the `main` ruleset requires. Each runs `env check`, `version check`, the tools suite, `tool fetch open-watcom`, `build run`, `release create --skip-build`, `site create --offline` with `site check`, and `repo check --strict`. Ubuntu also runs `fsck.fat` on the floppy image.
+
+## 8. Commits & PRs
+
+- Conventional Commits, scoped by area (`tools`, `src`, `release`, `env`, `docs`, `site`, `ci`),
+  for example `feat(tools): add test list`.
+- **Never** write `Co-Authored-By` or any other agent attribution trailer on a commit or PR.
+- PRs target `main`, open as drafts, and are squash-merged. The ruleset allows squash only.
+- `AGENTS.md`, docs and [CHANGELOG.md](CHANGELOG.md) change in the same PR as the code.
+
+## 9. Security
+
+- Downloads are verified against their pinned SHA-256 before use. Extraction rejects any path that
+  escapes the target folder.
+- No secrets, tokens or personal paths in the repo.
+
+## 10. Writing docs
+
+Each doc has one job. When two docs need the same fact, one owns it and the others link to it.
+
+| Doc | Job |
+|---|---|
+| `README.md` | The front door: a short undated vision, the pre-release status, what the current release is, what you need, how to get it, and the docs index |
+| `docs/guide/` | The guide, for a DOS user with no dev tools: getting started and using it |
+| `docs/architecture/` | How it works, for the curious; its first page comes when there is a design to describe |
+| `docs/roadmap.md` | Where SYNTH-BLASTER is headed: now, next, and how to help |
+| `docs/lab/` | For contributors: setup, contributing and releasing |
+| `CHANGELOG.md` | Changes players notice |
+| Folder `AGENTS.md` | That folder's rules and pitfalls |
+| CLI help | The source of truth for commands and options (`synblast <noun> <verb> --help`) |
+
+**Budgets.** Hold altitude and length. Over budget means compress, link out, or, only for a subfolder
+with its own invariants, split into a nested `AGENTS.md`. Never raise a budget.
+
+| Doc | Altitude | Budget |
+|---|---|---|
+| Folder `AGENTS.md` | Intent, invariants, pitfalls, how to run. Never a code walkthrough | ≤ 60 lines |
+| Root `AGENTS.md` | Map, commands, hard rules, doc rules | ≤ 200 lines |
+| `README.md` | Front door | ≤ 150 lines |
+| `docs/**/*.md` | One level per page: guide, architecture or lab ([docs/AGENTS.md](docs/AGENTS.md) says who reads each and how to write for them) | ≤ 250 lines per page |
+| Skill `SKILL.md` · skill reference | Routing and procedure; points to `AGENTS.md` | ≤ 100 · ≤ 60 lines |
+| `CHANGELOG.md` | Players and features, never the code | One or two lines per bullet |
+
+**Rules:**
+
+- Every tracked, hand-written top-level folder has an `AGENTS.md`, linked from the map in section 2.
+  `.claude/`, `.github/` and `build/` are exempt.
+- Every folder `AGENTS.md` uses the template below, in that order.
+- Scannable and high signal: tables, short bullets, commands you can copy.
+- Write only what the code can't tell you: intent, invariants, pitfalls, how to run.
+- Link, don't copy. Commands, options and paths match the code.
+- Rewrite in place, and delete lines that stopped being true. Never append "Update:" or dated notes;
+  history lives in git and `CHANGELOG.md`.
+- Plans and ideas live only in `docs/roadmap.md`. The README, the root `AGENTS.md` overview and
+  `release/README.TXT` may each carry one short undated sentence on what SYNTH-BLASTER is
+  becoming, plus a status line; the first two link the roadmap. Saying what the current release
+  is, such as "a pre-release placeholder", is a fact, not a plan, and any page may state it. No
+  other doc carries a roadmap or status. No private paths, no references to planning documents, no
+  agent attribution.
+- A nested `AGENTS.md` is allowed only for a subfolder with its own invariants, and its parent
+  links to it.
+
+**`CHANGELOG.md`** follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/): high level and
+player-facing, under `## [Unreleased]` until a release is cut.
+
+**Template:**
+
+```markdown
+# <folder>
+
+> One-line purpose.
+
+## What's here
+| Path | Role |
+
+## Rules
+What must stay true.
+
+## Pitfalls
+Mistakes that did or will bite.
+
+## Run / test
+Folder-specific commands only.
+
+## Related
+Links.
+```

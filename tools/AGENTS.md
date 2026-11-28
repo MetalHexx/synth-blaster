@@ -1,0 +1,59 @@
+# tools
+
+> The `synblast` CLI: one Node entry point that drives the dev environment.
+
+## What's here
+
+| Path | Role |
+|---|---|
+| `synblast.mjs` · `commands/<noun>.mjs` | Entry point (Node 22 guard) · one file per noun (`env tool build test release version repo site`); `commands/index.mjs` fixes the order help lists them in |
+| `lib/cli` | Spec validation, argument parsing, help, the `--json` envelope, `CliError` and `UsageError` |
+| `lib/paths` | Home layout (`~/.synblast`) and repo layout; `NameError` for unsafe folder names |
+| `lib/log` · `lib/fsx` | Output (stdout, stderr, colour, tables) · atomic writes and swaps (use `fsx` to replace a file or folder you built elsewhere; `tool fetch` swaps its own staging folder) |
+| `lib/manifest` · `lib/download` · `lib/zip` | The tool manifest (`resolveTool`, install records) · pinned, SHA-256-checked downloads · zip reading and safe extraction |
+| `lib/run` | `runProcess` (no shell), `resolveBinary` (env override, then the tool manifest), `runTool`, `versionParts` |
+| `commands/build` | `build run` compiles each target in `src/targets.json` into `build/` and writes `build/build.json`; `build clean` deletes `build/`. Exports `readPackageVersion` |
+| `lib/watcom` | `resolveWatcom`, `watcomVersion`, `compileExe`: runs `wcl` with the DOS flags and writes `build/gen/version.h` from the `package.json` version |
+| `lib/fat` · `lib/bootsector` | FAT12 floppy images in pure JS (`buildFloppy`, `checkImage`, `readImage`, `to83`, `toCrlf`) · the floppy's boot sector, carried as bytes (no assembler here; its source is in the file's header comment), code pinned at `0x3E` |
+| `lib/version` · `commands/version` | `package.json` and `CHANGELOG.md` kept in lockstep; `version show` reports `prerelease` (`0.0.x`) for CI |
+| `lib/release` · `commands/release` | `release create` packs `build/SYNBLAST.EXE` and `release/` into the zip, floppy image, `SHA256SUMS.txt`, `release.json` and `NOTES.md` in `build/release/`; fails listing every text-rule problem and a stale EXE banner |
+| `lib/site` · `siteserve` · `sitedev` · `sitecheck` · `commands/site` | The product page: `site create` copies `site/` to `build/site/` and stamps the newest published release (pre-releases included) between the release markers · `site run` serves it at `http://127.0.0.1:8087/synth-blaster/` with live reload, a font trial and a three-width preview at `/synth-blaster/__dev/preview` · `site check` lints the build |
+| `lib/guard` | The payload guard behind `repo check`: extension, size, name and magic-byte rules |
+| `test/` | `*.test.mjs`; shared helpers in `helpers.mjs` (`runSynblast`, `captureStreams`, temp folders) |
+
+## Rules
+
+- **Grammar:** `synblast <noun> <verb> [args] [options]`. Nouns are singular things. Verbs come only from: `list show status
+  check setup create add remove fetch verify run snapshot reset deploy clean bump`. A new verb is added here first, in the same change.
+- Every noun and verb is a **spec object** (name, summary, args, options, run). Help is rendered
+  from it at every level (`synblast`, `synblast <noun>`, `synblast <noun> <verb> --help`), never by hand.
+- Global options (`--json`, `--home <path>`, `--verbose`, `-h/--help`, `--version`) go anywhere;
+  a verb's own options go **after the verb**.
+- `--json` prints exactly one `{ ok, data, error }` on stdout. Exit codes: `0` ok, `1` failure,
+  `2` bad usage.
+- Verbs that can destroy user state are `destructive`: `--preview` changes nothing, and replacing
+  anything needs `--yes` or a confirm.
+- Node ≥ 22 built-ins only. **No npm dependencies**, ever. Paths via `path.join`; no shell.
+- **Adding a command:** add the verb's spec to its noun file, register a new noun in
+  `commands/index.mjs`, and add a test that checks its help and behaviour.
+
+## Pitfalls
+
+- `node --test` treats arguments as globs: quote them (`"tools/test/**/*.test.mjs"`).
+- Tests use a temp `SYNBLAST_HOME`, never the real `~/.synblast`.
+- Windows Node can't spawn a `.cmd` without a shell. Tests fake tools with `process.execPath` and
+  the `*_PREFIX_ARGS` overrides. Never call `test run --suite tools` from a test.
+- **`tar.xz` on Windows:** `tool fetch` runs `%SystemRoot%\System32\tar.exe` by absolute path. Git Bash's GNU `tar` reads `C:\...` as `host:file`.
+- Tests download from the local `test/serve.mjs` server, never the network.
+- **Overrides:** `SYNBLAST_HOME`, `SYNBLAST_REPO_ROOT`, `SYNBLAST_MANIFEST` (absolute paths; the last points the CLI at another tool manifest), `SYNBLAST_GITHUB_API` (the GitHub API base for `site create` and `site run`, so tests use a local server; the token is sent only to the default api.github.com), and `SYNBLAST_WATCOM` (an absolute `wcl` path that wins over the fetched Open Watcom; `SYNBLAST_WATCOM_PREFIX_ARGS` is a JSON array placed before its arguments).
+
+## Run / test
+
+```sh
+node tools/synblast.mjs --help
+node tools/synblast.mjs test run --suite tools
+```
+
+## Related
+
+- [AGENTS.md](../AGENTS.md): the repo map and hard rules

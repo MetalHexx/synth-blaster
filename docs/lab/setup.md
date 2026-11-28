@@ -1,0 +1,87 @@
+# Lab setup
+
+From a fresh clone to a built `SYNBLAST.EXE`.
+
+## 1. Prerequisites
+
+| Need | Check |
+|---|---|
+| Node.js 22 or newer | `node --version` |
+| Git | `git --version` |
+| About 1 GB free | for the Open Watcom download and its unpacked files (`env check` reports the free space) |
+| A `tar` that reads xz, to unpack Open Watcom | Windows: its own `System32\tar.exe`. Linux: GNU tar with `xz-utils`. macOS: its own `tar` |
+
+```sh
+git clone https://github.com/MetalHexx/synth-blaster.git
+cd synth-blaster
+node tools/synblast.mjs env check
+```
+
+`env check` reports the host and the fetched tools. A tool that is not fetched yet is only information.
+
+> Tip: `npm link` once, and use `synblast …` instead of `node tools/synblast.mjs …`. Below,
+> `synblast` stands for either.
+
+## 2. Fetch the compiler and build
+
+```sh
+synblast tool fetch open-watcom   # about 150 MB, checked against its pinned SHA-256
+synblast build run                # compiles build/SYNBLAST.EXE
+```
+
+- On Windows, `tool fetch` unpacks with `%SystemRoot%\System32\tar.exe`, run by absolute path: Git
+  Bash's GNU `tar` reads `C:\...` as `host:file`.
+- Run `SYNBLAST` in DOS, from a real PC, a floppy through a Gotek, or an emulator you mount
+  `build/` in. The program prints its name and version.
+- Something odd? `synblast tool verify` re-hashes the fetched files, and `synblast build clean`
+  deletes `build/`.
+
+## 3. The home folder
+
+The environment lives outside the repo, in `~/.synblast`: the fetched tools and the download cache.
+Nothing in it is ever committed.
+
+| Override | Effect |
+|---|---|
+| `--home <path>` or `SYNBLAST_HOME` | Use another home folder |
+| `SYNBLAST_WATCOM` | An absolute path to `wcl`, used instead of the fetched Open Watcom |
+| `SYNBLAST_WATCOM_PREFIX_ARGS` | A JSON array of arguments placed before `wcl`'s own |
+| `SYNBLAST_REPO_ROOT`, `SYNBLAST_MANIFEST` | Point the CLI at another repo root, or another tool manifest (absolute paths; for tests) |
+| `SYNBLAST_GITHUB_API` | The GitHub API base `site create` and `site run` ask for the release (for tests) |
+
+## 4. Everyday loop
+
+```sh
+synblast build run                       # edit src/, compile
+synblast test run --suite tools          # the CLI's own tests
+synblast release create --skip-build     # package the current build/ into build/release/
+synblast site run                        # preview the product page at http://127.0.0.1:8087/synth-blaster/
+```
+
+Then run `SYNBLAST` in DOS to see the build. [Contributing](contributing.md) lists the checks to
+run before a PR.
+
+## Verified on
+
+| Host | Status |
+|---|---|
+| Windows 11 x64 | ✔ verified: `env check` and the tools suite |
+| Linux x64 | unverified; CI runs the tools tests and the build on Windows, Linux and macOS |
+| macOS (Apple Silicon / Intel) | unverified; CI runs the tools tests and the build on Windows, Linux and macOS |
+
+Tried it on Linux or macOS? A PR adding your result to this table is very welcome.
+
+## Working with an AI agent
+
+The repo ships skills for AI coding assistants, such as Claude Code, which picks them up from
+`.claude/skills/`. Agents start at [AGENTS.md](../../AGENTS.md).
+
+| Skill | What it does |
+|---|---|
+| [`synblast-dev`](../../.claude/skills/synblast-dev/SKILL.md) | Drives the dev environment through the `synblast` CLI: setup, tools, the build, tests, adding a command |
+| [`update-docs`](../../.claude/skills/update-docs/SKILL.md) | Keeps the docs and `AGENTS.md` files true before each commit |
+| [`release`](../../.claude/skills/release/SKILL.md) | Cuts a release: the changelog from the branch's commits, your review of the notes, the checks, the merge and the publish |
+| [`update-site`](../../.claude/skills/update-site/SKILL.md) | Changes the product page with a live three-width preview, and remakes the wordmark images |
+
+For this page, the [environment](../../.claude/skills/synblast-dev/references/environment.md)
+reference covers the home folder and the overrides.

@@ -1,0 +1,271 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; style-src 'self'; script-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <title>SYNTH-BLASTER · Play a real Sound Blaster's OPL3 as an FM synth</title>
+  <meta name="description" content="SYNTH-BLASTER is a DOS program that plays a real Sound Blaster's OPL3 as an FM synthesizer, from MIDI through the card's own game port. Pre-release, free and open source.">
+  <meta name="theme-color" content="#101010">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="SYNTH-BLASTER · Play a real Sound Blaster's OPL3 as an FM synth">
+  <meta property="og:description" content="A DOS program that takes MIDI through the card's own game port and plays the Sound Blaster's real OPL3 like a hardware FM synth.">
+  <meta property="og:url" content="https://metalhexx.github.io/synth-blaster/">
+  <meta property="og:image" content="https://metalhexx.github.io/synth-blaster/img/og-card.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="SYNTH-BLASTER in glowing cyan pixel letters on a dark screen, above the line: Play a real Sound Blaster's OPL3 as an FM synth.">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" type="image/png" sizes="32x32" href="img/favicon-32.png">
+  <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
+  <link rel="preload" href="fonts/Web437_IBM_VGA_8x16.woff" as="font" type="font/woff" crossorigin>
+  <link rel="stylesheet" href="css/site.css">
+  <script src="js/site.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="topbar">
+    <div class="wrap topbar__in">
+      <a class="brand" href="./" aria-label="SYNTH-BLASTER home">
+        <img class="brand__mark" src="img/favicon-32.png" alt="" width="32" height="32">
+        <span class="brand__word">SYNTH-BLASTER</span>
+      </a>
+      <nav class="topnav" aria-label="Project">
+        <a class="topnav__link topnav__link--wide" href="https://github.com/MetalHexx/synth-blaster/blob/main/docs/guide/getting-started.md">Docs</a>
+        <a class="topnav__link topnav__link--wide" href="https://github.com/MetalHexx/synth-blaster/blob/main/docs/roadmap.md">Roadmap</a>
+        <a class="topnav__link" href="https://github.com/MetalHexx/synth-blaster">GitHub</a>
+        <!-- <a class="topnav__link" href="https://discord.gg/4wkPZnCfz">Discord</a> -->
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+
+    <!-- ============ HERO ============ -->
+    <section class="hero" aria-labelledby="hero-title">
+      <div class="hero__dots" aria-hidden="true"></div>
+      <div class="wrap hero__grid">
+        <div class="hero__copy">
+          <p class="eyebrow eyebrow--hero"><span class="pip" aria-hidden="true"></span>Coming soon: a DOS FM synth</p>
+          <h1 class="hero__title" id="hero-title">Play a real Sound Blaster's <span class="glow-text">OPL3 as an FM synth.</span></h1>
+          <p class="hero__lede">SYNTH-BLASTER is a DOS program that takes MIDI through the card's own game port, so the real OPL3 chip on a Sound Blaster plays like a hardware FM synth.</p>
+          <p class="hero__status"><span class="hero__status-tag">Pre-release</span><span>Nothing to play yet. The first release is a placeholder, and the synth is still to come.</span></p>
+
+          <div class="hero__actions">
+            <a class="btn btn--primary" href="https://github.com/MetalHexx/synth-blaster/releases">
+              <svg class="btn__icon" viewBox="0 0 16 16" aria-hidden="true" shape-rendering="crispEdges"><path fill="currentColor" d="M7 1h2v8h2v-1h1v1h1v1h-1v1h-1v1h-1v1H7v-1H6v-1H5v-1H4V9h1V8h1v1h1zM2 13h12v2H2z"/></svg>
+              <span>Download</span>
+            </a>
+            <a class="btn btn--ghost btn--lg" href="https://github.com/MetalHexx/synth-blaster">
+              <svg class="btn__icon" viewBox="0 0 16 16" aria-hidden="true" shape-rendering="crispEdges"><path fill="currentColor" d="M6 3h2v2H6zM4 5h2v2H4zM2 7h2v2H2zM4 9h2v2H4zM6 11h2v2H6zM10 3h2v2h-2zM12 5h2v2h-2zM14 7h2v2h-2zM12 9h2v2h-2zM10 11h2v2h-2z"/></svg>
+              <span>GitHub</span>
+            </a>
+          </div>
+
+          <div class="hero__release">
+            <span class="hero__release-label">Latest</span>
+            <!-- release:start -->
+            <p class="release" data-release="latest">
+              <a class="release__link" href="https://github.com/MetalHexx/synth-blaster/releases">See the releases on GitHub</a>
+            </p>
+            <!-- release:end -->
+          </div>
+        </div>
+
+        <div class="hero__art">
+          <div class="monitor">
+            <div class="monitor__bezel">
+              <div class="monitor__screen">
+                <div class="monitor__picture">
+                  <div class="soon">
+                    <p class="soon__tag">Coming soon</p>
+                    <p class="soon__title">SYNTH-BLASTER<span class="cursor" aria-hidden="true"></span></p>
+                    <div class="soon__ab" aria-hidden="true">
+                      <span class="soon__chip soon__chip--a">MIDI</span>
+                      <svg class="soon__arrow" viewBox="0 0 40 12"><path d="M0 6h34M28 1l6 5-6 5" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+                      <span class="soon__chip soon__chip--b">OPL3</span>
+                    </div>
+                  </div>
+                </div>
+                <div class="monitor__glass" aria-hidden="true"></div>
+                <div class="monitor__beam" aria-hidden="true"></div>
+                <div class="monitor__dot" aria-hidden="true"></div>
+              </div>
+              <div class="monitor__chin">
+                <span class="monitor__badge" aria-hidden="true">SYNTH-BLASTER</span>
+                <div class="monitor__controls" hidden>
+                  <button class="monitor__btn" type="button" data-monitor="pause" aria-pressed="false" aria-label="Pause animation" title="Pause animation">
+                    <svg viewBox="0 0 10 10" aria-hidden="true" shape-rendering="crispEdges"><path class="i-pause" fill="currentColor" d="M2 2h2v6H2zM6 2h2v6H6z"/><path class="i-play" fill="currentColor" d="M3 1h1v8H3zM4 2h1v6H4zM5 3h1v4H5zM6 4h1v2H6z"/></svg>
+                  </button>
+                </div>
+                <span class="monitor__vents" aria-hidden="true"></span>
+                <span class="monitor__led" aria-hidden="true"></span>
+              </div>
+            </div>
+            <div class="monitor__stand" aria-hidden="true"><span class="monitor__neck"></span><span class="monitor__base"></span></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ TWO MODES ============ -->
+    <section class="section section--modes" id="modes" aria-labelledby="modes-title">
+      <div class="wrap">
+        <header class="sechead sechead--split" data-reveal>
+          <div>
+            <p class="eyebrow"><span class="eyebrow__n">01</span>Two modes</p>
+            <h2 class="sechead__title" id="modes-title">Two ways to play the chip</h2>
+          </div>
+          <p class="sechead__lede">Play it by hand, or let another machine drive it. Both are coming, and both end at the card's real OPL3.</p>
+        </header>
+
+        <div class="cards">
+          <article class="card" data-reveal data-glow>
+            <div class="card__top">
+              <svg class="card__icon" viewBox="0 0 16 16" aria-hidden="true" shape-rendering="crispEdges">
+                <rect x="0" y="3" width="16" height="10" fill="#f0f0d0"/>
+                <rect x="8" y="9" width="3" height="4" fill="#18d0f0"/>
+                <g fill="#101010"><rect x="3" y="9" width="1" height="4"/><rect x="7" y="9" width="1" height="4"/><rect x="11" y="9" width="1" height="4"/><rect x="2" y="3" width="3" height="6"/><rect x="6" y="3" width="3" height="6"/><rect x="10" y="3" width="3" height="6"/></g>
+                <rect x="0" y="13" width="16" height="1" fill="#b0b090"/>
+              </svg>
+              <p class="card__flag">Coming soon</p>
+            </div>
+            <h3 class="card__title">Synth mode</h3>
+            <p class="card__text">Play it like a hardware FM synth, from any MIDI keyboard, controller or DAW. The notes go in through the game port, and the Sound Blaster's own chip plays them.</p>
+            <ul class="tags" aria-label="Plays from">
+              <li>Keyboard</li><li>Controller</li><li>DAW</li>
+            </ul>
+          </article>
+
+          <article class="card" data-reveal data-glow>
+            <div class="card__top">
+              <svg class="card__icon" viewBox="0 0 16 16" aria-hidden="true" shape-rendering="crispEdges">
+                <rect x="0" y="4" width="5" height="8" fill="#b0b090"/>
+                <rect x="1" y="5" width="3" height="4" fill="#101010"/>
+                <rect x="11" y="4" width="5" height="8" fill="#18d0f0"/>
+                <rect x="12" y="6" width="3" height="4" fill="#101010"/>
+                <g fill="#5ce0f6"><rect x="5" y="8" width="6" height="1"/><rect x="9" y="7" width="1" height="1"/><rect x="9" y="9" width="1" height="1"/><rect x="6" y="5" width="1" height="1"/><rect x="8" y="11" width="1" height="1"/></g>
+              </svg>
+              <p class="card__flag">Coming soon</p>
+            </div>
+            <h3 class="card__title">Stream mode</h3>
+            <p class="card__text">Register writes streamed from another machine as ASID-style SysEx. The card gets the writes as they come, and the real chip plays them.</p>
+            <ul class="tags" aria-label="How it arrives">
+              <li>SysEx</li><li>ASID-style</li><li>Register writes</li>
+            </ul>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ REAL HARDWARE ============ -->
+    <section class="section section--hardware" id="hardware" aria-labelledby="hardware-title">
+      <div class="wrap">
+        <header class="sechead sechead--split" data-reveal>
+          <div>
+            <p class="eyebrow"><span class="eyebrow__n">02</span>Real hardware</p>
+            <h2 class="sechead__title" id="hardware-title">The real OPL3, on a real Sound Blaster</h2>
+          </div>
+          <p class="sechead__lede">SYNTH-BLASTER drives the card's own FM chip, so what you hear is the chip itself, not a model of it.</p>
+        </header>
+
+        <div class="get">
+          <div class="panel need" data-reveal>
+            <h3 class="panel__title">What it will need</h3>
+            <dl class="spec">
+              <div class="spec__row"><dt>CPU</dt><dd>A 386 or better</dd></div>
+              <div class="spec__row"><dt>Sound</dt><dd>A Sound Blaster with an <code>OPL3</code> chip</dd></div>
+              <div class="spec__row"><dt>MIDI</dt><dd>A game-port MIDI adapter</dd></div>
+            </dl>
+          </div>
+
+          <div class="panel route" data-reveal>
+            <h3 class="panel__title">From keys to chip</h3>
+            <ol class="steps">
+              <li><span class="steps__n" aria-hidden="true">1</span><span>A MIDI keyboard, controller or DAW sends the notes.</span></li>
+              <li><span class="steps__n" aria-hidden="true">2</span><span>A game-port MIDI adapter carries them into the Sound Blaster's own game port.</span></li>
+              <li><span class="steps__n" aria-hidden="true">3</span><span>SYNTH-BLASTER, running in DOS, plays them on the card's real OPL3.</span></li>
+            </ol>
+            <p class="steps__more">That is the plan. The first pre-release does none of it yet.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ STATUS ============ -->
+    <section class="section section--status" id="status" aria-labelledby="status-title">
+      <div class="wrap">
+        <header class="sechead" data-reveal>
+          <p class="eyebrow"><span class="eyebrow__n">03</span>Status</p>
+          <h2 class="sechead__title" id="status-title">A placeholder, for now</h2>
+          <p class="sechead__lede">The first pre-release is a placeholder: a DOS program that prints its name and version. It makes no sound yet. What is still to come is below.</p>
+        </header>
+
+        <div class="locked">
+          <article class="lock" data-reveal>
+            <span class="lock__shutter" aria-hidden="true"></span>
+            <p class="lock__tag"><svg class="lock__icon" viewBox="0 0 10 12" aria-hidden="true" shape-rendering="crispEdges"><path fill="currentColor" d="M3 0h4v1h1v1h1v3H8V2H7V1H3v1H2v3H1V2h1V1h1zM0 5h10v7H0zm4 2v3h2V7z"/></svg>Coming</p>
+            <h3 class="lock__title">Synth mode</h3>
+            <p class="lock__text">MIDI in through the game port, the OPL3 out: played like a hardware FM synth.</p>
+          </article>
+          <article class="lock" data-reveal>
+            <span class="lock__shutter" aria-hidden="true"></span>
+            <p class="lock__tag"><svg class="lock__icon" viewBox="0 0 10 12" aria-hidden="true" shape-rendering="crispEdges"><path fill="currentColor" d="M3 0h4v1h1v1h1v3H8V2H7V1H3v1H2v3H1V2h1V1h1zM0 5h10v7H0zm4 2v3h2V7z"/></svg>Coming</p>
+            <h3 class="lock__title">Stream mode</h3>
+            <p class="lock__text">Register writes streamed from another machine as ASID-style SysEx.</p>
+          </article>
+          <article class="lock" data-reveal>
+            <span class="lock__shutter" aria-hidden="true"></span>
+            <p class="lock__tag"><svg class="lock__icon" viewBox="0 0 10 12" aria-hidden="true" shape-rendering="crispEdges"><path fill="currentColor" d="M3 0h4v1h1v1h1v3H8V2H7V1H3v1H2v3H1V2h1V1h1zM0 5h10v7H0zm4 2v3h2V7z"/></svg>Coming</p>
+            <h3 class="lock__title">The interface</h3>
+            <p class="lock__text">The DOS program's own screen, for playing it and setting it up.</p>
+          </article>
+        </div>
+
+        <div class="linkrow linkrow--center" data-reveal>
+          <a class="link-arrow" href="https://github.com/MetalHexx/synth-blaster/blob/main/docs/roadmap.md">The roadmap <span aria-hidden="true">→</span></a>
+          <a class="link-arrow" href="https://github.com/MetalHexx/synth-blaster/issues">Talk it over in GitHub issues <span aria-hidden="true">→</span></a>
+          <!-- <a class="link-arrow" href="https://discord.gg/4wkPZnCfz">Talk it over on Discord <span aria-hidden="true">→</span></a> -->
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ============ FOOTER ============ -->
+  <footer class="footer">
+    <div class="wrap footer__in">
+      <div class="footer__brand">
+        <a class="brand" href="./" aria-label="SYNTH-BLASTER home">
+          <img class="brand__mark" src="img/favicon-32.png" alt="" width="32" height="32">
+          <span class="brand__word">SYNTH-BLASTER</span>
+        </a>
+        <p class="footer__tag">A real OPL3, played like a synth.</p>
+      </div>
+      <nav class="footer__cols" aria-label="Footer">
+        <div class="footer__col">
+          <h2 class="footer__h">Project</h2>
+          <a href="https://github.com/MetalHexx/synth-blaster">GitHub</a>
+          <a href="https://github.com/MetalHexx/synth-blaster/releases">Releases</a>
+          <a href="https://github.com/MetalHexx/synth-blaster/blob/main/docs/guide/getting-started.md">Docs</a>
+          <a href="https://github.com/MetalHexx/synth-blaster/blob/main/docs/roadmap.md">Roadmap</a>
+        </div>
+        <div class="footer__col">
+          <h2 class="footer__h">Community</h2>
+          <a href="https://github.com/MetalHexx/synth-blaster/issues">Issues</a>
+          <!-- <a href="https://discord.gg/4wkPZnCfz">Discord</a> -->
+        </div>
+      </nav>
+    </div>
+    <div class="wrap footer__fine">
+      <div class="footer__credits">
+        <p>SYNTH-BLASTER is free and open source under the <a href="https://github.com/MetalHexx/synth-blaster/blob/main/LICENSE">MIT licence</a>.</p>
+        <p>Headlines are set in Web437 IBM VGA 8x16, from VileR&#39;s <a href="https://int10h.org/oldschool-pc-fonts/">Ultimate Oldschool PC Font Pack</a>, under <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>.</p>
+      </div>
+      <p class="footer__prompt" aria-hidden="true">C:\&gt; SYNBLAST<span class="cursor"></span></p>
+    </div>
+  </footer>
+</body>
+</html>
