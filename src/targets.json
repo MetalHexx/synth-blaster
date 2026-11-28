@@ -1,0 +1,9 @@
+{
+  "targets": [
+    {
+      "name": "SYNBLAST.EXE",
+      "source": "synblast",
+      "format": "exe"
+    }
+  ]
+}

@@ -14,6 +14,7 @@ synthesizer. Today the repo holds its dev CLI, `synblast`. Plans and status live
 | Folder | What it holds | Guide |
 |---|---|---|
 | `tools/` | The `synblast` CLI, its libraries and its unit tests | [tools/AGENTS.md](tools/AGENTS.md) |
+| `src/` | The DOS program's C source and `targets.json` | [src/AGENTS.md](src/AGENTS.md) |
 | `env/` | The pinned tool manifest: the definition of the dev environment | [env/AGENTS.md](env/AGENTS.md) |
 | `build/` | Build output (ignored) | — |
 
@@ -36,14 +37,17 @@ The environment lives **outside the repo**, in `~/.synblast` (override with `SYN
 | List the pinned tools | `synblast tool list` |
 | Fetch the pinned Open Watcom | `synblast tool fetch open-watcom` |
 | Re-check a fetched tool's files | `synblast tool verify` |
+| Compile `build/SYNBLAST.EXE` | `synblast build run` (`npm run build`) |
+| Delete `build/` | `synblast build clean` |
 | Unit tests | `synblast test run --suite tools` (`npm test`) |
 | List the test suites | `synblast test list` |
 | Payload guard | `synblast repo check` (`npm run check`) |
 
 ## 5. Architecture
 
-Nothing to describe yet: the repo holds only the dev CLI. [tools/AGENTS.md](tools/AGENTS.md) covers
-how the CLI is put together.
+The dev loop: edit `src/`, run `synblast build run`, then run `SYNBLAST` in DOS. The program is a
+placeholder for now. [src/AGENTS.md](src/AGENTS.md) holds the build rules and
+[tools/AGENTS.md](tools/AGENTS.md) covers how the CLI is put together.
 
 ## 6. Hard rules
 

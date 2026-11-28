@@ -17,6 +17,7 @@
   },
   "scripts": {
     "synblast": "node tools/synblast.mjs",
+    "build": "node tools/synblast.mjs build run",
     "test": "node tools/synblast.mjs test run --suite tools",
     "check": "node tools/synblast.mjs repo check"
   }
