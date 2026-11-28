@@ -1,0 +1,23 @@
+{
+  "name": "synth-blaster",
+  "version": "0.0.1",
+  "description": "Turn a Sound Blaster's real OPL3 into a playable FM synthesizer for DOS, played from any MIDI keyboard, controller or DAW, or driven by register writes streamed ASID-style.",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/MetalHexx/synth-blaster.git"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "bin": {
+    "synblast": "tools/synblast.mjs"
+  },
+  "scripts": {
+    "synblast": "node tools/synblast.mjs",
+    "test": "node tools/synblast.mjs test run --suite tools",
+    "check": "node tools/synblast.mjs repo check"
+  }
+}

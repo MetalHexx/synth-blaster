@@ -1,0 +1,50 @@
+# tools
+
+> The `synblast` CLI: one Node entry point that drives the dev environment.
+
+## What's here
+
+| Path | Role |
+|---|---|
+| `synblast.mjs` · `commands/<noun>.mjs` | Entry point (Node 22 guard) · one file per noun (`test repo`); `commands/index.mjs` fixes the order help lists them in |
+| `lib/cli` | Spec validation, argument parsing, help, the `--json` envelope, `CliError` and `UsageError` |
+| `lib/paths` | Home layout (`~/.synblast`) and repo layout; `NameError` for unsafe folder names |
+| `lib/log` · `lib/fsx` | Output (stdout, stderr, colour, tables) · atomic writes and swaps (use `fsx` for anything that replaces files) |
+| `lib/run` | `runProcess` (no shell), `resolveBinary` (env override, then the tool manifest), `runTool`, `versionParts` |
+| `lib/guard` | The payload guard behind `repo check`: extension, size, name and magic-byte rules |
+| `test/` | `*.test.mjs`; shared helpers in `helpers.mjs` (`runSynblast`, `captureStreams`, temp folders) |
+
+## Rules
+
+- **Grammar:** `synblast <noun> <verb> [args] [options]`. Nouns are singular things. Verbs come only from: `list show status
+  check setup create add remove fetch verify run snapshot reset deploy clean bump`. A new verb is added here first, in the same change.
+- Every noun and verb is a **spec object** (name, summary, args, options, run). Help is rendered
+  from it at every level (`synblast`, `synblast <noun>`, `synblast <noun> <verb> --help`), never by hand.
+- Global options (`--json`, `--home <path>`, `--verbose`, `-h/--help`, `--version`) go anywhere;
+  a verb's own options go **after the verb**.
+- `--json` prints exactly one `{ ok, data, error }` on stdout. Exit codes: `0` ok, `1` failure,
+  `2` bad usage.
+- Verbs that can destroy user state are `destructive`: `--preview` changes nothing, and replacing
+  anything needs `--yes` or a confirm.
+- Node ≥ 22 built-ins only. **No npm dependencies**, ever. Paths via `path.join`; no shell.
+- **Adding a command:** add the verb's spec to its noun file, register a new noun in
+  `commands/index.mjs`, and add a test that checks its help and behaviour.
+
+## Pitfalls
+
+- `node --test` treats arguments as globs: quote them (`"tools/test/**/*.test.mjs"`).
+- Tests use a temp `SYNBLAST_HOME`, never the real `~/.synblast`.
+- Windows Node can't spawn a `.cmd` without a shell. Tests fake tools with `process.execPath` and
+  the `*_PREFIX_ARGS` overrides. Never call `test run --suite tools` from a test.
+- **Overrides:** `SYNBLAST_HOME`, `SYNBLAST_REPO_ROOT`, `SYNBLAST_MANIFEST` (absolute paths).
+
+## Run / test
+
+```sh
+node tools/synblast.mjs --help
+node tools/synblast.mjs test run --suite tools
+```
+
+## Related
+
+- [AGENTS.md](../AGENTS.md): the repo map and hard rules
