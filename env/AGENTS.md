@@ -1,0 +1,36 @@
+# env
+
+> The definition of the dev environment. Payloads live in `~/.synblast`, never here.
+
+## What's here
+
+| Path | Role |
+|---|---|
+| `manifest.json` | Every pinned tool: version, per-OS asset URL, SHA-256 and where the hash came from |
+
+## Rules
+
+- Every download is pinned in `manifest.json`.
+- **Pinning a tool:** download it once, hash it with SHA-256, cross-check the publisher's sums when
+  they exist (`"sha256Source": "publisher"`), otherwise record our own (`"pinned"`). Commit the
+  manifest.
+
+## Pitfalls
+
+- When a publisher re-issues an archive under the same URL, the pin fails on purpose. Do not use
+  the new file: re-pin it by the procedure above.
+- Open Watcom's `tar.xz` is unpacked with the host's `tar`. On Windows that is
+  `%SystemRoot%\System32\tar.exe`, run by absolute path: Git Bash's GNU `tar` reads `C:\...` as
+  `host:file`.
+
+## Run / test
+
+```sh
+synblast tool fetch open-watcom
+synblast tool verify open-watcom
+synblast env check
+```
+
+## Related
+
+- [tools/AGENTS.md](../tools/AGENTS.md): the CLI that reads these files

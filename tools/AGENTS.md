@@ -6,10 +6,11 @@
 
 | Path | Role |
 |---|---|
-| `synblast.mjs` · `commands/<noun>.mjs` | Entry point (Node 22 guard) · one file per noun (`test repo`); `commands/index.mjs` fixes the order help lists them in |
+| `synblast.mjs` · `commands/<noun>.mjs` | Entry point (Node 22 guard) · one file per noun (`env tool test repo`); `commands/index.mjs` fixes the order help lists them in |
 | `lib/cli` | Spec validation, argument parsing, help, the `--json` envelope, `CliError` and `UsageError` |
 | `lib/paths` | Home layout (`~/.synblast`) and repo layout; `NameError` for unsafe folder names |
 | `lib/log` · `lib/fsx` | Output (stdout, stderr, colour, tables) · atomic writes and swaps (use `fsx` for anything that replaces files) |
+| `lib/manifest` · `lib/download` · `lib/zip` | The tool manifest (`resolveTool`, install records) · pinned, SHA-256-checked downloads · zip reading and safe extraction |
 | `lib/run` | `runProcess` (no shell), `resolveBinary` (env override, then the tool manifest), `runTool`, `versionParts` |
 | `lib/guard` | The payload guard behind `repo check`: extension, size, name and magic-byte rules |
 | `test/` | `*.test.mjs`; shared helpers in `helpers.mjs` (`runSynblast`, `captureStreams`, temp folders) |
@@ -36,7 +37,9 @@
 - Tests use a temp `SYNBLAST_HOME`, never the real `~/.synblast`.
 - Windows Node can't spawn a `.cmd` without a shell. Tests fake tools with `process.execPath` and
   the `*_PREFIX_ARGS` overrides. Never call `test run --suite tools` from a test.
-- **Overrides:** `SYNBLAST_HOME`, `SYNBLAST_REPO_ROOT`, `SYNBLAST_MANIFEST` (absolute paths).
+- **`tar.xz` on Windows:** `tool fetch` runs `%SystemRoot%\System32\tar.exe` by absolute path. Git Bash's GNU `tar` reads `C:\...` as `host:file`.
+- Tests download from the local `test/serve.mjs` server, never the network.
+- **Overrides:** `SYNBLAST_HOME`, `SYNBLAST_REPO_ROOT`, `SYNBLAST_MANIFEST` (absolute paths; the last points the CLI at another tool manifest).
 
 ## Run / test
 

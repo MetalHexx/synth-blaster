@@ -14,6 +14,7 @@ synthesizer. Today the repo holds its dev CLI, `synblast`. Plans and status live
 | Folder | What it holds | Guide |
 |---|---|---|
 | `tools/` | The `synblast` CLI, its libraries and its unit tests | [tools/AGENTS.md](tools/AGENTS.md) |
+| `env/` | The pinned tool manifest: the definition of the dev environment | [env/AGENTS.md](env/AGENTS.md) |
 | `build/` | Build output (ignored) | — |
 
 ## 3. Orient fast
@@ -21,6 +22,7 @@ synthesizer. Today the repo holds its dev CLI, `synblast`. Plans and status live
 ```sh
 node tools/synblast.mjs                # list nouns
 node tools/synblast.mjs <noun> --help  # verbs for a noun
+node tools/synblast.mjs env check      # is this host ready?
 ```
 
 The environment lives **outside the repo**, in `~/.synblast` (override with `SYNBLAST_HOME` or
@@ -30,6 +32,10 @@ The environment lives **outside the repo**, in `~/.synblast` (override with `SYN
 
 | Task | Command |
 |---|---|
+| Check the host and the fetched tools | `synblast env check` |
+| List the pinned tools | `synblast tool list` |
+| Fetch the pinned Open Watcom | `synblast tool fetch open-watcom` |
+| Re-check a fetched tool's files | `synblast tool verify` |
 | Unit tests | `synblast test run --suite tools` (`npm test`) |
 | List the test suites | `synblast test list` |
 | Payload guard | `synblast repo check` (`npm run check`) |
