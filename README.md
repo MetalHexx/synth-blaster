@@ -7,7 +7,7 @@
 [![CI](https://github.com/MetalHexx/synth-blaster/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/MetalHexx/synth-blaster/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/MetalHexx/synth-blaster?include_prereleases)](https://github.com/MetalHexx/synth-blaster/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![Discord](https://img.shields.io/badge/Discord-join%20the%20chat-5865F2?logo=discord&logoColor=white)](https://discord.gg/4wkPZnCfz)
+<!-- [![Discord](https://img.shields.io/badge/Discord-join%20the%20chat-5865F2?logo=discord&logoColor=white)](https://discord.gg/4wkPZnCfz) -->
 
 **[Visit the SYNTH-BLASTER website →](https://metalhexx.github.io/synth-blaster/)**
 
@@ -86,8 +86,13 @@ Start with [contributing](docs/lab/contributing.md); AI agents start at [AGENTS.
 
 ## Community
 
+Questions and ideas about SYNTH-BLASTER are welcome in
+[GitHub issues](https://github.com/MetalHexx/synth-blaster/issues).
+
+<!--
 Come chat on [Discord](https://discord.gg/4wkPZnCfz) about SYNTH-BLASTER, FM synthesis on real
 Sound Blasters, or other ideas for DOS sound.
+-->
 
 ## License
 

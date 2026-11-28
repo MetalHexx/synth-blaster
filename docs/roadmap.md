@@ -1,7 +1,8 @@
 # Roadmap
 
-Where SYNTH-BLASTER is headed. Nothing here is a promise or a date: ideas are talked over on
-[Discord](https://discord.gg/4wkPZnCfz) before anyone builds them.
+Where SYNTH-BLASTER is headed. Nothing here is a promise or a date: ideas are talked over in
+[GitHub issues](https://github.com/MetalHexx/synth-blaster/issues) before anyone builds them.
+<!-- ideas are talked over on [Discord](https://discord.gg/4wkPZnCfz) before anyone builds them. -->
 
 ## Now
 
@@ -23,10 +24,10 @@ SYNTH-BLASTER is becoming, and how to get the latest release. It shows the newes
 
 ## How you can help
 
-- **Say what you'd use it for.** Bring an idea to [Discord](https://discord.gg/4wkPZnCfz) first. Once
-  it's agreed there, open a
+- **Say what you'd use it for.** Open a
   [feature idea](https://github.com/MetalHexx/synth-blaster/issues/new?template=feature-idea.yml) and see
   [contributing](lab/contributing.md).
+  <!-- Bring an idea to [Discord](https://discord.gg/4wkPZnCfz) first. Once it's agreed there, open a feature idea. -->
 - **Report what breaks.** Run the pre-release on your DOS machine or emulator, and if it doesn't print its
   name and version, file a
   [bug report](https://github.com/MetalHexx/synth-blaster/issues/new?template=bug-report.yml) with your machine.

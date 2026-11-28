@@ -4,7 +4,9 @@ title: "Idea: "
 body:
   - type: markdown
     attributes:
-      value: "Please open this before writing code, so we can check the idea fits the [roadmap](https://github.com/MetalHexx/synth-blaster/blob/main/docs/roadmap.md). Bigger ideas are good to raise on [Discord](https://discord.gg/4wkPZnCfz) first."
+      value: "Please open this before writing code, so we can check the idea fits the [roadmap](https://github.com/MetalHexx/synth-blaster/blob/main/docs/roadmap.md)."
+      # Discord is hidden for now. The sentence that ended the value above:
+      # Bigger ideas are good to raise on [Discord](https://discord.gg/4wkPZnCfz) first.
   - type: textarea
     id: idea
     attributes:

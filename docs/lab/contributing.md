@@ -7,8 +7,8 @@ Thanks for helping. Here is what you need to know.
 - **Talk over a feature before you build it.** Open a
   [feature idea](https://github.com/MetalHexx/synth-blaster/issues/new?template=feature-idea.yml) to
   discuss it with the maintainer, [@MetalHexx](https://github.com/MetalHexx), so it fits the
-  [roadmap](../roadmap.md). Bigger ideas are good to raise on
-  [Discord](https://discord.gg/4wkPZnCfz) first. Bug fixes need no ask.
+  [roadmap](../roadmap.md). Bug fixes need no ask.
+  <!-- Bigger ideas are good to raise on [Discord](https://discord.gg/4wkPZnCfz) first. -->
 - **Found a bug?** File a
   [bug report](https://github.com/MetalHexx/synth-blaster/issues/new?template=bug-report.yml).
 
