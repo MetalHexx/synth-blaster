@@ -46,6 +46,9 @@ The environment lives **outside the repo**, in `~/.synblast` (override with `SYN
 | Date `[Unreleased]` as a new version | `synblast version bump <major\|minor\|patch\|X.Y.Z>` |
 | Unit tests | `synblast test run --suite tools` (`npm test`) |
 | List the test suites | `synblast test list` |
+| Preview the product page at `http://127.0.0.1:8087/synth-blaster/` | `synblast site run` (`npm run site`; `--port <n>`, `--offline`) |
+| Build the product page into `build/site/` | `synblast site create` (`--offline` skips the release stamp) |
+| Check the built page | `synblast site check` |
 | Payload guard | `synblast repo check` (`npm run check`) |
 
 ## 5. Architecture

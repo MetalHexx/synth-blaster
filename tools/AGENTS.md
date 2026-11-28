@@ -17,6 +17,7 @@
 | `lib/fat` · `lib/bootsector` | FAT12 floppy images in pure JS (`buildFloppy`, `checkImage`, `readImage`, `to83`, `toCrlf`) · the floppy's boot sector, carried as bytes (no assembler here; its source is in the file's header comment), code pinned at `0x3E` |
 | `lib/version` · `commands/version` | `package.json` and `CHANGELOG.md` kept in lockstep; `version show` reports `prerelease` (`0.0.x`) for CI |
 | `lib/release` · `commands/release` | `release create` packs `build/SYNBLAST.EXE` and `release/` into the zip, floppy image, `SHA256SUMS.txt`, `release.json` and `NOTES.md` in `build/release/`; fails listing every text-rule problem and a stale EXE banner |
+| `lib/site` · `siteserve` · `sitedev` · `sitecheck` · `commands/site` | The product page: `site create` copies `site/` to `build/site/` and stamps the newest published release (pre-releases included) between the release markers · `site run` serves it at `http://127.0.0.1:8087/synth-blaster/` with live reload, a font trial and a three-width preview at `/synth-blaster/__dev/preview` · `site check` lints the build |
 | `lib/guard` | The payload guard behind `repo check`: extension, size, name and magic-byte rules |
 | `test/` | `*.test.mjs`; shared helpers in `helpers.mjs` (`runSynblast`, `captureStreams`, temp folders) |
 
@@ -44,7 +45,7 @@
   the `*_PREFIX_ARGS` overrides. Never call `test run --suite tools` from a test.
 - **`tar.xz` on Windows:** `tool fetch` runs `%SystemRoot%\System32\tar.exe` by absolute path. Git Bash's GNU `tar` reads `C:\...` as `host:file`.
 - Tests download from the local `test/serve.mjs` server, never the network.
-- **Overrides:** `SYNBLAST_HOME`, `SYNBLAST_REPO_ROOT`, `SYNBLAST_MANIFEST` (absolute paths; the last points the CLI at another tool manifest), and `SYNBLAST_WATCOM` (an absolute `wcl` path that wins over the fetched Open Watcom; `SYNBLAST_WATCOM_PREFIX_ARGS` is a JSON array placed before its arguments).
+- **Overrides:** `SYNBLAST_HOME`, `SYNBLAST_REPO_ROOT`, `SYNBLAST_MANIFEST` (absolute paths; the last points the CLI at another tool manifest), `SYNBLAST_GITHUB_API` (the GitHub API base for `site create` and `site run`, so tests use a local server; the token is sent only to the default api.github.com), and `SYNBLAST_WATCOM` (an absolute `wcl` path that wins over the fetched Open Watcom; `SYNBLAST_WATCOM_PREFIX_ARGS` is a JSON array placed before its arguments).
 
 ## Run / test
 
