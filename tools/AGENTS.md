@@ -9,7 +9,7 @@
 | `synblast.mjs` · `commands/<noun>.mjs` | Entry point (Node 22 guard) · one file per noun (`env tool test repo`); `commands/index.mjs` fixes the order help lists them in |
 | `lib/cli` | Spec validation, argument parsing, help, the `--json` envelope, `CliError` and `UsageError` |
 | `lib/paths` | Home layout (`~/.synblast`) and repo layout; `NameError` for unsafe folder names |
-| `lib/log` · `lib/fsx` | Output (stdout, stderr, colour, tables) · atomic writes and swaps (use `fsx` for anything that replaces files) |
+| `lib/log` · `lib/fsx` | Output (stdout, stderr, colour, tables) · atomic writes and swaps (use `fsx` to replace a file or folder you built elsewhere; `tool fetch` swaps its own staging folder) |
 | `lib/manifest` · `lib/download` · `lib/zip` | The tool manifest (`resolveTool`, install records) · pinned, SHA-256-checked downloads · zip reading and safe extraction |
 | `lib/run` | `runProcess` (no shell), `resolveBinary` (env override, then the tool manifest), `runTool`, `versionParts` |
 | `lib/guard` | The payload guard behind `repo check`: extension, size, name and magic-byte rules |
