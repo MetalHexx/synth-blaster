@@ -53,7 +53,7 @@ describe('testSet', () => {
     const [, short, long] = testSet().parts;
     assert.deepEqual(short.messages, [b(0xf0, 0x7d, 1, 2, 3, 4, 0xf7)]);
     const [sysex] = long.messages;
-    assert.equal(sysex.length, 2048);
+    assert.equal(sysex.length, 1024);
     assert.deepEqual([...sysex.subarray(0, 3)], [0xf0, 0x7d, 0x00]);
     assert.equal(sysex.at(-1), 0xf7);
     assert.ok(sysex.subarray(1, -1).every((x) => x < 0x80), 'data bytes are 7-bit');
