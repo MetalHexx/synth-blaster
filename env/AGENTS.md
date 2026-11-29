@@ -7,6 +7,8 @@
 | Path | Role |
 |---|---|
 | `manifest.json` | Every pinned tool: version, per-OS asset URL, SHA-256 and where the hash came from |
+| `profiles/<name>/` | One 86Box machine: `profile.json` and its `86box.cfg.tmpl` |
+| `dos/` | DOS boot files: `msdos622/` (`CONFIG.SYS`, `AUTOEXEC.BAT` for C:) and `common/` (`BOOT.BAT` and `README.TXT` for D:) |
 
 ## Rules
 

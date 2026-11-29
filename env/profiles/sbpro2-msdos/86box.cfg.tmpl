@@ -1,0 +1,67 @@
+# sbpro2-msdos: Rig copy with a Sound Blaster Pro 2 (OPL3), MS-DOS 6.22.
+# Rendered to <home>/vms/sbpro2-msdos/86box.cfg on every `synblast vm run`.
+# Edit this file, not the 86Box settings dialog: GUI changes are overwritten.
+# Never add uuid or cpu_override (each opens a dialog).
+
+[General]
+vid_renderer = qt_software
+window_remember = 0
+
+[Machine]
+machine = ficpa2012
+cpu_family = pentium_p55c
+cpu_speed = 233333333
+cpu_multi = 3.5
+cpu_use_dynarec = 1
+fpu_type = internal
+mem_size = 16384
+time_sync = local
+
+[Video]
+gfxcard = et4000ax
+
+[Input devices]
+mouse_type = none
+
+[Sound]
+sndcard = sbprov2
+fm_driver = nuked
+{{#MIDI_IN_ON}}
+midi_in_device = midi_in
+
+[MIDI Input Device]
+midi_input = {{MIDI_IN}}
+thruchan = 0
+{{/MIDI_IN_ON}}
+
+[Sound Blaster Pro v2 #1]
+irq = 5
+
+{{#PIPE_PATH}}
+[Ports (COM & LPT)]
+serial1_device = pipe
+
+[Named Pipe (COM) #1]
+path = {{PIPE_PATH}}
+mode = 2
+reconnect = 1
+{{/PIPE_PATH}}
+
+[Storage controllers]
+hdc_1 = internal
+fdc = internal
+
+[Hard disks]
+hdd_01_parameters = {{C_PARAMS}}
+hdd_01_fn = {{C_IMG}}
+hdd_01_ide_channel = 0:0
+hdd_02_parameters = {{D_PARAMS}}
+hdd_02_fn = {{D_IMG}}
+hdd_02_ide_channel = 0:1
+
+[Floppy and CD-ROM drives]
+fdd_01_type = 35_2hd
+fdd_02_type = none
+{{#FDD1_FN}}
+fdd_01_fn = {{FDD1_FN}}
+{{/FDD1_FN}}

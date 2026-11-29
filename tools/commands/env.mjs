@@ -3,6 +3,7 @@ import path from 'node:path';
 import { CliError } from '../lib/cli.mjs';
 import { assetFile, isCached, keptCopy, sha256File } from '../lib/download.mjs';
 import { manifestFor, pickAsset, platformKey, probeSystemTool, readRecord, strategyOf } from '../lib/manifest.mjs';
+import { listProfiles } from '../lib/profiles.mjs';
 
 const MIN_NODE_MAJOR = 22;
 const MIN_FREE_BYTES = 1024 ** 3;
@@ -67,6 +68,13 @@ async function keptCheck(ctx, tool) {
     : check(label, 'warn', `kept copy ${file} does not match the pin; the next download replaces it`);
 }
 
+/** How many of the profiles' machines exist, counted from the profiles so a new profile is counted. */
+function machinesCheck(ctx) {
+  const names = listProfiles(ctx.repo);
+  const created = names.filter((n) => fs.existsSync(ctx.paths.vm(n).cImg)).length;
+  return check('machines', 'info', `${created} of ${names.length} created`);
+}
+
 function renderChecks(data, log) {
   log.table(data.checks, [
     { key: 'status', label: 'STATUS' },
@@ -101,6 +109,8 @@ async function runCheck(ctx) {
       }
     }
   }
+
+  checks.push(machinesCheck(ctx));
 
   const failed = checks.filter((c) => c.status === 'fail');
   if (failed.length) {
