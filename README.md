@@ -56,6 +56,7 @@ Pre-releases are marked on that page. `SHA256SUMS.txt` lists the checksum of eac
 | Doc | What it covers |
 |---|---|
 | [Lab setup](docs/lab/setup.md) | From a fresh clone to a built `SYNBLAST.EXE` |
+| [The 86Box lab](docs/lab/86box-lab.md) | Eight emulated DOS machines to run the program and check the MIDI that reaches it |
 | [Contributing](docs/lab/contributing.md) | Workflow and checks, commits, payload rules |
 | [Releasing](docs/lab/releasing.md) | The release procedure and the checks by a person |
 

@@ -1,7 +1,8 @@
 # Environment: the host, the tools and the home folder
 
 The environment home is `~/.synblast` (override with `SYNBLAST_HOME` or `--home`). It holds the
-fetched tools and the download cache, never anything committed.
+fetched tools, the download cache and the 86Box lab (`seed/`, `vms/`, `baselines/`, `runs/`; see
+[lab.md](lab.md)), never anything committed.
 
 | Goal | Command |
 |---|---|
@@ -24,6 +25,9 @@ reads `C:\...` as `host:file`.
 | `SYNBLAST_WATCOM` | An absolute path to `wcl`; wins over the fetched Open Watcom |
 | `SYNBLAST_WATCOM_PREFIX_ARGS` | A JSON array placed before `wcl`'s arguments |
 | `SYNBLAST_GITHUB_API` | The GitHub API base for `site create` and `site run` |
+| `SYNBLAST_86BOX` · `_PREFIX_ARGS` | An absolute 86Box path that wins over the fetched one; arguments before it |
+| `SYNBLAST_MIDI_HELPER` · `_PREFIX_ARGS` | An absolute program that replaces the PowerShell MIDI helper; arguments before it |
+| `SYNBLAST_MIDI_PORT` | The lab's MIDI port name (default `SYNBLAST`) |
 
 A download is pinned in `env/manifest.json` with its SHA-256; pinning one is described in
 [env/AGENTS.md](../../../../env/AGENTS.md).

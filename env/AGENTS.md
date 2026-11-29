@@ -36,6 +36,12 @@
   `midi check` reports `pass-limit` with about 1,031 polled bytes while all 13,591 arrive in order
   (run `20261129T061557Z`).
 - A full `midi check` takes about 17 minutes; each combination takes about 25 s on a normal machine, and one that never sees READY waits the whole `--timeout` (240 s by default).
+- **Machine config.** Never write `uuid` or `cpu_override` in a template (each opens a dialog). Leave the
+  Vibra's MIDI input settings at their defaults. `sb15-msdos` needs `dspver = 3` for DSP 1.05.
+- **86Box falls back to MIDI input 0** when the named port is missing, so `vm run` looks the index up each time.
+- **Boot files.** One `MENUDEFAULT=` line per menu: `setBootDefault` refuses any other count. `C:\JEMM` comes
+  first on FreeDOS's `PATH`, because FreeDOS also ships an older Jemm in its `BIN`.
+- **`slow-386sx` has one disk type for both drives**, so its D: uses C:'s geometry.
 
 ## Run / test
 
@@ -48,3 +54,4 @@ synblast env check
 ## Related
 
 - [tools/AGENTS.md](../tools/AGENTS.md): the CLI that reads these files
+- [The 86Box lab](../docs/lab/86box-lab.md): the machines, setup and the MIDI check

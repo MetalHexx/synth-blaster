@@ -1,0 +1,206 @@
+# The 86Box lab
+
+Eight emulated DOS machines to run `SYNBLAST.EXE` and `MIDITEST.EXE` on, and a check that sends MIDI
+into each one. For contributors; players never need it.
+
+Windows 11 is the host this was built and tried on. Linux and macOS are untested here: the machines
+start the same way, but the MIDI helper (`midi list`, `midi run`, `midi check`, `vm run --midi`) is
+Windows only.
+
+## Where things live
+
+| Place | Holds |
+|---|---|
+| `env/` (repo) | The definition: `manifest.json` (pinned tools), `profiles/<vm>/` (a `profile.json` and an `86box.cfg.tmpl` each), `dos/` (boot files) |
+| `~/.synblast/` (your home) | Everything else. Override with `SYNBLAST_HOME` or `--home <path>` |
+
+```
+~/.synblast/
+├─ tools/<name>/<version>/   86Box, its ROMs, Jemm, FreeDOS, Open Watcom
+├─ cache/                    verified downloads
+├─ kept/                     a second copy of 86Box and its ROMs (see Pinned tools)
+├─ 86box/86box_global.cfg    an isolated 86Box global config
+├─ seed/                     the lab's own MS-DOS 6.22 disk (c.img) and BIOS settings (nvr/)
+├─ vms/<vm>/                 86box.cfg, c.img, d.img, nvr/
+├─ baselines/<vm>/           c.img and nvr/ saved by vm snapshot
+└─ runs/                     scratch copies made by midi check
+```
+
+## The eight machines
+
+| VM | Board and CPU | RAM | Sound card (`BLASTER`) | Video | Boot choices |
+|---|---|---|---|---|---|
+| `mirror-msdos` | FIC PA-2012, Pentium MMX 233 | 16 MB | Vibra 16S (`A220 I5 D1 H5 P330 T6`) | ET4000 | none, emm386, jemm |
+| `mirror-freedos` | same | 16 MB | Vibra 16S | ET4000 | none, jemm |
+| `ega-msdos` | same | 16 MB | Vibra 16S | IBM EGA | none, emm386, jemm |
+| `hercules-msdos` | same | 16 MB | Vibra 16S | Hercules mono | none, emm386, jemm |
+| `slow-386sx` | Award 386SX, 16 MHz | 4 MB | Vibra 16S | ET4000 | none, emm386, jemm |
+| `sb15-msdos` | FIC PA-2012, Pentium MMX 233 | 16 MB | Sound Blaster 1.5, DSP 1.05, OPL2 (`A220 I5 D1 T1`) | ET4000 | none, emm386, jemm |
+| `sb20-msdos` | same | 16 MB | Sound Blaster 2.0, OPL2 (`A220 I5 D1 T3`) | ET4000 | none, emm386, jemm |
+| `sbpro2-msdos` | same | 16 MB | Sound Blaster Pro 2, OPL3 (`A220 I5 D1 T4`) | ET4000 | none, emm386, jemm |
+
+- The two `mirror-*` machines stand in for the real rig. The Vibra 16S has two MIDI routes, `mpu`
+  (the MPU-401 at `330h`) and `sb` (Sound Blaster MIDI); the three older cards have `sb` only.
+- 86Box has no board of the rig's own, so the PA-2012 stands in. The 386SX's speed is indicative only.
+- Each `profile.json` holds the card, boot choices, disk geometry and ROMs; `86box.cfg.tmpl` is
+  rendered into `vms/<vm>/86box.cfg` on every `vm run`. Edit the template, never the 86Box
+  settings dialog: dialog changes are overwritten.
+- `vm list` shows the machines and their state; `vm show <vm>` one machine's profile, disks and baseline.
+
+## Disks and the D: layout
+
+| Drive | Size | Made by | Lifetime |
+|---|---|---|---|
+| **C:** | 128 MB | `env setup` (a copy of the seed), or a script for `mirror-freedos` | Kept. `vm snapshot` saves it as the baseline |
+| **D:** | 64 MB (128 MB on `slow-386sx`) | `disk deploy`, `build run --deploy` | **Rewritten on every deploy.** Keep nothing on it |
+
+`slow-386sx`'s BIOS has one user-defined disk type, shared by both drives, so its D: uses C:'s geometry.
+
+```
+D:\README.TXT
+D:\ENV\BOOT.BAT    run by AUTOEXEC on every boot: sets BLASTER, adds D:\SYNBLAST and D:\LAB to PATH
+D:\ENV\RUN.BAT     written only by midi check
+D:\SYNBLAST\       SYNBLAST.EXE
+D:\LAB\            MIDITEST.EXE and any other program the build makes
+```
+
+D: is written by the CLI's own FAT16 writer, straight from `build/`. To move files while the machine
+is stopped:
+
+| Goal | Command |
+|---|---|
+| Rebuild D: on every machine, or one | `synblast disk deploy [vm]` (`build run --deploy` builds first) |
+| See what D: holds, including what DOS wrote | `synblast disk show <vm> [path]` |
+| Copy a file or folder off D: | `synblast disk fetch <vm> <path> [--out <dir>]` (default `build/disk/<vm>/`) |
+| Put a host file on D: | `synblast disk add <vm> <file> [--to <dir>]` (an 8.3 name) |
+
+## One-time setup
+
+```sh
+synblast tool fetch        # 86Box, its ROMs, Jemm, FreeDOS and Open Watcom
+synblast env setup --preview
+synblast env setup
+synblast build run --deploy
+```
+
+`env setup` reads ReBeep's saved MS-DOS 6.22 disk and BIOS settings from `~/.rebeep` (`--from <dir>`
+for another home), and only reads them: it never writes to ReBeep's home. It:
+
+1. Copies that disk once into `seed/`, removes what ReBeep added, and puts in this lab's `CONFIG.SYS`
+   and `AUTOEXEC.BAT` and the pinned Jemm. The cleaned copy is checked in memory before it is swapped in.
+2. Creates every machine that does not exist (`mirror-freedos` builds its C: from the fetched FreeDOS).
+
+A second run adds only a missing BIOS-settings folder and missing machines. `--force --yes` redoes
+the seed. Without ReBeep's disk, installing MS-DOS 6.22 by hand is your own decision: setup stops
+and says so.
+
+## Boot choices
+
+Each machine boots to a menu of the choices its profile lists. The default is **none** (no memory
+manager), chosen after 5 seconds, so an unattended boot is the plainest one.
+
+| Choice | Loads |
+|---|---|
+| `none` | No memory manager |
+| `emm386` | MS-DOS `HIMEM.SYS` and `EMM386.EXE NOEMS` (MS-DOS machines only) |
+| `jemm` | `C:\JEMM\JEMMEX.EXE NOEMS` |
+
+`AUTOEXEC.BAT` (MS-DOS) or `FDAUTO.BAT` (FreeDOS) turns the choice into `SBBOOT=NONE`, `EMM386` or
+`JEMM`; MIDITEST shows it as `Boot:`. FreeDOS's `CONFIG` is the menu number, not the block name.
+
+## MIDI input
+
+MIDI reaches a machine through one virtual cable.
+
+1. Install [loopMIDI](https://www.tobias-erichsen.de/software/loopmidi.html) and add a port named
+   `SYNBLAST` (`--port <name>` or `SYNBLAST_MIDI_PORT` for another name).
+2. `synblast midi list` shows the PC's inputs and outputs. An **INDEX** is the port's number, which
+   is the `midi_input` 86Box takes. It moves when a device is plugged in, so `vm run` looks it up
+   each time.
+3. `synblast vm run <vm>` gives 86Box the `SYNBLAST` port. With no such port it warns and starts with
+   no MIDI input. `--midi "<input name>"` picks another input and refuses a missing one.
+4. To play by hand, start a machine with your keyboard's own input, such as an Arturia:
+   `synblast vm run mirror-msdos --midi "<the name midi list shows>"`. To play a known test set instead,
+   run `synblast midi run [--part short|sysex-short|sysex-long|burst|all] [--burst <s>]` while MIDITEST is running.
+
+## `MIDITEST.EXE`
+
+A silent lab tool, built beside `SYNBLAST.EXE` and deployed to `D:\LAB`. It is never in the release.
+
+```
+MIDITEST [/MPU | /SB] [/CHECK] [/LOG=file] [/ATTACH=file] [/?]
+```
+
+| Option | Does |
+|---|---|
+| `/MPU` · `/SB` | Read the MPU-401 · read Sound Blaster MIDI. Default: `/MPU` when `BLASTER` has a `P`, else `/SB` |
+| `/CHECK` | Talk to the host over COM1 instead of waiting for Esc (the automated check uses it) |
+| `/LOG=file` | Write every byte received to `file` on exit |
+| `/ATTACH=file` | With `/CHECK`, send `file` to the host with the report |
+
+The screen shows a header (version, card and DSP, route and IRQ, `Boot:`, whether V86 mode is on), one
+line per MIDI message, and a status line of byte, message, SysEx, overrun, lost and error counts
+(plus `Polled` on the `sb` route). Press **Esc** to quit.
+
+## The automated check
+
+```sh
+synblast midi check [vm] [--boot none|emm386|jemm] [--route mpu|sb] [--skip-build] [--keep]
+                    [--burst <s>] [--timeout <s>] [--port <name>]
+```
+
+For each machine, boot choice and route (37 combinations), it:
+
+1. Copies the machine to `runs/` and boots that copy, never the machine's own files.
+2. Runs `SYNBLAST.EXE`, then `MIDITEST /CHECK` on the route, through `D:\ENV\RUN.BAT`.
+3. Waits for MIDITEST to say READY, then sends the test set through the lab port: short messages on
+   three channels, a short and a 1,024-byte SysEx, and a nonstop note burst (4 s of cable time by default).
+4. Compares what MIDITEST reports with what was sent, byte for byte and in order.
+
+A combination **passes** when the report is complete, its CRC matches, every byte arrives in order with
+no overrun, lost byte or error, and `SYNBLAST.EXE` printed its banner. `pass-limit` is a pass where
+some SysEx bytes were polled; see [accepted limits](#accepted-limits). It exits 1 if any combination fails.
+
+The report is `build/midicheck/<stamp>/report.json`, with a log per combination. A full run takes
+about 17 minutes (about 25 s per combination); one that never sees READY waits the whole `--timeout`
+(240 s by default). Use `--keep` to keep a run folder for a failure.
+
+## Snapshot, reset and clean
+
+| Command | Does |
+|---|---|
+| `synblast vm snapshot <vm>` | Saves C: and the BIOS settings as the machine's baseline |
+| `synblast vm reset <vm>` | Restores the baseline, or with none rebuilds C: from the seed |
+| `synblast vm create <vm> [--force]` | Makes a machine from the seed; `--force` replaces its C: and `nvr/` |
+| `synblast env clean [--all]` | Deletes `tools/`, `cache/`, `vms/`, `runs/` and `86box/`; keeps `kept/`, `seed/` and `baselines/`. `--all` also deletes `seed/` and `baselines/`, never `kept/` |
+
+All of them refuse while a machine runs, and take `--preview` (change nothing) and `--yes`.
+
+## Pinned tools
+
+`env/manifest.json` pins each download by version, URL and SHA-256. The lab uses a **development
+build of 86Box** (b11186) because release 6.0 does not deliver SysEx over Sound Blaster MIDI or pace
+MIDI input at cable speed. Such builds are not kept on the build server forever, so 86Box and its ROM
+set are copied to `~/.synblast/kept/` and used from there when the download is gone. Re-pin by the
+procedure in [env/AGENTS.md](../../env/AGENTS.md).
+
+## Accepted limits
+
+Known and accepted; the detail is in [env/AGENTS.md](../../env/AGENTS.md#pitfalls).
+
+- SysEx reaches the Sound Blaster route by polling, not by interrupt, so those runs report `pass-limit`.
+
+## `SYNBLAST.EXE` on all eight machines
+
+The check runs `SYNBLAST.EXE` before MIDITEST in every combination and fails one whose output does not
+start with the SYNTH-BLASTER banner, so it is proved to run on every machine, card and boot choice.
+
+## Troubleshooting
+
+| Symptom | Fix |
+|---|---|
+| "CMOS checksum error" at boot | Press F1, then `vm snapshot` after the first good boot |
+| No MIDI reaches the machine | Check that loopMIDI is running with a port named `SYNBLAST`, then that `midi list` shows its INDEX and `vm run` printed the same one. If the named port is missing 86Box quietly uses input 0, so `vm run` warns and starts with none instead |
+| An 86Box dialog opens at start | A config key is wrong: the templates must never carry `uuid` or `cpu_override` |
+| `... is running` | Close that machine's 86Box window, then retry |
+| `midi check` never sees READY | The host listens on a named pipe (`\\.\pipe\synblast-<id>`) and 86Box connects to it as COM1. A dialog, a hung boot or a lost link all look the same: run one combination with `--keep --timeout 60` and watch the window |

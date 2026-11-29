@@ -1,6 +1,6 @@
 ---
 name: synblast-dev
-description: "Work in the SYNTH-BLASTER repo's dev environment through the synblast CLI (tools/synblast.mjs). Use to check the host, see, fetch or verify the pinned tools (Open Watcom), build SYNBLAST.EXE, run the tests, package the release, preview or check the product page, or add a command to the CLI."
+description: "Work in the SYNTH-BLASTER repo's dev environment through the synblast CLI (tools/synblast.mjs). Use to check the host, see, fetch or verify the pinned tools (Open Watcom), build SYNBLAST.EXE, run and snapshot the lab's 86Box machines, send MIDI to them, run the tests, package the release, preview or check the product page, or add a command to the CLI."
 ---
 
 # synblast-dev
@@ -12,6 +12,7 @@ commands and hard rules. Read it first, then the one reference that matches the 
 |---|---|
 | Check the host, fetch or verify the tools, the home folder and the overrides | [references/environment.md](references/environment.md) |
 | Build `SYNBLAST.EXE`, run the tests, package the release | [references/build-and-test.md](references/build-and-test.md) |
+| Set up and run the 86Box lab: machines, D: disks, MIDI input, the automated MIDI check | [references/lab.md](references/lab.md) |
 | Add or change a CLI noun, verb or option, and the full list of them | [references/cli.md](references/cli.md) |
 | Preview the product page (`synblast site run`), build or check it | [site/AGENTS.md](../../../site/AGENTS.md) and the [update-site skill](../update-site/SKILL.md) |
 | Cut a release, or build the release package: zip, floppy image, checksums, notes | The [release skill](../release/SKILL.md) |

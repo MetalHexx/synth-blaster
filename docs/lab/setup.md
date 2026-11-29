@@ -46,6 +46,7 @@ Nothing in it is ever committed.
 | `--home <path>` or `SYNBLAST_HOME` | Use another home folder |
 | `SYNBLAST_WATCOM` | An absolute path to `wcl`, used instead of the fetched Open Watcom |
 | `SYNBLAST_WATCOM_PREFIX_ARGS` | A JSON array of arguments placed before `wcl`'s own |
+| `SYNBLAST_86BOX`, `SYNBLAST_MIDI_PORT`, `SYNBLAST_MIDI_HELPER` | The lab's 86Box, MIDI port name and MIDI helper: see the [lab page](86box-lab.md) |
 | `SYNBLAST_REPO_ROOT`, `SYNBLAST_MANIFEST` | Point the CLI at another repo root, or another tool manifest (absolute paths; for tests) |
 | `SYNBLAST_GITHUB_API` | The GitHub API base `site create` and `site run` ask for the release (for tests) |
 
@@ -61,13 +62,19 @@ synblast site run                        # preview the product page at http://12
 Then run `SYNBLAST` in DOS to see the build. [Contributing](contributing.md) lists the checks to
 run before a PR.
 
+## 5. Run it on emulated DOS machines (optional)
+
+To hear the program rather than only build it, the lab runs `SYNBLAST.EXE` on eight 86Box machines and
+checks the MIDI that reaches them. Start at [the 86Box lab](86box-lab.md): one-time setup is
+`synblast env setup`, and it needs ReBeep's MS-DOS disk and, for MIDI, Windows with loopMIDI.
+
 ## Verified on
 
 | Host | Status |
 |---|---|
-| Windows 11 x64 | ✔ verified: `env check` and the tools suite |
-| Linux x64 | unverified; CI runs the tools tests and the build on Windows, Linux and macOS |
-| macOS (Apple Silicon / Intel) | unverified; CI runs the tools tests and the build on Windows, Linux and macOS |
+| Windows 11 x64 | ✔ verified: `env check`, the tools suite and the lab |
+| Linux x64 | unverified, and the lab's MIDI helper is Windows only; CI runs the tools tests and the build on Windows, Linux and macOS |
+| macOS (Apple Silicon / Intel) | unverified, and the lab's MIDI helper is Windows only; CI runs the tools tests and the build on Windows, Linux and macOS |
 
 Tried it on Linux or macOS? A PR adding your result to this table is very welcome.
 
@@ -84,4 +91,5 @@ The repo ships skills for AI coding assistants, such as Claude Code, which picks
 | [`update-site`](../../.claude/skills/update-site/SKILL.md) | Changes the product page with a live three-width preview, and remakes the wordmark images |
 
 For this page, the [environment](../../.claude/skills/synblast-dev/references/environment.md)
-reference covers the home folder and the overrides.
+reference covers the home folder and the overrides, and the
+[lab](../../.claude/skills/synblast-dev/references/lab.md) reference the machines.

@@ -3,6 +3,7 @@
 | Goal | Command |
 |---|---|
 | Build every target in `src/targets.json` into `build/` (needs Open Watcom) | `synblast build run` (`npm run build`) |
+| Build, then deploy D: to every created machine | `synblast build run --deploy` |
 | Delete `build/` | `synblast build clean` |
 | CLI unit tests | `synblast test run --suite tools` (`npm test`) |
 | List the suites | `synblast test list` |
@@ -21,7 +22,7 @@ fixtures in a temp folder and a temp `SYNBLAST_HOME`, fake tools with `process.e
 from the local `test/serve.mjs`, never the network. Quote the glob when you run `node --test` by hand:
 `"tools/test/**/*.test.mjs"`. Never call `test run --suite tools` from a test.
 
-**The loop:** edit `src/` → `synblast build run` → run `SYNBLAST` in DOS. CI cannot run DOS, so that last step is
-yours.
+**The loop:** edit `src/` → `synblast build run --deploy` → `synblast vm run <vm>` and run `SYNBLAST` in DOS
+([lab.md](lab.md)). CI cannot run DOS, so that last step is yours.
 
 **Adding a command:** follow [cli.md](cli.md). Its test checks the help and the behaviour.
