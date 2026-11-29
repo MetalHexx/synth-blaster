@@ -31,6 +31,9 @@
   only globals, and it calls no library function. The build has no `-oi`, so `#pragma intrinsic(inp, outp, _disable, _enable)`
   is what keeps `inp` and `outp` inline (`miditest/isr.c`).
 
+- **MIDITEST's COM1 link must not assume a FIFO.** `link_open` reads the IIR after enabling the FIFO
+  and `send` writes one byte per empty transmitter when there is none (`miditest/link.c`).
+
 ## Run / test
 
 ```sh

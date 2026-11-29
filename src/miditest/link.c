@@ -8,6 +8,7 @@
 #define DLM   (COM + 1)
 #define IER   (COM + 1)
 #define FCR   (COM + 2)
+#define IIR   (COM + 2)
 #define LCR   (COM + 3)
 #define MCR   (COM + 4)
 #define LSR   (COM + 5)
@@ -16,6 +17,7 @@
 #define FIFO_DEPTH 16
 
 static int dead;
+static unsigned depth = 1;
 static char line[256];
 
 void link_open(void)
@@ -28,12 +30,16 @@ void link_open(void)
     outp(DLM, 0);
     outp(LCR, 0x03);
     outp(FCR, 0xC7);
+    depth = (inp(IIR) & 0xC0) == 0xC0 ? FIFO_DEPTH : 1;
     outp(MCR, 0x03);
     for (n = 0; n < 64 && (inp(LSR) & 1); n++)
         inp(COM);
 }
 
-/* Sends `count` bytes, a FIFO's worth at a time. Gives up for good when the transmitter stalls. */
+/*
+ * Sends `count` bytes, a FIFO's worth at a time, or one at a time when the UART has no FIFO (a
+ * 16450 holds one byte and drops the rest of a burst). Gives up for good when the transmitter stalls.
+ */
 static void send(const char *bytes, unsigned count)
 {
     unsigned at = 0;
@@ -48,7 +54,7 @@ static void send(const char *bytes, unsigned count)
                 return;
             }
         }
-        for (n = 0; n < FIFO_DEPTH && at < count; n++)
+        for (n = 0; n < depth && at < count; n++)
             outp(COM, bytes[at++]);
     }
 }

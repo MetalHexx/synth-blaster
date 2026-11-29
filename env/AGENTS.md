@@ -24,6 +24,12 @@
 - Open Watcom's `tar.xz` is unpacked with the host's `tar`. On Windows that is
   `%SystemRoot%\System32\tar.exe`, run by absolute path: Git Bash's GNU `tar` reads `C:\...` as
   `host:file`.
+- **`slow-386sx`'s COM1 is a 16450, with no FIFO.** 86Box takes an FCR write only on a 16550
+  (`serial_ns8250.c`, `case 2` of the register write), so a 16-byte burst keeps one byte and drops
+  the rest. MIDITEST's link sends a byte at a time when `IIR & 0xC0` is not `0xC0`. A run that never
+  sees READY while MIDITEST's header is on screen has a lost link, not a hang: debug it with
+  `midi check <vm> --keep --timeout 60`.
+- A full `midi check` takes about 17 minutes; each combination takes about 25 s on a normal machine, and one that never sees READY waits the whole `--timeout` (240 s by default).
 
 ## Run / test
 
