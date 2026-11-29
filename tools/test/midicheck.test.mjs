@@ -75,8 +75,8 @@ const sentHex = () => (fs.existsSync(midiLog) ? fs.readFileSync(midiLog, 'utf8')
 const runFolders = () => (fs.existsSync(lab.paths.runs) ? fs.readdirSync(lab.paths.runs) : []);
 
 describe('enumerateCombinations', () => {
-  test('every profile gives its boots times its card routes: 33 in all', () => {
-    assert.equal(enumerateCombinations(ctx.repo).length, 33);
+  test('every profile gives its boots times its card routes: 37 in all', () => {
+    assert.equal(enumerateCombinations(ctx.repo).length, 37);
   });
 
   test('one machine lists boots in order, then routes', () => {
@@ -86,7 +86,7 @@ describe('enumerateCombinations', () => {
 
   test('the filters narrow the list, and an empty selection is a usage error', () => {
     assert.equal(enumerateCombinations(ctx.repo, { vm: 'mirror-msdos', boot: 'emm386', route: 'sb' }).length, 1);
-    assert.equal(enumerateCombinations(ctx.repo, { route: 'mpu' }).length, 4 * 3);
+    assert.equal(enumerateCombinations(ctx.repo, { route: 'mpu' }).length, 4 * 3 + 2);
     assert.throws(() => enumerateCombinations(ctx.repo, { vm: 'sb15-msdos', route: 'mpu' }), UsageError);
     assert.throws(() => enumerateCombinations(ctx.repo, { vm: 'no-such-vm' }), UsageError);
   });

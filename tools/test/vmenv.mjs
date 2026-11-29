@@ -103,7 +103,7 @@ export function seedEnv(prefix = 'synblast-vm-') {
   const out = path.join(tmp, 'fake-out.json');
   const manifestFile = path.join(tmp, 'manifest.json');
 
-  const manifest = { schema: 1, tools: { '86box': tool('6.0', '86Box.exe'), '86box-roms': tool('6.0'), jemm: tool('5.87') } };
+  const manifest = { schema: 1, tools: { '86box': tool('6.0', '86Box.exe'), '86box-roms': tool('6.0'), jemm: tool('5.87'), freedos: tool('1.4') } };
   fs.writeFileSync(manifestFile, JSON.stringify(manifest));
   for (const [name, def] of Object.entries(manifest.tools)) {
     const dir = paths.tool(name, def.version);
@@ -113,7 +113,7 @@ export function seedEnv(prefix = 'synblast-vm-') {
   for (const rom of ROMS) writeFile(path.join(paths.tool('86box-roms', '6.0'), 'roms', ...rom.split('/')), 'rom');
 
   writeFile(paths.seed.cImg, Buffer.alloc(8192, 0x5a));
-  for (const name of ['mirror-msdos', 'slow-386sx', 'ega-msdos', 'hercules-msdos']) {
+  for (const name of ['mirror-msdos', 'mirror-freedos', 'slow-386sx', 'ega-msdos', 'hercules-msdos']) {
     writeFile(path.join(paths.seed.nvr(name), 'machine.nvr'), `seed-bios-${name}`);
   }
 

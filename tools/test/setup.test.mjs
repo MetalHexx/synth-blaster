@@ -7,8 +7,8 @@ import { buildImage, checkImage, readImage, toCrlf } from '../lib/fat.mjs';
 import { repoRoot } from '../lib/paths.mjs';
 import { seedEnv, snapshotTree, writeFile } from './vmenv.mjs';
 
-const NVR = ['mirror-msdos', 'slow-386sx', 'ega-msdos', 'hercules-msdos'];
-const MACHINES = ['ega-msdos', 'hercules-msdos', 'mirror-msdos', 'sb15-msdos', 'sb20-msdos', 'sbpro2-msdos', 'slow-386sx'];
+const NVR = ['mirror-msdos', 'mirror-freedos', 'slow-386sx', 'ega-msdos', 'hercules-msdos'];
+const MACHINES = ['ega-msdos', 'hercules-msdos', 'mirror-freedos', 'mirror-msdos', 'sb15-msdos', 'sb20-msdos', 'sbpro2-msdos', 'slow-386sx'];
 const GEOMETRY = { cylinders: 260, heads: 16, sectorsPerTrack: 63 };
 const dosFile = (name) => fs.readFileSync(path.join(repoRoot(), 'env', 'dos', 'msdos622', name));
 
@@ -91,6 +91,9 @@ beforeEach(() => {
   writeFile(path.join(jemm, 'JEMMEX.EXE'), 'pinned jemmex');
   writeFile(path.join(jemm, 'extras', 'jemm386.exe'), 'pinned jemm386');
   rebeep = path.join(s.tmp, 'rebeep');
+  const builder = path.join(s.tmp, 'freedos-builder.mjs');
+  fs.writeFileSync(builder, 'export async function buildFreedosC() { return { image: Buffer.from("built freedos c"), warnings: [] }; }\n');
+  s.env.SYNBLAST_FREEDOS_BUILDER = builder;
 });
 afterEach(() => s.cleanup());
 
@@ -134,9 +137,10 @@ describe('env setup', () => {
     assert.ok(!fs.existsSync(`${s.paths.seed.dir}.new`) && !fs.existsSync(`${s.paths.seed.dir}.old`));
 
     assert.deepEqual([...result.envelope.data.created].sort(), MACHINES);
-    for (const name of MACHINES) {
+    for (const name of MACHINES.filter((n) => n !== 'mirror-freedos')) {
       assert.deepEqual(fs.readFileSync(s.paths.vm(name).cImg), image, `${name} starts from the seed disk`);
     }
+    assert.equal(fs.readFileSync(s.paths.vm('mirror-freedos').cImg, 'utf8'), 'built freedos c', 'mirror-freedos is built, not copied from the seed');
     assert.equal(fs.readFileSync(path.join(s.paths.vm('slow-386sx').nvr, 'slow-386sx.nvr'), 'utf8'), 'rebeep-bios-slow-386sx');
   });
 
@@ -245,6 +249,24 @@ describe('env setup', () => {
       assert.ok(fs.existsSync(s.paths.vm('sb20-msdos').cImg));
       assert.deepEqual(stamps(s.paths.vm('mirror-msdos').dir), mine, 'an existing machine is not touched');
       assert.deepEqual(JSON.parse(fs.readFileSync(s.paths.seed.meta, 'utf8')).nvr, [...NVR].sort());
+    });
+
+    test("a seed from before mirror-freedos gets its BIOS settings and machine without ReBeep's disk, and keeps its own disk", () => {
+      const disk = stamps(s.paths.seed.dir)['c.img'];
+      fs.rmSync(s.paths.seed.nvr('mirror-freedos'), { recursive: true });
+      fs.rmSync(s.paths.vm('mirror-freedos').dir, { recursive: true });
+      const meta = JSON.parse(fs.readFileSync(s.paths.seed.meta, 'utf8'));
+      fs.writeFileSync(s.paths.seed.meta, JSON.stringify({ ...meta, nvr: meta.nvr.filter((n) => n !== 'mirror-freedos') }));
+      fs.rmSync(path.join(rebeep, 'baselines', 'mirror-msdos'), { recursive: true });
+      const others = stamps(path.join(rebeep, 'baselines', 'slow-386sx'));
+
+      const result = setup();
+      assert.equal(result.code, 0, result.stderr);
+      assert.deepEqual(result.envelope.data.created, ['mirror-freedos']);
+      assert.deepEqual(stamps(s.paths.seed.dir)['c.img'], disk, 'the seed disk is untouched, bytes and mtime');
+      assert.equal(fs.readFileSync(seedFile('nvr', 'mirror-freedos', 'mirror-freedos.nvr'), 'utf8'), 'rebeep-bios-mirror-freedos');
+      assert.deepEqual(JSON.parse(fs.readFileSync(s.paths.seed.meta, 'utf8')).nvr, [...NVR].sort());
+      assert.deepEqual(stamps(path.join(rebeep, 'baselines', 'slow-386sx')), others);
     });
 
     test('--force needs --yes, and with it redoes the seed but not the machines', () => {

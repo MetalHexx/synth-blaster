@@ -23,22 +23,40 @@ const VALID = {
 };
 
 describe('the real profiles', () => {
-  test('all seven load, in name order', () => {
+  test('all eight load, in name order', () => {
     const names = listProfiles(real);
     assert.deepEqual(names, [
-      'ega-msdos', 'hercules-msdos', 'mirror-msdos', 'sb15-msdos', 'sb20-msdos', 'sbpro2-msdos', 'slow-386sx',
+      'ega-msdos', 'hercules-msdos', 'mirror-freedos', 'mirror-msdos', 'sb15-msdos', 'sb20-msdos', 'sbpro2-msdos', 'slow-386sx',
     ]);
     for (const name of names) assert.equal(loadProfile(real, name).name, name);
   });
 
-  test("every machine has C: of 260/16/63 from the seed; the 386SX's D: shares C:'s geometry", () => {
+  test("every machine has C: of 260/16/63, from the seed except mirror-freedos, which is built; the 386SX's D: shares C:'s geometry", () => {
     for (const name of listProfiles(real)) {
       const p = loadProfile(real, name);
-      assert.equal(p.c.route, 'seed', name);
+      assert.equal(p.c.route, name === 'mirror-freedos' ? 'build' : 'seed', name);
       assert.deepEqual(p.c.geometry, { cylinders: 260, heads: 16, sectorsPerTrack: 63 }, name);
       assert.equal(p.d.geometry.cylinders, name === 'slow-386sx' ? 260 : 130, name);
       assert.equal(p.d.clusterSize, name === 'slow-386sx' ? 4096 : 2048, name);
     }
+  });
+
+  test('mirror-freedos has the rig hardware of mirror-msdos, boots none and jemm, and builds its C:', () => {
+    const msdos = loadProfile(real, 'mirror-msdos');
+    const p = loadProfile(real, 'mirror-freedos');
+    assert.equal(p.dos, 'freedos');
+    assert.deepEqual(p.card, msdos.card);
+    assert.deepEqual(p.roms, msdos.roms);
+    assert.deepEqual(p.boots, ['none', 'jemm']);
+    assert.deepEqual(p.c, {
+      route: 'build',
+      builder: 'freedos',
+      geometry: { cylinders: 260, heads: 16, sectorsPerTrack: 63 },
+      clusterSize: 4096,
+      label: 'FREEDOS',
+    });
+    assert.equal(p.nvrFrom, 'mirror-freedos');
+    assert.deepEqual(p.tools, ['86box', '86box-roms', 'jemm', 'freedos']);
   });
 
   test("the Sound Blaster machines take the rig copy's BIOS settings and route through sb only", () => {

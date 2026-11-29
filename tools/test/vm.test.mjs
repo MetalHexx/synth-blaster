@@ -53,7 +53,7 @@ describe('vm help', () => {
 describe('vm list and show', () => {
   test('list shows every profile, created or not, and show reports one machine', () => {
     const before = s.json('vm', 'list').envelope.data.vms;
-    assert.equal(before.length, 7);
+    assert.equal(before.length, 8);
     assert.ok(before.every((v) => !v.created && !v.running));
     create('sb15-msdos');
     const after = s.json('vm', 'list').envelope.data.vms.find((v) => v.name === 'sb15-msdos');
@@ -71,7 +71,7 @@ describe('vm list and show', () => {
   test('an unknown machine is a usage error that lists the valid ones', () => {
     const result = s.synblast('vm', 'show', 'nope');
     assert.equal(result.code, 2);
-    assert.match(result.stderr, /Valid VMs: ega-msdos, hercules-msdos, mirror-msdos, sb15-msdos, sb20-msdos, sbpro2-msdos, slow-386sx/);
+    assert.match(result.stderr, /Valid VMs: ega-msdos, hercules-msdos, mirror-freedos, mirror-msdos, sb15-msdos, sb20-msdos, sbpro2-msdos, slow-386sx/);
   });
 });
 
@@ -390,10 +390,10 @@ describe('vm snapshot and reset', () => {
 describe('env check', () => {
   test('reports how many machines are created, counted from the profiles', () => {
     const count = () => s.json('env', 'check').envelope.data.checks.find((c) => c.name === 'machines');
-    assert.equal(count().detail, '0 of 7 created');
+    assert.equal(count().detail, '0 of 8 created');
     assert.equal(count().status, 'info');
     create();
     create('sb20-msdos');
-    assert.equal(count().detail, '2 of 7 created');
+    assert.equal(count().detail, '2 of 8 created');
   });
 });
