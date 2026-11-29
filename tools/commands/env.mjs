@@ -7,6 +7,7 @@ import { formatBytes, treeSize } from '../lib/fsx.mjs';
 import { manifestFor, pickAsset, platformKey, probeSystemTool, readRecord, strategyOf } from '../lib/manifest.mjs';
 import { listProfiles } from '../lib/profiles.mjs';
 import { assertNotRunning } from '../lib/proc.mjs';
+import { planSetup, readSeedMeta, rebeepDiskFound, rebeepHome, setupSeed } from '../lib/seed.mjs';
 
 const MIN_NODE_MAJOR = 22;
 const MIN_FREE_BYTES = 1024 ** 3;
@@ -78,6 +79,21 @@ function machinesCheck(ctx) {
   return check('machines', 'info', `${created} of ${names.length} created`);
 }
 
+/** The lab seed's date, or (when there is no seed) whether ReBeep's saved disk is where setup looks. */
+function seedChecks(ctx) {
+  let meta;
+  try {
+    meta = readSeedMeta(ctx);
+  } catch (err) {
+    return [check('seed', 'fail', err.message)];
+  }
+  if (meta) return [check('seed', 'ok', `set up ${String(meta.createdAt).slice(0, 10)}`)];
+  return [
+    check('seed', 'info', 'not set up: run `synblast env setup`'),
+    check('rebeep source', 'info', rebeepDiskFound() ? 'found at ~/.rebeep' : 'not found at ~/.rebeep'),
+  ];
+}
+
 function renderChecks(data, log) {
   log.table(data.checks, [
     { key: 'status', label: 'STATUS' },
@@ -113,7 +129,7 @@ async function runCheck(ctx) {
     }
   }
 
-  checks.push(machinesCheck(ctx));
+  checks.push(...seedChecks(ctx), machinesCheck(ctx));
 
   const failed = checks.filter((c) => c.status === 'fail');
   if (failed.length) {
@@ -206,6 +222,30 @@ function renderClean(data, log) {
   if (!data.doomed.length) log.info('nothing to delete');
 }
 
+/** `env setup`: previews or runs `setupSeed`; redoing an existing seed with `--force` is confirmed first. */
+async function setupEnv(ctx) {
+  const from = path.resolve(ctx.opts.from ?? rebeepHome());
+  const force = Boolean(ctx.opts.force);
+  const plan = planSetup(ctx, { from, force });
+  const summary = { mode: plan.mode, missingNvr: plan.missingNvr, machines: plan.machines };
+  if (ctx.preview) {
+    const what =
+      plan.mode === 'full'
+        ? `would copy ReBeep's MS-DOS disk and BIOS settings (${plan.nvr.join(', ')}) into ${ctx.paths.seed.dir}${plan.replaces ? ', replacing the seed there' : ''}`
+        : plan.missingNvr.length
+          ? `would add BIOS settings to the seed: ${plan.missingNvr.join(', ')}`
+          : 'the seed needs nothing more';
+    ctx.log.info(what);
+    ctx.log.info(plan.machines.length ? `would create machines: ${plan.machines.join(', ')}` : 'every machine is already created');
+    return { preview: true, ...summary };
+  }
+  if (plan.mode === 'full' && plan.replaces) {
+    const question = `Replace the seed in ${ctx.paths.seed.dir} with a fresh copy of ReBeep's MS-DOS disk? Machines already created keep their own disk.`;
+    if (!(await ctx.confirm(question))) return { cancelled: true, ...summary };
+  }
+  return { ...(await setupSeed(ctx, { from, force, plan })), ...summary };
+}
+
 export default {
   name: 'env',
   summary: 'Check the dev environment and clean it',
@@ -219,6 +259,21 @@ export default {
       examples: ['synblast env check'],
       run: runCheck,
       render: renderChecks,
+    },
+    {
+      name: 'setup',
+      summary: "Copy ReBeep's MS-DOS disk into the lab once and create the machines",
+      description:
+        "Copies ReBeep's saved MS-DOS 6.22 disk and BIOS settings (read-only) into seed/, removes what ReBeep added, puts in SYNTH-BLASTER's startup files and the pinned Jemm, then creates every machine not created yet. A second run adds only what is missing: new BIOS settings folders (read from --from) and machines. --force redoes the whole copy, which needs --yes or a confirm.",
+      args: [],
+      options: [
+        { name: 'from', type: 'string', valueName: 'DIR', description: "ReBeep's home folder (default: ~/.rebeep)" },
+        { name: 'force', type: 'boolean', description: 'Redo the seed from ReBeep, replacing the existing one' },
+      ],
+      destructive: true,
+      examples: ['synblast env setup --preview', 'synblast env setup', 'synblast env setup --force --yes'],
+      run: setupEnv,
+      render: () => {},
     },
     {
       name: 'clean',

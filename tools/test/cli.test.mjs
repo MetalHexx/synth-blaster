@@ -263,7 +263,7 @@ describe('help', () => {
       }
       return found.sort();
     };
-    assert.deepEqual(await destructiveVerbs(nouns), ['env clean', 'version bump', 'vm create', 'vm reset', 'vm snapshot']);
+    assert.deepEqual(await destructiveVerbs(nouns), ['env clean', 'env setup', 'version bump', 'vm create', 'vm reset', 'vm snapshot']);
     assert.deepEqual(await destructiveVerbs(fakeNouns()), ['thing remove']);
   });
 
