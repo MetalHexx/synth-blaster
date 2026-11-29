@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { CliError } from '../lib/cli.mjs';
-import { assetFile, isCached } from '../lib/download.mjs';
+import { assetFile, isCached, keptCopy, sha256File } from '../lib/download.mjs';
 import { manifestFor, pickAsset, platformKey, probeSystemTool, readRecord, strategyOf } from '../lib/manifest.mjs';
 
 const MIN_NODE_MAJOR = 22;
@@ -56,6 +56,17 @@ async function toolCheck(ctx, tool) {
     : check(label, 'fail', `cached download ${assetFile(asset)} does not match the pinned SHA-256`);
 }
 
+async function keptCheck(ctx, tool) {
+  const label = `kept ${tool.name}`;
+  const asset = pickAsset(tool);
+  if (strategyOf(asset) !== 'download') return null;
+  const file = keptCopy(ctx.paths, asset);
+  if (!fs.existsSync(file)) return check(label, 'info', 'no kept copy yet');
+  return (await sha256File(file)) === asset.sha256.toLowerCase()
+    ? check(label, 'ok', 'kept copy matches the pin')
+    : check(label, 'warn', `kept copy ${file} does not match the pin; the next download replaces it`);
+}
+
 function renderChecks(data, log) {
   log.table(data.checks, [
     { key: 'status', label: 'STATUS' },
@@ -82,7 +93,13 @@ async function runCheck(ctx) {
   }
   checks.push(homeWritable(ctx.paths.home), freeSpace(ctx.paths.home));
   if (manifest) {
-    for (const [name, tool] of Object.entries(manifest.tools)) checks.push(await toolCheck(ctx, { name, ...tool }));
+    for (const [name, tool] of Object.entries(manifest.tools)) {
+      checks.push(await toolCheck(ctx, { name, ...tool }));
+      if (tool.keep) {
+        const kept = await keptCheck(ctx, { name, ...tool });
+        if (kept) checks.push(kept);
+      }
+    }
   }
 
   const failed = checks.filter((c) => c.status === 'fail');

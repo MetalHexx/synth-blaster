@@ -60,6 +60,45 @@ const synblast = (...args) => runSynblastAsync(args, { env });
 const toolDir = (name, version) => layout(home).tool(name, version);
 const envelope = (result) => JSON.parse(result.stdout.trim());
 
+describe('kept downloads', () => {
+  const keepManifest = (url) => {
+    const manifest = testManifest({ base: server.base, zip: mainZip, extraZip });
+    manifest.tools.demo.keep = true;
+    if (url) Object.assign(manifest.tools.demo.platforms.any, { url, file: 'demo.zip' });
+    useManifest(manifest);
+  };
+  const demoRow = (result) => envelope(result).data.tools.find((t) => t.name === 'demo');
+
+  test('fetch fills kept/, list shows it, and --force installs from it when the download is gone', async () => {
+    keepManifest();
+    assert.equal(demoRow(await synblast('tool', 'list', '--json')).kept, 'no');
+    assert.equal((await synblast('tool', 'fetch', 'demo')).code, 0);
+    assert.deepEqual(fs.readdirSync(layout(home).kept), ['demo.zip']);
+    assert.equal(demoRow(await synblast('tool', 'list', '--json')).kept, 'kept');
+
+    fs.rmSync(layout(home).cache, { recursive: true });
+    keepManifest(`${server.base}/gone.zip`);
+    const forced = await synblast('tool', 'fetch', 'demo', '--force', '--json');
+    assert.equal(forced.code, 0, forced.stdout + forced.stderr);
+    assert.match(demoRow(forced).message, /kept copy/);
+    assert.match(forced.stderr, /warning:.*HTTP 404/);
+    assert.equal((await synblast('tool', 'verify', 'demo')).code, 0);
+  });
+
+  test('a kept copy with the wrong hash is refused and the failure points at kept/', async () => {
+    keepManifest(`${server.base}/gone.zip`);
+    fs.mkdirSync(layout(home).kept, { recursive: true });
+    fs.writeFileSync(path.join(layout(home).kept, 'demo.zip'), 'tampered');
+    const result = await synblast('tool', 'fetch', 'demo', '--json');
+    assert.equal(result.code, 1);
+    const body = envelope(result);
+    assert.match(body.error.message, /HTTP 404/);
+    assert.ok(body.error.message.includes(layout(home).kept), body.error.message);
+    assert.equal(fs.existsSync(toolDir('demo', '1.0')), false);
+    assert.equal(fs.readFileSync(path.join(layout(home).kept, 'demo.zip'), 'utf8'), 'tampered');
+  });
+});
+
 describe('tool fetch / list / verify', () => {
   test('fetch, list and verify work end to end', async () => {
     let list = envelope(await synblast('tool', 'list', '--json'));
@@ -99,7 +138,7 @@ describe('tool fetch / list / verify', () => {
 
     fs.writeFileSync(path.join(toolDir('demo', '1.0'), 'tool.cmd'), 'changed');
     const forced = await synblast('tool', 'fetch', 'demo', '--force');
-    assert.equal(forced.code, 0, forced.stderr);
+    assert.equal(forced.code, 0, forced.stdout + forced.stderr);
     assert.equal(server.hits.length, 2, '--force re-downloads');
     assert.equal(fs.readFileSync(path.join(toolDir('demo', '1.0'), 'tool.cmd'), 'utf8'), 'echo tool');
   });

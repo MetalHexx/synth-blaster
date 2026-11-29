@@ -127,6 +127,18 @@ describe('loadManifest validation', () => {
     noHint.tools.t.platforms.any = { system: { cmd: 'x', versionArgs: [], minVersion: '1.0' } };
     assert.throws(() => loadManifest(write(noHint)), /hint/);
   });
+  test('keep is an optional boolean on a tool', () => {
+    const manifest = good();
+    assert.equal(loadManifest(write(manifest)).tools.t.keep, undefined);
+    for (const keep of [true, false]) {
+      manifest.tools.t.keep = keep;
+      assert.equal(loadManifest(write(manifest)).tools.t.keep, keep);
+    }
+    for (const keep of ['true', 1, null, {}]) {
+      manifest.tools.t.keep = keep;
+      assert.throws(() => loadManifest(write(manifest)), /tools\.t.*'keep' must be true or false/, JSON.stringify(keep));
+    }
+  });
   test('reports a missing file as a CliError', () => {
     assert.throws(() => loadManifest(path.join(tmp, 'nope.json')), CliError);
   });

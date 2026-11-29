@@ -89,6 +89,26 @@ describe('env check', () => {
     assert.equal(byName(cleared)['tool demo'].status, 'info');
   });
 
+  test('a keep tool gets a kept line: info, then ok, then warn when the copy no longer matches', async () => {
+    const manifest = testManifest({ base: server.base, zip: mainZip, extraZip });
+    manifest.tools.demo.keep = true;
+    useManifest(manifest);
+    const before = byName(await check('--json'));
+    assert.equal(before['kept sys'], undefined, 'tools without keep get no line');
+    assert.deepEqual([before['kept demo'].status, before['kept demo'].detail], ['info', 'no kept copy yet']);
+
+    assert.equal((await runSynblastAsync(['tool', 'fetch', 'demo'], { env })).code, 0);
+    const ok = byName(await check('--json'))['kept demo'];
+    assert.deepEqual([ok.status, ok.detail], ['ok', 'kept copy matches the pin']);
+
+    fs.writeFileSync(path.join(layout(home).kept, 'demo.zip'), 'corrupt');
+    const result = await check('--json');
+    assert.equal(result.code, 0, 'a bad kept copy warns but does not fail');
+    const warn = byName(result)['kept demo'];
+    assert.equal(warn.status, 'warn');
+    assert.match(warn.detail, /does not match the pin/);
+  });
+
   test('an old system tool is a warning, not a failure', async () => {
     useManifest(testManifest({ base: server.base, zip: mainZip, extraZip, sysMinVersion: '999.0' }));
     const result = await check('--json');

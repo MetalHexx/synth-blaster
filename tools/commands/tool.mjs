@@ -2,7 +2,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { CliError, UsageError } from '../lib/cli.mjs';
-import { assetFile, fetchAsset, isCached, sha256Buffer, sha256File } from '../lib/download.mjs';
+import { assetFile, fetchAsset, isCached, keptCopy, sha256Buffer, sha256File } from '../lib/download.mjs';
 import {
   RECORD_FILE,
   listTools,
@@ -120,8 +120,9 @@ async function fetchDownload(ctx, tool, asset, { force }) {
     return { status: 'already fetched', message: 'already fetched' };
   }
 
-  const { file, reused } = await fetchAsset(paths, asset, { force, log });
-  if (reused) log.step(`using cached ${assetFile(asset)}`);
+  const { file, source } = await fetchAsset(paths, asset, { force, keep: Boolean(tool.keep), log });
+  if (source === 'cache') log.step(`using cached ${assetFile(asset)}`);
+  if (source === 'kept') log.step(`using kept copy of ${assetFile(asset)}`);
 
   const dir = paths.tool(tool.name, tool.version);
   const staging = `${dir}.tmp-${process.pid}`;
@@ -163,7 +164,8 @@ async function fetchDownload(ctx, tool, asset, { force }) {
   } finally {
     fs.rmSync(staging, { recursive: true, force: true });
   }
-  return { status: 'fetched', message: `fetched (${Object.keys(files).length} files)` };
+  const count = `${Object.keys(files).length} files`;
+  return { status: 'fetched', message: source === 'kept' ? `fetched from the kept copy (${count})` : `fetched (${count})` };
 }
 
 function fetchSystem(ctx, tool, asset) {
@@ -229,6 +231,11 @@ async function isCachedOrAbsent(paths, asset) {
   return !fs.existsSync(file) || (await isCached(paths, asset));
 }
 
+/** `kept` when the kept copy of a `keep` tool's download exists, else `no`. Hashing is left to `env check`. */
+function keptState(paths, asset) {
+  return fs.existsSync(keptCopy(paths, asset)) ? 'kept' : 'no';
+}
+
 function printTable(log, rows, columns) {
   if (rows.length) log.table(rows, columns);
 }
@@ -259,7 +266,8 @@ export default {
             if (!probe.found) state = 'missing';
             else state = probe.ok ? `found v${probe.version}` : `too old (v${probe.version ?? '?'}, need ${asset.system.minVersion})`;
           }
-          return { name: tool.name, version, strategy, state, onDemand: tool.onDemand };
+          const kept = strategy === 'download' && tool.keep ? keptState(ctx.paths, asset) : '';
+          return { name: tool.name, version, strategy, state, kept, onDemand: tool.onDemand };
         });
         return { platform: platformKey(), tools };
       },
@@ -272,6 +280,7 @@ export default {
             { key: 'version', label: 'VERSION' },
             { key: 'strategy', label: 'STRATEGY' },
             { key: 'state', label: 'STATE' },
+            { key: 'kept', label: 'KEPT' },
             { key: 'onDemand', label: 'ON-DEMAND' },
           ],
         ),
@@ -295,7 +304,7 @@ export default {
           try {
             results.push(await fetchOne(ctx, tool, { force: ctx.opts.force }));
           } catch (err) {
-            failures.push(`${tool.name}: ${err.message}`);
+            failures.push(`${tool.name}: ${err.message}${err.hint ? `\n    ${err.hint}` : ''}`);
             results.push({ name: tool.name, version: tool.version, strategy: strategyOf(pickAsset(tool)), status: 'failed', message: err.message });
           }
         }

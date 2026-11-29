@@ -4,7 +4,7 @@ import http from 'node:http';
 import path from 'node:path';
 import { after, afterEach, before, beforeEach, describe, test } from 'node:test';
 import { CliError } from '../lib/cli.mjs';
-import { assetFile, cached, download, fetchAsset, isCached, sha256Buffer, sha256File } from '../lib/download.mjs';
+import { assetFile, cached, download, fetchAsset, isCached, keptCopy, sha256Buffer, sha256File } from '../lib/download.mjs';
 import { makeTempDir, removeDir } from './helpers.mjs';
 
 const payload = Buffer.alloc(300_000, 'synblast');
@@ -147,5 +147,86 @@ describe('cache', () => {
     hits.length = 0;
     assert.equal((await fetchAsset(paths(), a, { force: true })).reused, false);
     assert.equal(hits.length, 1);
+  });
+});
+
+describe('kept copy', () => {
+  const asset = (urlPath = '/good.zip') => ({ url: `${base}${urlPath}`, sha256: payloadHash, file: 'kept-good.zip' });
+  const paths = () => ({ cache: path.join(tmp, 'cache'), kept: path.join(tmp, 'kept') });
+  const plant = (a, data) => {
+    fs.mkdirSync(paths().kept, { recursive: true });
+    fs.writeFileSync(keptCopy(paths(), a), data);
+  };
+  const warnings = () => {
+    const warns = [];
+    return { warns, log: { warn: (m) => warns.push(m), step() {} } };
+  };
+
+  test('a good download with keep fills the kept folder; without keep it does not', async () => {
+    const a = asset();
+    await fetchAsset(paths(), a);
+    assert.equal(fs.existsSync(paths().kept), false);
+
+    const result = await fetchAsset(paths(), a, { force: true, keep: true });
+    assert.equal(result.source, 'download');
+    assert.equal(await sha256File(keptCopy(paths(), a)), payloadHash);
+    assert.deepEqual(fs.readdirSync(paths().kept), ['kept-good.zip'], 'no temp file is left behind');
+  });
+
+  test('a cache miss with a 404 installs from a good kept copy without a request', async () => {
+    const a = asset('/missing.zip');
+    plant(a, payload);
+    const result = await fetchAsset(paths(), a, { keep: true });
+    assert.deepEqual({ reused: result.reused, source: result.source }, { reused: true, source: 'kept' });
+    assert.equal(await isCached(paths(), a), true);
+    assert.equal(hits.length, 0);
+  });
+
+  test('a kept copy with the wrong hash is ignored with a warning, then replaced by the next good download', async () => {
+    const a = asset();
+    plant(a, 'garbage');
+    const { warns, log } = warnings();
+    const result = await fetchAsset(paths(), a, { keep: true, log });
+    assert.equal(result.source, 'download');
+    assert.equal(warns.length, 1);
+    assert.match(warns[0], /does not match the pin/);
+    assert.equal(await sha256File(keptCopy(paths(), a)), payloadHash);
+  });
+
+  test('a bad kept copy is never used and is left alone when the download fails; the hint names the kept folder', async () => {
+    const a = asset('/missing.zip');
+    plant(a, 'garbage');
+    await assert.rejects(fetchAsset(paths(), a, { keep: true, log: warnings().log }), (err) => {
+      assert.ok(err instanceof CliError);
+      assert.match(err.message, /HTTP 404/);
+      assert.ok(err.hint.includes(paths().kept));
+      return true;
+    });
+    assert.equal(fs.readFileSync(keptCopy(paths(), a), 'utf8'), 'garbage');
+    assert.equal(fs.existsSync(cached(paths(), a)), false);
+  });
+
+  test('without keep the error carries no kept hint and a kept copy is not consulted', async () => {
+    const a = asset('/missing.zip');
+    plant(a, payload);
+    await assert.rejects(fetchAsset(paths(), a), (err) => !String(err.hint ?? '').includes('kept'));
+  });
+
+  test('force tries the download first, and falls back to a good kept copy with a warning', async () => {
+    const good = asset();
+    await fetchAsset(paths(), good, { keep: true });
+    hits.length = 0;
+    const forced = await fetchAsset(paths(), good, { force: true, keep: true });
+    assert.equal(forced.source, 'download');
+    assert.equal(hits.length, 1);
+
+    const broken = asset('/missing.zip');
+    plant(broken, payload);
+    const { warns, log } = warnings();
+    const fallback = await fetchAsset(paths(), broken, { force: true, keep: true, log });
+    assert.equal(fallback.source, 'kept');
+    assert.equal(warns.length, 1);
+    assert.match(warns[0], /HTTP 404.*kept copy/);
+    assert.equal(await isCached(paths(), broken), true);
   });
 });

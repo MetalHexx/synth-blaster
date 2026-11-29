@@ -32,6 +32,54 @@ test('layout gives the documented home paths', () => {
   assert.equal(l.tool('open-watcom', '2.0'), path.join(home, 'tools', 'open-watcom', '2.0'));
 });
 
+test('layout gives the lab paths and keeps them under the home', () => {
+  const home = abs('h');
+  const l = layout(home);
+  const at = (...parts) => path.join(home, ...parts);
+  assert.equal(l.kept, at('kept'));
+  assert.equal(l.box86, at('86box'));
+  assert.equal(l.globalCfg, at('86box', '86box_global.cfg'));
+  assert.deepEqual(
+    { dir: l.seed.dir, cImg: l.seed.cImg, meta: l.seed.meta, nvr: l.seed.nvr('bios.nvr') },
+    { dir: at('seed'), cImg: at('seed', 'c.img'), meta: at('seed', 'meta.json'), nvr: at('seed', 'nvr', 'bios.nvr') },
+  );
+  assert.equal(l.vms, at('vms'));
+  assert.deepEqual(l.vm('lab'), {
+    dir: at('vms', 'lab'),
+    cfg: at('vms', 'lab', '86box.cfg'),
+    cImg: at('vms', 'lab', 'c.img'),
+    dImg: at('vms', 'lab', 'd.img'),
+    nvr: at('vms', 'lab', 'nvr'),
+    floppy: at('vms', 'lab', 'floppy'),
+    pid: at('vms', 'lab', 'synblast.pid'),
+  });
+  assert.equal(l.baselines, at('baselines'));
+  assert.deepEqual(l.baseline('clean'), {
+    dir: at('baselines', 'clean'),
+    cImg: at('baselines', 'clean', 'c.img'),
+    nvr: at('baselines', 'clean', 'nvr'),
+    meta: at('baselines', 'clean', 'meta.json'),
+  });
+  assert.equal(l.runs, at('runs'));
+  assert.equal(l.run('r1'), at('runs', 'r1'));
+});
+
+test('layout checks the names of seeds, machines, baselines and runs', () => {
+  const l = layout(abs('h'));
+  const bad = [
+    [() => l.seed.nvr('../x'), /invalid nvr source name/],
+    [() => l.vm('a/b'), /invalid vm name/],
+    [() => l.vm('..'), /invalid vm name/],
+    [() => l.baseline('nul'), /reserved Windows device name/],
+    [() => l.baseline(''), /invalid baseline name/],
+    [() => l.run('x\\y'), /invalid run name/],
+    [() => l.run('run.'), /invalid run name/],
+  ];
+  for (const [fn, message] of bad) {
+    assert.throws(fn, (err) => err instanceof NameError && message.test(err.message), String(message));
+  }
+});
+
 test('layout rejects unsafe names with a NameError that says what and why', () => {
   const l = layout(abs('h'));
   const bad = [
@@ -73,6 +121,8 @@ test('repoLayout gives the documented repo paths', () => {
     site: path.join(root, 'site'),
     siteBuild: path.join(root, 'build', 'site'),
     env: path.join(root, 'env'),
+    profiles: path.join(root, 'env', 'profiles'),
+    dos: path.join(root, 'env', 'dos'),
     manifest: path.join(root, 'env', 'manifest.json'),
     toolsTest: path.join(root, 'tools', 'test'),
   });

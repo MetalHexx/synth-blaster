@@ -62,6 +62,115 @@
           "bin": "armo64/wcl"
         }
       }
+    },
+    "86box": {
+      "version": "b11186",
+      "description": "86Box development build 11186 (commit 2e4196f): delivers SysEx over Sound Blaster MIDI and paces MIDI in at cable speed, which release 6.0 does not",
+      "homepage": "https://ci.86box.net/job/86Box/",
+      "keep": true,
+      "platforms": {
+        "win32-x64": {
+          "url": "https://ci.86box.net/job/86Box/11186/artifact/Windows%20-%20x64%20(64-bit)/86Box-Windows-64-b11186.zip",
+          "file": "86Box-Windows-64-b11186.zip",
+          "sha256": "d5e2bdb0c1d652b7cac2101c49d2b81d8a46fab5ad6067b96f13ec6e8528314d",
+          "sha256Source": "pinned",
+          "size": 61209762,
+          "archive": "zip",
+          "bin": "86Box.exe"
+        },
+        "win32-arm64": {
+          "url": "https://ci.86box.net/job/86Box/11186/artifact/Windows%20-%20ARM%20(64-bit)/86Box-Windows-ARM64-b11186.zip",
+          "file": "86Box-Windows-ARM64-b11186.zip",
+          "sha256": "60917c6cd56637d2419562dba64ecca563c3549b3ebfc4be04ecd162ff460a89",
+          "sha256Source": "pinned",
+          "size": 41174087,
+          "archive": "zip",
+          "bin": "86Box.exe"
+        },
+        "linux-x64": {
+          "url": "https://ci.86box.net/job/86Box/11186/artifact/Linux%20-%20x64%20(64-bit)/86Box-Linux-x86_64-b11186.AppImage",
+          "file": "86Box-Linux-x86_64-b11186.AppImage",
+          "sha256": "0e1f231809fcb3458966b9262fc721188971e0524e2f231b72068eb26e3c717b",
+          "sha256Source": "pinned",
+          "size": 98056696,
+          "archive": "appimage",
+          "bin": "squashfs-root/AppRun"
+        },
+        "linux-arm64": {
+          "url": "https://ci.86box.net/job/86Box/11186/artifact/Linux%20-%20ARM%20(64-bit)/86Box-Linux-arm64-b11186.AppImage",
+          "file": "86Box-Linux-arm64-b11186.AppImage",
+          "sha256": "38089ef06b535617b13df60b5646922e7654648bc7632b6dfa017d0b0fb40576",
+          "sha256Source": "pinned",
+          "size": 95300104,
+          "archive": "appimage",
+          "bin": "squashfs-root/AppRun"
+        },
+        "darwin-x64": {
+          "url": "https://ci.86box.net/job/86Box/11186/artifact/macOS%20-%20Universal%20(Intel%20and%20Apple%20Silicon)/86Box-macOS-x86_64%2Barm64-b11186.zip",
+          "file": "86Box-macOS-x86_64+arm64-b11186.zip",
+          "sha256": "16f7e9be18eb406d3c75a78639595e05059a8502dd0d2b14389ab90417863594",
+          "sha256Source": "pinned",
+          "size": 133276380,
+          "archive": "zip",
+          "extractor": "ditto",
+          "bin": "86Box.app/Contents/MacOS/86Box"
+        },
+        "darwin-arm64": {
+          "url": "https://ci.86box.net/job/86Box/11186/artifact/macOS%20-%20Universal%20(Intel%20and%20Apple%20Silicon)/86Box-macOS-x86_64%2Barm64-b11186.zip",
+          "file": "86Box-macOS-x86_64+arm64-b11186.zip",
+          "sha256": "16f7e9be18eb406d3c75a78639595e05059a8502dd0d2b14389ab90417863594",
+          "sha256Source": "pinned",
+          "size": 133276380,
+          "archive": "zip",
+          "extractor": "ditto",
+          "bin": "86Box.app/Contents/MacOS/86Box"
+        }
+      }
+    },
+    "86box-roms": {
+      "version": "563bf24",
+      "description": "86Box ROM set at commit 563bf24 (the last before build 11186; GitHub source archive, re-pin if GitHub regenerates it)",
+      "homepage": "https://github.com/86Box/roms",
+      "keep": true,
+      "platforms": {
+        "any": {
+          "url": "https://github.com/86Box/roms/archive/563bf2456a2a96c865e8a8d32ceb06806c8f5579.zip",
+          "file": "86box-roms-563bf24.zip",
+          "sha256": "d5dd0f03663f98c7fe6a20ddd3945c508a70e8dc95886ef1fd2f9de6341c4b8d",
+          "sha256Source": "pinned",
+          "size": 114662777,
+          "archive": "zip",
+          "stripRoot": "roms-563bf2456a2a96c865e8a8d32ceb06806c8f5579",
+          "into": "roms"
+        }
+      }
+    },
+    "jemm": {
+      "version": "5.87",
+      "description": "Jemm memory manager with JLOAD and QPIEMU (DOS binaries)",
+      "homepage": "https://github.com/Baron-von-Riedesel/Jemm",
+      "platforms": {
+        "any": {
+          "url": "https://github.com/Baron-von-Riedesel/Jemm/releases/download/v5.87/JemmB_v587.zip",
+          "sha256": "2584e43d02b5ebfaecd1ecd734a8b79ebef37b7df54e211190aa29e6b469f073",
+          "sha256Source": "publisher",
+          "size": 114171,
+          "archive": "zip"
+        }
+      }
+    },
+    "freedos": {
+      "version": "1.4",
+      "description": "FreeDOS 1.4 LiteUSB (FD14LITE.img), source of the scripted FreeDOS C:",
+      "homepage": "https://www.freedos.org",
+      "platforms": {
+        "any": {
+          "url": "https://download.freedos.org/1.4/FD14-LiteUSB.zip",
+          "sha256": "857dcd2ebf9d3d094320154db5fb5b830acba6fb98f981a95a0ca7ab3350338b",
+          "sha256Source": "publisher",
+          "archive": "zip"
+        }
+      }
     }
   }
 }
