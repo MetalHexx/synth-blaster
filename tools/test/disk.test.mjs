@@ -207,6 +207,23 @@ describe('disk fetch', () => {
     assert.ok(fs.existsSync(path.join(s.tmp, 'folder', 'ENV', 'BOOT.BAT')));
   });
 
+  test('skips a name on D: that would leave the output folder, and copies the rest', () => {
+    create('sb15-msdos');
+    dosWrites('sb15-msdos', 'LAB/RESULT.TXT', Buffer.from('from dos'));
+    dosWrites('sb15-msdos', 'LAB/AAAAAAAA.TXT', Buffer.from('escaped'));
+    // DOS refuses this name, so it goes straight into the directory entry.
+    const buf = fs.readFileSync(dOf('sb15-msdos'));
+    buf.write('..\\..\\X TXT', buf.indexOf('AAAAAAAATXT'), 'latin1');
+    fs.writeFileSync(dOf('sb15-msdos'), buf);
+
+    const out = path.join(s.tmp, 'out');
+    const result = s.synblast('disk', 'fetch', 'sb15-msdos', 'LAB', '--out', out);
+    assert.equal(result.code, 0, result.stderr);
+    assert.match(result.stderr, /skipped .*X\.TXT/);
+    assert.equal(fs.readFileSync(path.join(out, 'LAB', 'RESULT.TXT'), 'utf8'), 'from dos');
+    assert.equal(fs.existsSync(path.join(s.tmp, 'X.TXT')), false);
+  });
+
   test('refuses a path that is missing, the whole disk, or a traversal, and refuses while running', async () => {
     create('sb15-msdos');
     const out = path.join(s.tmp, 'out');

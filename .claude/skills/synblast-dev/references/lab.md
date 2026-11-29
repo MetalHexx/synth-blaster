@@ -16,9 +16,10 @@ config rules are in [env/AGENTS.md](../../../../env/AGENTS.md). Read `--help` be
 | The automated MIDI check | `synblast midi check [vm] [--boot <b>] [--route <r>] [--skip-build] [--keep]` |
 | Clean the lab | `synblast env clean [--all] --preview` first |
 
-**The check.** It runs the 37 machine, boot and route combinations on scratch copies (a full run is
-about 17 minutes; use one `[vm]`, `--boot` and `--route` while iterating) and writes
-`build/midicheck/<stamp>/report.json`. Windows only, with loopMIDI's `SYNBLAST` port.
+**The check.** It runs every machine, boot and route combination on scratch copies and writes
+`build/midicheck/<stamp>/report.json`. A full run is slow
+([how slow](../../../../docs/lab/86box-lab.md#the-automated-check)): use one `[vm]`, `--boot` and
+`--route` while iterating. Windows only, with loopMIDI's `SYNBLAST` port.
 
 **Rules for an agent:**
 

@@ -84,17 +84,8 @@ async function preflight(ctx, combos) {
     throw new CliError(`not created: ${missing.join(', ')}`, { hint: missing.map((n) => `synblast vm create ${n}`).join('; ') });
   }
 
-  const running = [];
-  for (const name of vms) {
-    try {
-      assertNotRunning(ctx.paths.vm(name), name);
-    } catch {
-      running.push(name);
-    }
-  }
-  if (running.length) {
-    throw new CliError(`${running.join(', ')} ${running.length > 1 ? 'are' : 'is'} running. Quit 86Box first.`);
-  }
+  // Its errors are passed on as they are: one of them says where a disk was left by a failed lock check.
+  for (const name of vms) assertNotRunning(ctx.paths.vm(name), name);
 
   const port = labPortName(ctx);
   const { inputs, outputs } = await listPorts(ctx);

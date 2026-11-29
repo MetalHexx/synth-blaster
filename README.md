@@ -15,9 +15,9 @@
 
 ---
 
-SYNTH-BLASTER is becoming a DOS program for an OPL2 or OPL3 Sound Blaster with MIDI input. It plays
-the card's FM chip (OPL2 or OPL3) as an FM synthesizer, in two modes: **synth mode**, played from any
-MIDI keyboard, controller or DAW, and **stream mode**, driven by ASID-style register streams. See the
+SYNTH-BLASTER is becoming a DOS program that plays the FM chip of an OPL2 or OPL3 Sound Blaster with
+MIDI input as an FM synthesizer, in two modes: **synth mode**, played from any MIDI keyboard,
+controller or DAW, and **stream mode**, driven by ASID-style register streams. See the
 [roadmap](docs/roadmap.md).
 
 ## Status

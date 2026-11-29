@@ -5,7 +5,7 @@ export const CABLE_BYTES_PER_SECOND = 3125;
 export const MIDITEST_RECORD_BYTES = 60000;
 
 const CHANNELS = [0, 9, 15];
-/** F0 through F7. 86Box b11186 stalls its MIDI input on a SysEx over 1,024 bytes, the host API's buffer size. */
+/** F0 through F7. A longer one can jam 86Box b11186's MIDI input: an accepted limit, in `env/AGENTS.md`. */
 const SYSEX_LONG_BYTES = 1024;
 
 /** Every channel message type on channels 1, 10 and 16, plus song position and song select. No real-time bytes; full status on each message. */

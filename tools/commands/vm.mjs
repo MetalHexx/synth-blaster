@@ -104,12 +104,15 @@ async function createVerb(ctx) {
   const profile = loadProfile(ctx.repo, name);
   const vm = ctx.paths.vm(name);
   assertNotRunning(vm, name, { readonly: ctx.preview });
-  const replacing = Boolean(ctx.opts.force) && fs.existsSync(vm.cImg);
+  const exists = fs.existsSync(vm.cImg);
+  const replacing = Boolean(ctx.opts.force) && exists;
   if (ctx.preview) {
     ctx.log.info(
       replacing
-        ? `would replace ${vm.cImg} and ${vm.nvr} with a fresh ${profile.c.route} C: and BIOS settings`
-        : `would create ${name} (C: ${profile.c.route}, then D:)`,
+        ? `would replace ${vm.cImg} and ${vm.nvr} with a fresh ${profile.c.route} C: and BIOS settings, and rebuild D:`
+        : exists
+          ? `would keep ${vm.cImg} and rebuild D:, dropping the files DOS wrote to it`
+          : `would create ${name} (C: ${profile.c.route}, then D:)`,
     );
     return { preview: true, vm: name, replaces: replacing ? [vm.cImg, vm.nvr] : [] };
   }

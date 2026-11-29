@@ -161,18 +161,35 @@ async function matchesPin(file, asset) {
   return fs.existsSync(file) && (await sha256File(file)) === asset.sha256.toLowerCase();
 }
 
+function writeKeptCopy(paths, asset) {
+  fs.mkdirSync(paths.kept, { recursive: true });
+  copyAtomic(cached(paths, asset), keptCopy(paths, asset));
+}
+
 /**
- * Makes sure the asset is in the cache and matches its pin. Order: the cache (if it matches), then
- * the kept copy (if `keep` is set and it matches; it is copied into the cache), then the download,
- * which is also copied into `paths.kept` when `keep` is set. With `force` the download goes first,
- * and a failure falls back to a matching kept copy with a warning. A kept copy that does not match
- * the pin is never used: it is warned about and replaced after the next good download. Resolves to
- * `{ file, reused, source }` where `source` is `'cache'`, `'kept'` or `'download'`.
+ * Writes the kept copy from the cache when there is none and the cached file matches the pin, so a
+ * lab whose copy was never made (an interrupted fetch, a deleted folder) gets one while it can.
+ */
+export async function restoreKeptCopy(paths, asset) {
+  if (!fs.existsSync(keptCopy(paths, asset)) && (await isCached(paths, asset))) writeKeptCopy(paths, asset);
+}
+
+/**
+ * Makes sure the asset is in the cache and matches its pin. Order: the cache (if it matches; with
+ * `keep`, a missing kept copy is written from it), then the kept copy (if `keep` is set and it
+ * matches; it is copied into the cache), then the download, which is also copied into `paths.kept`
+ * when `keep` is set. With `force` the download goes first, and a failure falls back to a matching
+ * kept copy with a warning. A kept copy that does not match the pin is never used: it is warned
+ * about and replaced after the next good download. Resolves to `{ file, reused, source }` where
+ * `source` is `'cache'`, `'kept'` or `'download'`.
  */
 export async function fetchAsset(paths, asset, { force = false, keep = false, log, idleTimeoutMs } = {}) {
   const file = cached(paths, asset);
   const kept = keep ? keptCopy(paths, asset) : null;
-  if (!force && (await isCached(paths, asset))) return { file, reused: true, source: 'cache' };
+  if (!force && (await isCached(paths, asset))) {
+    if (kept) await restoreKeptCopy(paths, asset);
+    return { file, reused: true, source: 'cache' };
+  }
 
   let keptGood = false;
   if (kept && fs.existsSync(kept)) {
@@ -199,9 +216,6 @@ export async function fetchAsset(paths, asset, { force = false, keep = false, lo
     }
     throw err;
   }
-  if (kept) {
-    fs.mkdirSync(paths.kept, { recursive: true });
-    copyAtomic(file, kept);
-  }
+  if (kept) writeKeptCopy(paths, asset);
   return { file, reused: false, source: 'download' };
 }

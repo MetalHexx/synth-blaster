@@ -88,7 +88,19 @@ function showDisk(ctx, name, at = '') {
   return { vm: name, entries };
 }
 
-/** Copies a file, or every file under a folder, off the machine's D: into `out`, keeping the D: path below it. */
+/**
+ * Where the D: file `diskPath` goes below `root`, or `null` when one of its names would not stay
+ * there. DOS refuses such names, but any program in the machine can write them to the disk.
+ */
+function hostPath(root, diskPath) {
+  const parts = diskPath.split('/');
+  return parts.some((p) => /^\.*$|[\\:\x00-\x1f]/.test(p)) ? null : path.join(root, ...parts);
+}
+
+/**
+ * Copies a file, or every file under a folder, off the machine's D: into `out`, keeping the D: path
+ * below it. A file whose name cannot be written safely on the host is skipped with a warning.
+ */
 function fetchFromDisk(ctx, name, given, out) {
   const from = dPath(given);
   if (!from) throw new CliError('name a file or folder on D:, not the whole disk', { hint: `synblast disk show ${name}` });
@@ -97,12 +109,17 @@ function fetchFromDisk(ctx, name, given, out) {
   const files = image.list().filter((e) => !e.isDir && under(e, from));
   if (!files.length) throw new CliError(`${from} is not on ${name}'s D:`, { hint: `synblast disk show ${name}` });
   const root = path.resolve(out ?? path.join(ctx.repo.build, 'disk', name));
-  const copied = files.map((e) => {
-    const to = path.join(root, ...e.path.split('/'));
+  const copied = [];
+  for (const e of files) {
+    const to = hostPath(root, e.path);
+    if (!to) {
+      ctx.log.warn(`skipped ${JSON.stringify(e.path)}: not a file name that can be written on this PC`);
+      continue;
+    }
     fs.mkdirSync(path.dirname(to), { recursive: true });
     writeAtomic(to, (tmp) => fs.writeFileSync(tmp, image.readFile(e.path)));
-    return { path: e.path, size: e.size, to };
-  });
+    copied.push({ path: e.path, size: e.size, to });
+  }
   return { vm: name, out: root, files: copied };
 }
 

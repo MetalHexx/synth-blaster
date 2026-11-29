@@ -127,10 +127,15 @@ describe('vm create', () => {
   test('--preview changes nothing, even empty folders', () => {
     create();
     const before = snapshotTree(s.home);
-    for (const args of [['mirror-msdos', '--force'], ['slow-386sx']]) {
+    const says = [
+      [['mirror-msdos', '--force'], /would replace .*, and rebuild D:/],
+      [['mirror-msdos'], /would keep .*c\.img and rebuild D:/],
+      [['slow-386sx'], /would create slow-386sx/],
+    ];
+    for (const [args, message] of says) {
       const result = s.synblast('vm', 'create', ...args, '--preview');
       assert.equal(result.code, 0, result.stderr);
-      assert.match(result.stdout, /would (replace|create)/);
+      assert.match(result.stdout, message);
     }
     assert.deepEqual(snapshotTree(s.home), before);
   });

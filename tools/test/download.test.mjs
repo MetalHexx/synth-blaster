@@ -173,6 +173,16 @@ describe('kept copy', () => {
     assert.deepEqual(fs.readdirSync(paths().kept), ['kept-good.zip'], 'no temp file is left behind');
   });
 
+  test('a cache hit with no kept copy makes one, without a request', async () => {
+    const a = asset();
+    await fetchAsset(paths(), a);
+    hits.length = 0;
+    const result = await fetchAsset(paths(), a, { keep: true });
+    assert.equal(result.source, 'cache');
+    assert.equal(await sha256File(keptCopy(paths(), a)), payloadHash);
+    assert.equal(hits.length, 0);
+  });
+
   test('a cache miss with a 404 installs from a good kept copy without a request', async () => {
     const a = asset('/missing.zip');
     plant(a, payload);

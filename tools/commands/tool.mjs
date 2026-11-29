@@ -2,7 +2,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { CliError, UsageError } from '../lib/cli.mjs';
-import { assetFile, fetchAsset, isCached, keptCopy, sha256Buffer, sha256File } from '../lib/download.mjs';
+import { assetFile, fetchAsset, isCached, keptCopy, restoreKeptCopy, sha256Buffer, sha256File } from '../lib/download.mjs';
 import {
   RECORD_FILE,
   listTools,
@@ -117,6 +117,7 @@ async function fetchDownload(ctx, tool, asset, { force }) {
   const { paths, log } = ctx;
   const record = readRecord(paths, tool.name, tool.version);
   if (record && !force && record.sha256 === asset.sha256) {
+    if (tool.keep) await restoreKeptCopy(paths, asset);
     return { status: 'already fetched', message: 'already fetched' };
   }
 

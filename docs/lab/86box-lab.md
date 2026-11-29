@@ -192,8 +192,8 @@ Known and accepted; the detail is in [env/AGENTS.md](../../env/AGENTS.md#pitfall
 
 - SysEx reaches the Sound Blaster route by polling, not by interrupt, so those runs report `pass-limit`.
   The polled count is 1,031 bytes (all the SysEx) on most machines and up to 1,211 on the Hercules machine.
-- SysEx over 1,024 bytes cannot be sent: 86Box b11186 stalls MIDI input on it, so the test set's long
-  SysEx is 1,024 bytes and nothing longer is tested on the wire.
+- SysEx over 1,024 bytes does not reliably arrive: 86Box b11186 jams its MIDI input or drops bytes.
+  The test set's long SysEx is 1,024 bytes, and nothing longer is checked.
 
 ## `SYNBLAST.EXE` on all eight machines
 

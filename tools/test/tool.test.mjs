@@ -85,6 +85,15 @@ describe('kept downloads', () => {
     assert.equal((await synblast('tool', 'verify', 'demo')).code, 0);
   });
 
+  test('fetching an already fetched tool puts a missing kept copy back', async () => {
+    keepManifest();
+    assert.equal((await synblast('tool', 'fetch', 'demo')).code, 0);
+    fs.rmSync(layout(home).kept, { recursive: true });
+    const again = await synblast('tool', 'fetch', 'demo', '--json');
+    assert.equal(demoRow(again).status, 'already fetched');
+    assert.deepEqual(fs.readdirSync(layout(home).kept), ['demo.zip']);
+  });
+
   test('a kept copy with the wrong hash is refused and the failure points at kept/', async () => {
     keepManifest(`${server.base}/gone.zip`);
     fs.mkdirSync(layout(home).kept, { recursive: true });

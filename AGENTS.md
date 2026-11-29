@@ -6,10 +6,10 @@
 ## 1. Overview
 
 What exists: the first pre-release, a placeholder `SYNBLAST.EXE` that prints its name and version;
-the dev CLI, `synblast`; the build with the pinned Open Watcom; and the release path, from the
-package to the GitHub pre-release and the product page. SYNTH-BLASTER is becoming a DOS program for
-an OPL2 or OPL3 Sound Blaster with MIDI input: it plays the card's FM chip (OPL2 or OPL3) as an FM
-synthesizer. See the [roadmap](docs/roadmap.md).
+the dev CLI, `synblast`; its 86Box lab with the automated MIDI check; the build with the pinned Open
+Watcom; and the release path, from the package to the GitHub pre-release and the product page.
+SYNTH-BLASTER is becoming a DOS program for an OPL2 or OPL3 Sound Blaster with MIDI input: it plays
+the card's FM chip (OPL2 or OPL3) as an FM synthesizer. See the [roadmap](docs/roadmap.md).
 
 ## 2. Repo map
 
@@ -49,7 +49,7 @@ The environment lives **outside the repo**, in `~/.synblast` (override with `SYN
 | Set up the lab once, or clean it ([lab](docs/lab/86box-lab.md)) | `synblast env setup` · `synblast env clean` (both take `--preview`) |
 | The eight machines: list, create, run, snapshot, reset | `synblast vm <list\|show\|create\|run\|snapshot\|reset>` (`vm run --midi`) |
 | Each machine's D: disk: rebuild, show, copy off, copy on | `synblast disk <deploy\|show\|fetch\|add>` |
-| The PC's MIDI ports, a test set by hand, the automated check | `synblast midi <list\|run\|check>` (`midi check` takes about 17 minutes) |
+| The PC's MIDI ports, a test set by hand, the automated check | `synblast midi <list\|run\|check>` ([a full check is slow](docs/lab/86box-lab.md#the-automated-check)) |
 | List the pinned tools | `synblast tool list` |
 | Fetch the pinned Open Watcom | `synblast tool fetch open-watcom` |
 | Re-check a fetched tool's files | `synblast tool verify` |

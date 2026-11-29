@@ -212,7 +212,15 @@ describe('runCombination', () => {
 
 describe('runMidiCheck', () => {
   const checkCtx = (opts = {}, args = { vm: 'mirror-msdos' }) => ({ ...ctx, args, opts: { 'skip-build': true, ...opts } });
-  const tuning = { burstSeconds: 0.2, timeoutMs: 1500, ...FAST };
+  // The limit covers a whole combination, and a loaded CI runner takes seconds to boot even the fake.
+  const tuning = { burstSeconds: 0.2, timeoutMs: 8000, ...FAST };
+  /** A check that should pass: when it fails, each row's reason goes into the test's message. */
+  const passingCheck = (context) =>
+    runMidiCheck(context, tuning).catch((err) => {
+      const why = err.data?.combinations.filter((c) => c.problem).map((c) => `${c.vm} ${c.boot} ${c.route}: ${c.problem}`);
+      if (why) err.message = `${err.message}: ${why.join('; ')}`;
+      throw err;
+    });
 
   test('a hang fails only its combination; the others run, and the report is written', async () => {
     process.env.FAKE86BOX_SCRIPT = 'hang@none-sb';
@@ -250,7 +258,7 @@ describe('runMidiCheck', () => {
     fs.writeFileSync(wcl, `${script.join('\n')}\n`);
     for (const name of ['SYNBLAST.EXE', 'MIDITEST.EXE', 'build.json']) fs.rmSync(path.join(ctx.repo.build, name));
     const env = { ...ctx.env, SYNBLAST_WATCOM: process.execPath, SYNBLAST_WATCOM_PREFIX_ARGS: JSON.stringify([wcl]) };
-    const report = await runMidiCheck({ ...checkCtx({ boot: 'none', route: 'mpu' }), env, opts: { boot: 'none', route: 'mpu' } }, tuning);
+    const report = await passingCheck({ ...checkCtx({ boot: 'none', route: 'mpu' }), env, opts: { boot: 'none', route: 'mpu' } });
     assert.deepEqual(report.combinations.map((c) => c.result), ['pass']);
     for (const name of ['SYNBLAST.EXE', 'MIDITEST.EXE']) {
       assert.equal(fs.readFileSync(path.join(ctx.repo.build, name), 'utf8'), 'MZ built by the check');
@@ -259,7 +267,7 @@ describe('runMidiCheck', () => {
   });
 
   test('a single combination runs alone', async () => {
-    const report = await runMidiCheck(checkCtx({ boot: 'emm386', route: 'sb' }), tuning);
+    const report = await passingCheck(checkCtx({ boot: 'emm386', route: 'sb' }));
     assert.deepEqual(report.combinations.map((c) => `${c.vm} ${c.boot} ${c.route} ${c.result}`), ['mirror-msdos emm386 sb pass']);
   });
 
@@ -269,6 +277,12 @@ describe('runMidiCheck', () => {
     await assert.rejects(runMidiCheck(checkCtx({}, { vm: 'sb15-msdos' }), tuning), /sb15-msdos is running/);
     assert.deepEqual(sentHex(), []);
     assert.deepEqual(runFolders(), []);
+  });
+
+  test('a leftover lock-check file is reported as itself, not as a running machine', { skip: process.platform !== 'win32' }, async () => {
+    writeFile(`${lab.paths.vm('mirror-msdos').cImg}.sbcheck`, 'a disk a lock check could not put back');
+    await assert.rejects(runMidiCheck(checkCtx(), tuning), /c\.img\.sbcheck already exists/);
+    assert.deepEqual(sentHex(), []);
   });
 
   test('a machine that is not created is refused with the way to create it', async () => {
