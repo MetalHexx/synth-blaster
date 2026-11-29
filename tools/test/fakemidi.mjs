@@ -2,6 +2,7 @@
 // FAKEMIDI_INPUTS / FAKEMIDI_OUTPUTS: JSON arrays of port names (default: one ARTURIA port each).
 // FAKEMIDI_LOG: a file that receives each request's JSON on its own line.
 // FAKEMIDI_DIE_ON_SEND: when set, writes "boom" to stderr and exits on the first send.
+// SYNBLAST_FAKE_MIDI_LOG: a file that receives each message sent, as one hex line (what fake86box.mjs "receives").
 import fs from 'node:fs';
 import readline from 'node:readline';
 
@@ -28,6 +29,7 @@ readline.createInterface({ input: process.stdin }).on('line', (line) => {
       process.exit(3);
     }
     if (!opened) return reply({ ok: false, error: 'no MIDI output is open' });
+    if (process.env.SYNBLAST_FAKE_MIDI_LOG) fs.appendFileSync(process.env.SYNBLAST_FAKE_MIDI_LOG, req.hex.map((h) => `${h}\n`).join(''));
     const bytes = req.hex.reduce((n, h) => n + h.length / 2, 0);
     return reply({ ok: true, messages: req.hex.length, bytes, elapsedMs: 1 });
   }
