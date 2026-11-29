@@ -34,8 +34,8 @@
   raising the IRQ (`snd_sb_dsp.c`: `sb_dsp_input_sysex`, lines 2774 to 2797, never calls `sb_irq`;
   `sb_dsp_input_msg` does, line 2765). MIDITEST polls for it, so `midi check` reports `pass-limit`
   while all 13,591 bytes arrive in order. `polled` counts every byte the main loop took: 1,031 (the
-  SysEx) on most machines, up to 1,211 on `hercules-msdos`. More than the SysEx plus 5% of the other
-  bytes fails the run: the interrupt is not proved.
+  SysEx) on most machines; `hercules-msdos` polls some other bytes too, under 2% of them. More than
+  the SysEx plus 5% of the other bytes fails the run: the interrupt is not proved.
 - **Accepted limit: SysEx over 1,024 bytes.** Windows hands 86Box a longer one in 1,024-byte pieces,
   and a later piece waits for room the card never offers. Measured on `mirror-msdos`: 2,048 bytes
   stalled both routes after 1,024; on `mpu`, 1,040 arrived whole and 1,100 lost 44.

@@ -94,7 +94,7 @@ static void usage(void)
     puts("  /MPU           read the MPU-401 (the default when BLASTER has a P)");
     puts("  /SB            read Sound Blaster MIDI (the default when it has none)");
     puts("  /CHECK         talk to the host on COM1 instead of waiting for Esc");
-    puts("  /LOG=file      write every byte received to file on exit");
+    puts("  /LOG=file      write the first 60000 bytes received to file on exit");
     puts("  /ATTACH=file   with /CHECK, send file to the host with the report");
 }
 

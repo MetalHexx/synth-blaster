@@ -135,7 +135,7 @@ MIDITEST [/MPU | /SB] [/CHECK] [/LOG=file] [/ATTACH=file] [/?]
 |---|---|
 | `/MPU` · `/SB` | Read the MPU-401 · read Sound Blaster MIDI. Default: `/MPU` when `BLASTER` has a `P`, else `/SB` |
 | `/CHECK` | Talk to the host over COM1 instead of waiting for Esc (the automated check uses it) |
-| `/LOG=file` | Write every byte received to `file` on exit |
+| `/LOG=file` | Write the first 60,000 bytes received to `file` on exit. Later bytes are not saved and count as `Lost` |
 | `/ATTACH=file` | With `/CHECK`, send `file` to the host with the report |
 
 The screen shows a header (version, card and DSP, route and IRQ, `Boot:`, whether V86 mode is on), one
@@ -191,7 +191,8 @@ procedure in [env/AGENTS.md](../../env/AGENTS.md).
 Known and accepted; the detail is in [env/AGENTS.md](../../env/AGENTS.md#pitfalls).
 
 - SysEx reaches the Sound Blaster route by polling, not by interrupt, so those runs report `pass-limit`.
-  The polled count is 1,031 bytes (all the SysEx) on most machines and up to 1,211 on the Hercules machine.
+  The polled count is 1,031 bytes (all the SysEx) on most machines; `hercules-msdos` also polls some
+  other bytes. Nothing is lost.
 - SysEx over 1,024 bytes does not reliably arrive: 86Box b11186 jams its MIDI input or drops bytes.
   The test set's long SysEx is 1,024 bytes, and nothing longer is checked.
 

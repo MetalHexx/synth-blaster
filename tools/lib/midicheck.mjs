@@ -23,7 +23,7 @@ const RELEASE_WAIT_MS = 15000;
 const POLL_MS = 50;
 const SYNBLAST_OUT = 'SYNBLAST.OUT';
 const LIMIT_TEXT = 'pass (SysEx polled: 86Box raises no interrupt for it)';
-/** Bytes the Sound Blaster route may poll beyond the SysEx, as a share of the other bytes: the Hercules machines poll up to 1.7% more. */
+/** Bytes the Sound Blaster route may poll beyond the SysEx, as a share of the other bytes: `hercules-msdos` polls under 2% more. */
 const POLL_TOLERANCE = 0.05;
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
