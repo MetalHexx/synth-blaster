@@ -9,7 +9,7 @@ import { createLog } from '../lib/log.mjs';
 import { repoRoot } from '../lib/paths.mjs';
 import { captureStreams, makeTempDir, removeDir, runSynblast } from './helpers.mjs';
 
-const NOUN_NAMES = ['env', 'tool', 'build', 'vm', 'test', 'release', 'version', 'repo', 'site'];
+const NOUN_NAMES = ['env', 'tool', 'build', 'vm', 'disk', 'test', 'release', 'version', 'repo', 'site'];
 const ROOT_SYNOPSIS = 'Usage: synblast <noun> <verb> [args] [options]';
 const TEST_SYNOPSIS = 'Usage: synblast test <verb> [args] [options]';
 
@@ -263,7 +263,7 @@ describe('help', () => {
       }
       return found.sort();
     };
-    assert.deepEqual(await destructiveVerbs(nouns), ['version bump', 'vm create', 'vm reset', 'vm snapshot']);
+    assert.deepEqual(await destructiveVerbs(nouns), ['env clean', 'version bump', 'vm create', 'vm reset', 'vm snapshot']);
     assert.deepEqual(await destructiveVerbs(fakeNouns()), ['thing remove']);
   });
 

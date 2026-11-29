@@ -4,6 +4,7 @@ import path from 'node:path';
 import { CliError } from '../lib/cli.mjs';
 import { readVersion } from '../lib/version.mjs';
 import { compileExe, resolveWatcom, watcomVersion } from '../lib/watcom.mjs';
+import { deployCreated } from './disk.mjs';
 
 const NAME_83 = /^[A-Z0-9_]{1,8}\.[A-Z0-9_]{1,3}$/;
 
@@ -104,7 +105,8 @@ async function buildRun(ctx) {
 
   const summary = { builtAt: new Date().toISOString(), compiler, targets: built };
   fs.writeFileSync(path.join(repo.build, 'build.json'), `${JSON.stringify(summary, null, 2)}\n`);
-  return summary;
+  if (!ctx.opts.deploy) return summary;
+  return { ...summary, deploy: deployCreated(ctx) };
 }
 
 export default {
@@ -115,9 +117,9 @@ export default {
       name: 'run',
       summary: 'Build every target in src/targets.json',
       args: [],
-      options: [],
+      options: [{ name: 'deploy', type: 'boolean', description: 'After a good build, deploy D: to every created machine' }],
       destructive: false,
-      examples: ['synblast build run', 'synblast build run --json'],
+      examples: ['synblast build run', 'synblast build run --deploy', 'synblast build run --json'],
       run: buildRun,
       // Progress is printed during the run, so the summary is not repeated here.
       render: () => {},

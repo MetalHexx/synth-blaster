@@ -6,16 +6,17 @@
 
 | Path | Role |
 |---|---|
-| `synblast.mjs` · `commands/<noun>.mjs` | Entry point (Node 22 guard) · one file per noun (`env tool build vm test release version repo site`); `commands/index.mjs` fixes the order help lists them in |
+| `synblast.mjs` · `commands/<noun>.mjs` | Entry point (Node 22 guard) · one file per noun (`env tool build vm disk test release version repo site`); `commands/index.mjs` fixes the order help lists them in |
 | `lib/cli` | Spec validation, argument parsing, help, the `--json` envelope, `CliError` and `UsageError` |
 | `lib/paths` | Home layout (`~/.synblast`) and repo layout; `NameError` for unsafe folder names |
 | `lib/log` · `lib/fsx` | Output (stdout, stderr, colour, tables) · atomic writes and swaps (use `fsx` to replace a file or folder you built elsewhere; `tool fetch` swaps its own staging folder) |
 | `lib/manifest` · `lib/download` · `lib/zip` | The tool manifest (`resolveTool`, install records) · pinned, SHA-256-checked downloads · zip reading and safe extraction |
 | `lib/run` | `runProcess` (no shell), `resolveBinary` (env override, then the tool manifest), `runTool`, `versionParts` |
-| `commands/build` | `build run` compiles each target in `src/targets.json` into `build/` and writes `build/build.json`; `build clean` deletes `build/`. Exports `readPackageVersion` |
+| `commands/build` | `build run` compiles each target in `src/targets.json` into `build/` and writes `build/build.json`; `--deploy` then deploys D: to every created machine; `build clean` deletes `build/`. Exports `readPackageVersion` |
 | `lib/watcom` | `resolveWatcom`, `watcomVersion`, `compileExe`: runs `wcl` with the DOS flags and writes `build/gen/version.h` from the `package.json` version |
 | `lib/fat` · `lib/bootsector` | FAT12 floppy and FAT16 hard-disk images in pure JS (`buildFloppy`, `buildImage`, `checkImage`, `readImage`, `to83`, `toCrlf`; `editImage` changes a hard-disk buffer in place and throws before it touches a byte) · the floppy's boot sector, carried as bytes (no assembler here; its source is in the file's header comment), code pinned at `0x3E` |
 | `lib/profiles` · `lib/vmcfg` · `lib/launch` · `lib/delivery` · `lib/proc` · `commands/vm` | The machines: profile loading and validation · cfg template rendering · starting 86Box on any folder (`launch86Box`) · D: composition, image and deploy (one per machine) · pid file, lock and running checks (`assertNotRunning` before every write to a machine) · `vm list show create run snapshot reset` |
+| `commands/disk` | The D: disk of each machine: `disk deploy` (rebuilds it) · `disk show` · `disk fetch` (copies off it) · `disk add` (edits it in place with `editImage`). Refuses while the machine runs. `deployCreated` is shared with `build run --deploy` |
 | `lib/version` · `commands/version` | `package.json` and `CHANGELOG.md` kept in lockstep; `version show` reports `prerelease` (`0.0.x`) for CI |
 | `lib/release` · `commands/release` | `release create` packs `build/SYNBLAST.EXE` and `release/` into the zip, floppy image, `SHA256SUMS.txt`, `release.json` and `NOTES.md` in `build/release/`; fails listing every text-rule problem and a stale EXE banner |
 | `lib/site` · `siteserve` · `sitedev` · `sitecheck` · `commands/site` | The product page: `site create` copies `site/` to `build/site/` and stamps the newest published release (pre-releases included) between the release markers · `site run` serves it at `http://127.0.0.1:8087/synth-blaster/` with live reload, a font trial and a three-width preview at `/synth-blaster/__dev/preview` · `site check` lints the build |

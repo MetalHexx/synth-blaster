@@ -1,9 +1,12 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { CliError } from '../lib/cli.mjs';
 import { assetFile, isCached, keptCopy, sha256File } from '../lib/download.mjs';
+import { formatBytes, treeSize } from '../lib/fsx.mjs';
 import { manifestFor, pickAsset, platformKey, probeSystemTool, readRecord, strategyOf } from '../lib/manifest.mjs';
 import { listProfiles } from '../lib/profiles.mjs';
+import { assertNotRunning } from '../lib/proc.mjs';
 
 const MIN_NODE_MAJOR = 22;
 const MIN_FREE_BYTES = 1024 ** 3;
@@ -120,9 +123,92 @@ async function runCheck(ctx) {
   return { checks };
 }
 
+/** What `env clean` deletes. `seed` and `baselines` go only with `--all`. `kept` is never deleted. */
+const CLEAN_ALWAYS = ['tools', 'cache', 'vms', 'runs', '86box'];
+const CLEAN_WITH_ALL = ['seed', 'baselines'];
+const KEPT = ['kept'];
+
+const samePath = (a, b) => (process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b);
+const realOrResolved = (p) => {
+  try {
+    return fs.realpathSync.native(p);
+  } catch {
+    return path.resolve(p);
+  }
+};
+
+/** Why the home folder must never be cleaned (a filesystem root, your home folder, or a folder holding the repo or the working folder), or `null`. */
+function unsafeHome(ctx) {
+  const home = realOrResolved(ctx.paths.home);
+  if (samePath(path.parse(home).root, home)) return 'it is a filesystem root';
+  if (samePath(home, realOrResolved(os.homedir()))) return 'it is your home folder';
+  for (const [what, target] of [['the current folder', process.cwd()], ['the repo', ctx.repo.root]]) {
+    const inside = path.relative(home, realOrResolved(target));
+    if (inside !== '..' && !inside.startsWith(`..${path.sep}`) && !path.isAbsolute(inside)) return `it is, or contains, ${what}`;
+  }
+  return null;
+}
+
+async function cleanEnv(ctx) {
+  const { home, vms } = ctx.paths;
+  const unsafe = unsafeHome(ctx);
+  if (unsafe) {
+    throw new CliError(`refusing to clean ${home}: ${unsafe}`, {
+      hint: 'env clean only runs on a synblast home folder (the default is ~/.synblast). Check --home and $SYNBLAST_HOME.',
+    });
+  }
+  if (fs.existsSync(vms)) {
+    for (const name of fs.readdirSync(vms)) {
+      const dir = path.join(vms, name);
+      assertNotRunning(
+        { dir, pid: path.join(dir, 'synblast.pid'), cImg: path.join(dir, 'c.img'), dImg: path.join(dir, 'd.img') },
+        name,
+        { readonly: ctx.preview },
+      );
+    }
+  }
+
+  const present = fs.existsSync(home) ? fs.readdirSync(home).sort() : [];
+  const doomed = [...CLEAN_ALWAYS, ...(ctx.opts.all ? CLEAN_WITH_ALL : [])].filter((n) => present.includes(n));
+  const entries = present.map((name) => {
+    const action = doomed.includes(name)
+      ? 'delete'
+      : CLEAN_WITH_ALL.includes(name)
+        ? 'kept (use --all)'
+        : KEPT.includes(name)
+          ? 'kept'
+          : 'not ours, left alone';
+    const known = [...CLEAN_ALWAYS, ...CLEAN_WITH_ALL, ...KEPT].includes(name);
+    return { name, action, bytes: known ? treeSize(path.join(home, name)) : null };
+  });
+  if (ctx.preview || !doomed.length) return { home, entries, doomed, removed: [], preview: ctx.preview };
+
+  const question = `Delete ${doomed.join(', ')} from ${home}${ctx.opts.all ? ', including your seed and baselines' : ''}?`;
+  if (!(await ctx.confirm(question))) return { home, entries, doomed, removed: [], cancelled: true };
+  for (const name of doomed) fs.rmSync(path.join(home, name), { recursive: true, force: true });
+  ctx.log.ok(`deleted ${doomed.join(', ')} from ${home}`);
+  return { home, entries, doomed, removed: doomed };
+}
+
+function renderClean(data, log) {
+  if (data.entries.length) {
+    log.table(
+      data.entries.map((e) => ({ name: e.name, size: e.bytes === null ? '-' : formatBytes(e.bytes), action: e.action })),
+      [
+        { key: 'name', label: 'ENTRY' },
+        { key: 'size', label: 'SIZE' },
+        { key: 'action', label: 'ACTION' },
+      ],
+    );
+  }
+  if (data.cancelled) return log.info('cancelled; nothing was deleted');
+  if (data.preview) return log.info(data.doomed.length ? `would delete ${data.doomed.join(', ')}` : 'nothing to delete');
+  if (!data.doomed.length) log.info('nothing to delete');
+}
+
 export default {
   name: 'env',
-  summary: 'Check the dev environment',
+  summary: 'Check the dev environment and clean it',
   verbs: [
     {
       name: 'check',
@@ -133,6 +219,18 @@ export default {
       examples: ['synblast env check'],
       run: runCheck,
       render: renderChecks,
+    },
+    {
+      name: 'clean',
+      summary: 'Delete the tools, caches, machines and 86Box config; keep kept/, seed/ and baselines/',
+      description:
+        'Deletes tools/, cache/, vms/, runs/ and 86box/ from the home folder. Keeps kept/, seed/ and baselines/; --all also deletes seed/ and baselines/, never kept/. Refuses while any machine runs. Entries it does not know are left alone.',
+      args: [],
+      options: [{ name: 'all', type: 'boolean', description: 'Also delete seed/ and baselines/' }],
+      destructive: true,
+      examples: ['synblast env clean --preview', 'synblast env clean --yes', 'synblast env clean --all --yes'],
+      run: cleanEnv,
+      render: renderClean,
     },
   ],
 };
