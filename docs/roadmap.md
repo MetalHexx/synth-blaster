@@ -13,13 +13,16 @@ sound yet. It comes as a zip and as a floppy image, built and published by the p
 **A project website**, on GitHub Pages at <https://metalhexx.github.io/synth-blaster/>: what
 SYNTH-BLASTER is becoming, and how to get the latest release. It shows the newest release on its own.
 
+**A dev lab** for contributors: eight emulated DOS machines the dev CLI can start, deploy to and reset,
+and an automated check that MIDI sent from the PC reaches each one
+([the 86Box lab](lab/86box-lab.md)).
+
 ## Next
 
 | Step | What it would bring |
 |---|---|
-| The dev lab | A way to run and test the program on a DOS machine from the dev CLI, so each change is heard as well as built |
-| Synth mode | The Sound Blaster's real OPL3 played as an FM synthesizer from any MIDI keyboard, controller or DAW |
-| Stream mode | ASID-style register streams played straight on the OPL3 |
+| Synth mode | The FM chip of an OPL2 or OPL3 Sound Blaster with MIDI input, played as an FM synthesizer from any MIDI keyboard, controller or DAW |
+| Stream mode | ASID-style register streams played straight on the FM chip (OPL2 or OPL3) |
 | The text-mode interface | A full-screen way to shape and play voices from the DOS prompt |
 
 ## How you can help

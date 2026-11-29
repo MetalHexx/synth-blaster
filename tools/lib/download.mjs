@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { CliError } from './cli.mjs';
+import { copyAtomic } from './fsx.mjs';
 
 const ATTEMPTS = 3;
 const RETRY_DELAY_MS = 250;
@@ -151,13 +152,70 @@ export async function download(url, dest, { sha256, size, log, idleTimeoutMs = I
   }
 }
 
+/** Where an asset's kept copy lives. The file may not exist. */
+export function keptCopy(paths, asset) {
+  return path.join(paths.kept, assetFile(asset));
+}
+
+async function matchesPin(file, asset) {
+  return fs.existsSync(file) && (await sha256File(file)) === asset.sha256.toLowerCase();
+}
+
+function writeKeptCopy(paths, asset) {
+  fs.mkdirSync(paths.kept, { recursive: true });
+  copyAtomic(cached(paths, asset), keptCopy(paths, asset));
+}
+
 /**
- * Makes sure the asset is in the cache and matches its pin, downloading it when it is missing,
- * stale, or `force` is set. Resolves to `{ file, reused }`.
+ * Writes the kept copy from the cache when there is none and the cached file matches the pin, so a
+ * lab whose copy was never made (an interrupted fetch, a deleted folder) gets one while it can.
  */
-export async function fetchAsset(paths, asset, { force = false, log, idleTimeoutMs } = {}) {
+export async function restoreKeptCopy(paths, asset) {
+  if (!fs.existsSync(keptCopy(paths, asset)) && (await isCached(paths, asset))) writeKeptCopy(paths, asset);
+}
+
+/**
+ * Makes sure the asset is in the cache and matches its pin. Order: the cache (if it matches; with
+ * `keep`, a missing kept copy is written from it), then the kept copy (if `keep` is set and it
+ * matches; it is copied into the cache), then the download, which is also copied into `paths.kept`
+ * when `keep` is set. With `force` the download goes first, and a failure falls back to a matching
+ * kept copy with a warning. A kept copy that does not match the pin is never used: it is warned
+ * about and replaced after the next good download. Resolves to `{ file, reused, source }` where
+ * `source` is `'cache'`, `'kept'` or `'download'`.
+ */
+export async function fetchAsset(paths, asset, { force = false, keep = false, log, idleTimeoutMs } = {}) {
   const file = cached(paths, asset);
-  if (!force && (await isCached(paths, asset))) return { file, reused: true };
-  await download(asset.url, file, { sha256: asset.sha256, size: asset.size, log, idleTimeoutMs });
-  return { file, reused: false };
+  const kept = keep ? keptCopy(paths, asset) : null;
+  if (!force && (await isCached(paths, asset))) {
+    if (kept) await restoreKeptCopy(paths, asset);
+    return { file, reused: true, source: 'cache' };
+  }
+
+  let keptGood = false;
+  if (kept && fs.existsSync(kept)) {
+    keptGood = await matchesPin(kept, asset);
+    if (!keptGood) log?.warn?.(`kept copy ${kept} does not match the pin; ignoring it`);
+  }
+  const fromKept = () => {
+    fs.mkdirSync(paths.cache, { recursive: true });
+    copyAtomic(kept, file);
+    return { file, reused: true, source: 'kept' };
+  };
+  if (!force && keptGood) return fromKept();
+
+  try {
+    await download(asset.url, file, { sha256: asset.sha256, size: asset.size, log, idleTimeoutMs });
+  } catch (err) {
+    if (keptGood) {
+      log?.warn?.(`${err.message.split('\n')[0]}; using the kept copy ${kept}`);
+      return fromKept();
+    }
+    if (kept && err instanceof CliError) {
+      const where = `A copy that matches the pin can be placed at ${kept} (the folder is ${paths.kept}).`;
+      throw new CliError(err.message, { code: err.code, data: err.data, hint: err.hint ? `${err.hint} ${where}` : where });
+    }
+    throw err;
+  }
+  if (kept) writeKeptCopy(paths, asset);
+  return { file, reused: false, source: 'download' };
 }

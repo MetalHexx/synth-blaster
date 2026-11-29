@@ -6,17 +6,19 @@
 
 | Path | Role |
 |---|---|
-| `synblast.mjs` · `commands/<noun>.mjs` | Entry point (Node 22 guard) · one file per noun (`env tool build test release version repo site`); `commands/index.mjs` fixes the order help lists them in |
-| `lib/cli` | Spec validation, argument parsing, help, the `--json` envelope, `CliError` and `UsageError` |
-| `lib/paths` | Home layout (`~/.synblast`) and repo layout; `NameError` for unsafe folder names |
+| `synblast.mjs` · `commands/<noun>.mjs` | Entry point (Node 22 guard) · one file per noun (`env tool build vm disk midi test release version repo site`); `commands/index.mjs` fixes the order help lists them in |
+| `lib/cli` · `lib/paths` | Spec validation, argument parsing, help, the `--json` envelope, `CliError` and `UsageError` · home layout (`~/.synblast`) and repo layout; `NameError` for unsafe folder names |
 | `lib/log` · `lib/fsx` | Output (stdout, stderr, colour, tables) · atomic writes and swaps (use `fsx` to replace a file or folder you built elsewhere; `tool fetch` swaps its own staging folder) |
 | `lib/manifest` · `lib/download` · `lib/zip` | The tool manifest (`resolveTool`, install records) · pinned, SHA-256-checked downloads · zip reading and safe extraction |
 | `lib/run` | `runProcess` (no shell), `resolveBinary` (env override, then the tool manifest), `runTool`, `versionParts` |
-| `commands/build` | `build run` compiles each target in `src/targets.json` into `build/` and writes `build/build.json`; `build clean` deletes `build/`. Exports `readPackageVersion` |
-| `lib/watcom` | `resolveWatcom`, `watcomVersion`, `compileExe`: runs `wcl` with the DOS flags and writes `build/gen/version.h` from the `package.json` version |
-| `lib/fat` · `lib/bootsector` | FAT12 floppy images in pure JS (`buildFloppy`, `checkImage`, `readImage`, `to83`, `toCrlf`) · the floppy's boot sector, carried as bytes (no assembler here; its source is in the file's header comment), code pinned at `0x3E` |
-| `lib/version` · `commands/version` | `package.json` and `CHANGELOG.md` kept in lockstep; `version show` reports `prerelease` (`0.0.x`) for CI |
-| `lib/release` · `commands/release` | `release create` packs `build/SYNBLAST.EXE` and `release/` into the zip, floppy image, `SHA256SUMS.txt`, `release.json` and `NOTES.md` in `build/release/`; fails listing every text-rule problem and a stale EXE banner |
+| `commands/build` · `lib/buildrun` · `lib/watcom` | `build run` (`buildTargets` in `lib/buildrun`, which `midi check` also calls) compiles each target in `src/targets.json` into `build/` (`compileExe` runs `wcl` with the DOS flags, `resolveWatcom` finds it, and `build/gen/version.h` comes from the `package.json` version) and writes `build/build.json`; `--deploy` then deploys D: to every created machine; `build clean` deletes `build/`. Exports `readPackageVersion` |
+| `lib/fat` · `lib/bootsector` | FAT12 floppy and FAT16 hard-disk images in pure JS (`buildFloppy`, `buildImage`, `checkImage`, `readImage`, `to83`, `toCrlf`; `editImage` changes a hard-disk buffer in place and throws before it touches a byte) · the floppy's boot sector, carried as bytes (no assembler here; its source is in the file's header comment), code pinned at `0x3E` |
+| `lib/profiles` · `lib/vmcfg` · `lib/launch` · `lib/delivery` · `lib/proc` · `lib/vmcreate` · `commands/vm` | The machines: profile loading and validation · cfg template rendering · starting 86Box on any folder (`launch86Box`) · D: composition, image and deploy (one per machine) · `createVm`, shared by `vm create`, `vm reset` and `env setup` · pid file, lock and running checks (`assertNotRunning` before every write to a machine) · `vm list show create run snapshot reset` |
+| `lib/freedos` | `buildFreedosC`: the scripted FreeDOS C: for `mirror-freedos`, built in memory from the fetched `freedos` tool's `FD14LITE.IMG` (BASE packages), `JEMMEX.EXE` and `JEMM386.EXE` from the `jemm` tool and `env/dos/freedos`; `vm create` and `vm reset` call it for a `build` profile |
+| `lib/seed` · `commands/env` (`check setup clean`) | `env setup` copies ReBeep's MS-DOS disk and BIOS settings once, read-only, into `seed/`, cleans and verifies the in-memory copy, swaps it in, then creates the machines. A second run adds only a missing `nvr/` and missing machines; `--force` redoes the copy; `env clean` keeps `kept/`, `seed/` and `baselines/` unless `--all` (never `kept/`) |
+| `lib/midi` · `lib/midiset` · `lib/guestlink` · `lib/midicheck` · `lib/bootmenu` · `commands/midi` | MIDI into the lab through the loopMIDI port `SYNBLAST` (the operator installs it); the helper `winmidi.ps1` is Windows PowerShell 5.1 only. `midi check` runs each machine, boot and route on a scratch copy under `runs/` (never the machine's own files) and fails a run that polls more than the SysEx plus 5% of the other bytes. Tests use `test/fake86box.mjs` (plays the guest) and `test/fakemidi.mjs` |
+| `commands/disk` | The D: disk of each machine: `disk deploy` (rebuilds it) · `disk show` · `disk fetch` (copies off it) · `disk add` (edits it in place with `editImage`). Refuses while the machine runs. `deployCreated` is shared with `build run --deploy` |
+| `lib/version` · `lib/release` · their commands | `package.json` and `CHANGELOG.md` kept in lockstep; `version show` reports `prerelease` (`0.0.x`) for CI · `release create` packs `build/SYNBLAST.EXE` and `release/` into the zip, floppy image, `SHA256SUMS.txt`, `release.json` and `NOTES.md` in `build/release/`; it fails listing every text-rule problem and a stale EXE banner |
 | `lib/site` · `siteserve` · `sitedev` · `sitecheck` · `commands/site` | The product page: `site create` copies `site/` to `build/site/` and stamps the newest published release (pre-releases included) between the release markers · `site run` serves it at `http://127.0.0.1:8087/synth-blaster/` with live reload, a font trial and a three-width preview at `/synth-blaster/__dev/preview` · `site check` lints the build |
 | `lib/guard` | The payload guard behind `repo check`: extension, size, name and magic-byte rules |
 | `test/` | `*.test.mjs`; shared helpers in `helpers.mjs` (`runSynblast`, `captureStreams`, temp folders) |
@@ -40,12 +42,11 @@
 ## Pitfalls
 
 - `node --test` treats arguments as globs: quote them (`"tools/test/**/*.test.mjs"`).
-- Tests use a temp `SYNBLAST_HOME`, never the real `~/.synblast`.
+- Tests use a temp `SYNBLAST_HOME`, never the real `~/.synblast`, and download from the local `test/serve.mjs`, never the network.
 - Windows Node can't spawn a `.cmd` without a shell. Tests fake tools with `process.execPath` and
   the `*_PREFIX_ARGS` overrides. Never call `test run --suite tools` from a test.
 - **`tar.xz` on Windows:** `tool fetch` runs `%SystemRoot%\System32\tar.exe` by absolute path. Git Bash's GNU `tar` reads `C:\...` as `host:file`.
-- Tests download from the local `test/serve.mjs` server, never the network.
-- **Overrides:** `SYNBLAST_HOME`, `SYNBLAST_REPO_ROOT`, `SYNBLAST_MANIFEST` (absolute paths; the last points the CLI at another tool manifest), `SYNBLAST_GITHUB_API` (the GitHub API base for `site create` and `site run`, so tests use a local server; the token is sent only to the default api.github.com), and `SYNBLAST_WATCOM` (an absolute `wcl` path that wins over the fetched Open Watcom; `SYNBLAST_WATCOM_PREFIX_ARGS` is a JSON array placed before its arguments).
+- **Overrides:** every `SYNBLAST_*` variable is listed in [docs/lab/setup.md](../docs/lab/setup.md#3-the-home-folder). Tests point them at fakes (`SYNBLAST_HOME`, `_86BOX`, `_WATCOM`, `_MIDI_HELPER`, `_FREEDOS_BUILDER`) and a local server (`_GITHUB_API`, `_MANIFEST`), never the real home or network.
 
 ## Run / test
 

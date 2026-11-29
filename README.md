@@ -2,7 +2,7 @@
 
 <img src="docs/images/synth-blaster-logo.png" alt="The SYNTH-BLASTER wordmark" width="400">
 
-**Play a Sound Blaster's real OPL3 as an FM synthesizer, from DOS.**
+**Play an OPL2 or OPL3 Sound Blaster with MIDI input as an FM synthesizer, from DOS.**
 
 [![CI](https://github.com/MetalHexx/synth-blaster/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/MetalHexx/synth-blaster/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/MetalHexx/synth-blaster?include_prereleases)](https://github.com/MetalHexx/synth-blaster/releases)
@@ -15,9 +15,10 @@
 
 ---
 
-SYNTH-BLASTER is becoming a DOS program that plays a Sound Blaster's real OPL3 chip as an FM
-synthesizer, in two modes: **synth mode**, played from any MIDI keyboard, controller or DAW, and
-**stream mode**, driven by ASID-style register streams. See the [roadmap](docs/roadmap.md).
+SYNTH-BLASTER is becoming a DOS program that plays the FM chip of an OPL2 or OPL3 Sound Blaster with
+MIDI input as an FM synthesizer, in two modes: **synth mode**, played from any MIDI keyboard,
+controller or DAW, and **stream mode**, driven by ASID-style register streams. See the
+[roadmap](docs/roadmap.md).
 
 ## Status
 
@@ -56,6 +57,7 @@ Pre-releases are marked on that page. `SHA256SUMS.txt` lists the checksum of eac
 | Doc | What it covers |
 |---|---|
 | [Lab setup](docs/lab/setup.md) | From a fresh clone to a built `SYNBLAST.EXE` |
+| [The 86Box lab](docs/lab/86box-lab.md) | Eight emulated DOS machines to run the program and check the MIDI that reaches it |
 | [Contributing](docs/lab/contributing.md) | Workflow and checks, commits, payload rules |
 | [Releasing](docs/lab/releasing.md) | The release procedure and the checks by a person |
 

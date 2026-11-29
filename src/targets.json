@@ -4,6 +4,11 @@
       "name": "SYNBLAST.EXE",
       "source": "synblast",
       "format": "exe"
+    },
+    {
+      "name": "MIDITEST.EXE",
+      "source": "miditest",
+      "format": "exe"
     }
   ]
 }

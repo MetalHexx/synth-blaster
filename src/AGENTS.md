@@ -6,8 +6,9 @@
 
 | Path | Role |
 |---|---|
-| `targets.json` | The build targets: `name` (8.3, uppercase), `source` (a folder in `src/`), `format` (`exe`) |
+| `targets.json` | The build targets (`SYNBLAST.EXE`, `MIDITEST.EXE`): `name` (8.3, uppercase), `source` (a folder in `src/`), `format` (`exe`) |
 | `synblast/` | `SYNBLAST.EXE`'s C files; `main.c` prints the version and a placeholder line |
+| `miditest/` | `MIDITEST.EXE`'s C files: a silent lab tool that reads MIDI on the card's interrupt (MPU-401 or Sound Blaster MIDI) and shows it, or with `/CHECK` reports it to the host over COM1. It is lab-only: it goes to `D:\LAB`, never into the release package ([how to use it](../docs/lab/86box-lab.md#miditestexe)) |
 
 ## Rules
 
@@ -26,6 +27,12 @@
 - **Never write the version, or a definition of the `SYNBLAST_VERSION` macro, in `src/`.** The version check rejects a
   `#define` of it in tracked `.c` and `.h` files, so keep docs clear of that form too.
 - **Never add a source folder to the compiler's include path:** a header there could shadow a system one (`<dos.h>`).
+- **An interrupt handler runs on someone else's stack** (SS is not DGROUP): its file gets `#pragma off (check_stack)`, it touches
+  only globals, and it calls no library function. The build has no `-oi`, so `#pragma intrinsic(inp, outp, _disable, _enable)`
+  is what keeps `inp` and `outp` inline (`miditest/isr.c`).
+
+- **MIDITEST's COM1 link must not assume a FIFO.** `link_open` reads the IIR after enabling the FIFO
+  and `send` writes one byte per empty transmitter when there is none (`miditest/link.c`).
 
 ## Run / test
 

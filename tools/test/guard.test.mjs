@@ -44,6 +44,13 @@ describe('scanEntries: extensions', () => {
     assert.deepEqual(scanEntries(entries), []);
   });
 
+  test('allows text .SYS and .BAT under env/dos/, and flags a binary one', () => {
+    assert.deepEqual(scanEntries([entry('env/dos/msdos622/CONFIG.SYS'), entry('env/dos/common/BOOT.BAT')]), []);
+    const binary = '\u0000\u0001ÿ\u0010MZ';
+    assert.deepEqual(rulesOf([entry('env/dos/msdos622/CONFIG.SYS', { head: binary, tail: binary })]), ['extension']);
+    assert.deepEqual(rulesOf([entry('env/other/CONFIG.SYS')]), ['extension']);
+  });
+
   test('flags a binary .SYS under release/', () => {
     const binary = '\u0000\u0001ÿ\u0010MZ';
     assert.deepEqual(rulesOf([entry('release/SAMPLES/MSDOS/CONFIG.SYS', { head: binary, tail: binary })]), ['extension']);

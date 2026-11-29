@@ -5,9 +5,12 @@ spec, so `synblast <noun> <verb> --help` is the source of truth for options.
 
 | Noun | Verbs | What they do |
 |---|---|---|
-| `env` | `check` | Check the host (Node, the manifest, the home folder, free space) and the fetched tools' checksums |
+| `env` | `check` · `setup` · `clean` | Check the host (Node, the manifest, the home folder, free space) and the fetched tools' checksums · copy ReBeep's MS-DOS disk into the lab once and create the machines · delete the lab's tools, machines and caches (`--preview`, `--yes`) |
 | `tool` | `list` · `fetch [name]` · `verify [name]` | List the pinned tools · download, check and extract them (`--force` re-downloads) · re-hash fetched files |
-| `build` | `run` · `clean` | Build every target in `src/targets.json` into `build/` · delete `build/` |
+| `build` | `run` · `clean` | Build every target in `src/targets.json` into `build/` (`--deploy` then deploys D:) · delete `build/` |
+| `vm` | `list` · `show` · `create` · `run` · `snapshot` · `reset` | The 86Box machines: state · profile and disks · make from the seed · start (`--midi`) · save and restore the baseline |
+| `disk` | `deploy` · `show` · `fetch` · `add` | Each machine's D: disk: rebuild · list · copy off · copy on |
+| `midi` | `list` · `run` · `check` | The PC's MIDI ports · send the test set · run every machine, boot and route and compare the MIDI that arrives |
 | `release` | `create` | Build and package the zip, floppy image, `SHA256SUMS.txt` and `NOTES.md` into `build/release/` (`--skip-build`) |
 | `version` | `show` · `check` · `bump <target>` | Show the version and its changelog state · check every place agrees (`--release`, `--tag`) · date `[Unreleased]` (`--preview`, `--yes`) |
 | `repo` | `check` | The payload guard (`--range`, `--strict`) |

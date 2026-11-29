@@ -34,7 +34,7 @@ export const FLOPPY_SIZES = Object.freeze([
 ]);
 
 /** DOS text folders: `.SYS` and `.BAT` files are allowed under them when they are text. */
-const DOS_TEXT_DIRS = ['release/'];
+const DOS_TEXT_DIRS = ['release/', 'env/dos/'];
 const DOS_TEXT_EXTENSIONS = ['.sys', '.bat'];
 const GITLINK_MODE = '160000';
 const CONECTIX = Buffer.from('conectix', 'latin1');

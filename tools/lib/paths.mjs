@@ -40,15 +40,59 @@ export function resolveHome({ home, env = process.env, cwd = process.cwd() } = {
   return path.resolve(cwd, os.homedir(), '.synblast');
 }
 
-/** Absolute paths of everything under a home folder. Creates nothing. */
+/**
+ * Absolute paths of everything under a home folder. Creates nothing. Every caller-supplied name
+ * goes through `segment()`, so an unsafe one raises `NameError`.
+ *
+ * - `kept` (`<home>/kept`): downloads of tools marked `keep` in the manifest, copied there so a
+ *   build server that deletes them cannot strand the lab. `env clean` must never delete it.
+ * - `box86`, `globalCfg`: the 86Box working folder and its global config.
+ * - `seed`: the lab's own saved MS-DOS disk (`cImg`) and BIOS settings (`nvr(from)`), with `meta`.
+ * - `vm(name)`: one lab machine; `baseline(name)`: a saved clean state of a machine.
+ * - `run(id)`: a scratch folder for one MIDI check.
+ */
 export function layout(home) {
   const root = path.resolve(home);
   const tools = path.join(root, 'tools');
+  const seed = path.join(root, 'seed');
+  const vms = path.join(root, 'vms');
+  const baselines = path.join(root, 'baselines');
+  const runs = path.join(root, 'runs');
+  const box86 = path.join(root, '86box');
   return {
     home: root,
     tools,
     cache: path.join(root, 'cache'),
     tool: (name, version) => path.join(tools, segment('tool', name), segment('version', version)),
+    kept: path.join(root, 'kept'),
+    box86,
+    globalCfg: path.join(box86, '86box_global.cfg'),
+    seed: {
+      dir: seed,
+      cImg: path.join(seed, 'c.img'),
+      meta: path.join(seed, 'meta.json'),
+      nvr: (from) => path.join(seed, 'nvr', segment('nvr source', from)),
+    },
+    vms,
+    vm: (name) => {
+      const dir = path.join(vms, segment('vm', name));
+      return {
+        dir,
+        cfg: path.join(dir, '86box.cfg'),
+        cImg: path.join(dir, 'c.img'),
+        dImg: path.join(dir, 'd.img'),
+        nvr: path.join(dir, 'nvr'),
+        floppy: path.join(dir, 'floppy'),
+        pid: path.join(dir, 'synblast.pid'),
+      };
+    },
+    baselines,
+    baseline: (name) => {
+      const dir = path.join(baselines, segment('baseline', name));
+      return { dir, cImg: path.join(dir, 'c.img'), nvr: path.join(dir, 'nvr'), meta: path.join(dir, 'meta.json') };
+    },
+    runs,
+    run: (id) => path.join(runs, segment('run', id)),
   };
 }
 
@@ -68,6 +112,8 @@ export function repoLayout(root = repoRoot()) {
     site: path.join(root, 'site'),
     siteBuild: path.join(root, 'build', 'site'),
     env,
+    profiles: path.join(env, 'profiles'),
+    dos: path.join(env, 'dos'),
     manifest: path.join(env, 'manifest.json'),
     toolsTest: path.join(root, 'tools', 'test'),
   };

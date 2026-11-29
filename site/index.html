@@ -5,17 +5,17 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; style-src 'self'; script-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="strict-origin-when-cross-origin">
-  <title>SYNTH-BLASTER · Play a real Sound Blaster's OPL3 as an FM synth</title>
-  <meta name="description" content="SYNTH-BLASTER is a DOS program that plays a real Sound Blaster's OPL3 as an FM synthesizer, from MIDI through the card's own game port. Pre-release, free and open source.">
+  <title>SYNTH-BLASTER · Play an OPL2 or OPL3 Sound Blaster with MIDI input as an FM synth</title>
+  <meta name="description" content="SYNTH-BLASTER is a DOS program for an OPL2 or OPL3 Sound Blaster with MIDI input. It plays the card's FM chip as an FM synthesizer, from MIDI through the card's own game port. Pre-release, free and open source.">
   <meta name="theme-color" content="#101010">
   <meta property="og:type" content="website">
-  <meta property="og:title" content="SYNTH-BLASTER · Play a real Sound Blaster's OPL3 as an FM synth">
-  <meta property="og:description" content="A DOS program that takes MIDI through the card's own game port and plays the Sound Blaster's real OPL3 like a hardware FM synth.">
+  <meta property="og:title" content="SYNTH-BLASTER · Play an OPL2 or OPL3 Sound Blaster with MIDI input as an FM synth">
+  <meta property="og:description" content="A DOS program for an OPL2 or OPL3 Sound Blaster with MIDI input: it takes MIDI through the card's own game port and plays the FM chip like a hardware FM synth.">
   <meta property="og:url" content="https://metalhexx.github.io/synth-blaster/">
   <meta property="og:image" content="https://metalhexx.github.io/synth-blaster/img/og-card.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="SYNTH-BLASTER in glowing cyan pixel letters on a dark screen, above the line: Play a real Sound Blaster's OPL3 as an FM synth.">
+  <meta property="og:image:alt" content="SYNTH-BLASTER in glowing cyan pixel letters on a dark screen, above the line: Play an OPL2 or OPL3 Sound Blaster with MIDI input as an FM synth.">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" type="image/png" sizes="32x32" href="img/favicon-32.png">
   <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
@@ -49,8 +49,8 @@
       <div class="wrap hero__grid">
         <div class="hero__copy">
           <p class="eyebrow eyebrow--hero"><span class="pip" aria-hidden="true"></span>Coming soon: a DOS FM synth</p>
-          <h1 class="hero__title" id="hero-title">Play a real Sound Blaster's <span class="glow-text">OPL3 as an FM synth.</span></h1>
-          <p class="hero__lede">SYNTH-BLASTER is a DOS program that takes MIDI through the card's own game port, so the real OPL3 chip on a Sound Blaster plays like a hardware FM synth.</p>
+          <h1 class="hero__title" id="hero-title">Play an <span class="glow-text">OPL2 or OPL3 Sound Blaster</span> with MIDI input as an FM synth.</h1>
+          <p class="hero__lede">SYNTH-BLASTER is a DOS program that takes MIDI through the card's own game port, so the FM chip (OPL2 or OPL3) on a Sound Blaster plays like a hardware FM synth.</p>
           <p class="hero__status"><span class="hero__status-tag">Pre-release</span><span>Nothing to play yet. The first release is a placeholder, and the synth is still to come.</span></p>
 
           <div class="hero__actions">
@@ -85,7 +85,7 @@
                     <div class="soon__ab" aria-hidden="true">
                       <span class="soon__chip soon__chip--a">MIDI</span>
                       <svg class="soon__arrow" viewBox="0 0 40 12"><path d="M0 6h34M28 1l6 5-6 5" fill="none" stroke="currentColor" stroke-width="2"/></svg>
-                      <span class="soon__chip soon__chip--b">OPL3</span>
+                      <span class="soon__chip soon__chip--b">FM chip</span>
                     </div>
                   </div>
                 </div>
@@ -118,7 +118,7 @@
             <p class="eyebrow"><span class="eyebrow__n">01</span>Two modes</p>
             <h2 class="sechead__title" id="modes-title">Two ways to play the chip</h2>
           </div>
-          <p class="sechead__lede">Play it by hand, or let another machine drive it. Both are coming, and both end at the card's real OPL3.</p>
+          <p class="sechead__lede">Play it by hand, or let another machine drive it. Both are coming, and both end at the card's FM chip (OPL2 or OPL3).</p>
         </header>
 
         <div class="cards">
@@ -166,7 +166,7 @@
         <header class="sechead sechead--split" data-reveal>
           <div>
             <p class="eyebrow"><span class="eyebrow__n">02</span>Real hardware</p>
-            <h2 class="sechead__title" id="hardware-title">The real OPL3, on a real Sound Blaster</h2>
+            <h2 class="sechead__title" id="hardware-title">The FM chip, on an OPL2 or OPL3 Sound Blaster</h2>
           </div>
           <p class="sechead__lede">SYNTH-BLASTER drives the card's own FM chip, so what you hear is the chip itself, not a model of it.</p>
         </header>
@@ -176,7 +176,7 @@
             <h3 class="panel__title">What it will need</h3>
             <dl class="spec">
               <div class="spec__row"><dt>CPU</dt><dd>A 386 or better</dd></div>
-              <div class="spec__row"><dt>Sound</dt><dd>A Sound Blaster with an <code>OPL3</code> chip</dd></div>
+              <div class="spec__row"><dt>Sound</dt><dd>A Sound Blaster with an <code>OPL2</code> or <code>OPL3</code> chip</dd></div>
               <div class="spec__row"><dt>MIDI</dt><dd>A game-port MIDI adapter</dd></div>
             </dl>
           </div>
@@ -186,7 +186,7 @@
             <ol class="steps">
               <li><span class="steps__n" aria-hidden="true">1</span><span>A MIDI keyboard, controller or DAW sends the notes.</span></li>
               <li><span class="steps__n" aria-hidden="true">2</span><span>A game-port MIDI adapter carries them into the Sound Blaster's own game port.</span></li>
-              <li><span class="steps__n" aria-hidden="true">3</span><span>SYNTH-BLASTER, running in DOS, plays them on the card's real OPL3.</span></li>
+              <li><span class="steps__n" aria-hidden="true">3</span><span>SYNTH-BLASTER, running in DOS, plays them on the card's FM chip (OPL2 or OPL3).</span></li>
             </ol>
             <p class="steps__more">That is the plan. The first pre-release does none of it yet.</p>
           </div>
@@ -208,7 +208,7 @@
             <span class="lock__shutter" aria-hidden="true"></span>
             <p class="lock__tag"><svg class="lock__icon" viewBox="0 0 10 12" aria-hidden="true" shape-rendering="crispEdges"><path fill="currentColor" d="M3 0h4v1h1v1h1v3H8V2H7V1H3v1H2v3H1V2h1V1h1zM0 5h10v7H0zm4 2v3h2V7z"/></svg>Coming</p>
             <h3 class="lock__title">Synth mode</h3>
-            <p class="lock__text">MIDI in through the game port, the OPL3 out: played like a hardware FM synth.</p>
+            <p class="lock__text">MIDI in through the game port, the FM chip out: played like a hardware FM synth.</p>
           </article>
           <article class="lock" data-reveal>
             <span class="lock__shutter" aria-hidden="true"></span>
@@ -242,7 +242,7 @@
           <img class="brand__mark" src="img/favicon-32.png" alt="" width="32" height="32">
           <span class="brand__word">SYNTH-BLASTER</span>
         </a>
-        <p class="footer__tag">A real OPL3, played like a synth.</p>
+        <p class="footer__tag">An OPL2 or OPL3 FM chip, played like a synth.</p>
       </div>
       <nav class="footer__cols" aria-label="Footer">
         <div class="footer__col">

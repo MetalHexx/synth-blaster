@@ -6,9 +6,10 @@
 ## 1. Overview
 
 What exists: the first pre-release, a placeholder `SYNBLAST.EXE` that prints its name and version;
-the dev CLI, `synblast`; the build with the pinned Open Watcom; and the release path, from the
-package to the GitHub pre-release and the product page. SYNTH-BLASTER is becoming a DOS program
-that plays a Sound Blaster's real OPL3 as an FM synthesizer: see the [roadmap](docs/roadmap.md).
+the dev CLI, `synblast`; its 86Box lab with the automated MIDI check; the build with the pinned Open
+Watcom; and the release path, from the package to the GitHub pre-release and the product page.
+SYNTH-BLASTER is becoming a DOS program for an OPL2 or OPL3 Sound Blaster with MIDI input: it plays
+the card's FM chip (OPL2 or OPL3) as an FM synthesizer. See the [roadmap](docs/roadmap.md).
 
 ## 2. Repo map
 
@@ -16,7 +17,7 @@ that plays a Sound Blaster's real OPL3 as an FM synthesizer: see the [roadmap](d
 |---|---|---|
 | `tools/` | The `synblast` CLI, its libraries and its unit tests | [tools/AGENTS.md](tools/AGENTS.md) |
 | `src/` | The DOS program's C source and `targets.json` | [src/AGENTS.md](src/AGENTS.md) |
-| `env/` | The pinned tool manifest: the definition of the dev environment | [env/AGENTS.md](env/AGENTS.md) |
+| `env/` | The pinned tool manifest, the eight 86Box machine profiles and the DOS boot files: the definition of the dev environment | [env/AGENTS.md](env/AGENTS.md) |
 | `release/` | The package's hand-made files (`README.TXT`) | [release/AGENTS.md](release/AGENTS.md) |
 | `site/` | The product page: plain HTML, CSS and JS, built into `build/site/` | [site/AGENTS.md](site/AGENTS.md) |
 | `docs/` | The guide, the lab docs, the roadmap and the images | [docs/AGENTS.md](docs/AGENTS.md) |
@@ -45,10 +46,14 @@ The environment lives **outside the repo**, in `~/.synblast` (override with `SYN
 | Task | Command |
 |---|---|
 | Check the host and the fetched tools | `synblast env check` |
+| Set up the lab once, or clean it ([lab](docs/lab/86box-lab.md)) | `synblast env setup` · `synblast env clean` (both take `--preview`) |
+| The eight machines: list, create, run, snapshot, reset | `synblast vm <list\|show\|create\|run\|snapshot\|reset>` (`vm run --midi`) |
+| Each machine's D: disk: rebuild, show, copy off, copy on | `synblast disk <deploy\|show\|fetch\|add>` |
+| The PC's MIDI ports, a test set by hand, the automated check | `synblast midi <list\|run\|check>` ([a full check is slow](docs/lab/86box-lab.md#the-automated-check)) |
 | List the pinned tools | `synblast tool list` |
 | Fetch the pinned Open Watcom | `synblast tool fetch open-watcom` |
 | Re-check a fetched tool's files | `synblast tool verify` |
-| Compile `build/SYNBLAST.EXE` | `synblast build run` (`npm run build`) |
+| Compile `build/SYNBLAST.EXE` and `MIDITEST.EXE` | `synblast build run` (`npm run build`; `--deploy` then rebuilds every machine's D:) |
 | Delete `build/` | `synblast build clean` |
 | Package the release into `build/release/` | `synblast release create` (`--skip-build` packages the current `build/`) |
 | Show the version and its changelog state | `synblast version show` |
@@ -63,7 +68,8 @@ The environment lives **outside the repo**, in `~/.synblast` (override with `SYN
 
 ## 5. Architecture
 
-The dev loop: edit `src/`, run `synblast build run`, then run `SYNBLAST` in DOS. The release path:
+The dev loop: edit `src/`, run `synblast build run --deploy`, then run `SYNBLAST` on a lab machine
+(`synblast vm run <vm>`; see [the lab](docs/lab/86box-lab.md)), or in DOS. The release path:
 
 ```mermaid
 flowchart LR
@@ -121,7 +127,7 @@ Each doc has one job. When two docs need the same fact, one owns it and the othe
 | `docs/guide/` | The guide, for a DOS user with no dev tools: getting started and using it |
 | `docs/architecture/` | How it works, for the curious; its first page comes when there is a design to describe |
 | `docs/roadmap.md` | Where SYNTH-BLASTER is headed: now, next, and how to help |
-| `docs/lab/` | For contributors: setup, contributing and releasing |
+| `docs/lab/` | For contributors: setup, the 86Box lab, contributing and releasing |
 | `CHANGELOG.md` | Changes players notice |
 | Folder `AGENTS.md` | That folder's rules and pitfalls |
 | CLI help | The source of truth for commands and options (`synblast <noun> <verb> --help`) |

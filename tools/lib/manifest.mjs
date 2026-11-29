@@ -48,6 +48,7 @@ export function loadManifest(file = process.env.SYNBLAST_MANIFEST ?? repoLayout(
     const where = `tools.${name}`;
     if (typeof tool?.version !== 'string' || !tool.version) throw fail(where, "missing 'version'");
     if (typeof tool.description !== 'string') throw fail(where, "missing 'description'");
+    if (tool.keep !== undefined && typeof tool.keep !== 'boolean') throw fail(where, "'keep' must be true or false");
     if (tool.platforms === null || typeof tool.platforms !== 'object' || !Object.keys(tool.platforms).length) {
       throw fail(where, "missing 'platforms'");
     }

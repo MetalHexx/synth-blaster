@@ -3,6 +3,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { after, before, describe, test } from 'node:test';
+import { readImage } from '../lib/fat.mjs';
 import { layout, repoLayout } from '../lib/paths.mjs';
 import { makeTempDir, removeDir, runSynblast } from './helpers.mjs';
 
@@ -219,6 +220,31 @@ describe('build run and build clean', () => {
       const relative = run(root, ['build', 'run'], { env: { SYNBLAST_WATCOM: 'wcl' } });
       assert.equal(relative.result.code, 1);
       assert.match(relative.result.stderr, /SYNBLAST_WATCOM must be an absolute path/);
+    } finally {
+      removeDir(home);
+      removeDir(root);
+    }
+  });
+
+  test('build run --deploy gives each created machine its own D: with its own BLASTER', () => {
+    const root = makeRepo();
+    fs.cpSync(repoLayout().env, path.join(root, 'env'), { recursive: true });
+    const home = makeTempDir('synblast-home-');
+    try {
+      for (const name of ['sb15-msdos', 'sb20-msdos']) {
+        fs.mkdirSync(layout(home).vm(name).dir, { recursive: true });
+        fs.writeFileSync(layout(home).vm(name).cImg, 'placeholder');
+      }
+      const { result } = run(root, ['build', 'run', '--deploy'], { env: { SYNBLAST_HOME: home } });
+      assert.equal(result.code, 0, result.stderr);
+
+      const blaster = (name) => {
+        const disk = readImage(fs.readFileSync(layout(home).vm(name).dImg));
+        assert.ok(disk.list().some((e) => e.path === 'SYNBLAST/SYNBLAST.EXE'), `${name} holds the build`);
+        return /^SET BLASTER=(.*)\r$/m.exec(disk.readFile('ENV/BOOT.BAT').toString('latin1'))[1];
+      };
+      assert.equal(blaster('sb15-msdos'), 'A220 I5 D1 T1');
+      assert.equal(blaster('sb20-msdos'), 'A220 I5 D1 T3');
     } finally {
       removeDir(home);
       removeDir(root);
