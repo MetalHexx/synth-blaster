@@ -30,12 +30,15 @@
   sees READY while MIDITEST's header is on screen has a lost link, not a hang: debug it with
   `midi check <vm> --keep --timeout 60`.
 - **Accepted limit: SysEx reaches the Sound Blaster route by polling, not by interrupt.** On every
-  `sb` route (23 combinations, all eight machines) 86Box b11186 (`2e4196f`) copies SysEx into the
-  DSP read buffer without raising the IRQ (`snd_sb_dsp.c`: `sb_dsp_input_sysex`, lines 2774 to 2797,
-  never calls `sb_irq`; `sb_dsp_input_msg` does, line 2765). MIDITEST polls the DSP for it, so
-  `midi check` reports `pass-limit` with about 1,031 polled bytes while all 13,591 arrive in order
-  (run `20261129T061557Z`).
-- A full `midi check` takes about 17 minutes; each combination takes about 25 s on a normal machine, and one that never sees READY waits the whole `--timeout` (240 s by default).
+  `sb` route (23 combinations) 86Box b11186 (`2e4196f`) copies SysEx into the DSP read buffer without
+  raising the IRQ (`snd_sb_dsp.c`: `sb_dsp_input_sysex`, lines 2774 to 2797, never calls `sb_irq`;
+  `sb_dsp_input_msg` does, line 2765). MIDITEST polls for it, so `midi check` reports `pass-limit`
+  while all 13,591 bytes arrive in order (full run, 2026-11-29). `polled` counts every byte the main
+  loop took: 1,031 (the SysEx) on most machines, up to 1,211 on `hercules-msdos`. More than the SysEx
+  plus 5% of the other bytes fails the run: the interrupt is dead.
+- **Accepted limit: SysEx over 1,024 bytes.** 86Box b11186 stalls MIDI input on a longer SysEx (the
+  host API's buffer is 1,024 bytes; commit `09d84c6`), so the test set's long SysEx is exactly 1,024.
+- A full `midi check` takes about 17 minutes; one that never sees READY waits the whole `--timeout`.
 - **Machine config.** Never write `uuid` or `cpu_override` in a template (each opens a dialog). Leave the
   Vibra's MIDI input settings at their defaults. `sb15-msdos` needs `dspver = 3` for DSP 1.05.
 - **86Box falls back to MIDI input 0** when the named port is missing, so `vm run` looks the index up each time.

@@ -127,6 +127,13 @@ describe('midi verbs', () => {
     assert.equal(run(['midi', 'run', '--part', 'nope']).code, 2);
   });
 
+  test('check refuses a --burst whose test set MIDITEST cannot record, and midi run does not', () => {
+    const check = run(['midi', 'check', '--burst', '30']);
+    assert.equal(check.code, 2);
+    assert.match(check.stderr, /records at most 60000 bytes/);
+    assert.equal(run(['midi', 'run', '--part', 'short', '--burst', '30']).code, 0);
+  });
+
   test('run into a port that is absent fails with the helper message', () => {
     const result = run(['midi', 'run', '--port', 'NOPE']);
     assert.equal(result.code, 1);

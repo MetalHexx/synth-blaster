@@ -1,18 +1,19 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import build, { readPackageVersion } from '../commands/build.mjs';
 import { setBootDefault } from './bootmenu.mjs';
 import { CliError, UsageError } from './cli.mjs';
+import { buildTargets } from './buildrun.mjs';
 import { buildDeliveryImage, composeDelivery } from './delivery.mjs';
 import { toCrlf } from './fat.mjs';
 import { decodeReport, linkPaths, newLinkId, openLink } from './guestlink.mjs';
 import { launch86Box } from './launch.mjs';
 import { resolveTool } from './manifest.mjs';
 import { inputIndex, labPortName, listPorts, openSender } from './midi.mjs';
-import { compareBytes, testSet } from './midiset.mjs';
+import { compareBytes, sysexBytes, testSet } from './midiset.mjs';
 import { listProfiles, loadProfile } from './profiles.mjs';
 import { assertNotRunning, isLocked, isRunning } from './proc.mjs';
 import { runProcess } from './run.mjs';
+import { readVersion } from './version.mjs';
 
 const DEFAULT_TIMEOUT_S = 240;
 const SETTLE_MS = 1500;
@@ -22,11 +23,23 @@ const RELEASE_WAIT_MS = 15000;
 const POLL_MS = 50;
 const SYNBLAST_OUT = 'SYNBLAST.OUT';
 const LIMIT_TEXT = 'pass (SysEx polled: 86Box raises no interrupt for it)';
+/** Bytes the Sound Blaster route may poll beyond the SysEx, as a share of the other bytes: the Hercules machines poll up to 1.7% more. */
+const POLL_TOLERANCE = 0.05;
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+/**
+ * The most bytes a Sound Blaster run may take by polling and still count as receiving on the
+ * interrupt: every SysEx byte of `set` (86Box raises no interrupt for them) plus `POLL_TOLERANCE`
+ * of the rest. A route that polls everything polls the whole set, far above this.
+ */
+export function pollAllowance(set) {
+  const sysex = sysexBytes(set.bytes);
+  return sysex + Math.floor((set.bytes.length - sysex) * POLL_TOLERANCE);
+}
+
 /** A sortable UTC stamp for folder names: `20261129T024243Z`. */
-export function newStamp(now = new Date()) {
+function newStamp(now = new Date()) {
   return now.toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z');
 }
 
@@ -58,11 +71,12 @@ export function enumerateCombinations(repo, { vm, boot, route } = {}) {
 }
 
 /**
- * Refuses, before anything runs, when a selected machine is not created or is running, when
+ * Refuses, before anything runs, when a selected machine is not created or is running (including
+ * one started outside the CLI, which `assertNotRunning` finds by moving its disks aside and back), when
  * the lab's MIDI port lacks an input or an output, or when the build lacks a program the run
  * needs.
  */
-export async function preflight(ctx, combos) {
+async function preflight(ctx, combos) {
   const vms = [...new Set(combos.map((c) => c.vm))];
 
   const missing = vms.filter((name) => !fs.existsSync(ctx.paths.vm(name).cImg));
@@ -73,7 +87,7 @@ export async function preflight(ctx, combos) {
   const running = [];
   for (const name of vms) {
     try {
-      assertNotRunning(ctx.paths.vm(name), name, { readonly: true });
+      assertNotRunning(ctx.paths.vm(name), name);
     } catch {
       running.push(name);
     }
@@ -102,11 +116,6 @@ function requireBuild(ctx, combos) {
       throw new CliError(`build/ lacks ${lacking.join(' and ')}`, { hint: 'Run `synblast build run`, or leave out --skip-build.' });
     }
   }
-}
-
-async function buildFirst(ctx) {
-  const run = build.verbs.find((v) => v.name === 'run');
-  await run.run({ ...ctx, noun: 'build', verb: 'run', args: {}, opts: { deploy: false } });
 }
 
 /** `ENV/RUN.BAT`: runs the program, then MIDITEST in check mode on the combination's route. */
@@ -209,8 +218,8 @@ function readyProblems(fields, combo) {
  *
  * Resolves to the report row (`vm boot route result stage ready bytes firstDifference problem
  * synblast seconds`) plus `transcript`, the run's log lines. `result` is `pass`, `pass-limit`
- * (passed, but SysEx arrived by polling) or `fail`; `stage` is the last stage entered
- * (`booting`, `sending`, `reporting`) or `done`.
+ * (passed, but SysEx arrived by polling) or `fail`; a run that polls more than `pollAllowance(set)`
+ * fails. `stage` is the last stage entered (`booting`, `sending`, `reporting`) or `done`.
  */
 export async function runCombination(
   ctx,
@@ -221,6 +230,7 @@ export async function runCombination(
   const deadline = started + timeoutMs;
   const left = () => Math.max(1, deadline - Date.now());
   const expected = set.bytes.length;
+  const allowance = pollAllowance(set);
   const lines = [];
   const note = (text) => lines.push(`[+${((Date.now() - started) / 1000).toFixed(1)}s] ${text}`);
   const row = {
@@ -311,7 +321,7 @@ export async function runCombination(
     const outLine = outFile ? outFile.toString('latin1').split(/\r?\n/)[0] : null;
     row.bytes = { expected, got: report.bytes.length, polled: result?.polled ?? 0 };
     row.firstDifference = compared.firstDifference;
-    row.synblast = { ok: outLine !== null && outLine.startsWith(`SYNTH-BLASTER ${readPackageVersion(ctx.repo)}`), line: outLine };
+    row.synblast = { ok: outLine !== null && outLine.startsWith(`SYNTH-BLASTER ${readVersion(ctx.repo)}`), line: outLine };
 
     const problems = [];
     if (!report.complete) problems.push('the report is incomplete');
@@ -323,6 +333,9 @@ export async function runCombination(
       problems.push(`got ${compared.gotBytes} of ${compared.expectedBytes} bytes; first difference at byte ${compared.firstDifference.at}`);
     }
     if (!row.synblast.ok) problems.push(`${SYNBLAST_OUT} does not start with the SYNTH-BLASTER banner`);
+    if (row.bytes.polled > allowance) {
+      problems.push(`${row.bytes.polled} bytes were polled, over the ${allowance} allowed for SysEx; the interrupt path is not receiving`);
+    }
     row.problem = problems.length ? problems.join('; ') : null;
     if (!row.problem) row.result = row.bytes.polled > 0 ? 'pass-limit' : 'pass';
   } catch (err) {
@@ -384,7 +397,7 @@ export async function runMidiCheck(ctx, { burstSeconds, timeoutMs = DEFAULT_TIME
   await preflight(ctx, combos);
   if (!ctx.opts['skip-build']) {
     ctx.log.step('Building first, so the check runs current programs');
-    await buildFirst(ctx);
+    await buildTargets(ctx);
   }
   requireBuild(ctx, combos);
 

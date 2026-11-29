@@ -47,6 +47,8 @@ Nothing in it is ever committed.
 | `SYNBLAST_WATCOM` | An absolute path to `wcl`, used instead of the fetched Open Watcom |
 | `SYNBLAST_WATCOM_PREFIX_ARGS` | A JSON array of arguments placed before `wcl`'s own |
 | `SYNBLAST_86BOX`, `SYNBLAST_MIDI_PORT`, `SYNBLAST_MIDI_HELPER` | The lab's 86Box, MIDI port name and MIDI helper: see the [lab page](86box-lab.md) |
+| `SYNBLAST_86BOX_PREFIX_ARGS`, `SYNBLAST_MIDI_HELPER_PREFIX_ARGS` | Like `SYNBLAST_WATCOM_PREFIX_ARGS`, for 86Box and the MIDI helper |
+| `SYNBLAST_FREEDOS_BUILDER` | An absolute path to a module exporting `buildFreedosC`, used instead of `lib/freedos.mjs` (for tests) |
 | `SYNBLAST_REPO_ROOT`, `SYNBLAST_MANIFEST` | Point the CLI at another repo root, or another tool manifest (absolute paths; for tests) |
 | `SYNBLAST_GITHUB_API` | The GitHub API base `site create` and `site run` ask for the release (for tests) |
 

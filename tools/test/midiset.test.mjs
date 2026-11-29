@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { CABLE_BYTES_PER_SECOND, compareBytes, testSet } from '../lib/midiset.mjs';
+import { CABLE_BYTES_PER_SECOND, compareBytes, sysexBytes, testSet } from '../lib/midiset.mjs';
 
 const b = (...bytes) => Buffer.from(bytes);
 
@@ -77,5 +77,16 @@ describe('testSet', () => {
     const burst = testSet({ burstSeconds: 4 }).parts[3];
     const bytes = burst.messages.reduce((n, m) => n + m.length, 0);
     assert.ok(Math.abs(bytes - 4 * CABLE_BYTES_PER_SECOND) <= 6, `${bytes} bytes`);
+  });
+});
+
+describe('sysexBytes', () => {
+  test('counts F0 through F7 inclusive, and the bytes of an unfinished SysEx', () => {
+    assert.equal(sysexBytes(b(0x90, 0x40, 0x64, 0xf0, 0x7d, 0x01, 0xf7, 0x80, 0x40, 0x00)), 4);
+    assert.equal(sysexBytes(b(0xf0, 0x7d, 0x01)), 3);
+  });
+
+  test("the test set's SysEx is the short one plus the 1,024-byte one", () => {
+    assert.equal(sysexBytes(testSet({ burstSeconds: 1 }).bytes), 7 + 1024);
   });
 });

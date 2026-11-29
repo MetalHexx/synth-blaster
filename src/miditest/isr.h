@@ -35,7 +35,7 @@ unsigned long ring_overruns(void);
 
 /*
  * ROUTE_SB only: empties the DSP's read buffer into the ring, for what the card never interrupts
- * for. Returns the bytes taken.
+ * for: 86Box raises no IRQ for SysEx bytes. Returns the bytes taken.
  */
 unsigned dsp_poll(void);
 

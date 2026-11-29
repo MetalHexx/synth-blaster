@@ -1,18 +1,17 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
 import { CliError } from '../lib/cli.mjs';
 import { deployDisk } from '../lib/delivery.mjs';
 import { sha256File } from '../lib/download.mjs';
 import { copyAtomic, emptyDir, formatBytes, replaceDir, writeAtomic } from '../lib/fsx.mjs';
-import { launch86Box, requireRoms } from '../lib/launch.mjs';
-import { manifestFor, resolveTool } from '../lib/manifest.mjs';
-import { inputIndex, labPortName, listPorts } from '../lib/midi.mjs';
+import { launch86Box } from '../lib/launch.mjs';
+import { manifestFor } from '../lib/manifest.mjs';
+import { inputIndex, labPortName, listPorts, midiSupported } from '../lib/midi.mjs';
 import { listProfiles, loadProfile } from '../lib/profiles.mjs';
 import { assertNotRunning, isRunning } from '../lib/proc.mjs';
+import { createVm } from '../lib/vmcreate.mjs';
 
 const vmArg = { name: 'vm', required: true, description: 'Machine name' };
-const SETUP_HINT = 'synblast env setup';
 
 const sameGeometry = (a, b) =>
   a?.cylinders === b.cylinders && a?.heads === b.heads && a?.sectorsPerTrack === b.sectorsPerTrack;
@@ -69,13 +68,13 @@ function baselineState(baseline) {
 }
 
 /** `2026-11-18`, `-` for none, `invalid` for a damaged meta.json. */
-export function baselineLabel(baseline) {
+function baselineLabel(baseline) {
   if (!baseline) return '-';
   return baseline.invalid ? 'invalid' : baseline.createdAt.slice(0, 10);
 }
 
 /** State of one machine for `list` and `show`. Changes nothing. */
-export function describeVm(ctx, name) {
+function describeVm(ctx, name) {
   const profile = loadProfile(ctx.repo, name);
   const vm = ctx.paths.vm(name);
   return {
@@ -90,31 +89,6 @@ export function describeVm(ctx, name) {
   };
 }
 
-const BUILDER_MESSAGE = 'The FreeDOS C: builder is not available yet';
-
-/**
- * Loads `buildFreedosC`. Only a missing builder module counts as "not there" (`data.builderMissing`);
- * a syntax error, a failing import inside the builder or a missing export is a real fault and
- * is reported as it is.
- */
-async function loadFreedosBuilder(ctx) {
-  const override = ctx.env?.SYNBLAST_FREEDOS_BUILDER;
-  const target = override ? path.resolve(override) : fileURLToPath(new URL('../lib/freedos.mjs', import.meta.url));
-  let mod;
-  try {
-    mod = await import(pathToFileURL(target).href);
-  } catch (err) {
-    const missing = err.code === 'ERR_MODULE_NOT_FOUND' ? /Cannot find module '([^']+)'/.exec(err.message)?.[1] : null;
-    const same = (a, b) => path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase();
-    if (missing && same(missing, target)) {
-      throw new CliError(BUILDER_MESSAGE, { hint: `no module at ${target}`, data: { builderMissing: true } });
-    }
-    throw err;
-  }
-  if (typeof mod.buildFreedosC !== 'function') throw new CliError(BUILDER_MESSAGE, { hint: 'the module does not export buildFreedosC' });
-  return mod.buildFreedosC;
-}
-
 /** A baseline's c.img must still match its meta.json. */
 async function checkBaselineImage(baseline, meta, name) {
   if ((await sha256File(baseline.cImg)) !== meta.sha256) {
@@ -122,72 +96,6 @@ async function checkBaselineImage(baseline, meta, name) {
       hint: `Take a new baseline with \`synblast vm snapshot ${name}\`.`,
     });
   }
-}
-
-/** The seed's BIOS settings folder for this machine; throws with the setup hint when the seed lacks it. */
-function seedNvr(ctx, profile) {
-  const nvr = ctx.paths.seed.nvr(profile.nvrFrom);
-  if (!fs.existsSync(nvr)) {
-    throw new CliError(`the seed has no BIOS settings for ${profile.nvrFrom}`, { hint: SETUP_HINT });
-  }
-  return nvr;
-}
-
-/**
- * Produces C: for a machine and its fresh BIOS settings: returns `{ nvr, produce }`, where
- * `produce` writes `c.img`. Everything that can fail (seed, builder) is settled here, before any
- * file of the machine is touched.
- */
-async function sourceC(ctx, profile, vm) {
-  const nvr = seedNvr(ctx, profile);
-  if (profile.c.route === 'seed') {
-    if (!fs.existsSync(ctx.paths.seed.cImg)) throw new CliError('there is no seed disk', { hint: SETUP_HINT });
-    return { nvr, produce: () => copyAtomic(ctx.paths.seed.cImg, vm.cImg), warnings: [] };
-  }
-  if (profile.c.builder !== 'freedos') throw new CliError(`unknown C: builder '${profile.c.builder}'`);
-  const buildFreedosC = await loadFreedosBuilder(ctx);
-  ctx.log.step(`building the FreeDOS C: for ${profile.name}`);
-  const built = await buildFreedosC(ctx, profile);
-  return {
-    nvr,
-    produce: () => writeAtomic(vm.cImg, (tmp) => fs.writeFileSync(tmp, built.image)),
-    warnings: built.warnings ?? [],
-  };
-}
-
-/**
- * Creates a machine: C: from the seed (or the builder), the BIOS settings the profile takes from
- * the seed, `floppy/`, and D:. An existing `c.img` is kept (and its `nvr/`) unless `force`; the
- * caller confirms a forced replacement. Returns `{ vm, c, warnings, deploy }` where `c` is
- * `created` or `kept`.
- */
-export async function createVm(ctx, name, { force = false } = {}) {
-  const profile = loadProfile(ctx.repo, name);
-  const vm = ctx.paths.vm(name);
-  for (const tool of profile.tools) resolveTool(ctx, tool);
-  requireRoms(ctx, profile);
-  assertNotRunning(vm, name);
-
-  const warnings = [];
-  const writeC = force || !fs.existsSync(vm.cImg);
-  const source = writeC ? await sourceC(ctx, profile, vm) : null;
-
-  for (const dir of [vm.dir, vm.floppy]) fs.mkdirSync(dir, { recursive: true });
-  if (source) {
-    replaceDir(source.nvr, vm.nvr);
-    source.produce();
-    warnings.push(...source.warnings);
-    ctx.log.ok(`created ${vm.cImg} (${formatBytes(fs.statSync(vm.cImg).size)})`);
-  } else {
-    fs.mkdirSync(vm.nvr, { recursive: true });
-    ctx.log.info(`${name}: c.img already exists, kept (use --force to replace it)`);
-  }
-  for (const warning of warnings) ctx.log.warn(warning);
-
-  const deploy = deployDisk(ctx, name);
-  for (const warning of deploy.warnings) ctx.log.warn(warning);
-  ctx.log.ok(`deployed D: (${deploy.files} files, ${formatBytes(deploy.bytesUsed)})`);
-  return { vm: name, c: source ? 'created' : 'kept', warnings: [...warnings, ...deploy.warnings], deploy };
 }
 
 /** `create` as a verb: a forced replacement of an existing C: is previewed and confirmed. */
@@ -214,9 +122,14 @@ async function createVerb(ctx) {
 /**
  * The 86Box `midi_input` index for this launch (it moves when a device is plugged in). `--midi`
  * names an input and a missing one is refused, because 86Box would quietly use input 0. Without
- * it, the lab's port is used when it is there; otherwise warns and returns `undefined`.
+ * it, the lab's port is used when it is there; otherwise warns and returns `undefined`. Where MIDI
+ * is not supported (not Windows, no helper override) `--midi` is refused and a plain start has none.
  */
 async function midiInputFor(ctx) {
+  if (!midiSupported(ctx)) {
+    if (ctx.opts.midi) throw new CliError('MIDI input selection runs on Windows only so far');
+    return undefined;
+  }
   if (ctx.opts.midi) return inputIndex(ctx, ctx.opts.midi);
   const port = labPortName(ctx);
   try {
@@ -252,7 +165,7 @@ async function runVm(ctx, name) {
  * Plans a reset: `restore` from the baseline, or `rebuild` when there is none. Reads and checks;
  * in a preview it changes nothing.
  */
-export function planReset(ctx, name) {
+function planReset(ctx, name) {
   const profile = loadProfile(ctx.repo, name);
   const vm = ctx.paths.vm(name);
   const baseline = ctx.paths.baseline(name);

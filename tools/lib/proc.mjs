@@ -31,7 +31,7 @@ function defaultNames(bin) {
 }
 
 /** Whether a process with this pid exists. `EPERM` means it exists but is not ours. */
-export function isAlive(pid) {
+function isAlive(pid) {
   if (!Number.isInteger(pid) || pid <= 0) return false;
   try {
     process.kill(pid, 0);

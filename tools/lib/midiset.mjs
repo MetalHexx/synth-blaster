@@ -1,6 +1,9 @@
 /** MIDI cable speed: 31,250 baud, ten bits per byte. */
 export const CABLE_BYTES_PER_SECOND = 3125;
 
+/** How many bytes MIDITEST's /CHECK mode can record (`REC_SIZE` in `src/miditest/main.c`); a longer set cannot pass. */
+export const MIDITEST_RECORD_BYTES = 60000;
+
 const CHANNELS = [0, 9, 15];
 /** F0 through F7. 86Box b11186 stalls its MIDI input on a SysEx over 1,024 bytes, the host API's buffer size. */
 const SYSEX_LONG_BYTES = 1024;
@@ -57,6 +60,18 @@ export function testSet({ burstSeconds = 4 } = {}) {
   ];
   const messages = parts.flatMap((p) => p.messages);
   return { parts, messages, bytes: Buffer.concat(messages) };
+}
+
+/** How many bytes of `bytes` lie in a SysEx, F0 through F7 inclusive. */
+export function sysexBytes(bytes) {
+  let count = 0;
+  let inside = false;
+  for (const b of bytes) {
+    if (b === 0xf0) inside = true;
+    if (inside) count++;
+    if (b === 0xf7) inside = false;
+  }
+  return count;
 }
 
 const hexWindow = (buf, from, to) => [...buf.subarray(from, to)].map((b) => b.toString(16).padStart(2, '0').toUpperCase()).join(' ');

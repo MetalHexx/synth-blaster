@@ -1,7 +1,7 @@
 import { UsageError } from '../lib/cli.mjs';
 import { labPortName, listPorts, openSender } from '../lib/midi.mjs';
 import { renderReport, runMidiCheck } from '../lib/midicheck.mjs';
-import { CABLE_BYTES_PER_SECOND, testSet } from '../lib/midiset.mjs';
+import { CABLE_BYTES_PER_SECOND, MIDITEST_RECORD_BYTES, testSet } from '../lib/midiset.mjs';
 
 const PARTS = ['short', 'sysex-short', 'sysex-long', 'burst'];
 const portOption = { name: 'port', type: 'string', valueName: 'NAME', description: 'The lab port (default: $SYNBLAST_MIDI_PORT, then SYNBLAST)' };
@@ -66,7 +66,14 @@ async function checkVerb(ctx) {
     if (!Number.isFinite(seconds) || seconds <= 0) throw new UsageError(`--timeout must be a number of seconds above 0 (got '${raw}')`);
     timeoutMs = seconds * 1000;
   }
-  return runMidiCheck(ctx, { burstSeconds: burstSeconds(ctx), timeoutMs });
+  const burst = burstSeconds(ctx);
+  const bytes = testSet({ burstSeconds: burst }).bytes.length;
+  if (bytes > MIDITEST_RECORD_BYTES) {
+    throw new UsageError(`--burst ${ctx.opts.burst} makes a ${bytes}-byte test set; MIDITEST records at most ${MIDITEST_RECORD_BYTES} bytes`, {
+      hint: 'A burst of up to 18 seconds fits.',
+    });
+  }
+  return runMidiCheck(ctx, { burstSeconds: burst, timeoutMs });
 }
 
 export default {
@@ -110,7 +117,7 @@ export default {
         { name: 'boot', type: 'string', valueName: 'BOOT', choices: ['none', 'emm386', 'jemm'], description: 'Check only this boot choice' },
         { name: 'route', type: 'string', valueName: 'ROUTE', choices: ['mpu', 'sb'], description: 'Check only this MIDI route' },
         portOption,
-        { name: 'burst', type: 'string', valueName: 'SECONDS', description: 'Length of the note burst in cable seconds (default: 4)' },
+        { name: 'burst', type: 'string', valueName: 'SECONDS', description: 'Length of the note burst in cable seconds (default: 4, at most 18)' },
         { name: 'timeout', type: 'string', valueName: 'SECONDS', description: 'Time limit for each combination, boot included (default: 240)' },
         { name: 'skip-build', type: 'boolean', description: 'Use the programs already in build/' },
         { name: 'keep', type: 'boolean', description: 'Keep each run folder under runs/' },

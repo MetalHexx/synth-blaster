@@ -159,7 +159,9 @@ For each machine, boot choice and route (37 combinations), it:
 
 A combination **passes** when the report is complete, its CRC matches, every byte arrives in order with
 no overrun, lost byte or error, and `SYNBLAST.EXE` printed its banner. `pass-limit` is a pass where
-some SysEx bytes were polled; see [accepted limits](#accepted-limits). It exits 1 if any combination fails.
+MIDITEST's main loop polled bytes the card raised no interrupt for (the SysEx; see
+[accepted limits](#accepted-limits)). A run that polls more than the SysEx plus 5% of the other bytes
+fails, because the interrupt would not be proved. It exits 1 if any combination fails.
 
 The report is `build/midicheck/<stamp>/report.json`, with a log per combination. A full run takes
 about 17 minutes (about 25 s per combination); one that never sees READY waits the whole `--timeout`
@@ -189,6 +191,9 @@ procedure in [env/AGENTS.md](../../env/AGENTS.md).
 Known and accepted; the detail is in [env/AGENTS.md](../../env/AGENTS.md#pitfalls).
 
 - SysEx reaches the Sound Blaster route by polling, not by interrupt, so those runs report `pass-limit`.
+  The polled count is 1,031 bytes (all the SysEx) on most machines and up to 1,211 on the Hercules machine.
+- SysEx over 1,024 bytes cannot be sent: 86Box b11186 stalls MIDI input on it, so the test set's long
+  SysEx is 1,024 bytes and nothing longer is tested on the wire.
 
 ## `SYNBLAST.EXE` on all eight machines
 

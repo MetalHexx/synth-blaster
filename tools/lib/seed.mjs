@@ -1,13 +1,13 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { createVm } from '../commands/vm.mjs';
 import { CliError } from './cli.mjs';
 import { sha256Buffer } from './download.mjs';
 import { checkImage, editImage, readImage, toCrlf } from './fat.mjs';
 import { replaceDir, writeAtomic } from './fsx.mjs';
 import { resolveTool } from './manifest.mjs';
 import { listProfiles, loadProfile } from './profiles.mjs';
+import { createVm } from './vmcreate.mjs';
 
 /** The lab's tools that go into the seed's metadata; the first run needs all of them fetched. */
 const SEED_TOOLS = ['86box', '86box-roms', 'jemm'];
@@ -43,7 +43,7 @@ export function readSeedMeta(ctx) {
 }
 
 /** The BIOS-settings folders the profiles ask the seed for, sorted. */
-export function neededNvr(ctx) {
+function neededNvr(ctx) {
   return [...new Set(listProfiles(ctx.repo).map((n) => loadProfile(ctx.repo, n).nvrFrom))].sort();
 }
 
@@ -244,19 +244,12 @@ function addNvr(ctx, plan) {
   return updated;
 }
 
-/** Creates the machines the plan lists; one whose C: builder is not there yet is skipped with a warning. */
-async function createMachines(ctx, plan, warnings) {
+/** Creates the machines the plan lists. */
+async function createMachines(ctx, plan) {
   const created = [];
   for (const name of plan.machines) {
-    try {
-      await createVm(ctx, name);
-      created.push(name);
-    } catch (err) {
-      if (!err?.data?.builderMissing) throw err;
-      const message = `${name} was not created: ${err.message}`;
-      warnings.push(message);
-      ctx.log.warn(message);
-    }
+    await createVm(ctx, name);
+    created.push(name);
   }
   return created;
 }
@@ -269,10 +262,9 @@ async function createMachines(ctx, plan, warnings) {
  *
  * @param {object} ctx The command context.
  * @param {{from: string, force?: boolean, plan?: object}} options `from` is ReBeep's home folder; `plan` is a result of `planSetup`.
- * @returns {Promise<{seed: object, created: string[], warnings: string[], changed: boolean}>}
+ * @returns {Promise<{seed: object, created: string[], changed: boolean}>}
  */
 export async function setupSeed(ctx, { from, force = false, plan = planSetup(ctx, { from, force }) }) {
-  const warnings = [];
   let seed;
   let changed = true;
   if (plan.mode === 'full') {
@@ -286,7 +278,7 @@ export async function setupSeed(ctx, { from, force = false, plan = planSetup(ctx
     seed = readSeedMeta(ctx);
     changed = false;
   }
-  const created = await createMachines(ctx, plan, warnings);
+  const created = await createMachines(ctx, plan);
   if (!changed && !plan.machines.length) ctx.log.info('nothing is missing: the seed and every machine are already set up');
-  return { seed, created, warnings, changed: changed || created.length > 0 };
+  return { seed, created, changed: changed || created.length > 0 };
 }

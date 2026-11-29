@@ -58,7 +58,7 @@ export function deployCreated(ctx, name) {
 }
 
 /** A D: path as given (`D:\ENV\RUN.BAT`, `env/run.bat`) as `ENV/RUN.BAT`; `''` is the root. */
-export function dPath(given) {
+function dPath(given) {
   const trimmed = String(given ?? '').trim().replace(/^[dD]:/, '');
   const parts = trimmed.split(/[\\/]+/).filter(Boolean);
   if (parts.some((p) => p === '.' || p === '..')) throw new CliError(`${given}: . and .. are not allowed on D:`);
@@ -77,7 +77,7 @@ function openD(ctx, name, { readonly = false } = {}) {
 const under = (entry, at) => !at || entry.path.toUpperCase() === at || entry.path.toUpperCase().startsWith(`${at}/`);
 
 /** What D: holds now at or under `at` (a dPath), DOS's own writes included. */
-export function showDisk(ctx, name, at = '') {
+function showDisk(ctx, name, at = '') {
   const { buf } = openD(ctx, name, { readonly: true });
   const entries = readImage(buf)
     .list()
@@ -89,7 +89,7 @@ export function showDisk(ctx, name, at = '') {
 }
 
 /** Copies a file, or every file under a folder, off the machine's D: into `out`, keeping the D: path below it. */
-export function fetchFromDisk(ctx, name, given, out) {
+function fetchFromDisk(ctx, name, given, out) {
   const from = dPath(given);
   if (!from) throw new CliError('name a file or folder on D:, not the whole disk', { hint: `synblast disk show ${name}` });
   const { buf } = openD(ctx, name, { readonly: true });
@@ -126,7 +126,7 @@ function putFile(buf, folders, target, bytes) {
  * image is edited in place and only replaced once the edit and its check pass. The next deploy
  * rebuilds D: without the file.
  */
-export function addToDisk(ctx, name, source, to) {
+function addToDisk(ctx, name, source, to) {
   const file = path.resolve(source);
   if (!fs.existsSync(file) || !fs.statSync(file).isFile()) throw new CliError(`${source} is not a file`);
   let folders;

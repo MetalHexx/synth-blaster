@@ -165,10 +165,10 @@ describe('the build route', () => {
   });
   const run = (...args) => runSynblast([...args, '--json'], { env: s.env });
 
-  test('with no builder module it fails with "not available yet" and creates nothing', () => {
+  test('a builder module that is not there is a failure and creates nothing', () => {
     const result = run('vm', 'create', 'try-freedos');
     assert.equal(result.code, 1);
-    assert.match(JSON.parse(result.stdout).error.message, /not available yet/);
+    assert.match(JSON.parse(result.stdout).error.message, /no-such-builder/);
     assert.equal(fs.existsSync(vmPaths('try-freedos').dir), false);
   });
 
@@ -187,13 +187,13 @@ describe('the build route', () => {
     assert.equal(fs.readFileSync(nvrFile('try-freedos'), 'utf8'), 'seed-bios-mirror-msdos');
   });
 
-  test('a builder that is broken, rather than missing, is reported as it is', () => {
-    const broken = path.join(s.tmp, 'broken.mjs');
-    fs.writeFileSync(broken, 'export const = ;');
-    s.env.SYNBLAST_FREEDOS_BUILDER = broken;
+  test('a builder module that does not export buildFreedosC is a failure', () => {
+    const empty = path.join(s.tmp, 'empty.mjs');
+    fs.writeFileSync(empty, 'export const other = 1;');
+    s.env.SYNBLAST_FREEDOS_BUILDER = empty;
     const result = run('vm', 'create', 'try-freedos');
     assert.equal(result.code, 1);
-    assert.doesNotMatch(result.stdout, /not available yet/);
+    assert.match(JSON.parse(result.stdout).error.message, /does not export buildFreedosC/);
   });
 });
 

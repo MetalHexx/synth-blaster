@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, test } from 'node:test';
 import { CliError, UsageError } from '../lib/cli.mjs';
 import { buildImage, readImage, toCrlf } from '../lib/fat.mjs';
 import { createLog } from '../lib/log.mjs';
-import { enumerateCombinations, runCombination, runMidiCheck } from '../lib/midicheck.mjs';
+import { enumerateCombinations, pollAllowance, runCombination, runMidiCheck } from '../lib/midicheck.mjs';
 import { openSender } from '../lib/midi.mjs';
 import { testSet } from '../lib/midiset.mjs';
 import { launchDetached } from '../lib/proc.mjs';
@@ -16,7 +16,7 @@ import { captureStreams, runSynblast } from './helpers.mjs';
 import { FAKE_86BOX, seedEnv, snapshotTree, writeFile } from './vmenv.mjs';
 
 const FAST = { settleMs: 100, stallMs: 400, closeGraceMs: 300 };
-const KNOBS = ['SYNBLAST_FAKE_MIDI_LOG', 'FAKE86BOX_SCRIPT', 'FAKE86BOX_DSP', 'FAKE86BOX_SYNBLAST_OUT'];
+const KNOBS = ['SYNBLAST_FAKE_MIDI_LOG', 'FAKE86BOX_SCRIPT', 'FAKE86BOX_DSP', 'FAKE86BOX_SYNBLAST_OUT', 'FAKE86BOX_POLLED_EXTRA'];
 const CONFIG_SYS = fs.readFileSync(path.join(repoLayout().dos, 'msdos622', 'CONFIG.SYS'), 'latin1');
 
 let lab;
@@ -133,6 +133,31 @@ describe('runCombination', () => {
     assert.equal(row.bytes.got, set.bytes.length);
   });
 
+  test('a few polled bytes beyond the SysEx still pass with a limit; polling more than the allowance fails', async () => {
+    process.env.FAKE86BOX_SCRIPT = 'polled';
+    const allowance = pollAllowance(set);
+    assert.ok(allowance > 1024 + 7);
+    process.env.FAKE86BOX_POLLED_EXTRA = String(allowance - (1024 + 7));
+    const near = await run('mirror-msdos', 'none', 'sb');
+    assert.equal(near.result, 'pass-limit', near.problem ?? '');
+    assert.equal(near.bytes.polled, allowance);
+
+    process.env.FAKE86BOX_POLLED_EXTRA = String(allowance - (1024 + 7) + 1);
+    const over = await run('mirror-msdos', 'none', 'sb');
+    assert.equal(over.result, 'fail');
+    assert.match(over.problem, new RegExp(`${allowance + 1} bytes were polled, over the ${allowance} allowed`));
+    assert.equal(over.firstDifference, null);
+  });
+
+  test('a route that polls every byte fails although every byte arrived in order', async () => {
+    process.env.FAKE86BOX_SCRIPT = 'pollall';
+    const row = await run('mirror-msdos', 'none', 'sb');
+    assert.equal(row.result, 'fail');
+    assert.equal(row.bytes.got, set.bytes.length);
+    assert.equal(row.bytes.polled, set.bytes.length);
+    assert.match(row.problem, /the interrupt path is not receiving/);
+  });
+
   test('a dropped byte fails and says where the bytes first differ', async () => {
     process.env.FAKE86BOX_SCRIPT = 'drop';
     const row = await run('mirror-msdos', 'none', 'mpu');
@@ -212,6 +237,25 @@ describe('runMidiCheck', () => {
     assert.deepEqual(fs.readdirSync(dir).sort(), ['mirror-msdos-none-mpu.log', 'mirror-msdos-none-sb.log', 'report.json']);
     assert.match(fs.readFileSync(path.join(dir, 'mirror-msdos-none-mpu.log'), 'utf8'), /guest: SBLAB READY/);
     assert.deepEqual(snapshotTree(lab.paths.vm('mirror-msdos').dir), before);
+  });
+
+  test('without --skip-build it builds the programs first, then checks', async () => {
+    const wcl = path.join(lab.tmp, 'fake-wcl.mjs');
+    const script = [
+      "import fs from 'node:fs';",
+      'const args = process.argv.slice(2);',
+      "if (args.length === 0) { console.log('Open Watcom C/C++ x86 16-bit Compile and Link Utility'); console.log('Version 2.0 beta Nov  1 2026'); process.exit(1); }",
+      "fs.writeFileSync(args.find((a) => a.startsWith('-fe=')).slice(4), 'MZ built by the check');",
+    ];
+    fs.writeFileSync(wcl, `${script.join('\n')}\n`);
+    for (const name of ['SYNBLAST.EXE', 'MIDITEST.EXE', 'build.json']) fs.rmSync(path.join(ctx.repo.build, name));
+    const env = { ...ctx.env, SYNBLAST_WATCOM: process.execPath, SYNBLAST_WATCOM_PREFIX_ARGS: JSON.stringify([wcl]) };
+    const report = await runMidiCheck({ ...checkCtx({ boot: 'none', route: 'mpu' }), env, opts: { boot: 'none', route: 'mpu' } }, tuning);
+    assert.deepEqual(report.combinations.map((c) => c.result), ['pass']);
+    for (const name of ['SYNBLAST.EXE', 'MIDITEST.EXE']) {
+      assert.equal(fs.readFileSync(path.join(ctx.repo.build, name), 'utf8'), 'MZ built by the check');
+    }
+    assert.ok(fs.existsSync(path.join(ctx.repo.build, 'build.json')));
   });
 
   test('a single combination runs alone', async () => {

@@ -8,7 +8,9 @@
 //   FAKE86BOX_SCRIPT   `<script>` or `<script>@<boot>` or `<script>@<boot>-<route>`; other
 //                      combinations get `pass`. Scripts: pass, drop (loses one byte), extra
 //                      (one byte too many), wrongboot (READY names another boot), hang (never says
-//                      READY), polled (reports the SysEx bytes as polled).
+//                      READY), polled (reports the SysEx bytes, plus FAKE86BOX_POLLED_EXTRA, as polled),
+//                      pollall (reports every byte as polled).
+//   FAKE86BOX_POLLED_EXTRA   non-SysEx bytes the `polled` script adds to its polled count (default 0)
 //   FAKE86BOX_DSP      the DSP version READY reports (default 4.13)
 //   FAKE86BOX_SYNBLAST_OUT   the text of SYNBLAST.OUT (default: the banner with package.json's version)
 import fs from 'node:fs';
@@ -79,12 +81,14 @@ function playGuest({ dir, pipe }) {
     if (script === 'extra' && bytes.length > 0) bytes = Buffer.concat([bytes, Buffer.from([0x90])]);
     return bytes;
   };
-  const polledBytes = () =>
-    script === 'polled'
-      ? (fs.existsSync(midiLog) ? fs.readFileSync(midiLog, 'latin1').slice(startAt).split('\n') : [])
-          .filter((h) => h.startsWith('F0'))
-          .reduce((n, h) => n + h.length / 2, 0)
-      : 0;
+  const polledBytes = () => {
+    if (script === 'pollall') return received().length;
+    if (script !== 'polled') return 0;
+    const sysex = (fs.existsSync(midiLog) ? fs.readFileSync(midiLog, 'latin1').slice(startAt).split('\n') : [])
+      .filter((h) => h.startsWith('F0'))
+      .reduce((n, h) => n + h.length / 2, 0);
+    return sysex + Number(process.env.FAKE86BOX_POLLED_EXTRA ?? 0);
+  };
 
   const report = () => {
     const bytes = received();
