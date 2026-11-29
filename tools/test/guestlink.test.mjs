@@ -1,0 +1,241 @@
+import assert from 'node:assert/strict';
+import net from 'node:net';
+import { afterEach, describe, test } from 'node:test';
+import { decodeReport, linkPaths, newLinkId, openLink, parseLine } from '../lib/guestlink.mjs';
+import { crc32 } from '../lib/zip.mjs';
+
+const hex = (buf) => buf.toString('hex').toUpperCase();
+const crcText = (buf) => crc32(buf).toString(16).toUpperCase().padStart(8, '0');
+
+/** A guest's report for `bytes`, as the lines MIDITEST sends. */
+function reportLines(bytes, { files = {}, crc = crcText(bytes) } = {}) {
+  const lines = [`SBLAB RESULT bytes=${bytes.length} overrun=0 lost=0 errors=0 polled=3`];
+  for (let at = 0; at < bytes.length; at += 64) lines.push(`SBLAB DATA ${hex(bytes.subarray(at, at + 64))}`);
+  for (const [name, content] of Object.entries(files)) {
+    for (let at = 0; at < content.length; at += 64) lines.push(`SBLAB FILE ${name} ${hex(content.subarray(at, at + 64))}`);
+  }
+  if (crc) lines.push(`SBLAB END crc=${crc}`);
+  return lines;
+}
+
+describe('link ids and paths', () => {
+  test('ids count up within a process and stay short', () => {
+    const first = newLinkId();
+    const second = newLinkId();
+    assert.match(first, /^\d+-\d+$/);
+    assert.notEqual(first, second);
+    assert.ok(Number(second.split('-')[1]) === Number(first.split('-')[1]) + 1);
+    assert.ok(first.length < 20);
+  });
+
+  test('paths hold the id, in the form the platform wants', () => {
+    const { listen, cfg } = linkPaths('12-3');
+    if (process.platform === 'win32') {
+      assert.equal(listen, '\\\\.\\pipe\\synblast-12-3');
+      assert.equal(cfg, 'synblast-12-3');
+    } else {
+      assert.equal(listen, cfg);
+      assert.match(listen, /sb-12-3\.sock$/);
+      assert.ok(Buffer.byteLength(listen) < 104);
+    }
+  });
+});
+
+describe('parseLine', () => {
+  test('reads READY as key=value strings', () => {
+    const line = 'SBLAB READY route=MPU type=6 dsp=4.13 irq=5 port=330 boot=NONE v86=0 ver=0.0.1\r\n';
+    assert.deepEqual(parseLine(line), {
+      kind: 'READY',
+      fields: { route: 'MPU', type: '6', dsp: '4.13', irq: '5', port: '330', boot: 'NONE', v86: '0', ver: '0.0.1' },
+    });
+  });
+
+  test('reads COUNT as a number', () => {
+    assert.deepEqual(parseLine('SBLAB COUNT 2055'), { kind: 'COUNT', fields: { count: 2055 } });
+  });
+
+  test('reads RESULT as numbers', () => {
+    assert.deepEqual(parseLine('SBLAB RESULT bytes=14600 overrun=0 lost=0 errors=0 polled=2055'), {
+      kind: 'RESULT',
+      fields: { bytes: 14600, overrun: 0, lost: 0, errors: 0, polled: 2055 },
+    });
+  });
+
+  test('reads DATA and FILE with their hex', () => {
+    assert.deepEqual(parseLine('SBLAB DATA F07D01F7'), { kind: 'DATA', fields: {}, hex: 'F07D01F7' });
+    assert.deepEqual(parseLine('SBLAB FILE TRACE.CFG 0A0B'), { kind: 'FILE', fields: { name: 'TRACE.CFG' }, hex: '0A0B' });
+    assert.deepEqual(parseLine('SBLAB FILE EMPTY.TXT'), { kind: 'FILE', fields: { name: 'EMPTY.TXT' }, hex: '' });
+  });
+
+  test('reads END as an unsigned CRC and FAIL as its reason', () => {
+    assert.deepEqual(parseLine('SBLAB END crc=FFFFFFFF'), { kind: 'END', fields: { crc: 0xffffffff } });
+    assert.deepEqual(parseLine('SBLAB FAIL the DSP did not answer'), { kind: 'FAIL', fields: { reason: 'the DSP did not answer' } });
+  });
+
+  test('ignores other text and malformed lines', () => {
+    for (const text of [
+      '',
+      'Starting DOS...',
+      'sblab COUNT 1',
+      ' SBLAB COUNT 1',
+      'SBLAB',
+      'SBLAB NOPE 1',
+      'SBLAB COUNT many',
+      'SBLAB READY',
+      'SBLAB RESULT bytes=1',
+      'SBLAB DATA F07',
+      'SBLAB DATA ZZ',
+      'SBLAB END crc=12',
+    ]) {
+      assert.equal(parseLine(text), null, text);
+    }
+  });
+});
+
+describe('decodeReport', () => {
+  const bytes = Buffer.from(Array.from({ length: 150 }, (_, i) => (i * 7) & 0xff));
+
+  test('joins DATA lines in order and checks the CRC', () => {
+    const report = decodeReport(reportLines(bytes));
+    assert.deepEqual(report.result, { bytes: 150, overrun: 0, lost: 0, errors: 0, polled: 3 });
+    assert.deepEqual(report.bytes, bytes);
+    assert.deepEqual(report.files, {});
+    assert.equal(report.crcOk, true);
+    assert.equal(report.complete, true);
+  });
+
+  test('flags a bad CRC but still complete', () => {
+    const report = decodeReport(reportLines(bytes, { crc: '00000000' }));
+    assert.equal(report.crcOk, false);
+    assert.equal(report.complete, true);
+    assert.deepEqual(report.bytes, bytes);
+  });
+
+  test('without END the report is incomplete and the CRC unproven', () => {
+    const report = decodeReport(reportLines(bytes, { crc: null }));
+    assert.equal(report.complete, false);
+    assert.equal(report.crcOk, false);
+    assert.deepEqual(report.bytes, bytes);
+  });
+
+  test('without RESULT there is no result', () => {
+    const report = decodeReport(['SBLAB COUNT 5', 'SBLAB DATA 0102']);
+    assert.equal(report.result, null);
+    assert.equal(report.complete, false);
+  });
+
+  test('joins FILE lines by name', () => {
+    const trace = Buffer.from(Array.from({ length: 100 }, (_, i) => i));
+    const note = Buffer.from('hello');
+    const report = decodeReport(reportLines(bytes, { files: { 'TRACE.BIN': trace, 'NOTE.TXT': note } }));
+    assert.deepEqual(report.files, { 'TRACE.BIN': trace, 'NOTE.TXT': note });
+    assert.equal(report.crcOk, true);
+  });
+
+  test('ignores other text between the lines and keeps only the last report', () => {
+    const first = reportLines(Buffer.from([1, 2, 3]));
+    const second = reportLines(bytes);
+    const report = decodeReport([...first, 'DOS noise', ...second]);
+    assert.deepEqual(report.bytes, bytes);
+    assert.equal(report.crcOk, true);
+  });
+
+  test('an empty record is a valid report', () => {
+    const report = decodeReport(reportLines(Buffer.alloc(0)));
+    assert.equal(report.bytes.length, 0);
+    assert.equal(report.crcOk, true);
+    assert.equal(report.complete, true);
+  });
+});
+
+describe('openLink', () => {
+  const open = [];
+  const links = [];
+  afterEach(async () => {
+    for (const socket of open.splice(0)) socket.destroy();
+    for (const link of links.splice(0)) await link.close();
+  });
+
+  async function start() {
+    const { listen } = linkPaths(newLinkId());
+    const link = await openLink(listen);
+    links.push(link);
+    const guest = net.connect(listen);
+    guest.setEncoding('latin1');
+    open.push(guest);
+    await link.connected;
+    return { link, guest };
+  }
+
+  const wire = (...lines) => `${lines.join('\r\n')}\r\n`;
+
+  test('a scripted guest: READY, COUNT, then the report once it is told to stop', async () => {
+    const { link, guest } = await start();
+    const payload = Buffer.from([0x90, 0x3c, 0x64, 0x80, 0x3c, 0x00]);
+    guest.on('data', (chunk) => {
+      if (chunk.includes('S')) guest.write(wire(...reportLines(payload)));
+    });
+
+    guest.write('boot noise\r\n');
+    guest.write(wire('SBLAB READY route=SB type=6 dsp=4.13 irq=5 port=220 boot=NONE v86=0 ver=0.0.1'));
+    guest.write(wire('SBLAB COUNT 3'));
+    const ready = await link.waitFor('READY', { timeoutMs: 2000 });
+    assert.equal(ready.fields.route, 'SB');
+    assert.equal((await link.waitFor('COUNT', { timeoutMs: 2000 })).fields.count, 3);
+
+    const heard = [];
+    link.onLine((entry) => heard.push(entry.kind));
+    await link.stop();
+    await link.waitFor('END', { timeoutMs: 2000 });
+
+    const report = decodeReport(link.transcript());
+    assert.deepEqual(report.bytes, payload);
+    assert.equal(report.crcOk, true);
+    assert.equal(report.complete, true);
+    assert.deepEqual(heard, ['RESULT', 'DATA', 'END']);
+    assert.ok(!link.transcript().includes('boot noise'));
+  });
+
+  test('waitFor hands out each line once, oldest first, even one that arrived before the call', async () => {
+    const { link, guest } = await start();
+    guest.write(wire('SBLAB COUNT 1', 'SBLAB COUNT 2'));
+    assert.equal((await link.waitFor('COUNT', { timeoutMs: 2000 })).fields.count, 1);
+    assert.equal((await link.waitFor('COUNT', { timeoutMs: 2000 })).fields.count, 2);
+    const next = link.waitFor('COUNT', { timeoutMs: 2000 });
+    guest.write(wire('SBLAB COUNT 3'));
+    assert.equal((await next).fields.count, 3);
+  });
+
+  test('waitFor rejects on a timeout', async () => {
+    const { link } = await start();
+    await assert.rejects(link.waitFor('READY', { timeoutMs: 50 }), /timed out after 50 ms waiting for READY/);
+  });
+
+  test('waitFor rejects with the guest\'s reason when it reports a failure', async () => {
+    const { link, guest } = await start();
+    const pending = link.waitFor('READY', { timeoutMs: 2000 });
+    guest.write(wire('SBLAB FAIL the DSP did not answer a reset with 0xAA'));
+    await assert.rejects(pending, /the guest reported a failure: the DSP did not answer a reset with 0xAA/);
+    assert.equal((await link.waitFor('FAIL', { timeoutMs: 2000 })).fields.reason, 'the DSP did not answer a reset with 0xAA');
+    await assert.rejects(link.waitFor('READY', { timeoutMs: 2000 }), /reported a failure/);
+  });
+
+  test('waitFor rejects when the guest hangs up or the link closes', async () => {
+    const { link, guest } = await start();
+    const hungUp = link.waitFor('READY', { timeoutMs: 2000 });
+    guest.destroy();
+    await assert.rejects(hungUp, /the guest closed the link/);
+
+    const closing = link.waitFor('COUNT', { timeoutMs: 2000 });
+    await link.close();
+    await assert.rejects(closing, /the link is closed/);
+    await assert.rejects(link.waitFor('COUNT', { timeoutMs: 2000 }), /the link is closed/);
+  });
+
+  test('stop fails while no guest is connected', async () => {
+    const { listen } = linkPaths(newLinkId());
+    const link = await openLink(listen);
+    links.push(link);
+    await assert.rejects(link.stop(), /the guest is not connected/);
+  });
+});

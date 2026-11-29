@@ -233,6 +233,21 @@ describe('release create', () => {
     assert.ok(notes.includes('## SHA-256') && notes.includes(sha256(floppy)));
   });
 
+  test('packs only SYNBLAST.EXE when other targets are built', () => {
+    const lab = Buffer.from('MZ fake lab tool');
+    put('build/MIDITEST.EXE', lab);
+    const built = JSON.parse(fs.readFileSync(path.join(root, 'build', 'build.json'), 'utf8'));
+    built.targets.push({ name: 'MIDITEST.EXE', size: lab.length, sha256: sha256(lab) });
+    put('build/build.json', JSON.stringify(built));
+
+    const result = create();
+    assert.equal(result.code, 0, result.stderr);
+    const { data } = JSON.parse(result.stdout);
+    assert.deepEqual(data.files.map((f) => f.path), ['CHANGES.TXT', 'README.TXT', 'SYNBLAST.EXE']);
+    assert.deepEqual(readZip(out('synth-blaster-0.0.1.zip')).entries.map((e) => e.name).sort(), ['CHANGES.TXT', 'README.TXT', 'SYNBLAST.EXE']);
+    assert.deepEqual(JSON.parse(out('release.json')).targets.map((t) => t.name), ['SYNBLAST.EXE']);
+  });
+
   test('is reproducible and replaces what was in build/release', () => {
     put('build/release/STALE.TXT', 'old');
     assert.equal(create().code, 0);

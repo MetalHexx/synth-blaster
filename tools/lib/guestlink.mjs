@@ -1,0 +1,262 @@
+import net from 'node:net';
+import os from 'node:os';
+import path from 'node:path';
+import { CliError } from './cli.mjs';
+import { crc32 } from './zip.mjs';
+
+// The host end of MIDITEST's /CHECK link: one serial port (COM1) carried by a named pipe or a
+// local socket. The guest sends ASCII lines that end in CR LF and start with `SBLAB `; the host
+// ignores any other text and sends the single byte `S` to ask for the report.
+
+const PREFIX = 'SBLAB ';
+const STOP_BYTE = 'S';
+const MAX_PARTIAL_LINE = 8192;
+const DEFAULT_WAIT_MS = 60000;
+
+let counter = 0;
+
+/** A short id for one link: `<pid>-<n>`, `n` counting up per process. */
+export function newLinkId() {
+  counter += 1;
+  return `${process.pid}-${counter}`;
+}
+
+/**
+ * Where the link lives. `listen` is what Node listens on; `cfg` is what 86Box's named-pipe `path`
+ * takes (86Box adds `\\.\pipe\` itself). Off Windows, which only the tests use, both are one
+ * socket path. Keep ids short: macOS caps a socket path at 104 bytes and its temp folder already
+ * takes about 49.
+ */
+export function linkPaths(id) {
+  if (process.platform === 'win32') return { listen: `\\\\.\\pipe\\synblast-${id}`, cfg: `synblast-${id}` };
+  const socket = path.join(os.tmpdir(), `sb-${id}.sock`);
+  return { listen: socket, cfg: socket };
+}
+
+const HEX = /^(?:[0-9A-Fa-f]{2})*$/;
+const COUNTS = ['bytes', 'overrun', 'lost', 'errors', 'polled'];
+
+function keyValues(text) {
+  const out = {};
+  for (const token of text.split(' ')) {
+    const eq = token.indexOf('=');
+    if (eq > 0) out[token.slice(0, eq)] = token.slice(eq + 1);
+  }
+  return out;
+}
+
+/**
+ * Reads one guest line. Returns `{ kind, fields, hex? }`, or `null` for anything that is not a
+ * well-formed `SBLAB` line (the host ignores those). `fields`:
+ * READY the `key=value` pairs as strings; COUNT `{ count }`; RESULT `{ bytes, overrun, lost,
+ * errors, polled }` as numbers; DATA `{}`, with `hex`; FILE `{ name }`, with `hex`; END `{ crc }`
+ * as an unsigned number; FAIL `{ reason }`.
+ */
+export function parseLine(text) {
+  const line = String(text).replace(/[\r\n]+$/, '');
+  if (!line.startsWith(PREFIX)) return null;
+  const rest = line.slice(PREFIX.length);
+  const space = rest.indexOf(' ');
+  const kind = space < 0 ? rest : rest.slice(0, space);
+  const args = space < 0 ? '' : rest.slice(space + 1);
+  switch (kind) {
+    case 'READY': {
+      const fields = keyValues(args);
+      return fields.route ? { kind, fields } : null;
+    }
+    case 'COUNT':
+      return /^\d+$/.test(args) ? { kind, fields: { count: Number(args) } } : null;
+    case 'RESULT': {
+      const raw = keyValues(args);
+      if (!COUNTS.every((name) => /^\d+$/.test(raw[name] ?? ''))) return null;
+      return { kind, fields: Object.fromEntries(COUNTS.map((name) => [name, Number(raw[name])])) };
+    }
+    case 'DATA':
+      return HEX.test(args) ? { kind, fields: {}, hex: args } : null;
+    case 'FILE': {
+      const gap = args.indexOf(' ');
+      const name = gap < 0 ? args : args.slice(0, gap);
+      const hex = gap < 0 ? '' : args.slice(gap + 1);
+      return name && HEX.test(hex) ? { kind, fields: { name }, hex } : null;
+    }
+    case 'END': {
+      const match = /^crc=([0-9A-Fa-f]{8})$/.exec(args);
+      return match ? { kind, fields: { crc: Number.parseInt(match[1], 16) } } : null;
+    }
+    case 'FAIL':
+      return { kind, fields: { reason: args } };
+    default:
+      return null;
+  }
+}
+
+/**
+ * Turns a transcript (the guest's lines, in order) into the report it carries. A `RESULT` line
+ * starts a fresh report. `bytes` joins the `DATA` lines and `files` the `FILE` lines by name;
+ * `crcOk` is whether the `END` line's CRC-32 matches `bytes`; `complete` is whether both `RESULT`
+ * and `END` arrived. `result` is null when `RESULT` never did.
+ */
+export function decodeReport(lines) {
+  let result = null;
+  let crc = null;
+  let data = [];
+  let files = new Map();
+  for (const line of lines) {
+    const entry = parseLine(line);
+    if (!entry) continue;
+    if (entry.kind === 'RESULT') {
+      result = entry.fields;
+      crc = null;
+      data = [];
+      files = new Map();
+    } else if (entry.kind === 'DATA') {
+      data.push(Buffer.from(entry.hex, 'hex'));
+    } else if (entry.kind === 'FILE') {
+      const parts = files.get(entry.fields.name) ?? [];
+      parts.push(Buffer.from(entry.hex, 'hex'));
+      files.set(entry.fields.name, parts);
+    } else if (entry.kind === 'END') {
+      crc = entry.fields.crc;
+    }
+  }
+  const bytes = Buffer.concat(data);
+  return {
+    result,
+    bytes,
+    files: Object.fromEntries([...files].map(([name, parts]) => [name, Buffer.concat(parts)])),
+    crcOk: crc !== null && crc32(bytes) === crc,
+    complete: result !== null && crc !== null,
+  };
+}
+
+/**
+ * Listens on `listenPath` for the guest (86Box connects as the pipe's client) and returns the
+ * link once it is listening. `log(text)`, when given, hears each guest line and each event.
+ *
+ * - `connected` resolves when the guest first connects.
+ * - `waitFor(kind, { timeoutMs })` resolves to the next unclaimed line of that kind, one that
+ *   already arrived included; it rejects on a timeout, a closed link, or a `FAIL` line.
+ * - `onLine(fn)` hears every parsed line and returns a function that stops it.
+ * - `stop()` sends `S`, asking the guest to report.
+ * - `transcript()` is the guest's well-formed lines so far.
+ */
+export async function openLink(listenPath, { log = () => {} } = {}) {
+  const transcript = [];
+  const listeners = new Set();
+  const unclaimed = new Map();
+  const waiters = new Set();
+  let socket = null;
+  let closed = false;
+  let failure = null;
+  let announce;
+  const connected = new Promise((resolve) => {
+    announce = resolve;
+  });
+
+  const rejectWaiters = (error) => {
+    for (const waiter of [...waiters]) waiter.fail(error);
+  };
+
+  const failureFor = (entry) => new CliError(`the guest reported a failure: ${entry.fields.reason}`);
+
+  const onGuestLine = (raw) => {
+    const entry = parseLine(raw);
+    if (!entry) return;
+    transcript.push(raw);
+    log(`guest: ${raw}`);
+    for (const listener of listeners) listener(entry);
+    const waiter = [...waiters].find((w) => w.kind === entry.kind);
+    if (waiter) {
+      waiter.done(entry);
+    } else {
+      const queue = unclaimed.get(entry.kind) ?? [];
+      queue.push(entry);
+      unclaimed.set(entry.kind, queue);
+    }
+    if (entry.kind === 'FAIL') {
+      failure ??= entry;
+      for (const other of [...waiters]) other.fail(failureFor(entry));
+    }
+  };
+
+  const server = net.createServer((guest) => {
+    socket?.destroy();
+    socket = guest;
+    guest.setEncoding('latin1');
+    let partial = '';
+    guest.on('data', (chunk) => {
+      partial += chunk;
+      let end;
+      while ((end = partial.indexOf('\n')) >= 0) {
+        onGuestLine(partial.slice(0, end).replace(/\r$/, ''));
+        partial = partial.slice(end + 1);
+      }
+      if (partial.length > MAX_PARTIAL_LINE) partial = '';
+    });
+    guest.on('error', () => {});
+    guest.on('close', () => {
+      if (socket !== guest) return;
+      socket = null;
+      log('guest disconnected');
+      rejectWaiters(new CliError('the guest closed the link'));
+    });
+    log('guest connected');
+    announce();
+  });
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(listenPath, () => {
+      server.off('error', reject);
+      resolve();
+    });
+  });
+
+  return {
+    connected,
+
+    waitFor(kind, { timeoutMs = DEFAULT_WAIT_MS } = {}) {
+      if (closed) return Promise.reject(new CliError('the link is closed'));
+      const queued = unclaimed.get(kind)?.shift();
+      if (queued) return Promise.resolve(queued);
+      if (failure && kind !== 'FAIL') return Promise.reject(failureFor(failure));
+      return new Promise((resolve, reject) => {
+        const timer = setTimeout(() => waiter.fail(new CliError(`timed out after ${timeoutMs} ms waiting for ${kind}`)), timeoutMs);
+        const waiter = {
+          kind,
+          done: (entry) => {
+            clearTimeout(timer);
+            waiters.delete(waiter);
+            resolve(entry);
+          },
+          fail: (error) => {
+            clearTimeout(timer);
+            waiters.delete(waiter);
+            reject(error);
+          },
+        };
+        waiters.add(waiter);
+      });
+    },
+
+    onLine(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+
+    stop() {
+      if (!socket) return Promise.reject(new CliError('the guest is not connected'));
+      log(`host: ${STOP_BYTE}`);
+      return new Promise((resolve, reject) => socket.write(STOP_BYTE, (err) => (err ? reject(err) : resolve())));
+    },
+
+    transcript: () => [...transcript],
+
+    close() {
+      if (closed) return Promise.resolve();
+      closed = true;
+      rejectWaiters(new CliError('the link is closed'));
+      socket?.destroy();
+      return new Promise((resolve) => server.close(() => resolve()));
+    },
+  };
+}
