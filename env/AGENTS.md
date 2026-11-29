@@ -29,6 +29,12 @@
   the rest. MIDITEST's link sends a byte at a time when `IIR & 0xC0` is not `0xC0`. A run that never
   sees READY while MIDITEST's header is on screen has a lost link, not a hang: debug it with
   `midi check <vm> --keep --timeout 60`.
+- **Accepted limit: SysEx reaches the Sound Blaster route by polling, not by interrupt.** On every
+  `sb` route (23 combinations, all eight machines) 86Box b11186 (`2e4196f`) copies SysEx into the
+  DSP read buffer without raising the IRQ (`snd_sb_dsp.c`: `sb_dsp_input_sysex`, lines 2774 to 2797,
+  never calls `sb_irq`; `sb_dsp_input_msg` does, line 2765). MIDITEST polls the DSP for it, so
+  `midi check` reports `pass-limit` with about 1,031 polled bytes while all 13,591 arrive in order
+  (run `20261129T061557Z`).
 - A full `midi check` takes about 17 minutes; each combination takes about 25 s on a normal machine, and one that never sees READY waits the whole `--timeout` (240 s by default).
 
 ## Run / test
