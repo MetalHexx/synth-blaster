@@ -90,7 +90,7 @@ const IMAGES = [
       .word { font-size: 160px; line-height: 1; color: rgb(${CYAN}); ${glow(40)} ${centre(160)} }
       .tag { font-size: 32px; line-height: 1; color: rgba(${CREAM}, 0.88); }`,
     body: `<div class="bg"></div><div class="power"></div>
-      <main><p class="word">SYNTH-BLASTER</p><p class="tag">Play a real Sound Blaster's OPL3 as an FM synth.</p></main>`,
+      <main><p class="word">SYNTH-BLASTER</p><p class="tag">Play an OPL2 or OPL3 Sound Blaster with MIDI input as an FM synth.</p></main>`,
   },
   {
     out: 'docs/images/synth-blaster-logo.png',

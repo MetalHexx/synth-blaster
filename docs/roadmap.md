@@ -21,8 +21,8 @@ and an automated check that MIDI sent from the PC reaches each one
 
 | Step | What it would bring |
 |---|---|
-| Synth mode | The Sound Blaster's real OPL3 played as an FM synthesizer from any MIDI keyboard, controller or DAW |
-| Stream mode | ASID-style register streams played straight on the OPL3 |
+| Synth mode | The FM chip of an OPL2 or OPL3 Sound Blaster with MIDI input, played as an FM synthesizer from any MIDI keyboard, controller or DAW |
+| Stream mode | ASID-style register streams played straight on the FM chip (OPL2 or OPL3) |
 | The text-mode interface | A full-screen way to shape and play voices from the DOS prompt |
 
 ## How you can help

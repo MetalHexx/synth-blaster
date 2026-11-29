@@ -2,7 +2,7 @@
 
 <img src="docs/images/synth-blaster-logo.png" alt="The SYNTH-BLASTER wordmark" width="400">
 
-**Play a Sound Blaster's real OPL3 as an FM synthesizer, from DOS.**
+**Play an OPL2 or OPL3 Sound Blaster with MIDI input as an FM synthesizer, from DOS.**
 
 [![CI](https://github.com/MetalHexx/synth-blaster/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/MetalHexx/synth-blaster/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/MetalHexx/synth-blaster?include_prereleases)](https://github.com/MetalHexx/synth-blaster/releases)
@@ -15,9 +15,10 @@
 
 ---
 
-SYNTH-BLASTER is becoming a DOS program that plays a Sound Blaster's real OPL3 chip as an FM
-synthesizer, in two modes: **synth mode**, played from any MIDI keyboard, controller or DAW, and
-**stream mode**, driven by ASID-style register streams. See the [roadmap](docs/roadmap.md).
+SYNTH-BLASTER is becoming a DOS program for an OPL2 or OPL3 Sound Blaster with MIDI input. It plays
+the card's FM chip (OPL2 or OPL3) as an FM synthesizer, in two modes: **synth mode**, played from any
+MIDI keyboard, controller or DAW, and **stream mode**, driven by ASID-style register streams. See the
+[roadmap](docs/roadmap.md).
 
 ## Status
 

@@ -7,8 +7,9 @@
 
 What exists: the first pre-release, a placeholder `SYNBLAST.EXE` that prints its name and version;
 the dev CLI, `synblast`; the build with the pinned Open Watcom; and the release path, from the
-package to the GitHub pre-release and the product page. SYNTH-BLASTER is becoming a DOS program
-that plays a Sound Blaster's real OPL3 as an FM synthesizer: see the [roadmap](docs/roadmap.md).
+package to the GitHub pre-release and the product page. SYNTH-BLASTER is becoming a DOS program for
+an OPL2 or OPL3 Sound Blaster with MIDI input: it plays the card's FM chip (OPL2 or OPL3) as an FM
+synthesizer. See the [roadmap](docs/roadmap.md).
 
 ## 2. Repo map
 

@@ -7,8 +7,9 @@ SYNTH-BLASTER @VERSION@
 A pre-release placeholder. SYNBLAST.EXE prints its name and version and
 exits; it makes no sound yet.
 
-SYNTH-BLASTER is becoming an FM synthesizer for DOS that plays the Sound
-Blaster's real OPL3, from MIDI or from streamed register writes.
+SYNTH-BLASTER is becoming an FM synthesizer for DOS. It plays the FM chip of an
+OPL2 or OPL3 Sound Blaster with MIDI input, from MIDI or from streamed register
+writes.
 
 
 2. What you need
