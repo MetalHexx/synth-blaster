@@ -4,6 +4,7 @@ import path from 'node:path';
 import { after, afterEach, before, beforeEach, describe, test } from 'node:test';
 import { layout } from '../lib/paths.mjs';
 import { makeTempDir, removeDir } from './helpers.mjs';
+import { fakeMidiEnv } from './vmenv.mjs';
 import { runSynblastAsync, serve, testManifest } from './serve.mjs';
 import { makeZip } from './zipfixture.mjs';
 
@@ -15,6 +16,9 @@ let tmp;
 let home;
 let env;
 
+// Never the real PowerShell helper: a fake that reports no SYNBLAST port unless a test says otherwise.
+const midiEnv = (extra) => fakeMidiEnv(extra);
+
 before(async () => {
   server = await serve({ '/demo.zip': mainZip, '/extra.zip': extraZip });
 });
@@ -22,14 +26,14 @@ after(() => server.close());
 beforeEach(() => {
   tmp = makeTempDir('synblast-envcheck-');
   home = path.join(tmp, 'fresh', 'home');
-  env = { SYNBLAST_HOME: home };
+  env = { SYNBLAST_HOME: home, ...midiEnv() };
 });
 afterEach(() => removeDir(tmp));
 
 function useManifest(manifest) {
   const file = path.join(tmp, 'manifest.json');
   fs.writeFileSync(file, JSON.stringify(manifest));
-  env = { SYNBLAST_HOME: home, SYNBLAST_MANIFEST: file };
+  env = { SYNBLAST_HOME: home, SYNBLAST_MANIFEST: file, ...midiEnv() };
 }
 
 const check = (...args) => runSynblastAsync(['env', 'check', ...args], { env });
@@ -37,7 +41,7 @@ const byName = (result) => Object.fromEntries(JSON.parse(result.stdout).data.che
 
 describe('env check', () => {
   test('a fresh home with the real manifest exits 0 and creates the home', async () => {
-    env = { SYNBLAST_HOME: home, SYNBLAST_MANIFEST: undefined };
+    env = { SYNBLAST_HOME: home, SYNBLAST_MANIFEST: undefined, ...midiEnv() };
     const result = await check();
     assert.equal(result.code, 0, result.stderr);
     assert.match(result.stdout, /STATUS\s+CHECK\s+DETAIL/);
@@ -117,7 +121,7 @@ describe('env check', () => {
   });
 
   test('an unreadable manifest fails', async () => {
-    env = { SYNBLAST_HOME: home, SYNBLAST_MANIFEST: path.join(tmp, 'missing.json') };
+    env = { SYNBLAST_HOME: home, SYNBLAST_MANIFEST: path.join(tmp, 'missing.json'), ...midiEnv() };
     const result = await check('--json');
     assert.equal(result.code, 1);
     const checks = byName(result);
@@ -129,9 +133,35 @@ describe('env check', () => {
   test('an unwritable home fails', async () => {
     const blocker = path.join(tmp, 'file');
     fs.writeFileSync(blocker, 'x');
-    env = { SYNBLAST_HOME: path.join(blocker, 'home'), SYNBLAST_MANIFEST: undefined };
+    env = { SYNBLAST_HOME: path.join(blocker, 'home'), SYNBLAST_MANIFEST: undefined, ...midiEnv() };
     const result = await check('--json');
     assert.equal(result.code, 1);
     assert.equal(byName(result)['home writable'].status, 'fail');
+  });
+
+  test('the midi helper and cable: warn with the fix when the lab port is missing, ok when both sides have it', async () => {
+    const warned = await check('--json');
+    assert.equal(warned.code, 0, warned.stderr);
+    let checks = byName(warned);
+    assert.equal(checks['midi helper'].status, 'ok');
+    assert.equal(checks['midi cable'].status, 'warn');
+    assert.match(checks['midi cable'].detail, /Install loopMIDI .* add a port named SYNBLAST\./);
+
+    const both = JSON.stringify(['ARTURIA MIDI In', 'SYNBLAST']);
+    env = { ...env, ...midiEnv({ FAKEMIDI_INPUTS: both, FAKEMIDI_OUTPUTS: both }) };
+    checks = byName(await check('--json'));
+    assert.equal(checks['midi cable'].status, 'ok');
+
+    env = { ...env, ...midiEnv({ FAKEMIDI_INPUTS: both, FAKEMIDI_OUTPUTS: '["ARTURIA MIDI Out"]' }) };
+    assert.equal(byName(await check('--json'))['midi cable'].status, 'warn', 'an input alone is not a cable');
+  });
+
+  test('a helper that cannot run is a warning, not a failure', async () => {
+    env = { ...env, SYNBLAST_MIDI_HELPER: path.join(tmp, 'no-such-helper') };
+    const result = await check('--json');
+    assert.equal(result.code, 0, result.stderr);
+    const checks = byName(result);
+    assert.equal(checks['midi helper'].status, 'warn');
+    assert.equal(checks['midi cable'].status, 'warn');
   });
 });

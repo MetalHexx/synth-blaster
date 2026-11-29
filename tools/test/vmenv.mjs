@@ -8,6 +8,15 @@ import { makeTempDir, runSynblast } from './helpers.mjs';
 
 export const FAKE_86BOX = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fake86box.mjs');
 
+export const FAKE_MIDI = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fakemidi.mjs');
+
+/** Environment variables that replace the PowerShell MIDI helper with `fakemidi.mjs`; `extra` sets its FAKEMIDI_* knobs. */
+export const fakeMidiEnv = (extra = {}) => ({
+  SYNBLAST_MIDI_HELPER: process.execPath,
+  SYNBLAST_MIDI_HELPER_PREFIX_ARGS: JSON.stringify([FAKE_MIDI]),
+  ...extra,
+});
+
 export const ROMS = [
   'machines/ficpa2012/113jb16.awd',
   'video/et4000/ET4000.BIN',
@@ -115,6 +124,7 @@ export function seedEnv(prefix = 'synblast-vm-') {
     SYNBLAST_86BOX_PREFIX_ARGS: JSON.stringify([FAKE_86BOX]),
     SYNBLAST_FREEDOS_BUILDER: path.join(tmp, 'no-such-builder.mjs'),
     FAKE86BOX_OUT: out,
+    ...fakeMidiEnv(),
   };
 
   const kill = async () => {

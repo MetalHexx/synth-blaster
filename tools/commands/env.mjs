@@ -5,6 +5,7 @@ import { CliError } from '../lib/cli.mjs';
 import { assetFile, isCached, keptCopy, sha256File } from '../lib/download.mjs';
 import { formatBytes, treeSize } from '../lib/fsx.mjs';
 import { manifestFor, pickAsset, platformKey, probeSystemTool, readRecord, strategyOf } from '../lib/manifest.mjs';
+import { labPortName, listPorts, midiSupported } from '../lib/midi.mjs';
 import { listProfiles } from '../lib/profiles.mjs';
 import { assertNotRunning } from '../lib/proc.mjs';
 import { planSetup, readSeedMeta, rebeepDiskFound, rebeepHome, setupSeed } from '../lib/seed.mjs';
@@ -94,6 +95,26 @@ function seedChecks(ctx) {
   ];
 }
 
+/** `midi helper` (PowerShell answers `list`) and `midi cable` (the lab port is both an input and an output). Warnings only: building needs no MIDI. */
+async function midiChecks(ctx) {
+  if (!midiSupported(ctx)) return [check('midi', 'info', 'MIDI runs on Windows only so far')];
+  const port = labPortName(ctx).toLowerCase();
+  const fix = `Install loopMIDI (https://www.tobias-erichsen.de/software/loopmidi.html) and add a port named ${labPortName(ctx)}.`;
+  let ports;
+  try {
+    ports = await listPorts(ctx);
+  } catch (err) {
+    return [check('midi helper', 'warn', err.message), check('midi cable', 'warn', fix)];
+  }
+  const has = (names) => names.some((n) => n.toLowerCase() === port);
+  return [
+    check('midi helper', 'ok', `${ports.inputs.length} inputs, ${ports.outputs.length} outputs`),
+    has(ports.inputs) && has(ports.outputs)
+      ? check('midi cable', 'ok', `${labPortName(ctx)} is both an input and an output`)
+      : check('midi cable', 'warn', fix),
+  ];
+}
+
 function renderChecks(data, log) {
   log.table(data.checks, [
     { key: 'status', label: 'STATUS' },
@@ -129,7 +150,7 @@ async function runCheck(ctx) {
     }
   }
 
-  checks.push(...seedChecks(ctx), machinesCheck(ctx));
+  checks.push(...seedChecks(ctx), machinesCheck(ctx), ...(await midiChecks(ctx)));
 
   const failed = checks.filter((c) => c.status === 'fail');
   if (failed.length) {

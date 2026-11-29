@@ -6,7 +6,7 @@
 
 | Path | Role |
 |---|---|
-| `synblast.mjs` · `commands/<noun>.mjs` | Entry point (Node 22 guard) · one file per noun (`env tool build vm disk test release version repo site`); `commands/index.mjs` fixes the order help lists them in |
+| `synblast.mjs` · `commands/<noun>.mjs` | Entry point (Node 22 guard) · one file per noun (`env tool build vm disk midi test release version repo site`); `commands/index.mjs` fixes the order help lists them in |
 | `lib/cli` | Spec validation, argument parsing, help, the `--json` envelope, `CliError` and `UsageError` |
 | `lib/paths` | Home layout (`~/.synblast`) and repo layout; `NameError` for unsafe folder names |
 | `lib/log` · `lib/fsx` | Output (stdout, stderr, colour, tables) · atomic writes and swaps (use `fsx` to replace a file or folder you built elsewhere; `tool fetch` swaps its own staging folder) |
@@ -17,6 +17,7 @@
 | `lib/fat` · `lib/bootsector` | FAT12 floppy and FAT16 hard-disk images in pure JS (`buildFloppy`, `buildImage`, `checkImage`, `readImage`, `to83`, `toCrlf`; `editImage` changes a hard-disk buffer in place and throws before it touches a byte) · the floppy's boot sector, carried as bytes (no assembler here; its source is in the file's header comment), code pinned at `0x3E` |
 | `lib/profiles` · `lib/vmcfg` · `lib/launch` · `lib/delivery` · `lib/proc` · `commands/vm` | The machines: profile loading and validation · cfg template rendering · starting 86Box on any folder (`launch86Box`) · D: composition, image and deploy (one per machine) · pid file, lock and running checks (`assertNotRunning` before every write to a machine) · `vm list show create run snapshot reset` |
 | `lib/seed` · `commands/env` (`setup`) | `env setup` copies ReBeep's MS-DOS disk and BIOS settings once, read-only, into `seed/`, cleans and verifies the in-memory copy, swaps it in, then creates the machines. A second run adds only a missing `nvr/` and missing machines; `--force` redoes the copy |
+| `lib/midi` · `lib/winmidi.ps1` · `lib/midiset` · `commands/midi` | MIDI from the PC into the lab through the loopMIDI port `SYNBLAST` (the operator installs it): `winmidi.ps1` is the Windows PowerShell 5.1 helper (winmm.dll, JSON lines, cable-speed pacing), `midi.mjs` runs it (`listPorts`, `inputIndex`, `openSender`), `midiset.mjs` is the known test set and `compareBytes` · `midi list run`; `vm run --midi` and `env check` use it |
 | `commands/disk` | The D: disk of each machine: `disk deploy` (rebuilds it) · `disk show` · `disk fetch` (copies off it) · `disk add` (edits it in place with `editImage`). Refuses while the machine runs. `deployCreated` is shared with `build run --deploy` |
 | `lib/version` · `commands/version` | `package.json` and `CHANGELOG.md` kept in lockstep; `version show` reports `prerelease` (`0.0.x`) for CI |
 | `lib/release` · `commands/release` | `release create` packs `build/SYNBLAST.EXE` and `release/` into the zip, floppy image, `SHA256SUMS.txt`, `release.json` and `NOTES.md` in `build/release/`; fails listing every text-rule problem and a stale EXE banner |
@@ -48,7 +49,7 @@
   the `*_PREFIX_ARGS` overrides. Never call `test run --suite tools` from a test.
 - **`tar.xz` on Windows:** `tool fetch` runs `%SystemRoot%\System32\tar.exe` by absolute path. Git Bash's GNU `tar` reads `C:\...` as `host:file`.
 - Tests download from the local `test/serve.mjs` server, never the network.
-- **Overrides:** `SYNBLAST_HOME`, `SYNBLAST_REPO_ROOT`, `SYNBLAST_MANIFEST` (absolute paths; the last points the CLI at another tool manifest), `SYNBLAST_GITHUB_API` (the GitHub API base for `site create` and `site run`, so tests use a local server; the token is sent only to the default api.github.com), and `SYNBLAST_WATCOM` (an absolute `wcl` path that wins over the fetched Open Watcom; `SYNBLAST_WATCOM_PREFIX_ARGS` is a JSON array placed before its arguments), `SYNBLAST_86BOX` (an absolute 86Box path that wins over the fetched one; `SYNBLAST_86BOX_PREFIX_ARGS` likewise) and `SYNBLAST_FREEDOS_BUILDER` (an absolute path to a FreeDOS C: builder module, for tests).
+- **Overrides:** `SYNBLAST_HOME`, `SYNBLAST_REPO_ROOT`, `SYNBLAST_MANIFEST` (absolute paths; the last points the CLI at another tool manifest), `SYNBLAST_GITHUB_API` (the GitHub API base for `site create` and `site run`, so tests use a local server; the token is sent only to the default api.github.com), and `SYNBLAST_WATCOM` (an absolute `wcl` path that wins over the fetched Open Watcom; `SYNBLAST_WATCOM_PREFIX_ARGS` is a JSON array placed before its arguments), `SYNBLAST_86BOX` (an absolute 86Box path that wins over the fetched one; `SYNBLAST_86BOX_PREFIX_ARGS` likewise) `SYNBLAST_FREEDOS_BUILDER` (an absolute path to a FreeDOS C: builder module, for tests), `SYNBLAST_MIDI_PORT` (the lab's port name, default `SYNBLAST`) and `SYNBLAST_MIDI_HELPER` (an absolute program that replaces the PowerShell helper; `_PREFIX_ARGS` likewise; tests use `test/fakemidi.mjs`).
 
 ## Run / test
 

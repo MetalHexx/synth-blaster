@@ -7,6 +7,7 @@ import { sha256File } from '../lib/download.mjs';
 import { copyAtomic, emptyDir, formatBytes, replaceDir, writeAtomic } from '../lib/fsx.mjs';
 import { launch86Box, requireRoms } from '../lib/launch.mjs';
 import { manifestFor, resolveTool } from '../lib/manifest.mjs';
+import { inputIndex, labPortName, listPorts } from '../lib/midi.mjs';
 import { listProfiles, loadProfile } from '../lib/profiles.mjs';
 import { assertNotRunning, isRunning } from '../lib/proc.mjs';
 
@@ -210,20 +211,41 @@ async function createVerb(ctx) {
   return createVm(ctx, name, { force: Boolean(ctx.opts.force) });
 }
 
-/** Starts a machine in 86Box with no MIDI input. Returns `{ vm, pid, cfg }`. */
+/**
+ * The 86Box `midi_input` index for this launch (it moves when a device is plugged in). `--midi`
+ * names an input and a missing one is refused, because 86Box would quietly use input 0. Without
+ * it, the lab's port is used when it is there; otherwise warns and returns `undefined`.
+ */
+async function midiInputFor(ctx) {
+  if (ctx.opts.midi) return inputIndex(ctx, ctx.opts.midi);
+  const port = labPortName(ctx);
+  try {
+    const { inputs } = await listPorts(ctx);
+    const index = inputs.findIndex((n) => n.toLowerCase() === port.toLowerCase());
+    if (index >= 0) return index;
+    ctx.log.warn(`no MIDI input named ${port}; starting with no MIDI input (install loopMIDI and add a port named ${port})`);
+  } catch (err) {
+    if (!(err instanceof CliError)) throw err;
+    ctx.log.warn(`starting with no MIDI input: ${err.message}`);
+  }
+  return undefined;
+}
+
+/** Starts a machine in 86Box, with the MIDI input `midiInputFor` picks. Returns `{ vm, pid, cfg, midiIn }`. */
 async function runVm(ctx, name) {
   const profile = loadProfile(ctx.repo, name);
   const vm = ctx.paths.vm(name);
   assertNotRunning(vm, name);
   if (!fs.existsSync(vm.cImg)) throw new CliError(`${name} has no C: disk`, { hint: `synblast vm create ${name}` });
+  const midiIn = await midiInputFor(ctx);
   if (!fs.existsSync(vm.dImg)) {
     const deploy = deployDisk(ctx, name);
     for (const warning of deploy.warnings) ctx.log.warn(warning);
   }
   fs.mkdirSync(vm.floppy, { recursive: true });
-  const { pid, cfg } = await launch86Box(ctx, { profile, dir: vm.dir, pidFile: vm.pid });
-  ctx.log.ok(`started ${name} (pid ${pid}), config ${cfg}`);
-  return { vm: name, pid, cfg };
+  const { pid, cfg } = await launch86Box(ctx, { profile, dir: vm.dir, pidFile: vm.pid, midiIn });
+  ctx.log.ok(`started ${name} (pid ${pid}), config ${cfg}${midiIn === undefined ? '' : `, MIDI input ${midiIn}`}`);
+  return { vm: name, pid, cfg, midiIn: midiIn ?? null };
 }
 
 /**
@@ -438,10 +460,12 @@ export default {
     {
       name: 'run',
       summary: 'Start a machine in 86Box',
+      description:
+        "Gives 86Box the lab's MIDI port (SYNBLAST) as its MIDI input when it is there; otherwise warns and starts with none. --midi names another input and refuses a missing one.",
       args: [vmArg],
-      options: [],
+      options: [{ name: 'midi', type: 'string', valueName: 'INPUT', description: 'MIDI input name for the machine (default: the lab port)' }],
       destructive: false,
-      examples: ['synblast vm run mirror-msdos'],
+      examples: ['synblast vm run mirror-msdos', 'synblast vm run mirror-msdos --midi "ARTURIA MIDI In"'],
       run: (ctx) => runVm(ctx, ctx.args.vm),
       render: reported,
     },

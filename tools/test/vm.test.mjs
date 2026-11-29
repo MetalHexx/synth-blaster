@@ -225,6 +225,48 @@ describe('vm run', () => {
     assert.equal(s.json('vm', 'list').envelope.data.vms.find((v) => v.name === 'mirror-msdos').running, true);
   });
 
+  test('with no --midi, it uses the lab port by its current index', async () => {
+    create();
+    s.env.FAKEMIDI_INPUTS = JSON.stringify(['ARTURIA MIDI In', 'MRCC 1', 'synblast']);
+    const result = s.json('vm', 'run', 'mirror-msdos');
+    assert.equal(result.code, 0, result.stderr);
+    assert.equal(result.envelope.data.midiIn, 2);
+    await s.fakeRecord();
+    assert.match(fs.readFileSync(vmPaths('mirror-msdos').cfg, 'utf8'), /^midi_input = 2$/m);
+  });
+
+  test('with no --midi and no cable, it warns and starts with no MIDI input', async () => {
+    create();
+    const result = s.synblast('vm', 'run', 'mirror-msdos');
+    assert.equal(result.code, 0, result.stderr);
+    assert.match(result.stderr, /no MIDI input named SYNBLAST/);
+    await s.fakeRecord();
+    assert.doesNotMatch(fs.readFileSync(vmPaths('mirror-msdos').cfg, 'utf8'), /midi_input/);
+  });
+
+  test('with no --midi and a helper that cannot run, it warns and starts with no MIDI input', async () => {
+    create();
+    s.env.SYNBLAST_MIDI_HELPER = path.join(s.tmp, 'no-such-helper');
+    const result = s.synblast('vm', 'run', 'mirror-msdos');
+    assert.equal(result.code, 0, result.stderr);
+    assert.match(result.stderr, /starting with no MIDI input/);
+    await s.fakeRecord();
+  });
+
+  test('--midi picks the named input, and refuses a missing one without starting anything', async () => {
+    create();
+    s.env.FAKEMIDI_INPUTS = JSON.stringify(['ARTURIA MIDI In', 'MRCC 1']);
+    const refused = s.synblast('vm', 'run', 'mirror-msdos', '--midi', 'NOPE');
+    assert.equal(refused.code, 1);
+    assert.match(refused.stderr, /no MIDI input named NOPE/);
+    assert.equal(s.json('vm', 'list').envelope.data.vms.find((v) => v.name === 'mirror-msdos').running, false);
+
+    const result = s.synblast('vm', 'run', 'mirror-msdos', '--midi', 'mrcc 1');
+    assert.equal(result.code, 0, result.stderr);
+    await s.fakeRecord();
+    assert.match(fs.readFileSync(vmPaths('mirror-msdos').cfg, 'utf8'), /^midi_input = 1$/m);
+  });
+
   test('deploys D: first when d.img is missing, and says how to create a machine that has no C:', async () => {
     create();
     fs.rmSync(vmPaths('mirror-msdos').dImg);
