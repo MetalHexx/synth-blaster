@@ -1,11 +1,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { CliError } from '../lib/cli.mjs';
+import { CliError, UsageError } from '../lib/cli.mjs';
 import { deployDisk } from '../lib/delivery.mjs';
 import { sha256File } from '../lib/download.mjs';
 import { copyAtomic, emptyDir, formatBytes, replaceDir, writeAtomic } from '../lib/fsx.mjs';
-import { launch86Box } from '../lib/launch.mjs';
-import { manifestFor } from '../lib/manifest.mjs';
+import { launch86Box, requireRoms } from '../lib/launch.mjs';
+import { manifestFor, resolveTool } from '../lib/manifest.mjs';
+import { DISK_NAMES, importedFloppies, INSTALL_VM } from '../lib/media.mjs';
 import { inputIndex, labPortName, listPorts, midiSupported } from '../lib/midi.mjs';
 import { listProfiles, loadProfile } from '../lib/profiles.mjs';
 import { assertNotRunning, isRunning } from '../lib/proc.mjs';
@@ -147,8 +148,9 @@ async function midiInputFor(ctx) {
   return undefined;
 }
 
-/** Starts a machine in 86Box, with the MIDI input `midiInputFor` picks. Returns `{ vm, pid, cfg, midiIn }`. */
+/** Starts a machine in 86Box, with the MIDI input `midiInputFor` picks, or boots the installer with `--install`. Returns `{ vm, pid, cfg, midiIn }`. */
 async function runVm(ctx, name) {
+  if (ctx.opts.install) return installVm(ctx, name);
   const profile = loadProfile(ctx.repo, name);
   const vm = ctx.paths.vm(name);
   assertNotRunning(vm, name);
@@ -162,6 +164,56 @@ async function runVm(ctx, name) {
   const { pid, cfg } = await launch86Box(ctx, { profile, dir: vm.dir, pidFile: vm.pid, midiIn });
   ctx.log.ok(`started ${name} (pid ${pid}), config ${cfg}${midiIn === undefined ? '' : `, MIDI input ${midiIn}`}`);
   return { vm: name, pid, cfg, midiIn: midiIn ?? null };
+}
+
+/** A blank C: of the profile's size, written sparse so the image is never held in memory. */
+function writeBlankC(file, { cylinders, heads = 16, sectorsPerTrack = 63 }) {
+  writeAtomic(file, (tmp) => {
+    const fd = fs.openSync(tmp, 'w');
+    try {
+      fs.ftruncateSync(fd, cylinders * heads * sectorsPerTrack * 512);
+    } finally {
+      fs.closeSync(fd);
+    }
+  });
+}
+
+/**
+ * Boots the installer: the rig copy with the imported MS-DOS 6.22 floppies in `floppy/`, a blank C:
+ * when it has none (an existing C: is never written) and no D:. Copies kept from an earlier
+ * attempt are not overwritten, so an install can be resumed. Returns `{ vm, pid, cfg, midiIn, install, floppies }`.
+ */
+async function installVm(ctx, name) {
+  if (name !== INSTALL_VM) throw new CliError(`--install only runs on ${INSTALL_VM}, not ${name}`);
+  if (ctx.opts.midi) throw new UsageError('--midi cannot be used with --install: the installer has no MIDI');
+  const profile = loadProfile(ctx.repo, name);
+  const vm = ctx.paths.vm(name);
+  assertNotRunning(vm, name);
+  const imported = importedFloppies(ctx.paths);
+  if (!imported) {
+    throw new CliError('no MS-DOS 6.22 floppies are imported', { hint: 'synblast media add msdos622 <folder>' });
+  }
+  for (const tool of profile.tools) resolveTool(ctx, tool);
+  requireRoms(ctx, profile);
+
+  fs.mkdirSync(vm.nvr, { recursive: true });
+  fs.mkdirSync(vm.floppy, { recursive: true });
+  if (!fs.existsSync(vm.cImg)) writeBlankC(vm.cImg, profile.c.geometry);
+
+  const floppies = DISK_NAMES.map((diskName) => path.join(vm.floppy, diskName));
+  for (const [i, copy] of floppies.entries()) {
+    if (!fs.existsSync(copy)) copyAtomic(imported[i], copy);
+    else if ((await sha256File(copy)) !== (await sha256File(imported[i]))) {
+      ctx.log.warn(`kept ${copy}, which differs from the imported image; delete it to use the imported one`);
+    }
+  }
+
+  const { pid, cfg } = await launch86Box(ctx, { profile, dir: vm.dir, pidFile: vm.pid, floppy: DISK_NAMES[0], attachD: false });
+  ctx.log.ok(`started ${name} (pid ${pid}) with the MS-DOS 6.22 setup disk, config ${cfg}`);
+  ctx.log.info('When Setup asks for the next disk, use Media > Floppy 1 > Existing image... in 86Box, in this order:');
+  for (const copy of floppies) ctx.log.info(`  ${copy}`);
+  ctx.log.info('At the end, eject the floppy, press Enter and let it reach C:\>. Then close 86Box and run `synblast env setup`.');
+  return { vm: name, pid, cfg, midiIn: null, install: true, floppies };
 }
 
 /**
@@ -377,11 +429,14 @@ export default {
       name: 'run',
       summary: 'Start a machine in 86Box',
       description:
-        "Gives 86Box the lab's MIDI port (SYNBLAST) as its MIDI input when it is there; otherwise warns and starts with none. --midi names another input and refuses a missing one.",
+        "Gives 86Box the lab's MIDI port (SYNBLAST) as its MIDI input when it is there; otherwise warns and starts with none. --midi names another input and refuses a missing one. --install boots the MS-DOS 6.22 installer on mirror-msdos instead: the imported floppies in floppy/, a blank C: when it has none, no D: and no MIDI.",
       args: [vmArg],
-      options: [{ name: 'midi', type: 'string', valueName: 'INPUT', description: 'MIDI input name for the machine (default: the lab port)' }],
+      options: [
+        { name: 'midi', type: 'string', valueName: 'INPUT', description: 'MIDI input name for the machine (default: the lab port)' },
+        { name: 'install', type: 'boolean', description: 'Boot the MS-DOS 6.22 installer (mirror-msdos only; import the floppies with `media add` first)' },
+      ],
       destructive: false,
-      examples: ['synblast vm run mirror-msdos', 'synblast vm run mirror-msdos --midi "ARTURIA MIDI In"'],
+      examples: ['synblast vm run mirror-msdos', 'synblast vm run mirror-msdos --midi "ARTURIA MIDI In"', 'synblast vm run mirror-msdos --install'],
       run: (ctx) => runVm(ctx, ctx.args.vm),
       render: reported,
     },

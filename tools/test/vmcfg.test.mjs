@@ -61,6 +61,24 @@ describe('the real templates', () => {
       assert.doesNotMatch(cfg, /receive_input/, 'MIDI receive settings stay at their defaults');
     });
 
+    test(`${name}: attachD false leaves D: out`, () => {
+      const rendered = (attachD) => {
+        try {
+          return cfgOf(name, { attachD });
+        } catch (err) {
+          return err.message;
+        }
+      };
+      if (name === 'mirror-msdos') {
+        const cfg = rendered(false);
+        assert.match(cfg, /^hdd_01_fn = c\.img$/m);
+        assert.doesNotMatch(cfg, /hdd_02/);
+        assert.match(rendered(true), /^hdd_02_fn = d\.img$/m);
+      } else {
+        assert.equal(rendered(true), cfgOf(name));
+      }
+    });
+
     test(`${name}: a MIDI input index, 0 included, turns on the MIDI input block`, () => {
       for (const index of [0, 3]) {
         const cfg = cfgOf(name, { midiIn: index });

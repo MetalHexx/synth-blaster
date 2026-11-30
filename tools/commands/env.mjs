@@ -160,9 +160,9 @@ async function runCheck(ctx) {
   return { checks };
 }
 
-/** What `env clean` deletes. `seed` and `baselines` go only with `--all`. `kept` is never deleted. */
+/** What `env clean` deletes. `seed`, `baselines` and `media` go only with `--all`. `kept` is never deleted. */
 const CLEAN_ALWAYS = ['tools', 'cache', 'vms', 'runs', '86box'];
-const CLEAN_WITH_ALL = ['seed', 'baselines'];
+const CLEAN_WITH_ALL = ['seed', 'baselines', 'media'];
 const KEPT = ['kept'];
 
 const samePath = (a, b) => (process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b);
@@ -220,7 +220,7 @@ async function cleanEnv(ctx) {
   });
   if (ctx.preview || !doomed.length) return { home, entries, doomed, removed: [], preview: ctx.preview };
 
-  const question = `Delete ${doomed.join(', ')} from ${home}${ctx.opts.all ? ', including your seed and baselines' : ''}?`;
+  const question = `Delete ${doomed.join(', ')} from ${home}${ctx.opts.all ? ', including your seed, baselines and imported floppies' : ''}?`;
   if (!(await ctx.confirm(question))) return { home, entries, doomed, removed: [], cancelled: true };
   for (const name of doomed) fs.rmSync(path.join(home, name), { recursive: true, force: true });
   ctx.log.ok(`deleted ${doomed.join(', ')} from ${home}`);
@@ -298,11 +298,11 @@ export default {
     },
     {
       name: 'clean',
-      summary: 'Delete the tools, caches, machines and 86Box config; keep kept/, seed/ and baselines/',
+      summary: 'Delete the tools, caches, machines and 86Box config; keep kept/, seed/, baselines/ and media/',
       description:
-        'Deletes tools/, cache/, vms/, runs/ and 86box/ from the home folder. Keeps kept/, seed/ and baselines/; --all also deletes seed/ and baselines/, never kept/. Refuses while any machine runs. Entries it does not know are left alone.',
+        'Deletes tools/, cache/, vms/, runs/ and 86box/ from the home folder. Keeps kept/, seed/, baselines/ and media/ (the imported floppies); --all also deletes seed/, baselines/ and media/, never kept/. Refuses while any machine runs. Entries it does not know are left alone.',
       args: [],
-      options: [{ name: 'all', type: 'boolean', description: 'Also delete seed/ and baselines/' }],
+      options: [{ name: 'all', type: 'boolean', description: 'Also delete seed/, baselines/ and media/' }],
       destructive: true,
       examples: ['synblast env clean --preview', 'synblast env clean --yes', 'synblast env clean --all --yes'],
       run: cleanEnv,

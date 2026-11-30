@@ -47,6 +47,7 @@ export function resolveHome({ home, env = process.env, cwd = process.cwd() } = {
  * - `kept` (`<home>/kept`): downloads of tools marked `keep` in the manifest, copied there so a
  *   build server that deletes them cannot strand the lab. `env clean` must never delete it.
  * - `box86`, `globalCfg`: the 86Box working folder and its global config.
+ * - `media`: the imported install floppies (`msdos622`, a folder of `DISK1.IMA` to `DISK3.IMA`). `env clean --all` deletes it.
  * - `seed`: the lab's own saved MS-DOS disk (`cImg`) and BIOS settings (`nvr(from)`), with `meta`.
  * - `vm(name)`: one lab machine; `baseline(name)`: a saved clean state of a machine.
  * - `run(id)`: a scratch folder for one MIDI check.
@@ -65,6 +66,7 @@ export function layout(home) {
     cache: path.join(root, 'cache'),
     tool: (name, version) => path.join(tools, segment('tool', name), segment('version', version)),
     kept: path.join(root, 'kept'),
+    media: { dir: path.join(root, 'media'), msdos622: path.join(root, 'media', 'msdos622') },
     box86,
     globalCfg: path.join(box86, '86box_global.cfg'),
     seed: {

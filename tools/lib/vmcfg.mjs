@@ -44,17 +44,17 @@ const FORBIDDEN_KEYS = ['uuid', 'cpu_override'];
 
 /**
  * Renders a profile's template to cfg text. Disk and floppy paths are relative to the VM folder.
- * C: and D: are always attached, plus the floppy named by `floppy` as A: when given. A MIDI input
+ * C: is always attached, and D: unless `attachD` is false (the install boot, where D: is not deployed), plus the floppy named by `floppy` as A: when given. A MIDI input
  * (`midiIn`, a host port index; 0 counts) turns on the template's MIDI input block, and `pipePath`
  * turns on its named-pipe serial port block. Without them neither block is written.
  */
-export function renderVmCfg(profile, templateText, { floppy, midiIn, pipePath } = {}) {
+export function renderVmCfg(profile, templateText, { floppy, midiIn, pipePath, attachD = true } = {}) {
   const vars = {
     C_IMG: 'c.img',
     C_PARAMS: geometryParams(profile.c.geometry),
-    D_IMG: 'd.img',
     D_PARAMS: geometryParams(profile.d.geometry),
   };
+  if (attachD) vars.D_IMG = 'd.img';
   if (floppy) vars.FDD1_FN = `floppy/${floppy}`;
   if (midiIn !== undefined) {
     if (!Number.isInteger(midiIn) || midiIn < 0) throw new Error(`midiIn must be a host MIDI input index (got ${midiIn})`);

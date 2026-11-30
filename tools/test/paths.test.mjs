@@ -37,6 +37,7 @@ test('layout gives the lab paths and keeps them under the home', () => {
   const l = layout(home);
   const at = (...parts) => path.join(home, ...parts);
   assert.equal(l.kept, at('kept'));
+  assert.deepEqual(l.media, { dir: at('media'), msdos622: at('media', 'msdos622') });
   assert.equal(l.box86, at('86box'));
   assert.equal(l.globalCfg, at('86box', '86box_global.cfg'));
   assert.deepEqual(
