@@ -167,7 +167,8 @@ For each machine and boot choice (23 combinations), it copies the machine to `ru
 MPU-401 must play the engine test set: SYNBLAST replays `D:\ENV\FEED.BIN`, the host sends the cable set
 through the lab port, and SYNBLAST's voice events, controllers and screen are compared with the
 reference model. A card with an OPL2 or no MPU-401 must be refused with a clear message. MIDITEST then
-receives a short tail, which must arrive byte for byte.
+receives a short tail, which must arrive byte for byte. `/CHECK` and `/FEED=<file>` are SYNBLAST's lab-only
+options: they are not in `/?`, `/CHECK` ignores Esc, and the report carries the status screen's rows.
 
 A machine that still needs its first boot is `not-ready`, not run, and counts as a failure (`midi check`
 does the same). The report is `build/enginecheck/<stamp>/report.json`, with a log and the decoded events

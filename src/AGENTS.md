@@ -7,7 +7,7 @@
 | Path | Role |
 |---|---|
 | `targets.json` | The build targets (`SYNBLAST.EXE`, `MIDITEST.EXE`): `name` (8.3, uppercase), `source` (a folder in `src/`), `format` (`exe`) |
-| `synblast/` | `SYNBLAST.EXE`'s C files; `main.c` prints the version and a placeholder line |
+| `synblast/` | `SYNBLAST.EXE`'s C files: the engine, FM output and sounds; `status.c` draws the status screen; `check.c` is the lab-only `/CHECK` mode (with `/FEED=<file>`; both left out of `/?`) that reports the engine to the host over COM1 for `synblast engine check` |
 | `miditest/` | `MIDITEST.EXE`'s C files: a silent lab tool that reads MIDI on the card's interrupt (MPU-401 or Sound Blaster MIDI) and shows it, or with `/CHECK` reports it to the host over COM1. It is lab-only: it goes to `D:\LAB`, never into the release package ([how to use it](../docs/lab/86box-lab.md#miditestexe)) |
 
 ## Rules
