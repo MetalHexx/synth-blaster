@@ -82,9 +82,8 @@ function machinesCheck(ctx) {
   return check('machines', 'info', `${created} of ${names.length} created`);
 }
 
-/** The rig copy's line: whether MS-DOS is installed on it, and why not when its C: is not recognized. */
-function rigCheck(ctx) {
-  const rig = rigState(ctx);
+/** The rig copy's line, from `rigState`'s result: whether MS-DOS is installed on it, and why not when its C: is not recognized. */
+function rigCheck(rig) {
   switch (rig.state) {
     case 'absent':
       return check('rig copy', 'info', 'not created');
@@ -109,9 +108,9 @@ function masterDiskCheck(ctx) {
   return check('master disk', 'info', hasMasterDisk(ctx) ? 'seed/c.img has no meta.json' : 'none yet');
 }
 
-function nextStepCheck(ctx) {
+function nextStepCheck(ctx, rig) {
   try {
-    return check('next step', 'info', nextStep(ctx) ?? 'nothing is left to set up');
+    return check('next step', 'info', nextStep(ctx, rig) ?? 'nothing is left to set up');
   } catch (err) {
     return check('next step', 'info', `could not tell: ${err.message}`);
   }
@@ -120,11 +119,12 @@ function nextStepCheck(ctx) {
 /** What the lab can do now: the imported floppies, the rig copy, the master disk and the next step. Only an unreadable meta.json fails. */
 function labChecks(ctx) {
   const imported = importedFloppies(ctx.paths) !== null;
+  const rig = rigState(ctx);
   return [
     check('floppies', imported ? 'ok' : 'info', imported ? 'imported' : 'not imported'),
-    rigCheck(ctx),
+    rigCheck(rig),
     masterDiskCheck(ctx),
-    nextStepCheck(ctx),
+    nextStepCheck(ctx, rig),
   ];
 }
 

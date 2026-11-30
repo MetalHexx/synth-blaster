@@ -43,7 +43,7 @@ export default {
       ],
       options: [],
       destructive: true,
-      examples: ['synblast media add msdos622 C:\isos\msdos622 --preview', 'synblast media add msdos622 C:\isos\msdos622'],
+      examples: ['synblast media add msdos622 C:\\isos\\msdos622 --preview', 'synblast media add msdos622 C:\\isos\\msdos622'],
       run: addMedia,
       render: () => {},
     },

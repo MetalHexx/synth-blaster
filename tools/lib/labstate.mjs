@@ -105,9 +105,12 @@ export const firstBootNote = (names) =>
 export const installStep = (ctx) =>
   importedFloppies(ctx.paths) ? `synblast vm run ${INSTALL_VM} --install` : 'synblast media add msdos622 <folder>';
 
-/** What the operator does next (a command or a sentence), or `null` when the lab is done. */
-export function nextStep(ctx) {
-  if (!hasMasterDisk(ctx)) return rigState(ctx).state === 'installed' ? 'synblast env setup' : installStep(ctx);
+/**
+ * What the operator does next (a command or a sentence), or `null` when the lab is done. A caller that
+ * already holds `rigState`'s result passes it as `rig`, so the rig image is not read again.
+ */
+export function nextStep(ctx, rig) {
+  if (!hasMasterDisk(ctx)) return (rig ?? rigState(ctx)).state === 'installed' ? 'synblast env setup' : installStep(ctx);
   if (listProfiles(ctx.repo).some((name) => !fs.existsSync(ctx.paths.vm(name).cImg))) return 'synblast env setup';
   const waiting = firstBootList(ctx);
   return waiting.length ? firstBootNote(waiting) : null;

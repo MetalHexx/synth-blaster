@@ -41,6 +41,12 @@ describe('media add', () => {
     assert.match(help.stdout, /--yes/);
   });
 
+  test('the help examples keep the backslashes of their Windows path', () => {
+    const { stdout } = s.synblast('media', 'add', '--help');
+    const example = 'synblast media add msdos622 C:\\isos\\msdos622';
+    for (const line of [`${example} --preview`, example]) assert.ok(stdout.split(/\r?\n/).includes(`  ${line}`), stdout);
+  });
+
   test('imports the three images in file-name order as DISK1 to DISK3 and leaves the sources alone', () => {
     const dir = makeSource();
     const before = snapshotTree(dir);
@@ -157,6 +163,7 @@ describe('vm run --install', () => {
     assert.equal(data.midiIn, null);
     assert.equal(data.pid, record.pid);
     assert.deepEqual(data.floppies, DISKS.map((name) => path.join(vm().floppy, name)));
+    assert.ok(result.stderr.includes('let it reach C:\\>.'), result.stderr);
 
     assert.equal(fs.statSync(vm().cImg).size, 260 * 16 * 63 * 512);
     const head = Buffer.alloc(4096);

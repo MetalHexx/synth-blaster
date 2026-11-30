@@ -220,7 +220,7 @@ async function installVm(ctx, name) {
   ctx.log.ok(`started ${name} (pid ${pid}) with the MS-DOS 6.22 setup disk, config ${cfg}`);
   ctx.log.info('When Setup asks for the next disk, use Media > Floppy 1 > Existing image... in 86Box, in this order:');
   for (const copy of floppies) ctx.log.info(`  ${copy}`);
-  ctx.log.info('At the end, eject the floppy, press Enter and let it reach C:\>. Then close 86Box and run `synblast env setup`.');
+  ctx.log.info('At the end, eject the floppy, press Enter and let it reach C:\\>. Then close 86Box and run `synblast env setup`.');
   return { vm: name, pid, cfg, midiIn: null, install: true, floppies };
 }
 

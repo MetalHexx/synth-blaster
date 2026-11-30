@@ -1,8 +1,8 @@
 # Setting up the 86Box lab
 
 The one-time walkthrough from a fresh clone to a passing `synblast midi check`. It follows
-[Lab setup](setup.md); [the 86Box lab](86box-lab.md) describes the machines it makes. Every command
-below also takes `--preview` (change nothing) where it changes the lab.
+[Lab setup](setup.md); [the 86Box lab](86box-lab.md) describes the machines it makes. `media add`,
+`env setup`, `env clean`, `vm snapshot` and `vm reset` take `--preview` (change nothing).
 
 ## 1. What you need
 
