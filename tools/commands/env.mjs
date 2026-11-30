@@ -6,9 +6,11 @@ import { assetFile, isCached, keptCopy, sha256File } from '../lib/download.mjs';
 import { formatBytes, treeSize } from '../lib/fsx.mjs';
 import { manifestFor, pickAsset, platformKey, probeSystemTool, readRecord, strategyOf } from '../lib/manifest.mjs';
 import { labPortName, listPorts, midiSupported } from '../lib/midi.mjs';
-import { listProfiles } from '../lib/profiles.mjs';
+import { describeProblems, FIRST_BOOT_DOC, firstBootList, firstBootNote, hasMasterDisk, nextStep, readSeedMeta, rigState } from '../lib/labstate.mjs';
+import { importedFloppies, INSTALL_VM } from '../lib/media.mjs';
+import { listProfiles, loadProfile } from '../lib/profiles.mjs';
 import { assertNotRunning } from '../lib/proc.mjs';
-import { planSetup, readSeedMeta, rebeepDiskFound, rebeepHome, setupSeed } from '../lib/seed.mjs';
+import { planSetup, setupSeed } from '../lib/seed.mjs';
 
 const MIN_NODE_MAJOR = 22;
 const MIN_FREE_BYTES = 1024 ** 3;
@@ -80,18 +82,49 @@ function machinesCheck(ctx) {
   return check('machines', 'info', `${created} of ${names.length} created`);
 }
 
-/** The lab seed's date, or (when there is no seed) whether ReBeep's saved disk is where setup looks. */
-function seedChecks(ctx) {
+/** The rig copy's line, from `rigState`'s result: whether MS-DOS is installed on it, and why not when its C: is not recognized. */
+function rigCheck(rig) {
+  switch (rig.state) {
+    case 'absent':
+      return check('rig copy', 'info', 'not created');
+    case 'blank':
+      return check('rig copy', 'info', 'nothing installed');
+    case 'installed':
+      return check('rig copy', 'ok', 'MS-DOS installed');
+    default:
+      return check('rig copy', 'warn', `not recognized: ${describeProblems(rig).join('; ')}`);
+  }
+}
+
+/** The master disk's line: its date, `info` when there is none, `fail` when its meta.json cannot be read. */
+function masterDiskCheck(ctx) {
   let meta;
   try {
     meta = readSeedMeta(ctx);
   } catch (err) {
-    return [check('seed', 'fail', err.message)];
+    return check('master disk', 'fail', err.message);
   }
-  if (meta) return [check('seed', 'ok', `set up ${String(meta.createdAt).slice(0, 10)}`)];
+  if (meta) return check('master disk', 'ok', `made ${String(meta.createdAt).slice(0, 10)}`);
+  return check('master disk', 'info', hasMasterDisk(ctx) ? 'seed/c.img has no meta.json' : 'none yet');
+}
+
+function nextStepCheck(ctx, rig) {
+  try {
+    return check('next step', 'info', nextStep(ctx, rig) ?? 'nothing is left to set up');
+  } catch (err) {
+    return check('next step', 'info', `could not tell: ${err.message}`);
+  }
+}
+
+/** What the lab can do now: the imported floppies, the rig copy, the master disk and the next step. Only an unreadable meta.json fails. */
+function labChecks(ctx) {
+  const imported = importedFloppies(ctx.paths) !== null;
+  const rig = rigState(ctx);
   return [
-    check('seed', 'info', 'not set up: run `synblast env setup`'),
-    check('rebeep source', 'info', rebeepDiskFound() ? 'found at ~/.rebeep' : 'not found at ~/.rebeep'),
+    check('floppies', imported ? 'ok' : 'info', imported ? 'imported' : 'not imported'),
+    rigCheck(rig),
+    masterDiskCheck(ctx),
+    nextStepCheck(ctx, rig),
   ];
 }
 
@@ -150,7 +183,7 @@ async function runCheck(ctx) {
     }
   }
 
-  checks.push(...seedChecks(ctx), machinesCheck(ctx), ...(await midiChecks(ctx)));
+  checks.push(...labChecks(ctx), machinesCheck(ctx), ...(await midiChecks(ctx)));
 
   const failed = checks.filter((c) => c.status === 'fail');
   if (failed.length) {
@@ -160,9 +193,9 @@ async function runCheck(ctx) {
   return { checks };
 }
 
-/** What `env clean` deletes. `seed` and `baselines` go only with `--all`. `kept` is never deleted. */
+/** What `env clean` deletes. `seed`, `baselines` and `media` go only with `--all`. `kept` is never deleted. */
 const CLEAN_ALWAYS = ['tools', 'cache', 'vms', 'runs', '86box'];
-const CLEAN_WITH_ALL = ['seed', 'baselines'];
+const CLEAN_WITH_ALL = ['seed', 'baselines', 'media'];
 const KEPT = ['kept'];
 
 const samePath = (a, b) => (process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b);
@@ -220,7 +253,7 @@ async function cleanEnv(ctx) {
   });
   if (ctx.preview || !doomed.length) return { home, entries, doomed, removed: [], preview: ctx.preview };
 
-  const question = `Delete ${doomed.join(', ')} from ${home}${ctx.opts.all ? ', including your seed and baselines' : ''}?`;
+  const question = `Delete ${doomed.join(', ')} from ${home}${ctx.opts.all ? ', including your seed, baselines and imported floppies' : ''}?`;
   if (!(await ctx.confirm(question))) return { home, entries, doomed, removed: [], cancelled: true };
   for (const name of doomed) fs.rmSync(path.join(home, name), { recursive: true, force: true });
   ctx.log.ok(`deleted ${doomed.join(', ')} from ${home}`);
@@ -243,28 +276,74 @@ function renderClean(data, log) {
   if (!data.doomed.length) log.info('nothing to delete');
 }
 
-/** `env setup`: previews or runs `setupSeed`; redoing an existing seed with `--force` is confirmed first. */
-async function setupEnv(ctx) {
-  const from = path.resolve(ctx.opts.from ?? rebeepHome());
-  const force = Boolean(ctx.opts.force);
-  const plan = planSetup(ctx, { from, force });
-  const summary = { mode: plan.mode, missingNvr: plan.missingNvr, machines: plan.machines };
-  if (ctx.preview) {
-    const what =
-      plan.mode === 'full'
-        ? `would copy ReBeep's MS-DOS disk and BIOS settings (${plan.nvr.join(', ')}) into ${ctx.paths.seed.dir}${plan.replaces ? ', replacing the seed there' : ''}`
-        : plan.missingNvr.length
-          ? `would add BIOS settings to the seed: ${plan.missingNvr.join(', ')}`
-          : 'the seed needs nothing more';
-    ctx.log.info(what);
-    ctx.log.info(plan.machines.length ? `would create machines: ${plan.machines.join(', ')}` : 'every machine is already created');
-    return { preview: true, ...summary };
+const CASES = {
+  incremental: 'the master disk exists: only the machines that are missing are created',
+  free: `nothing is installed on ${INSTALL_VM}: only the machines that need no master disk are created`,
+  unrecognized: `${INSTALL_VM}'s C: is not a finished MS-DOS 6.22 install: only the machines that need no master disk are created`,
+  adopt: `MS-DOS is installed on ${INSTALL_VM}: its C: becomes the master disk`,
+  redo: `--force: the master disk is redone from ${INSTALL_VM}'s current C:`,
+};
+
+/** The `--preview` text: which case applies, what would be replaced and created, and any problems. */
+function previewSetup(ctx, plan) {
+  ctx.log.info(`${plan.mode}: ${CASES[plan.mode]}`);
+  for (const problem of plan.problems ?? []) ctx.log.info(`  problem: ${problem}`);
+  if (plan.replaces.length) {
+    ctx.log.info(`would replace:\n${plan.replaces.map((p) => `  ${p}`).join('\n')}`);
+    ctx.log.info(`  (on ${INSTALL_VM}'s C: only CONFIG.SYS, AUTOEXEC.BAT and JEMM change)`);
   }
-  if (plan.mode === 'full' && plan.replaces) {
-    const question = `Replace the seed in ${ctx.paths.seed.dir} with a fresh copy of ReBeep's MS-DOS disk? Machines already created keep their own disk.`;
+  if (plan.machines.length) ctx.log.info(`would create machines: ${plan.machines.join(', ')}`);
+  else if (plan.mode === 'incremental') ctx.log.info('nothing is missing: the master disk and every machine are already set up');
+  else ctx.log.info('no machine to create');
+}
+
+/** What to say once setup has acted: the machines waiting for a first boot, then the next step. */
+function reportSetup(ctx, plan, created, firstBoot, next) {
+  if (plan.mode === 'incremental' && !created.length) ctx.log.info('nothing is missing: the master disk and every machine are already set up');
+  const waiting = firstBoot.length ? firstBootNote(firstBoot) : null;
+  if (waiting) ctx.log.info(waiting);
+  if (plan.mode === 'free') {
+    const count = listProfiles(ctx.repo).filter((name) => loadProfile(ctx.repo, name).c.route === 'seed').length;
+    ctx.log.info(`the ${count} MS-DOS machines need the floppies and the MS-DOS 6.22 install first`);
+  }
+  if (next === null) ctx.log.info('next: run `synblast build run --deploy`, then `synblast midi check`');
+  else if (next !== waiting) ctx.log.info(`next: ${next}`);
+}
+
+/**
+ * `env setup`: previews or runs `setupSeed`. Making or redoing the master disk replaces files on the
+ * rig copy, so it is confirmed first. With an unrecognized rig copy the machines that need no master
+ * disk are still created, then the command fails naming what is wrong.
+ */
+async function setupEnv(ctx) {
+  const plan = planSetup(ctx, { force: Boolean(ctx.opts.force) });
+  const summary = { mode: plan.mode, machines: plan.machines, ...(plan.problems ? { problems: plan.problems } : {}) };
+  if (ctx.preview) {
+    previewSetup(ctx, plan);
+    return { preview: true, ...summary, replaces: plan.replaces };
+  }
+  if (plan.mode === 'adopt' || plan.mode === 'redo') {
+    const rig = ctx.paths.vm(INSTALL_VM).cImg;
+    const effect = `${INSTALL_VM}'s CONFIG.SYS, AUTOEXEC.BAT and JEMM folder are replaced`;
+    const question =
+      plan.mode === 'adopt'
+        ? `Make the master disk from ${rig}? ${effect}.`
+        : `Replace the master disk in ${ctx.paths.seed.dir} with ${rig}? ${effect}, and the master disk is replaced. The other machines keep their disks.`;
     if (!(await ctx.confirm(question))) return { cancelled: true, ...summary };
   }
-  return { ...(await setupSeed(ctx, { from, force, plan })), ...summary };
+
+  const { created } = await setupSeed(ctx, { plan });
+  const firstBoot = firstBootList(ctx);
+  const next = nextStep(ctx);
+  const data = { ...summary, created, firstBoot, next };
+  if (plan.mode === 'unrecognized') {
+    throw new CliError(`${INSTALL_VM}'s C: is not a finished MS-DOS 6.22 install: ${plan.problems.join('; ')}`, {
+      hint: `Finish the install with \`synblast vm run ${INSTALL_VM} --install\`, or remove what is listed and run \`synblast env setup\` again.`,
+      data,
+    });
+  }
+  reportSetup(ctx, plan, created, firstBoot, next);
+  return data;
 }
 
 export default {
@@ -283,26 +362,22 @@ export default {
     },
     {
       name: 'setup',
-      summary: "Copy ReBeep's MS-DOS disk into the lab once and create the machines",
-      description:
-        "Copies ReBeep's saved MS-DOS 6.22 disk and BIOS settings (read-only) into seed/, removes what ReBeep added, puts in SYNTH-BLASTER's startup files and the pinned Jemm, then creates every machine not created yet. A second run adds only what is missing: new BIOS settings folders (read from --from) and machines. --force redoes the whole copy, which needs --yes or a confirm.",
+      summary: "Turn the MS-DOS installed on mirror-msdos into the lab's master disk and create the machines",
+      description: `Builds the lab from your own MS-DOS 6.22 install. When MS-DOS is installed on mirror-msdos (\`vm run mirror-msdos --install\`), its C: becomes the master disk: SYNTH-BLASTER's CONFIG.SYS, AUTOEXEC.BAT and the pinned Jemm replace the ones on it, and its BIOS settings are saved with the master disk. Then every machine not created yet is created from it; ${FIRST_BOOT_DOC} says how to give the rest their BIOS settings. With nothing installed it creates only the machines that need no master disk and says what to do next. With a master disk already there it adds only the machines that are missing. --force redoes the master disk from mirror-msdos's current C: and keeps the BIOS settings saved for the other machines. Making or redoing the master disk needs --yes or a confirm.`,
       args: [],
-      options: [
-        { name: 'from', type: 'string', valueName: 'DIR', description: "ReBeep's home folder (default: ~/.rebeep)" },
-        { name: 'force', type: 'boolean', description: 'Redo the seed from ReBeep, replacing the existing one' },
-      ],
+      options: [{ name: 'force', type: 'boolean', description: "Redo the master disk from mirror-msdos's current C:" }],
       destructive: true,
-      examples: ['synblast env setup --preview', 'synblast env setup', 'synblast env setup --force --yes'],
+      examples: ['synblast env setup --preview', 'synblast env setup --yes', 'synblast env setup --force --yes'],
       run: setupEnv,
       render: () => {},
     },
     {
       name: 'clean',
-      summary: 'Delete the tools, caches, machines and 86Box config; keep kept/, seed/ and baselines/',
+      summary: 'Delete the tools, caches, machines and 86Box config; keep kept/, seed/, baselines/ and media/',
       description:
-        'Deletes tools/, cache/, vms/, runs/ and 86box/ from the home folder. Keeps kept/, seed/ and baselines/; --all also deletes seed/ and baselines/, never kept/. Refuses while any machine runs. Entries it does not know are left alone.',
+        'Deletes tools/, cache/, vms/, runs/ and 86box/ from the home folder. Keeps kept/, seed/, baselines/ and media/ (the imported floppies); --all also deletes seed/, baselines/ and media/, never kept/. Refuses while any machine runs. Entries it does not know are left alone.',
       args: [],
-      options: [{ name: 'all', type: 'boolean', description: 'Also delete seed/ and baselines/' }],
+      options: [{ name: 'all', type: 'boolean', description: 'Also delete seed/, baselines/ and media/' }],
       destructive: true,
       examples: ['synblast env clean --preview', 'synblast env clean --yes', 'synblast env clean --all --yes'],
       run: cleanEnv,

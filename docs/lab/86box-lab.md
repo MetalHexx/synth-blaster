@@ -20,7 +20,8 @@ Windows only.
 ├─ cache/                    verified downloads
 ├─ kept/                     a second copy of 86Box and its ROMs (see Pinned tools)
 ├─ 86box/86box_global.cfg    an isolated 86Box global config
-├─ seed/                     the lab's own MS-DOS 6.22 disk (c.img) and BIOS settings (nvr/)
+├─ media/msdos622/           your three MS-DOS 6.22 floppy images, imported by media add
+├─ seed/                     the master disk (c.img) made from your install, and its BIOS settings (nvr/)
 ├─ vms/<vm>/                 86box.cfg, c.img, d.img, nvr/
 ├─ baselines/<vm>/           c.img and nvr/ saved by vm snapshot
 └─ runs/                     scratch copies made by midi check
@@ -51,7 +52,7 @@ Windows only.
 
 | Drive | Size | Made by | Lifetime |
 |---|---|---|---|
-| **C:** | 128 MB | `env setup` (a copy of the seed), or a script for `mirror-freedos` | Kept. `vm snapshot` saves it as the baseline |
+| **C:** | 128 MB | `env setup` (a copy of the master disk), or a script for `mirror-freedos` | Kept. `vm snapshot` saves it as the baseline |
 | **D:** | 64 MB (128 MB on `slow-386sx`) | `disk deploy`, `build run --deploy` | **Rewritten on every deploy.** Keep nothing on it |
 
 `slow-386sx`'s BIOS has one user-defined disk type, shared by both drives, so its D: uses C:'s geometry.
@@ -76,23 +77,10 @@ is stopped:
 
 ## One-time setup
 
-```sh
-synblast tool fetch        # 86Box, its ROMs, Jemm, FreeDOS and Open Watcom
-synblast env setup --preview
-synblast env setup
-synblast build run --deploy
-```
-
-`env setup` reads ReBeep's saved MS-DOS 6.22 disk and BIOS settings from `~/.rebeep` (`--from <dir>`
-for another home), and only reads them: it never writes to ReBeep's home. It:
-
-1. Copies that disk once into `seed/`, removes what ReBeep added, and puts in this lab's `CONFIG.SYS`
-   and `AUTOEXEC.BAT` and the pinned Jemm. The cleaned copy is checked in memory before it is swapped in.
-2. Creates every machine that does not exist (`mirror-freedos` builds its C: from the fetched FreeDOS).
-
-A second run adds only a missing BIOS-settings folder and missing machines. `--force --yes` redoes
-the seed. Without ReBeep's disk, installing MS-DOS 6.22 by hand is your own decision: setup stops
-and says so.
+[Setting up the lab](86box-setup.md) goes from a fresh clone to a passing check: fetch the tools,
+import your own MS-DOS 6.22 floppies (`synblast media add msdos622 <folder>`), install on
+`mirror-msdos` (`synblast vm run mirror-msdos --install`), then `synblast env setup` makes the master
+disk and the other machines, and each machine gets its first boot.
 
 ## Boot choices
 
@@ -171,10 +159,10 @@ about 17 minutes (about 25 s per combination); one that never sees READY waits t
 
 | Command | Does |
 |---|---|
-| `synblast vm snapshot <vm>` | Saves C: and the BIOS settings as the machine's baseline |
-| `synblast vm reset <vm>` | Restores the baseline, or with none rebuilds C: from the seed |
-| `synblast vm create <vm> [--force]` | Makes a machine from the seed; `--force` replaces its C: and `nvr/` |
-| `synblast env clean [--all]` | Deletes `tools/`, `cache/`, `vms/`, `runs/` and `86box/`; keeps `kept/`, `seed/` and `baselines/`. `--all` also deletes `seed/` and `baselines/`, never `kept/` |
+| `synblast vm snapshot <vm>` | Saves C: and the BIOS settings as the machine's baseline: take it after the first boot, which is what fills the BIOS settings |
+| `synblast vm reset <vm>` | Restores the baseline, or with none rebuilds C: from the master disk. A machine's BIOS settings start empty unless the master disk has them, so it then needs a first boot again |
+| `synblast vm create <vm> [--force]` | Makes a machine from the master disk; `--force` replaces its C: and `nvr/` |
+| `synblast env clean [--all]` | Deletes `tools/`, `cache/`, `vms/`, `runs/` and `86box/`; keeps `kept/`, `seed/`, `baselines/` and `media/`. `--all` also deletes `seed/`, `baselines/` and `media/`, never `kept/` |
 
 All of them refuse while a machine runs, and take `--preview` (change nothing) and `--yes`.
 
@@ -206,6 +194,8 @@ start with the SYNTH-BLASTER banner, so it is proved to run on every machine, ca
 | Symptom | Fix |
 |---|---|
 | "CMOS checksum error" at boot | Press F1, then `vm snapshot` after the first good boot |
+| A machine has empty BIOS settings (`env setup` names it as needing a first boot) | Do its first boot and snapshot it: [first boots](86box-setup.md#7-first-boots) |
+| `midi check` never sees READY on a machine that has had no first boot | The machine is not ready: [first boots](86box-setup.md#7-first-boots) |
 | No MIDI reaches the machine | Check that loopMIDI is running with a port named `SYNBLAST`, then that `midi list` shows its INDEX and `vm run` printed the same one. If the named port is missing 86Box quietly uses input 0, so `vm run` warns and starts with none instead |
 | An 86Box dialog opens at start | A config key is wrong: the templates must never carry `uuid` or `cpu_override` |
 | `... is running` | Close that machine's 86Box window, then retry |

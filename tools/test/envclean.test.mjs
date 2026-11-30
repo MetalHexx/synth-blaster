@@ -8,7 +8,7 @@ import { alive, seedEnv, snapshotTree, waitFor, writeFile } from './vmenv.mjs';
 let s;
 beforeEach(() => {
   s = seedEnv('synblast-envclean-');
-  for (const dir of ['cache', 'runs', '86box', 'kept', 'baselines']) writeFile(path.join(s.home, dir, 'marker.txt'), dir);
+  for (const dir of ['cache', 'runs', '86box', 'kept', 'baselines', 'media']) writeFile(path.join(s.home, dir, 'marker.txt'), dir);
   writeFile(path.join(s.home, 'notes.txt'), 'not ours');
 });
 afterEach(() => s.cleanup());
@@ -23,16 +23,17 @@ describe('env clean', () => {
     for (const flag of ['--all', '--preview', '--yes']) assert.match(help.stdout, new RegExp(flag));
   });
 
-  test('deletes the known entries and keeps kept/, seed/ and baselines/, and leaves unknown entries alone', () => {
+  test('deletes the known entries and keeps kept/, seed/, baselines/ and media/, and leaves unknown entries alone', () => {
     const result = s.synblast('env', 'clean', '--yes');
     assert.equal(result.code, 0, result.stderr);
-    assert.deepEqual(present(), ['baselines', 'kept', 'notes.txt', 'seed']);
+    assert.deepEqual(present(), ['baselines', 'kept', 'media', 'notes.txt', 'seed']);
+    assert.equal(fs.readFileSync(path.join(s.home, 'media', 'marker.txt'), 'utf8'), 'media');
     assert.equal(fs.readFileSync(path.join(s.home, 'kept', 'marker.txt'), 'utf8'), 'kept');
     assert.equal(fs.readFileSync(path.join(s.home, 'baselines', 'marker.txt'), 'utf8'), 'baselines');
     assert.ok(fs.existsSync(s.paths.seed.cImg));
   });
 
-  test('--all also deletes seed/ and baselines/, but never kept/', () => {
+  test('--all also deletes seed/, baselines/ and media/, but never kept/', () => {
     const result = s.synblast('env', 'clean', '--all', '--yes');
     assert.equal(result.code, 0, result.stderr);
     assert.deepEqual(present(), ['kept', 'notes.txt']);
@@ -46,7 +47,10 @@ describe('env clean', () => {
     assert.match(plain.stdout, /would delete/);
     assert.deepEqual(snapshotTree(s.home), before);
 
-    assert.equal(s.synblast('env', 'clean', '--all', '--preview').code, 0);
+    assert.match(plain.stdout, /media\s.*kept \(use --all\)/);
+    const all = s.synblast('env', 'clean', '--all', '--preview');
+    assert.equal(all.code, 0);
+    assert.match(all.stdout, /media\s.*delete/);
     assert.deepEqual(snapshotTree(s.home), before);
   });
 

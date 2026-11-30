@@ -1,7 +1,7 @@
 # Environment: the host, the tools and the home folder
 
 The environment home is `~/.synblast` (override with `SYNBLAST_HOME` or `--home`). It holds the
-fetched tools, the download cache and the 86Box lab (`seed/`, `vms/`, `baselines/`, `runs/`; see
+fetched tools, the download cache and the 86Box lab (`media/`, `seed/`, `vms/`, `baselines/`, `runs/`; see
 [lab.md](lab.md)), never anything committed.
 
 | Goal | Command |

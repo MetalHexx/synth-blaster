@@ -21,16 +21,16 @@ export function requireRoms(ctx, profile) {
 
 /**
  * Starts 86Box, detached, on `dir`: the machine's own folder or a scratch run's. `dir` must hold
- * `c.img` and `d.img`. Checks the profile's ROMs, writes `<dir>/86box.cfg` (disks relative to
+ * `c.img`, and `d.img` unless `attachD` is false. Checks the profile's ROMs, writes `<dir>/86box.cfg` (disks relative to
  * `dir`) and the global cfg when it is missing, then starts 86Box and records it in `pidFile`.
  * `midiIn` is a host MIDI input index (or `undefined` for none); `pipePath` adds the named-pipe
- * serial port. Resolves to `{ pid, cfg }`. The caller has already checked the machine is stopped.
+ * serial port. `floppy` (a file in `<dir>/floppy`) is put in A:; `attachD: false` leaves D: out of the cfg. Resolves to `{ pid, cfg }`. The caller has already checked the machine is stopped.
  */
-export async function launch86Box(ctx, { profile, dir, pidFile, midiIn, pipePath }) {
+export async function launch86Box(ctx, { profile, dir, pidFile, midiIn, pipePath, floppy, attachD }) {
   const romsDir = requireRoms(ctx, profile);
   const { bin, prefix } = await resolveBinary(ctx, '86box', 'SYNBLAST_86BOX');
   const template = fs.readFileSync(templatePath(ctx.repo, profile.name), 'utf8');
-  const cfgText = renderVmCfg(profile, template, { midiIn, pipePath });
+  const cfgText = renderVmCfg(profile, template, { midiIn, pipePath, floppy, attachD });
 
   fs.mkdirSync(dir, { recursive: true });
   fs.mkdirSync(ctx.paths.box86, { recursive: true });

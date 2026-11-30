@@ -8,7 +8,8 @@
 |---|---|---|
 | `guide/getting-started.md` | Guide | What the pre-release is, downloading it, running it from the zip or the floppy image. `release/README.TXT` mirrors it |
 | `lab/setup.md` | Lab | Clone to a built `SYNBLAST.EXE`, the home folder, the Verified-on table |
-| `lab/86box-lab.md` | Lab | The eight 86Box machines: setup, disks, boot choices, MIDI input, `MIDITEST.EXE`, the automated MIDI check |
+| `lab/86box-setup.md` | Lab | The one-time lab setup, from a fresh clone to a passing MIDI check: floppies, MS-DOS install, first boots, redo and recover |
+| `lab/86box-lab.md` | Lab | The eight 86Box machines: disks, boot choices, MIDI input, `MIDITEST.EXE`, the automated MIDI check |
 | `lab/contributing.md` | Lab | Workflow and checks, commits, PR and payload rules |
 | `lab/releasing.md` | Lab | The release procedure and the checks by a person. The `release` skill cites its sections by number |
 | `roadmap.md` | — | Where SYNTH-BLASTER is headed, and how to help. The only page with plans |
