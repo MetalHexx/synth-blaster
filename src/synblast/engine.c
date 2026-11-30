@@ -67,6 +67,7 @@ static const unsigned bend_tab[32] = {
 static engine_part_t part_state[PARTS];
 static note_t notes[FM_VOICES];
 static unsigned char owner[FM_VOICES];
+static unsigned free_voices;
 static unsigned long seq;
 static unsigned long note_count;
 static unsigned long sensing_count;
@@ -207,27 +208,31 @@ static void key_off(int v)
     fm_write(reg, (unsigned char)(fm_reg(reg) & ~FM_KEY_ON));
 }
 
-/* Release rate 15 on both operators, then key off. */
-static void damp_voice(int v)
+/* Key off, after release rate 15 on both operators unless `rewritten`: a voice the next note rewrites at once. */
+static void damp_voice(int v, int rewritten)
 {
     int op;
 
-    for (op = 0; op < 2; op++) {
-        unsigned reg = fm_op_reg(REG_SLRR, v, op);
+    if (!rewritten) {
+        for (op = 0; op < 2; op++) {
+            unsigned reg = fm_op_reg(REG_SLRR, v, op);
 
-        fm_write(reg, (unsigned char)(fm_reg(reg) | RELEASE_FASTEST));
+            fm_write(reg, (unsigned char)(fm_reg(reg) | RELEASE_FASTEST));
+        }
     }
     key_off(v);
 }
 
-static void damp_note(int v)
+/* `take_a` and `take_b` are the voices a note about to start rewrites, or -1. */
+static void damp_note(int v, int take_a, int take_b)
 {
-    damp_voice(v);
-    if (notes[v].four) damp_voice(partner[v]);
+    damp_voice(v, v == take_a || v == take_b);
+    if (notes[v].four) damp_voice(partner[v], partner[v] == take_a || partner[v] == take_b);
 }
 
 static void evict(int v)
 {
+    free_voices += notes[v].four ? 2 : 1;
     if (notes[v].four) owner[partner[v]] = NONE;
     owner[v] = NONE;
 }
@@ -254,6 +259,7 @@ static int pick_free(int four)
     int i;
     int v;
 
+    if (free_voices < (four ? 2u : 1u)) return -1;
     if (four) {
         for (i = 0; i < PAIR_COUNT; i++) {
             v = fm_pair_first[i];
@@ -276,22 +282,24 @@ static int pick_free(int four)
 /* The note a two-op note takes: the longest released, else the longest started. */
 static int pick_note_victim(int *cause)
 {
-    int best = -1;
+    int released = -1;
+    int held = -1;
     int v;
 
     for (v = 0; v < FM_VOICES; v++) {
-        if (owner[v] == v && notes[v].state == V_RELEASED && (best < 0 || notes[v].released < notes[best].released))
-            best = v;
+        if (owner[v] != v) continue;
+        if (notes[v].state == V_RELEASED) {
+            if (released < 0 || notes[v].released < notes[released].released) released = v;
+        } else if (held < 0 || notes[v].started < notes[held].started) {
+            held = v;
+        }
     }
-    if (best >= 0) {
+    if (released >= 0) {
         *cause = ON_RELEASED;
-        return best;
-    }
-    for (v = 0; v < FM_VOICES; v++) {
-        if (owner[v] == v && (best < 0 || notes[v].started < notes[best].started)) best = v;
+        return released;
     }
     *cause = ON_HELD;
-    return best;
+    return held;
 }
 
 /* The pair a four-op note takes: of the pairs with no held note and a released one, the latest release
@@ -346,17 +354,17 @@ static int pick_pair_victim(int *cause)
     return busy;
 }
 
-static void cut_note(int v, int cause)
+static void cut_note(int v, int cause, int take_a, int take_b)
 {
-    damp_note(v);
+    damp_note(v, take_a, take_b);
     emit(EV_CUT, cause, v);
     evict(v);
 }
 
 /* Cuts whatever note holds voice `v`, if any. */
-static void cut_voice(int v)
+static void cut_voice(int v, int take_a, int take_b)
 {
-    if (!is_free(v)) cut_note(owner[v], CUT_STOLEN);
+    if (!is_free(v)) cut_note(owner[v], CUT_STOLEN, take_a, take_b);
 }
 
 static void release_note(int v, int cause)
@@ -388,6 +396,7 @@ static void start_note(int part, int note, int vel, int v, int cause)
     n->released = 0;
     owner[v] = (unsigned char)v;
     if (four) owner[partner[v]] = (unsigned char)v;
+    free_voices -= four ? 2 : 1;
     if (pair_of[v] >= 0) fm_set_pair(pair_of[v], four);
     put_ops(v, n, 1);
     write_pitch(v, n, FM_KEY_ON);
@@ -416,11 +425,11 @@ static void steal(int part, int note, int vel, int four)
 
     if (four) {
         v = pick_pair_victim(&cause);
-        cut_voice(v);
-        cut_voice(partner[v]);
+        cut_voice(v, v, partner[v]);
+        cut_voice(partner[v], v, partner[v]);
     } else {
         v = pick_note_victim(&cause);
-        cut_note(v, CUT_STOLEN);
+        cut_note(v, CUT_STOLEN, v, -1);
     }
     start_note(part, note, vel, v, cause);
 }
@@ -488,7 +497,7 @@ static void all_sound_off(int part)
     int v;
 
     for (v = 0; v < FM_VOICES; v++) {
-        if (owner[v] == v && notes[v].part == part) cut_note(v, CUT_ALL_SOUND);
+        if (owner[v] == v && notes[v].part == part) cut_note(v, CUT_ALL_SOUND, -1, -1);
     }
 }
 
@@ -543,6 +552,7 @@ void engine_init(void)
         part_state[i].bend = 0;
     }
     for (i = 0; i < FM_VOICES; i++) owner[i] = NONE;
+    free_voices = FM_VOICES;
     for (i = 0; i < PAIR_COUNT; i++) fm_set_pair(i, 0);
     seq = 0;
     note_count = 0;
@@ -610,7 +620,7 @@ void engine_silence(void)
 {
     int v;
 
-    for (v = 0; v < FM_VOICES; v++) damp_voice(v);
+    for (v = 0; v < FM_VOICES; v++) damp_voice(v, 0);
 }
 
 unsigned engine_part_notes(int part)
