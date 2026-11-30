@@ -1,0 +1,440 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { CliError, UsageError } from './cli.mjs';
+import { buildTargets } from './buildrun.mjs';
+import { toCrlf } from './fat.mjs';
+import { decodeReport, linkPaths, newLinkId, openLink, parseLine } from './guestlink.mjs';
+import { launch86Box } from './launch.mjs';
+import { inputIndex, labPortName, openSender } from './midi.mjs';
+import { compareBytes } from './midiset.mjs';
+import {
+  closeEmulator,
+  newStamp,
+  notReadyProblem,
+  pollAllowance,
+  preflight,
+  prepareRunFolder,
+  readyProblems,
+  removeRunFolder,
+  requireBuild,
+  toolVersion,
+} from './midicheck.mjs';
+import { listProfiles, loadProfile } from './profiles.mjs';
+import { readVersion } from './version.mjs';
+import { engineSet } from './engineset.mjs';
+import { decodeEvents, describeEvent, verifyEngine } from './engineverify.mjs';
+
+const DEFAULT_TIMEOUT_S = 300;
+/** Quiet time after the full count before SYNBLAST is stopped: the sensing timeout and the longest fade fit in it. */
+const ENGINE_SETTLE_MS = 4500;
+const TAIL_SETTLE_MS = 1500;
+/** The pause between READY and the cable set, where the sensing timeout falls in the `feed` layout. */
+const PAUSE_MS = 1000;
+const STALL_MS = 5000;
+const CLOSE_GRACE_MS = 10000;
+const POLL_MS = 50;
+const SYNBLAST_OUT = 'SYNBLAST.OUT';
+const EXIT_MARKER = 'SBEXIT ERROR';
+const MAX_PROBLEMS = 3;
+const REFUSALS = { 'refuse-opl2': 'needs an OPL3', 'refuse-mpu': 'needs an MPU-401' };
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/**
+ * Every combination to check, in order: each profile (or just `vm`), then each of its `boots`
+ * (narrowed by `boot`). The route is `mpu` when the card has it, else its first route. `expect` is
+ * what SYNBLAST must do there: `refuse-opl2` on an OPL2 card, `refuse-mpu` on a card with no MPU-401,
+ * else `play`. An empty selection is a `UsageError`.
+ */
+export function enumerateEngineCombinations(repo, { vm, boot } = {}) {
+  const names = vm === undefined ? listProfiles(repo) : [vm];
+  const combos = [];
+  for (const name of names) {
+    const profile = loadProfile(repo, name);
+    const route = profile.card.routes.includes('mpu') ? 'mpu' : profile.card.routes[0];
+    let expect = 'play';
+    if (profile.card.fm === 'opl2') expect = 'refuse-opl2';
+    else if (route !== 'mpu') expect = 'refuse-mpu';
+    for (const b of profile.boots) {
+      if (boot === undefined || boot === b) combos.push({ vm: name, boot: b, route, expect, profile });
+    }
+  }
+  if (combos.length === 0) {
+    const asked = [vm && `vm ${vm}`, boot && `boot ${boot}`].filter(Boolean).join(', ');
+    throw new UsageError(`no combination matches${asked ? ` (${asked})` : ''}`, {
+      hint: 'A machine lists its own boots in its profile.json.',
+    });
+  }
+  return combos;
+}
+
+/** The run's D: entries: `ENV/FEED.BIN` (the feed, byte for byte) and `ENV/RUN.BAT` (SYNBLAST in check mode, then MIDITEST). */
+function runFiles(set, route) {
+  const text = [
+    '@ECHO OFF',
+    `D:\\SYNBLAST\\SYNBLAST.EXE /CHECK /FEED=D:\\ENV\\FEED.BIN > D:\\${SYNBLAST_OUT}`,
+    `IF ERRORLEVEL 1 ECHO ${EXIT_MARKER}>> D:\\${SYNBLAST_OUT}`,
+    `D:\\LAB\\MIDITEST.EXE /CHECK /${route.toUpperCase()} /ATTACH=D:\\${SYNBLAST_OUT}`,
+    '',
+  ].join('\n');
+  const batch = toCrlf(Buffer.from(text, 'latin1'));
+  return [
+    { path: 'ENV/FEED.BIN', bytes: set.feed, size: set.feed.length },
+    { path: 'ENV/RUN.BAT', bytes: batch, size: batch.length },
+  ];
+}
+
+/** The MPU-401 port the screen shows: the `P` field of the profile's BLASTER string. */
+function mpuPort(profile) {
+  return profile.card.blaster.split(/\s+/).find((t) => /^P\d+/i.test(t))?.slice(1) ?? '';
+}
+
+/** The problems, first few only, as one sentence. */
+function summarize(problems) {
+  const shown = problems.slice(0, MAX_PROBLEMS).join('; ');
+  return problems.length > MAX_PROBLEMS ? `${shown}; and ${problems.length - MAX_PROBLEMS} more` : shown;
+}
+
+/**
+ * Sends `messages` (after `pauseMs`) and waits for the guest's COUNT to reach their bytes and stay
+ * quiet for `settleMs`, or to stall for `stallMs` after the send. `guard` throws when the run must stop.
+ */
+async function sendAndWait(link, sender, messages, { pauseMs = 0, settleMs, stallMs, guard, note }) {
+  const expected = messages.reduce((n, m) => n + m.length, 0);
+  let count = 0;
+  let changedAt = Date.now();
+  let sentAt = null;
+  let sendError = null;
+  const stopHearing = link.onLine((entry) => {
+    if (entry.kind === 'COUNT' && entry.fields.count !== count) {
+      count = entry.fields.count;
+      changedAt = Date.now();
+    }
+  });
+  try {
+    if (pauseMs) await sleep(pauseMs);
+    changedAt = Date.now();
+    const sending = sender.send(messages).then(
+      (sent) => {
+        sentAt = Date.now();
+        note(`sent ${sent.bytes} bytes in ${sent.elapsedMs} ms`);
+      },
+      (err) => {
+        sendError = err;
+      },
+    );
+    try {
+      for (;;) {
+        if (sendError) throw sendError;
+        guard();
+        const now = Date.now();
+        if (count >= expected && now - changedAt >= settleMs) break;
+        if (sentAt !== null && now - Math.max(sentAt, changedAt) >= stallMs) break;
+        await sleep(POLL_MS);
+      }
+    } finally {
+      await sending;
+    }
+  } finally {
+    stopHearing();
+  }
+}
+
+/** The transcript's lines split after the first `END`: SYNBLAST's report, then MIDITEST's. */
+function splitTranscript(lines) {
+  const end = lines.findIndex((line) => parseLine(line)?.kind === 'END');
+  return end < 0 ? [lines, []] : [lines.slice(0, end + 1), lines.slice(end + 1)];
+}
+
+/** The problems with MIDITEST's report: its bytes against `tail`, its counters, CRC and `SYNBLAST.OUT`. */
+function checkMiditest(report, tail, { noPolling, allowance, outProblems }) {
+  const problems = [];
+  if (!report.complete) problems.push('the MIDITEST report is incomplete');
+  else if (!report.crcOk) problems.push("the MIDITEST report's CRC does not match its bytes");
+  const result = report.result;
+  if (result) {
+    for (const name of ['overrun', 'lost', 'errors']) if (result[name] !== 0) problems.push(`tail ${name} ${result[name]}`);
+    const polled = result.polled;
+    const most = noPolling ? 0 : allowance;
+    if (polled > most) problems.push(`tail: ${polled} bytes were polled, over the ${most} allowed`);
+  }
+  const compared = compareBytes(tail, report.bytes);
+  if (!compared.ok) {
+    problems.push(`tail: got ${compared.gotBytes} of ${compared.expectedBytes} bytes; first difference at byte ${compared.firstDifference.at}`);
+  }
+  const out = report.files[SYNBLAST_OUT]?.toString('latin1') ?? '';
+  problems.push(...outProblems(out));
+  return problems;
+}
+
+/**
+ * Runs one combination on a scratch copy of the machine and checks what SYNBLAST did (the engine
+ * test set, or the refusal the card calls for) and what MIDITEST received after it. The machine's
+ * own files are only read. `timeoutMs` covers the whole run, boot included; `sender` is an open
+ * MIDI sender; `set` is `engineSet()`. Optional: `stamp`, `pauseMs`, `settleMs`, `tailSettleMs`,
+ * `stallMs`, `closeGraceMs`. `ctx.opts.keep` keeps the run folder.
+ *
+ * Resolves to `{ vm, boot, route, expect, result, stage, ready, problem, stats, tail, seconds,
+ * transcript, events }`. `result` is `pass` or `fail`; `stage` is the last stage entered (`booting`,
+ * `sending`, `reporting`, `tail`) or `done`, and a failure found in a report names the stage of
+ * its part: `reporting` for SYNBLAST's, `tail` for MIDITEST's. `events` is the engine's decoded log
+ * as text lines, or null when no report came.
+ */
+export async function runEngineCombination(
+  ctx,
+  combo,
+  {
+    set,
+    timeoutMs,
+    sender,
+    stamp = newStamp(),
+    pauseMs = PAUSE_MS,
+    settleMs = ENGINE_SETTLE_MS,
+    tailSettleMs = TAIL_SETTLE_MS,
+    stallMs = STALL_MS,
+    closeGraceMs = CLOSE_GRACE_MS,
+  },
+) {
+  const started = Date.now();
+  const deadline = started + timeoutMs;
+  const left = () => Math.max(1, deadline - Date.now());
+  const lines = [];
+  const note = (text) => lines.push(`[+${((Date.now() - started) / 1000).toFixed(1)}s] ${text}`);
+  const row = {
+    vm: combo.vm,
+    boot: combo.boot,
+    route: combo.route,
+    expect: combo.expect,
+    result: 'fail',
+    stage: 'booting',
+    ready: null,
+    problem: null,
+    stats: null,
+    tail: { expected: set.tail.bytes.length, got: 0 },
+    seconds: 0,
+  };
+  let events = null;
+
+  const runDir = ctx.paths.run(`${stamp}-${combo.vm}-${combo.boot}-${combo.route}`);
+  const pidFile = path.join(runDir, 'synblast.pid');
+  let link = null;
+  let pid = null;
+  try {
+    prepareRunFolder(ctx, combo, runDir, runFiles(set, combo.route));
+    const { listen, cfg } = linkPaths(newLinkId());
+    link = await openLink(listen, { log: note });
+    let gone = null;
+    link.waitFor('FAIL', { timeoutMs }).then(
+      (entry) => {
+        gone = new CliError(`the guest reported a failure: ${entry.fields.reason}`);
+      },
+      (err) => {
+        gone = err;
+      },
+    );
+    const guard = () => {
+      if (gone) throw gone;
+      if (Date.now() >= deadline) throw new CliError('timed out');
+    };
+    const midiIn = await inputIndex(ctx, labPortName(ctx));
+    ({ pid } = await launch86Box(ctx, { profile: combo.profile, dir: runDir, pidFile, midiIn, pipePath: cfg }));
+    note(`86Box started (pid ${pid})`);
+
+    // After a refusal SYNBLAST is gone and MIDITEST's READY (which has no prog) comes next, so the first
+    // READY tells which program started; a REFUSE line before it says why one did not.
+    const first = await link.waitFor('READY', { timeoutMs: left() });
+    row.ready = first.fields;
+    const synblastStarted = first.fields.prog === 'SYNBLAST';
+    const reason = link.transcript().map(parseLine).find((e) => e?.kind === 'REFUSE')?.fields.reason;
+
+    if (combo.expect === 'play') {
+      if (!synblastStarted) {
+        throw new CliError(reason ? `SYNBLAST refused to start: ${reason}` : 'MIDITEST started, but SYNBLAST said neither READY nor REFUSE');
+      }
+      const wrong = readyProblems(first.fields, { ...combo, profile: { ...combo.profile, card: { ...combo.profile.card, dsp: undefined } } });
+      if (first.fields.chip !== '3') wrong.push(`READY chip=${first.fields.chip}, wanted 3`);
+      if (wrong.length) throw new CliError(`${wrong.join('; ')}; nothing was sent`);
+
+      row.stage = 'sending';
+      await sendAndWait(link, sender, set.messages, { pauseMs, settleMs, stallMs, guard, note });
+
+      row.stage = 'reporting';
+      await link.stop();
+      await link.waitFor('END', { timeoutMs: left() });
+    } else {
+      if (synblastStarted) throw new CliError('SYNBLAST started on a card it must refuse');
+      const phrase = REFUSALS[combo.expect];
+      if (!reason) throw new CliError('MIDITEST started, but SYNBLAST did not say REFUSE');
+      if (!reason.includes(phrase)) throw new CliError(`SYNBLAST refused for another reason: wanted '${phrase}', got '${reason}'`);
+    }
+
+    row.stage = 'tail';
+    let miditest = first;
+    if (combo.expect === 'play') {
+      miditest = await link.waitFor('READY', { timeoutMs: left() });
+      if (miditest.fields.prog !== undefined) throw new CliError(`expected MIDITEST's READY, got one from ${miditest.fields.prog}`);
+    }
+    const wrongTail = readyProblems(miditest.fields, combo);
+    if (wrongTail.length) throw new CliError(`${wrongTail.join('; ')}; nothing was sent`);
+    await sendAndWait(link, sender, set.tail.messages, { settleMs: tailSettleMs, stallMs, guard, note });
+    await link.stop();
+    await link.waitFor('END', { timeoutMs: left() });
+
+    const [partA, partB] = combo.expect === 'play' ? splitTranscript(link.transcript()) : [[], link.transcript()];
+    const reportB = decodeReport(partB);
+    row.tail.got = reportB.bytes.length;
+
+    const problemsA = [];
+    if (combo.expect === 'play') {
+      const reportA = decodeReport(partA);
+      const verified = verifyEngine({ report: reportA, set, version: readVersion(ctx.repo), port: mpuPort(combo.profile) });
+      row.stats = verified.stats;
+      problemsA.push(...verified.problems);
+      if (reportA.bytes.length % 4 === 0) events = decodeEvents(reportA.bytes).map(describeEvent);
+    }
+    const outProblems = (out) => {
+      if (combo.expect === 'play') return out.includes(EXIT_MARKER) ? [`${SYNBLAST_OUT} holds ${EXIT_MARKER}: SYNBLAST exited with an error`] : [];
+      return [
+        ...(out.includes(reason) ? [] : [`${SYNBLAST_OUT} lacks the refusal message '${reason}'`]),
+        ...(out.includes(EXIT_MARKER) ? [] : [`${SYNBLAST_OUT} lacks ${EXIT_MARKER}`]),
+      ];
+    };
+    const problemsB = checkMiditest(reportB, set.tail.bytes, {
+      noPolling: combo.expect === 'play' && combo.route === 'mpu',
+      allowance: pollAllowance({ bytes: set.tail.bytes }),
+      outProblems,
+    });
+    problemsA.forEach((p) => note(`engine: ${p}`));
+    problemsB.forEach((p) => note(`tail: ${p}`));
+
+    row.stage = problemsB.length ? 'tail' : problemsA.length ? 'reporting' : 'done';
+    const problems = [...problemsA, ...problemsB];
+    row.problem = problems.length ? summarize(problems) : null;
+    if (!row.problem) row.result = 'pass';
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    row.problem = /^timed out/.test(message) ? `timed out after ${timeoutMs / 1000} s while ${row.stage}` : message;
+    note(`failed: ${row.problem}`);
+  } finally {
+    try {
+      await closeEmulator(pid, pidFile, closeGraceMs);
+      await link?.close();
+      await removeRunFolder(runDir, Boolean(ctx.opts?.keep));
+    } catch (err) {
+      ctx.log?.warn(`${combo.vm} ${combo.boot}: cleanup problem: ${err.message}`);
+    }
+    row.seconds = Math.round((Date.now() - started) / 100) / 10;
+  }
+  return { ...row, transcript: lines, events };
+}
+
+/** The one-line account of a row for the table. */
+function detailOf(row) {
+  if (row.result === 'pass') {
+    return row.expect === 'play'
+      ? `${row.stats.events} events, ${row.tail.got} tail bytes`
+      : `refused as expected, ${row.tail.got} tail bytes`;
+  }
+  return row.problem ?? 'failed';
+}
+
+/** Prints the results table. */
+export function renderEngineReport(report, log) {
+  log.table(
+    report.combinations.map((c) => ({ ...c, detail: detailOf(c) })),
+    [
+      { key: 'vm', label: 'VM' },
+      { key: 'boot', label: 'BOOT' },
+      { key: 'expect', label: 'EXPECT' },
+      { key: 'result', label: 'RESULT' },
+      { key: 'detail', label: 'DETAIL' },
+    ],
+  );
+}
+
+function notReadyRow(combo, set, problem) {
+  return {
+    vm: combo.vm,
+    boot: combo.boot,
+    route: combo.route,
+    expect: combo.expect,
+    result: 'not-ready',
+    stage: 'booting',
+    ready: null,
+    problem,
+    stats: null,
+    tail: { expected: set.tail.bytes.length, got: 0 },
+    seconds: 0,
+  };
+}
+
+/**
+ * `engine check`: runs every selected combination in turn, writes `build/enginecheck/<stamp>/report.json`
+ * plus a `.log` per combination (and an `.events.txt` when a report came), and prints the table.
+ * A machine that still needs its first boot is `not-ready` and not run. Returns the report; throws a
+ * `CliError` carrying it when any combination failed or was not ready. `options`: `{ sensing,
+ * timeoutMs, ...tuning }`, `sensing` being the set's layout and `tuning` the timings of
+ * `runEngineCombination`.
+ */
+export async function runEngineCheck(ctx, { sensing, timeoutMs = DEFAULT_TIMEOUT_S * 1000, ...tuning } = {}) {
+  if (process.platform !== 'win32' && !ctx.env.SYNBLAST_86BOX) {
+    throw new CliError('the engine check runs on Windows only so far');
+  }
+  const combos = enumerateEngineCombinations(ctx.repo, { vm: ctx.args.vm, boot: ctx.opts.boot });
+  await preflight(ctx, combos);
+  if (!ctx.opts['skip-build']) {
+    ctx.log.step('Building first, so the check runs current programs');
+    await buildTargets(ctx);
+  }
+  requireBuild(ctx, combos);
+
+  const set = engineSet({ sensing });
+  const startedAt = new Date();
+  const stamp = newStamp(startedAt);
+  const reportDir = path.join(ctx.repo.build, 'enginecheck', stamp);
+  fs.mkdirSync(reportDir, { recursive: true });
+  const report = {
+    startedAt: startedAt.toISOString(),
+    tools: { '86box': toolVersion(ctx) },
+    set: { feed: set.feed.length, bytes: set.bytes.length, tail: set.tail.bytes.length, sensing: sensing ?? 'cable' },
+    combinations: [],
+  };
+
+  const notReady = new Map();
+  for (const name of new Set(combos.map((c) => c.vm))) {
+    const problem = notReadyProblem(ctx, name);
+    if (problem) notReady.set(name, problem);
+  }
+
+  const sender = await openSender(ctx, labPortName(ctx));
+  try {
+    for (const combo of combos) {
+      ctx.log.step(`${combo.vm} ${combo.boot} (${combo.expect})`);
+      const problem = notReady.get(combo.vm);
+      if (problem) {
+        report.combinations.push(notReadyRow(combo, set, problem));
+        ctx.log.info(`  not-ready: ${problem}`);
+        continue;
+      }
+      const { transcript, events, ...row } = await runEngineCombination(ctx, combo, { set, timeoutMs, sender, stamp, ...tuning });
+      report.combinations.push(row);
+      const base = path.join(reportDir, `${combo.vm}-${combo.boot}`);
+      fs.writeFileSync(`${base}.log`, `${transcript.join('\n')}\n`);
+      if (events) fs.writeFileSync(`${base}.events.txt`, events.length ? `${events.join('\n')}\n` : '');
+      ctx.log.info(`  ${row.result}${row.problem ? `: ${row.problem}` : ''} (${row.seconds} s)`);
+    }
+  } finally {
+    await sender.close();
+    fs.writeFileSync(path.join(reportDir, 'report.json'), `${JSON.stringify(report, null, 2)}\n`);
+  }
+
+  const failed = report.combinations.filter((c) => c.result !== 'pass');
+  if (failed.length) {
+    renderEngineReport(report, ctx.log);
+    throw new CliError(`${failed.length} of ${report.combinations.length} combinations failed or were not ready`, {
+      hint: `Report: ${path.join(reportDir, 'report.json')}`,
+      data: report,
+    });
+  }
+  return report;
+}

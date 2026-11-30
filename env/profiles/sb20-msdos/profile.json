@@ -5,6 +5,7 @@
   "card": {
     "name": "Sound Blaster 2.0",
     "blaster": "A220 I5 D1 T3",
+    "fm": "opl2",
     "routes": ["sb"]
   },
   "boots": ["none", "emm386", "jemm"],

@@ -5,6 +5,7 @@
   "card": {
     "name": "Sound Blaster Pro 2",
     "blaster": "A220 I5 D1 T4",
+    "fm": "opl3",
     "routes": ["sb"]
   },
   "boots": ["none", "emm386", "jemm"],

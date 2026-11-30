@@ -60,7 +60,8 @@ Windows only.
 ```
 D:\README.TXT
 D:\ENV\BOOT.BAT    run by AUTOEXEC on every boot: sets BLASTER, adds D:\SYNBLAST and D:\LAB to PATH
-D:\ENV\RUN.BAT     written only by midi check
+D:\ENV\RUN.BAT     written only by midi check and engine check
+D:\ENV\FEED.BIN    written only by engine check: the bytes SYNBLAST replays before READY
 D:\SYNBLAST\       SYNBLAST.EXE
 D:\LAB\            MIDITEST.EXE and any other program the build makes
 ```
@@ -154,6 +155,23 @@ fails, because the interrupt would not be proved. It exits 1 if any combination 
 The report is `build/midicheck/<stamp>/report.json`, with a log per combination. A full run takes
 about 17 minutes (about 25 s per combination); one that never sees READY waits the whole `--timeout`
 (240 s by default). Use `--keep` to keep a run folder for a failure.
+
+## The engine check
+
+```sh
+synblast engine check [vm] [--boot none|emm386|jemm] [--skip-build] [--keep] [--timeout <s>] [--port <name>]
+```
+
+For each machine and boot choice (23 combinations), it copies the machine to `runs/`, then runs
+`SYNBLAST.EXE /CHECK` and `MIDITEST /CHECK` after it through `D:\ENV\RUN.BAT`. A card with an OPL3 and an
+MPU-401 must play the engine test set: SYNBLAST replays `D:\ENV\FEED.BIN`, the host sends the cable set
+through the lab port, and SYNBLAST's voice events, controllers and screen are compared with the
+reference model. A card with an OPL2 or no MPU-401 must be refused with a clear message. MIDITEST then
+receives a short tail, which must arrive byte for byte.
+
+A machine that still needs its first boot is `not-ready`, not run, and counts as a failure (`midi check`
+does the same). The report is `build/enginecheck/<stamp>/report.json`, with a log and the decoded events
+per combination. The default limit is 300 s per combination.
 
 ## Snapshot, reset and clean
 

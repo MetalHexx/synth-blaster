@@ -72,6 +72,21 @@ describe('parseLine', () => {
     assert.deepEqual(parseLine('SBLAB FAIL the DSP did not answer'), { kind: 'FAIL', fields: { reason: 'the DSP did not answer' } });
   });
 
+  test('reads ENGINE as numbers, CHAN with a signed bend and a pan letter, and SCREEN and REFUSE as text', () => {
+    assert.deepEqual(parseLine('SBLAB ENGINE notes=9 voices=0 held=0 keyon=0 sensing=1 feed=4300 four=12'), {
+      kind: 'ENGINE',
+      fields: { notes: 9, voices: 0, held: 0, keyon: 0, sensing: 1, feed: 4300, four: 12 },
+    });
+    assert.deepEqual(parseLine('SBLAB CHAN ch=3 vol=100 expr=127 pan=L bend=-4096 sus=1'), {
+      kind: 'CHAN',
+      fields: { ch: 3, vol: 100, expr: 127, bend: -4096, sus: 1, pan: 'L' },
+    });
+    assert.deepEqual(parseLine('SBLAB SCREEN  1  vol 100'), { kind: 'SCREEN', fields: { text: ' 1  vol 100' } });
+    assert.deepEqual(parseLine('SBLAB SCREEN'), { kind: 'SCREEN', fields: { text: '' } });
+    assert.deepEqual(parseLine('SBLAB SCREEN \r\n'),{ kind: 'SCREEN', fields: { text: '' } });
+    assert.deepEqual(parseLine('SBLAB REFUSE needs an OPL3'), { kind: 'REFUSE', fields: { reason: 'needs an OPL3' } });
+  });
+
   test('ignores other text and malformed lines', () => {
     for (const text of [
       '',
@@ -86,6 +101,12 @@ describe('parseLine', () => {
       'SBLAB DATA F07',
       'SBLAB DATA ZZ',
       'SBLAB END crc=12',
+      'SBLAB ENGINE',
+      'SBLAB ENGINE notes=9 voices=x',
+      'SBLAB ENGINE notes=-1',
+      'SBLAB CHAN ch=1 vol=1 expr=1 pan=X bend=0 sus=0',
+      'SBLAB CHAN ch=1 vol=1 expr=1 pan=C bend=0',
+      'SBLAB CHAN ch=1 vol=1 expr=1 pan=C bend=up sus=0',
     ]) {
       assert.equal(parseLine(text), null, text);
     }
@@ -138,6 +159,18 @@ describe('decodeReport', () => {
     const report = decodeReport([...first, 'DOS noise', ...second]);
     assert.deepEqual(report.bytes, bytes);
     assert.equal(report.crcOk, true);
+  });
+
+  test('collects ENGINE, CHAN and SCREEN, and a new RESULT starts them afresh', () => {
+    const engine = 'SBLAB ENGINE notes=1 voices=0 held=0 keyon=0 sensing=1 feed=0 four=12';
+    const chan = (n) => `SBLAB CHAN ch=${n} vol=100 expr=127 pan=C bend=0 sus=0`;
+    const first = ['SBLAB RESULT bytes=0 overrun=0 lost=0 errors=0 polled=0', engine, chan(1), 'SBLAB SCREEN old', 'SBLAB END crc=00000000'];
+    const report = decodeReport([...first, 'SBLAB RESULT bytes=0 overrun=0 lost=0 errors=0 polled=0', chan(2), 'SBLAB SCREEN row', 'SBLAB SCREEN', 'SBLAB END crc=00000000']);
+    assert.equal(report.engine, null);
+    assert.deepEqual(report.channels.map((c) => c.ch), [2]);
+    assert.deepEqual(report.screen, ['row', '']);
+    assert.equal(decodeReport(first).engine.notes, 1);
+    assert.equal(decodeReport([]).engine, null);
   });
 
   test('an empty record is a valid report', () => {

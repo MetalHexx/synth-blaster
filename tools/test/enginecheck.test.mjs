@@ -1,0 +1,282 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { afterEach, beforeEach, describe, test } from 'node:test';
+import { CliError, UsageError } from '../lib/cli.mjs';
+import { enumerateEngineCombinations, runEngineCheck, runEngineCombination } from '../lib/enginecheck.mjs';
+import { engineSet } from '../lib/engineset.mjs';
+import { buildImage, readImage, toCrlf } from '../lib/fat.mjs';
+import { createLog } from '../lib/log.mjs';
+import { openSender } from '../lib/midi.mjs';
+import { repoLayout } from '../lib/paths.mjs';
+import { captureStreams, runSynblast } from './helpers.mjs';
+import { seedEnv, snapshotTree, writeFile } from './vmenv.mjs';
+
+const FAST = { pauseMs: 50, settleMs: 100, tailSettleMs: 100, stallMs: 600, closeGraceMs: 300 };
+const KNOBS = ['SYNBLAST_FAKE_MIDI_LOG', 'FAKE86BOX_SCRIPT', 'FAKE86BOX_DSP'];
+const CONFIG_SYS = fs.readFileSync(path.join(repoLayout().dos, 'msdos622', 'CONFIG.SYS'), 'latin1');
+
+let lab;
+let ctx;
+let midiLog;
+let sender;
+const set = engineSet();
+
+/** Puts a created machine in the home: a C: with the real CONFIG.SYS, BIOS settings and a D: of its own. */
+function makeMachine(name, { nvr = true } = {}) {
+  const vm = lab.paths.vm(name);
+  const c = buildImage({
+    geometry: { cylinders: 30, heads: 16, sectorsPerTrack: 63 },
+    clusterSize: 2048,
+    label: 'DOS',
+    files: [{ path: 'CONFIG.SYS', bytes: toCrlf(Buffer.from(CONFIG_SYS, 'latin1')) }],
+  }).image;
+  writeFile(vm.cImg, c);
+  if (nvr) writeFile(path.join(vm.nvr, 'machine.nvr'), `bios-${name}`);
+  writeFile(vm.dImg, 'the machine own D:');
+}
+
+beforeEach(async () => {
+  lab = seedEnv('synblast-enginecheck-');
+  midiLog = path.join(lab.tmp, 'midi-sent.log');
+  process.env.SYNBLAST_FAKE_MIDI_LOG = midiLog;
+  const streams = captureStreams();
+  ctx = {
+    repo: { ...repoLayout(), build: path.join(lab.tmp, 'build') },
+    paths: lab.paths,
+    env: { ...lab.env, FAKEMIDI_INPUTS: '["SYNBLAST"]', FAKEMIDI_OUTPUTS: '["SYNBLAST"]' },
+    opts: {},
+    args: {},
+    log: createLog({ stdout: streams.stdout, stderr: streams.stderr }),
+  };
+  writeFile(path.join(ctx.repo.build, 'SYNBLAST.EXE'), 'program');
+  writeFile(path.join(ctx.repo.build, 'MIDITEST.EXE'), 'miditest');
+  fs.writeFileSync(
+    path.join(ctx.repo.build, 'build.json'),
+    JSON.stringify({ targets: ['SYNBLAST.EXE', 'MIDITEST.EXE'].map((name) => ({ name })) }),
+  );
+  for (const name of ['mirror-msdos', 'sb15-msdos', 'sbpro2-msdos']) makeMachine(name);
+  sender = await openSender(ctx, 'SYNBLAST');
+});
+
+afterEach(async () => {
+  await sender?.close();
+  for (const knob of KNOBS) delete process.env[knob];
+  await lab.cleanup();
+});
+
+const combo = (vm, boot) => enumerateEngineCombinations(ctx.repo, { vm, boot })[0];
+const run = (vm, boot, extra = {}) => runEngineCombination(ctx, combo(vm, boot), { set, timeoutMs: 20000, sender, ...FAST, ...extra });
+const hexOf = (messages) => messages.map((m) => m.toString('hex').toUpperCase());
+const sentHex = () => (fs.existsSync(midiLog) ? fs.readFileSync(midiLog, 'utf8').split('\n').filter(Boolean) : []);
+const runFolders = () => (fs.existsSync(lab.paths.runs) ? fs.readdirSync(lab.paths.runs) : []);
+
+describe('enumerateEngineCombinations', () => {
+  test('23 combinations: 14 play, and 9 refuse (OPL2, or no MPU-401)', () => {
+    const all = enumerateEngineCombinations(ctx.repo);
+    assert.equal(all.length, 23);
+    const count = (expect) => all.filter((c) => c.expect === expect).length;
+    assert.deepEqual([count('play'), count('refuse-opl2'), count('refuse-mpu')], [14, 6, 3]);
+  });
+
+  test('a machine gives its boots in order, on the MPU-401 route when it has one', () => {
+    assert.deepEqual(
+      enumerateEngineCombinations(ctx.repo, { vm: 'mirror-msdos' }).map((c) => `${c.boot}-${c.route}-${c.expect}`),
+      ['none-mpu-play', 'emm386-mpu-play', 'jemm-mpu-play'],
+    );
+    assert.deepEqual(
+      enumerateEngineCombinations(ctx.repo, { vm: 'sbpro2-msdos', boot: 'jemm' }).map((c) => `${c.route}-${c.expect}`),
+      ['sb-refuse-mpu'],
+    );
+  });
+
+  test('an empty selection is a usage error', () => {
+    assert.throws(() => enumerateEngineCombinations(ctx.repo, { vm: 'mirror-freedos', boot: 'emm386' }), UsageError);
+    assert.throws(() => enumerateEngineCombinations(ctx.repo, { vm: 'no-such-vm' }), UsageError);
+  });
+});
+
+describe('runEngineCombination', () => {
+  test('a good run passes, sends the set and then the tail, and removes its scratch folder', async () => {
+    const row = await run('mirror-msdos', 'none');
+    assert.equal(row.result, 'pass', row.problem ?? '');
+    assert.equal(row.stage, 'done');
+    assert.equal(row.ready.prog, 'SYNBLAST');
+    assert.equal(row.ready.boot, 'NONE');
+    assert.deepEqual(row.tail, { expected: set.tail.bytes.length, got: set.tail.bytes.length });
+    assert.ok(row.stats.events > 0);
+    assert.ok(row.events.length > 0);
+    assert.deepEqual(sentHex(), hexOf([...set.messages, ...set.tail.messages]));
+    assert.deepEqual(runFolders(), []);
+  });
+
+  test('the sensing-in-the-feed layout passes too', async () => {
+    const feedSet = engineSet({ sensing: 'feed' });
+    const row = await run('mirror-msdos', 'jemm', { set: feedSet });
+    assert.equal(row.result, 'pass', row.problem ?? '');
+    assert.equal(row.ready.v86, '1');
+    assert.deepEqual(sentHex(), hexOf([...feedSet.messages, ...feedSet.tail.messages]));
+  });
+
+  test("the run's D: holds the feed byte for byte and the batch file; the machine's own files are untouched", async () => {
+    const before = snapshotTree(lab.paths.vm('mirror-msdos').dir);
+    ctx.opts.keep = true;
+    const row = await run('mirror-msdos', 'emm386', { stamp: 'S1' });
+    assert.equal(row.result, 'pass', row.problem ?? '');
+
+    const d = readImage(fs.readFileSync(path.join(lab.paths.runs, 'S1-mirror-msdos-emm386-mpu', 'd.img')));
+    assert.ok(set.feed.includes(0x0a), 'the feed should hold a 0Ah, which CR LF conversion would break');
+    assert.deepEqual(d.readFile('ENV/FEED.BIN'), set.feed);
+    assert.equal(
+      d.readFile('ENV/RUN.BAT').toString('latin1'),
+      [
+        '@ECHO OFF',
+        'D:\\SYNBLAST\\SYNBLAST.EXE /CHECK /FEED=D:\\ENV\\FEED.BIN > D:\\SYNBLAST.OUT',
+        'IF ERRORLEVEL 1 ECHO SBEXIT ERROR>> D:\\SYNBLAST.OUT',
+        'D:\\LAB\\MIDITEST.EXE /CHECK /MPU /ATTACH=D:\\SYNBLAST.OUT',
+        '',
+      ].join('\r\n'),
+    );
+    assert.deepEqual(snapshotTree(lab.paths.vm('mirror-msdos').dir), before);
+  });
+
+  test('a card with an OPL2 is refused with its message, and only the tail is sent', async () => {
+    process.env.FAKE86BOX_DSP = '1.05';
+    const row = await run('sb15-msdos', 'none');
+    assert.equal(row.result, 'pass', row.problem ?? '');
+    assert.equal(row.expect, 'refuse-opl2');
+    assert.equal(row.stage, 'done');
+    assert.equal(row.ready.prog, undefined);
+    assert.deepEqual(sentHex(), hexOf(set.tail.messages));
+    assert.deepEqual(runFolders(), []);
+  });
+
+  test('a card with no MPU-401 is refused for that', async () => {
+    const row = await run('sbpro2-msdos', 'none');
+    assert.equal(row.result, 'pass', row.problem ?? '');
+    assert.equal(row.expect, 'refuse-mpu');
+    assert.deepEqual(sentHex(), hexOf(set.tail.messages));
+  });
+
+  test('a wrong steal in the log fails, naming the event and the expected and received sets', async () => {
+    process.env.FAKE86BOX_SCRIPT = 'badsteal';
+    const row = await run('mirror-msdos', 'none');
+    assert.equal(row.result, 'fail');
+    assert.match(row.problem, /event \d+: message \d+ .*expected \[.*CUT.*\], got \[/);
+    assert.equal(row.stage, 'reporting');
+  });
+
+  test('a key still on at the end fails, naming the counter', async () => {
+    process.env.FAKE86BOX_SCRIPT = 'stuck';
+    const row = await run('mirror-msdos', 'none');
+    assert.equal(row.result, 'fail');
+    assert.match(row.problem, /engine\.keyon: expected 0, got 1/);
+  });
+
+  test('a refusal on a card that should play fails with the refusal message', async () => {
+    process.env.FAKE86BOX_SCRIPT = 'refuse';
+    const row = await run('mirror-msdos', 'none');
+    assert.equal(row.result, 'fail');
+    assert.equal(row.stage, 'booting');
+    assert.match(row.problem, /SYNBLAST refused to start: .*needs an OPL3/);
+    assert.deepEqual(sentHex(), []);
+  });
+
+  test('a guest that never says READY times out in the booting stage', async () => {
+    process.env.FAKE86BOX_SCRIPT = 'hang';
+    const row = await run('mirror-msdos', 'none', { timeoutMs: 700 });
+    assert.equal(row.result, 'fail');
+    assert.equal(row.stage, 'booting');
+    assert.match(row.problem, /timed out after 0\.7 s while booting/);
+    assert.deepEqual(runFolders(), []);
+  });
+
+  test("a byte MIDITEST drops fails in the tail stage, and the engine's own report still passed", async () => {
+    process.env.FAKE86BOX_SCRIPT = 'tailfail';
+    const row = await run('mirror-msdos', 'none');
+    assert.equal(row.result, 'fail');
+    assert.equal(row.stage, 'tail');
+    assert.match(row.problem, /tail: got \d+ of \d+ bytes; first difference at byte 1/);
+    assert.equal(row.tail.got, set.tail.bytes.length - 1);
+  });
+
+  test('a wrong boot in SYNBLAST READY fails before anything is sent', async () => {
+    process.env.FAKE86BOX_SCRIPT = 'wrongboot';
+    const row = await run('mirror-msdos', 'jemm');
+    assert.equal(row.result, 'fail');
+    assert.match(row.problem, /READY boot=NONE, wanted JEMM; nothing was sent/);
+    assert.deepEqual(sentHex(), []);
+  });
+});
+
+describe('runEngineCheck', () => {
+  const tuning = { timeoutMs: 20000, ...FAST };
+
+  /** A repo with three profiles only: a playing machine, a refusing one and one that needs its first boot. */
+  function smallRepo() {
+    const profiles = path.join(lab.tmp, 'profiles');
+    for (const name of ['mirror-msdos', 'sb15-msdos', 'mirror-freedos']) {
+      fs.cpSync(path.join(ctx.repo.profiles, name), path.join(profiles, name), { recursive: true });
+    }
+    return { ...ctx.repo, profiles };
+  }
+
+  test('a machine that needs its first boot is not-ready while the others run; the report is written', async () => {
+    process.env.FAKE86BOX_DSP = '1.05';
+    makeMachine('mirror-freedos', { nvr: false });
+    const repo = smallRepo();
+    const checkCtx = { ...ctx, repo, args: {}, opts: { 'skip-build': true, boot: 'none' } };
+    await assert.rejects(runEngineCheck(checkCtx, tuning), (err) => {
+      assert.ok(err instanceof CliError);
+      assert.match(err.message, /1 of 3 combinations failed or were not ready/);
+      assert.deepEqual(
+        err.data.combinations.map((c) => [c.vm, c.expect, c.result]),
+        [
+          ['mirror-freedos', 'play', 'not-ready'],
+          ['mirror-msdos', 'play', 'pass'],
+          ['sb15-msdos', 'refuse-opl2', 'pass'],
+        ],
+      );
+      assert.match(err.data.combinations[0].problem, /^not ready: mirror-freedos still need a first boot/);
+      return true;
+    });
+    assert.deepEqual(sentHex(), hexOf([...set.messages, ...set.tail.messages, ...set.tail.messages]));
+
+    const [stamp] = fs.readdirSync(path.join(repo.build, 'enginecheck'));
+    const dir = path.join(repo.build, 'enginecheck', stamp);
+    assert.deepEqual(
+      fs.readdirSync(dir).sort(),
+      ['mirror-msdos-none.events.txt', 'mirror-msdos-none.log', 'report.json', 'sb15-msdos-none.log'],
+    );
+    assert.match(fs.readFileSync(path.join(dir, 'mirror-msdos-none.events.txt'), 'utf8'), /^ON /);
+    assert.match(fs.readFileSync(path.join(dir, 'mirror-msdos-none.log'), 'utf8'), /guest: SBLAB READY prog=SYNBLAST/);
+    assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'report.json'), 'utf8')).combinations.length, 3);
+    assert.deepEqual(runFolders(), []);
+  });
+
+  test('a failing combination fails the check; the others still run', async () => {
+    process.env.FAKE86BOX_SCRIPT = 'stuck@none';
+    const checkCtx = { ...ctx, args: { vm: 'mirror-msdos' }, opts: { 'skip-build': true, boot: undefined } };
+    await assert.rejects(runEngineCheck(checkCtx, tuning), (err) => {
+      assert.match(err.message, /1 of 3 combinations failed/);
+      assert.deepEqual(err.data.combinations.map((c) => [c.boot, c.result]), [['none', 'fail'], ['emm386', 'pass'], ['jemm', 'pass']]);
+      return true;
+    });
+  });
+
+  test('a build without SYNBLAST is refused with the way to build', async () => {
+    fs.rmSync(path.join(ctx.repo.build, 'SYNBLAST.EXE'));
+    const checkCtx = { ...ctx, args: { vm: 'mirror-msdos' }, opts: { 'skip-build': true } };
+    await assert.rejects(runEngineCheck(checkCtx, tuning), /build\/ lacks SYNBLAST\/SYNBLAST\.EXE/);
+  });
+});
+
+describe('synblast engine check', () => {
+  test('an empty selection is a usage error (exit 2), and the help lists the options', () => {
+    const empty = runSynblast(['engine', 'check', 'mirror-freedos', '--boot', 'emm386'], { env: lab.env });
+    assert.equal(empty.code, 2);
+    assert.match(empty.stderr, /no combination matches/);
+    const help = runSynblast(['engine', 'check', '--help'], { env: lab.env });
+    for (const option of ['--boot', '--port', '--timeout', '--skip-build', '--keep']) assert.match(help.stdout, new RegExp(option));
+  });
+});

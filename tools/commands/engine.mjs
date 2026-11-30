@@ -1,0 +1,41 @@
+import { UsageError } from '../lib/cli.mjs';
+import { renderEngineReport, runEngineCheck } from '../lib/enginecheck.mjs';
+
+async function checkVerb(ctx) {
+  const raw = ctx.opts.timeout;
+  let timeoutMs;
+  if (raw !== undefined) {
+    const seconds = Number(raw);
+    if (!Number.isFinite(seconds) || seconds <= 0) throw new UsageError(`--timeout must be a number of seconds above 0 (got '${raw}')`);
+    timeoutMs = seconds * 1000;
+  }
+  return runEngineCheck(ctx, { timeoutMs });
+}
+
+export default {
+  name: 'engine',
+  summary: "Check SYNBLAST's engine on the lab machines",
+  verbs: [
+    {
+      name: 'check',
+      summary: 'Run each machine and boot choice on a scratch copy with SYNBLAST in check mode and check what its engine did',
+      description:
+        "For each profile's boots: copies the machine to runs/, boots it with SYNBLAST in check mode and MIDITEST after it, replays the engine set's feed, plays its MIDI through the lab port, and compares SYNBLAST's reported voice events, controllers and screen with the reference model. A card with an OPL2 or no MPU-401 must be refused with a clear message. Never writes a machine's own files. Writes build/enginecheck/<stamp>/report.json, a log per combination and the decoded events; exits 1 if any combination fails or is not ready.",
+      args: [{ name: 'vm', required: false, description: 'Check only this machine' }],
+      options: [
+        { name: 'boot', type: 'string', valueName: 'BOOT', choices: ['none', 'emm386', 'jemm'], description: 'Check only this boot choice' },
+        { name: 'port', type: 'string', valueName: 'NAME', description: 'The lab port (default: $SYNBLAST_MIDI_PORT, then SYNBLAST)' },
+        { name: 'timeout', type: 'string', valueName: 'SECONDS', description: 'Time limit for each combination, boot included (default: 300)' },
+        { name: 'skip-build', type: 'boolean', description: 'Use the programs already in build/' },
+        { name: 'keep', type: 'boolean', description: 'Keep each run folder under runs/' },
+      ],
+      destructive: false,
+      examples: ['synblast engine check mirror-msdos', 'synblast engine check mirror-msdos --boot jemm --skip-build'],
+      run: checkVerb,
+      render: (data, log) => {
+        renderEngineReport(data, log);
+        log.ok(`${data.combinations.length} combinations passed`);
+      },
+    },
+  ],
+};

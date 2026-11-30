@@ -9,7 +9,7 @@ import { createLog } from '../lib/log.mjs';
 import { repoRoot } from '../lib/paths.mjs';
 import { captureStreams, makeTempDir, removeDir, runSynblast } from './helpers.mjs';
 
-const NOUN_NAMES = ['env', 'tool', 'media', 'build', 'vm', 'disk', 'midi', 'test', 'release', 'version', 'repo', 'site'];
+const NOUN_NAMES = ['env', 'tool', 'media', 'build', 'vm', 'disk', 'midi', 'engine', 'test', 'release', 'version', 'repo', 'site'];
 const ROOT_SYNOPSIS = 'Usage: synblast <noun> <verb> [args] [options]';
 const TEST_SYNOPSIS = 'Usage: synblast test <verb> [args] [options]';
 

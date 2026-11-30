@@ -35,6 +35,7 @@ export function linkPaths(id) {
 
 const HEX = /^(?:[0-9A-Fa-f]{2})*$/;
 const COUNTS = ['bytes', 'overrun', 'lost', 'errors', 'polled'];
+const CHAN_NUMBERS = ['ch', 'vol', 'expr', 'bend', 'sus'];
 
 function keyValues(text) {
   const out = {};
@@ -50,7 +51,9 @@ function keyValues(text) {
  * well-formed `SBLAB` line (the host ignores those). `fields`:
  * READY the `key=value` pairs as strings; COUNT `{ count }`; RESULT `{ bytes, overrun, lost,
  * errors, polled }` as numbers; DATA `{}`, with `hex`; FILE `{ name }`, with `hex`; END `{ crc }`
- * as an unsigned number; FAIL `{ reason }`.
+ * as an unsigned number; FAIL `{ reason }`; REFUSE `{ reason }`; ENGINE the `key=value` pairs, all
+ * digits, as numbers; CHAN `{ ch, vol, expr, pan, bend, sus }`, `pan` being L, C or R and `bend`
+ * possibly negative; SCREEN `{ text }`, the text possibly empty.
  */
 export function parseLine(text) {
   const line = String(text).replace(/[\r\n]+$/, '');
@@ -84,7 +87,22 @@ export function parseLine(text) {
       return match ? { kind, fields: { crc: Number.parseInt(match[1], 16) } } : null;
     }
     case 'FAIL':
+    case 'REFUSE':
       return { kind, fields: { reason: args } };
+    case 'ENGINE': {
+      const raw = keyValues(args);
+      const entries = Object.entries(raw);
+      if (entries.length === 0 || !entries.every(([, value]) => /^\d+$/.test(value))) return null;
+      return { kind, fields: Object.fromEntries(entries.map(([name, value]) => [name, Number(value)])) };
+    }
+    case 'CHAN': {
+      const raw = keyValues(args);
+      const numeric = CHAN_NUMBERS.every((name) => /^-?\d+$/.test(raw[name] ?? ''));
+      if (!numeric || !/^[LCR]$/.test(raw.pan ?? '')) return null;
+      return { kind, fields: { ...Object.fromEntries(CHAN_NUMBERS.map((name) => [name, Number(raw[name])])), pan: raw.pan } };
+    }
+    case 'SCREEN':
+      return { kind, fields: { text: args } };
     default:
       return null;
   }
@@ -94,13 +112,18 @@ export function parseLine(text) {
  * Turns a transcript (the guest's lines, in order) into the report it carries. A `RESULT` line
  * starts a fresh report. `bytes` joins the `DATA` lines and `files` the `FILE` lines by name;
  * `crcOk` is whether the `END` line's CRC-32 matches `bytes`; `complete` is whether both `RESULT`
- * and `END` arrived. `result` is null when `RESULT` never did.
+ * and `END` arrived. `result` is null when `RESULT` never did. `engine` (the last `ENGINE` line's
+ * fields, null until one arrives), `channels` (the `CHAN` lines) and `screen` (the `SCREEN` rows'
+ * text) restart with each `RESULT`.
  */
 export function decodeReport(lines) {
   let result = null;
   let crc = null;
   let data = [];
   let files = new Map();
+  let engine = null;
+  let channels = [];
+  let screen = [];
   for (const line of lines) {
     const entry = parseLine(line);
     if (!entry) continue;
@@ -109,6 +132,15 @@ export function decodeReport(lines) {
       crc = null;
       data = [];
       files = new Map();
+      engine = null;
+      channels = [];
+      screen = [];
+    } else if (entry.kind === 'ENGINE') {
+      engine = entry.fields;
+    } else if (entry.kind === 'CHAN') {
+      channels.push(entry.fields);
+    } else if (entry.kind === 'SCREEN') {
+      screen.push(entry.fields.text);
     } else if (entry.kind === 'DATA') {
       data.push(Buffer.from(entry.hex, 'hex'));
     } else if (entry.kind === 'FILE') {
@@ -122,6 +154,9 @@ export function decodeReport(lines) {
   const bytes = Buffer.concat(data);
   return {
     result,
+    engine,
+    channels,
+    screen,
     bytes,
     files: Object.fromEntries([...files].map(([name, parts]) => [name, Buffer.concat(parts)])),
     crcOk: crc !== null && crc32(bytes) === crc,

@@ -5,6 +5,7 @@
   "card": {
     "name": "Sound Blaster Vibra 16S",
     "blaster": "A220 I5 D1 H5 P330 T6",
+    "fm": "opl3",
     "routes": ["mpu", "sb"]
   },
   "boots": ["none", "jemm"],
