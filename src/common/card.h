@@ -1,5 +1,5 @@
-#ifndef MIDITEST_CARD_H
-#define MIDITEST_CARD_H
+#ifndef COMMON_CARD_H
+#define COMMON_CARD_H
 
 /* The fields of the BLASTER variable. `port` is P, 0 when the card has no MPU-401. */
 typedef struct {

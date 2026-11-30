@@ -118,7 +118,7 @@ describe('runCombination', () => {
     const batch = readImage(fs.readFileSync(path.join(folder, 'd.img'))).readFile('ENV/RUN.BAT').toString('latin1');
     assert.equal(
       batch,
-      '@ECHO OFF\r\nD:\\SYNBLAST\\SYNBLAST.EXE > D:\\SYNBLAST.OUT\r\nD:\\LAB\\MIDITEST.EXE /CHECK /SB /ATTACH=D:\\SYNBLAST.OUT\r\n',
+      '@ECHO OFF\r\nD:\\SYNBLAST\\SYNBLAST.EXE /? > D:\\SYNBLAST.OUT\r\nD:\\LAB\\MIDITEST.EXE /CHECK /SB /ATTACH=D:\\SYNBLAST.OUT\r\n',
     );
     assert.equal(fs.readFileSync(path.join(folder, 'nvr', 'machine.nvr'), 'utf8'), 'bios-mirror-msdos');
     assert.deepEqual(snapshotTree(lab.paths.vm('mirror-msdos').dir), before);

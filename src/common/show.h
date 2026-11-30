@@ -1,5 +1,5 @@
-#ifndef MIDITEST_SHOW_H
-#define MIDITEST_SHOW_H
+#ifndef COMMON_SHOW_H
+#define COMMON_SHOW_H
 
 #define HEADER_ROWS 4
 
@@ -17,6 +17,19 @@ void screen_line(const char *text);
 
 /* Rewrites the status line. */
 void screen_status(const char *text);
+
+/* Writes `text` on `row` from column 0, padded with spaces, never into the last column. */
+void screen_row(unsigned row, const char *text);
+
+/* Writes `text` at `row`, `col` with no padding, never into the last column. */
+void screen_span(unsigned row, unsigned col, const char *text);
+
+/* Reads `row` back into `out` (at most `max` - 1 characters) with trailing spaces dropped. */
+void screen_text(unsigned row, char *out, unsigned max);
+
+/* The screen size; known after screen_open. */
+unsigned screen_rows(void);
+unsigned screen_cols(void);
 
 /* Leaves the cursor below the last line, so the shell's prompt does not overwrite the status. */
 void screen_close(void);

@@ -109,9 +109,9 @@ function requireBuild(ctx, combos) {
   }
 }
 
-/** `ENV/RUN.BAT`: runs the program, then MIDITEST in check mode on the combination's route. */
+/** `ENV/RUN.BAT`: runs the program's `/?` banner, then MIDITEST in check mode on the combination's route. */
 function runBatch(route) {
-  const text = ['@ECHO OFF', 'D:\\SYNBLAST\\SYNBLAST.EXE > D:\\SYNBLAST.OUT', `D:\\LAB\\MIDITEST.EXE /CHECK /${route.toUpperCase()} /ATTACH=D:\\SYNBLAST.OUT`, ''].join('\n');
+  const text = ['@ECHO OFF', 'D:\\SYNBLAST\\SYNBLAST.EXE /? > D:\\SYNBLAST.OUT', `D:\\LAB\\MIDITEST.EXE /CHECK /${route.toUpperCase()} /ATTACH=D:\\SYNBLAST.OUT`, ''].join('\n');
   const bytes = toCrlf(Buffer.from(text, 'latin1'));
   return { path: 'ENV/RUN.BAT', bytes, size: bytes.length };
 }

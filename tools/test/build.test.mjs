@@ -191,6 +191,53 @@ describe('build run and build clean', () => {
     removeDir(noC);
   });
 
+  /** Adds `src/<folder>` holding `files` to a makeRepo repo. */
+  const addFolder = (root, folder, files) => {
+    fs.mkdirSync(path.join(root, 'src', folder), { recursive: true });
+    for (const file of files) fs.writeFileSync(path.join(root, 'src', folder, file), '/* source */\n');
+  };
+
+  test('shared folders add their sorted sources after the target\'s own, in the order listed', () => {
+    const root = makeRepo({ target: { ...TARGET, shared: ['zeta', 'common'] } });
+    addFolder(root, 'common', ['show.c', 'card.c', 'card.h']);
+    addFolder(root, 'zeta', ['zz.c']);
+    const { log, result } = run(root);
+    assert.equal(result.code, 0, result.stderr);
+    const [call] = readCalls(log);
+    const sources = call.args.filter((a) => a.endsWith('.c')).map((a) => a.split(path.sep).slice(-2).join('/'));
+    assert.deepEqual(sources, ['synblast/main.c', 'synblast/video.c', 'zeta/zz.c', 'common/card.c', 'common/show.c']);
+    assert.deepEqual(
+      call.args.filter((a) => a.startsWith('-i=')),
+      ['-i=gen'],
+      'a shared folder is never added to the include path',
+    );
+    removeDir(root);
+  });
+
+  test('a bad shared list, a missing or empty shared folder and a clashing base name fail before the compiler runs', () => {
+    const cases = [
+      [{ shared: [] }, /shared must be a non-empty array/],
+      [{ shared: 'common' }, /shared must be a non-empty array/],
+      [{ shared: ['common', 'common'] }, /shared must not repeat a folder/],
+      [{ shared: ['../common'] }, /shared entry '\.\.\/common' must be a folder inside src/],
+      [{ shared: [path.resolve('common')] }, /shared entry .* must be a folder inside src/],
+      [{ shared: [''] }, /shared entry '' must be a folder inside src/],
+      [{ shared: ['synblast'] }, /shared entry 'synblast' must not be the target's own source/],
+      [{ shared: ['nowhere'] }, /SYNBLAST\.EXE: source folder .*nowhere.* does not exist/],
+      [{ shared: ['common'], files: [] }, /SYNBLAST\.EXE: .*common.* has no \.c files/],
+      [{ shared: ['common'], files: ['MAIN.C'] }, /SYNBLAST\.EXE: MAIN\.C is in both src\/synblast and src\/common/],
+    ];
+    for (const [{ shared, files = ['card.c'] }, message] of cases) {
+      const root = makeRepo({ target: { ...TARGET, shared } });
+      addFolder(root, 'common', files);
+      const { log, result } = run(root);
+      assert.equal(result.code, 1, JSON.stringify(shared));
+      assert.match(result.stderr, message, JSON.stringify(shared));
+      assert.deepEqual(readCalls(log), [], JSON.stringify(shared));
+      removeDir(root);
+    }
+  });
+
   test("a wcl failure carries wcl's message and removes build.json; its stderr on success is logged as warnings", () => {
     const root = makeRepo();
     const warned = run(root, ['build', 'run'], { env: { FAKE_WCL_WARN: 'main.c(3): Warning! W202: unused' } });

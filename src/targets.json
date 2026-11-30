@@ -3,11 +3,13 @@
     {
       "name": "SYNBLAST.EXE",
       "source": "synblast",
+      "shared": ["common"],
       "format": "exe"
     },
     {
       "name": "MIDITEST.EXE",
       "source": "miditest",
+      "shared": ["common"],
       "format": "exe"
     }
   ]

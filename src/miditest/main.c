@@ -10,13 +10,13 @@
 #include <stdlib.h>
 #include <string.h>
 #include "version.h"
-#include "card.h"
-#include "clock.h"
-#include "crc32.h"
-#include "isr.h"
-#include "link.h"
-#include "parse.h"
-#include "show.h"
+#include "../common/card.h"
+#include "../common/clock.h"
+#include "../common/crc32.h"
+#include "../common/isr.h"
+#include "../common/link.h"
+#include "../common/parse.h"
+#include "../common/show.h"
 
 #define REC_SIZE      60000u
 #define SHOW_BACKLOG  300u
