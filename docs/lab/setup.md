@@ -38,8 +38,8 @@ synblast build run                # compiles build/SYNBLAST.EXE
 
 ## 3. The home folder
 
-The environment lives outside the repo, in `~/.synblast`: the fetched tools and the download cache.
-Nothing in it is ever committed.
+The environment lives outside the repo, in `~/.synblast`: the fetched tools and the download cache,
+and the lab (floppies, master disk, machines). Nothing in it is ever committed.
 
 | Override | Effect |
 |---|---|
@@ -67,8 +67,9 @@ run before a PR.
 ## 5. Run it on emulated DOS machines (optional)
 
 To hear the program rather than only build it, the lab runs `SYNBLAST.EXE` on eight 86Box machines and
-checks the MIDI that reaches them. Start at [the 86Box lab](86box-lab.md): one-time setup is
-`synblast env setup`, and it needs ReBeep's MS-DOS disk and, for MIDI, Windows with loopMIDI.
+checks the MIDI that reaches them. Start at [setting up the lab](86box-setup.md), which needs your own
+MS-DOS 6.22 floppy images (the FreeDOS machine needs none) and, for MIDI, Windows with loopMIDI;
+[the 86Box lab](86box-lab.md) describes the machines.
 
 ## Verified on
 

@@ -46,7 +46,9 @@ The environment lives **outside the repo**, in `~/.synblast` (override with `SYN
 | Task | Command |
 |---|---|
 | Check the host and the fetched tools | `synblast env check` |
-| Set up the lab once, or clean it ([lab](docs/lab/86box-lab.md)) | `synblast env setup` · `synblast env clean` (both take `--preview`) |
+| Make the lab's master disk from your MS-DOS install, and the machines ([setup](docs/lab/86box-setup.md)) | `synblast env setup` (`--force`) · `synblast env clean` (`--all`; both take `--preview`) |
+| Import your three MS-DOS 6.22 floppies | `synblast media add msdos622 <folder>` |
+| Install MS-DOS on the rig copy | `synblast vm run mirror-msdos --install` |
 | The eight machines: list, create, run, snapshot, reset | `synblast vm <list\|show\|create\|run\|snapshot\|reset>` (`vm run --midi`) |
 | Each machine's D: disk: rebuild, show, copy off, copy on | `synblast disk <deploy\|show\|fetch\|add>` |
 | The PC's MIDI ports, a test set by hand, the automated check | `synblast midi <list\|run\|check>` ([a full check is slow](docs/lab/86box-lab.md#the-automated-check)) |
