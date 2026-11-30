@@ -7,15 +7,15 @@
 | Path | Role |
 |---|---|
 | `manifest.json` | Every pinned tool: version, per-OS asset URL, SHA-256 and where the hash came from |
-| `profiles/<name>/` | One 86Box machine: `profile.json` and its `86box.cfg.tmpl` |
+| `profiles/<name>/` | One 86Box machine: `profile.json` (its `card`: `fm` `opl2` or `opl3`, `routes` `mpu` and/or `sb`, and its `boots`) and its `86box.cfg.tmpl` |
 | `dos/` | DOS boot files: `msdos622/` (`CONFIG.SYS`, `AUTOEXEC.BAT` for C:), `freedos/` (`FDCONFIG.SYS`, `FDAUTO.BAT`, put on the scripted FreeDOS C:) and `common/` (`BOOT.BAT` and `README.TXT` for D:) |
 
 ## Rules
 
 - Every download is pinned in `manifest.json`.
-- **Pinning a tool:** download it once, hash it with SHA-256, cross-check the publisher's sums when
-  they exist (`"sha256Source": "publisher"`), otherwise record our own (`"pinned"`). Commit the
-  manifest.
+- **Pinning a tool:** download it once, hash it with SHA-256, cross-check the publisher's sums when they
+  exist (`"sha256Source": "publisher"`), else record our own (`"pinned"`), and commit the manifest.
+- **`card.fm` and `card.routes`** set what `engine check` expects: [the engine check](../docs/lab/86box-lab.md#the-engine-check).
 
 ## Pitfalls
 

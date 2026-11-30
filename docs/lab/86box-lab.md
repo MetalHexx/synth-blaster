@@ -24,7 +24,7 @@ Windows only.
 ├─ seed/                     the master disk (c.img) made from your install, and its BIOS settings (nvr/)
 ├─ vms/<vm>/                 86box.cfg, c.img, d.img, nvr/
 ├─ baselines/<vm>/           c.img and nvr/ saved by vm snapshot
-└─ runs/                     scratch copies made by midi check
+└─ runs/                     scratch copies made by midi check and engine check
 ```
 
 ## The eight machines
@@ -141,7 +141,7 @@ synblast midi check [vm] [--boot none|emm386|jemm] [--route mpu|sb] [--skip-buil
 For each machine, boot choice and route (37 combinations), it:
 
 1. Copies the machine to `runs/` and boots that copy, never the machine's own files.
-2. Runs `SYNBLAST.EXE`, then `MIDITEST /CHECK` on the route, through `D:\ENV\RUN.BAT`.
+2. Runs `SYNBLAST /?` (its banner, into `SYNBLAST.OUT`), then `MIDITEST /CHECK` on the route, through `D:\ENV\RUN.BAT`.
 3. Waits for MIDITEST to say READY, then sends the test set through the lab port: short messages on
    three channels, a short and a 1,024-byte SysEx, and a nonstop note burst (4 s of cable time by default).
 4. Compares what MIDITEST reports with what was sent, byte for byte and in order.
@@ -162,17 +162,34 @@ about 17 minutes (about 25 s per combination); one that never sees READY waits t
 synblast engine check [vm] [--boot none|emm386|jemm] [--skip-build] [--keep] [--timeout <s>] [--port <name>]
 ```
 
-For each machine and boot choice (23 combinations), it copies the machine to `runs/`, then runs
-`SYNBLAST.EXE /CHECK` and `MIDITEST /CHECK` after it through `D:\ENV\RUN.BAT`. A card with an OPL3 and an
-MPU-401 must play the engine test set: SYNBLAST replays `D:\ENV\FEED.BIN`, the host sends the cable set
-through the lab port, and SYNBLAST's voice events, controllers and screen are compared with the
-reference model. A card with an OPL2 or no MPU-401 must be refused with a clear message. MIDITEST then
-receives a short tail, which must arrive byte for byte. `/CHECK` and `/FEED=<file>` are SYNBLAST's lab-only
-options: they are not in `/?`, `/CHECK` ignores Esc, and the report carries the status screen's rows.
+For each machine and boot choice (23 combinations), it copies the machine to `runs/`, then boots it with
+`SYNBLAST.EXE /CHECK` and runs `MIDITEST /CHECK` after it through `D:\ENV\RUN.BAT`. Each combination uses
+the card's MPU-401 route, or its first route when it has none, and what SYNBLAST must do follows the card:
 
-A machine that still needs its first boot is `not-ready`, not run, and counts as a failure (`midi check`
-does the same). The report is `build/enginecheck/<stamp>/report.json`, with a log and the decoded events
-per combination. The default limit is 300 s per combination.
+| Card | Combinations | SYNBLAST must |
+|---|---|---|
+| OPL3 with an MPU-401: the Vibra 16S machines (`mirror-msdos`, `mirror-freedos`, `ega-msdos`, `hercules-msdos`, `slow-386sx`) | 14 | play the engine test set |
+| OPL2 (`sb15-msdos`, `sb20-msdos`) | 6 | refuse, with a reason that says it needs an OPL3 |
+| OPL3 with no MPU-401 (`sbpro2-msdos`) | 3 | refuse, with a reason that says it needs an MPU-401 |
+
+To play, SYNBLAST replays the feed, `D:\ENV\FEED.BIN`, and reports READY. The host then sends the cable set
+through the lab port: notes on all 16 channels, voice stealing, sustain, controllers, a SysEx and active
+sensing. SYNBLAST reports its voice events, controllers and screen over COM1, and they must match the
+reference model. Once SYNBLAST quits, MIDITEST receives a short tail, which must arrive byte for byte. On the
+MPU route MIDITEST may not poll: its bytes must come by interrupt. A refusal passes when SYNBLAST sends
+`REFUSE` with the expected reason, `SYNBLAST.OUT` holds that reason, and the tail arrives the same way.
+`/CHECK` and `/FEED=<file>` are SYNBLAST's lab-only options: they are not in `/?`, and `/CHECK` ignores Esc.
+
+The feed carries what the lab cable cannot send: running status, real-time bytes inside a message, malformed
+fragments and a 4,096-byte SysEx. The cable sends whole messages (`midiOutShortMsg` in `winmidi.ps1`), and its
+SysEx is limited as in [accepted limits](#accepted-limits).
+
+A full run takes about 11 minutes on the lab host (about 36 s per combination). A machine that still
+needs its first boot is `not-ready`: it is not run, counts as a failure, and the check exits 1. A combination
+that never sees READY waits the whole `--timeout` (300 s by default).
+
+The report is `build/enginecheck/<stamp>/report.json`, with a `.log` per combination and an `.events.txt` of the
+decoded events when a report came. `--keep` keeps each run folder under `runs/`.
 
 ## Snapshot, reset and clean
 
@@ -205,7 +222,7 @@ Known and accepted; the detail is in [env/AGENTS.md](../../env/AGENTS.md#pitfall
 
 ## `SYNBLAST.EXE` on all eight machines
 
-The check runs `SYNBLAST.EXE` before MIDITEST in every combination and fails one whose output does not
+The check runs `SYNBLAST /?` before MIDITEST in every combination and fails one whose output does not
 start with the SYNTH-BLASTER banner, so it is proved to run on every machine, card and boot choice.
 
 ## Troubleshooting
@@ -215,6 +232,7 @@ start with the SYNTH-BLASTER banner, so it is proved to run on every machine, ca
 | "CMOS checksum error" at boot | Press F1, then `vm snapshot` after the first good boot |
 | A machine has empty BIOS settings (`env setup` names it as needing a first boot) | Do its first boot and snapshot it: [first boots](86box-setup.md#7-first-boots) |
 | `midi check` never sees READY on a machine that has had no first boot | The machine is not ready: [first boots](86box-setup.md#7-first-boots) |
+| `not-ready` in an `engine check` or `midi check` report | The machine has had no first boot: [first boots](86box-setup.md#7-first-boots). The check does not run it and counts it as a failure |
 | No MIDI reaches the machine | Check that loopMIDI is running with a port named `SYNBLAST`, then that `midi list` shows its INDEX and `vm run` printed the same one. If the named port is missing 86Box quietly uses input 0, so `vm run` warns and starts with none instead |
 | An 86Box dialog opens at start | A config key is wrong: the templates must never carry `uuid` or `cpu_override` |
 | `... is running` | Close that machine's 86Box window, then retry |

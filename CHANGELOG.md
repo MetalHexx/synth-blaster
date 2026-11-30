@@ -4,6 +4,11 @@ Changes to SYNTH-BLASTER that players notice, in [Keep a Changelog](https://keep
 
 ## [Unreleased]
 
+### Added
+
+- **The program now plays** an OPL3 Sound Blaster's FM chip from MIDI on its MPU-401, with 16 built-in test sounds
+  ([getting started](https://github.com/MetalHexx/synth-blaster/blob/main/docs/guide/getting-started.md#what-you-need)).
+
 ### Changed
 
 - **SYNTH-BLASTER now names its hardware:** an OPL2 or OPL3 Sound Blaster with MIDI input
