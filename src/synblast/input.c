@@ -1,6 +1,8 @@
 #include "input.h"
+#include "../common/clock.h"
 #include "../common/isr.h"
 #include "../common/parse.h"
+#include "engine.h"
 
 static unsigned long cable_bytes;
 static unsigned long feed_bytes;
@@ -12,8 +14,12 @@ void input_bytes(const unsigned char *bytes, unsigned n, int cable)
 
     if (cable) cable_bytes += n;
     else feed_bytes += n;
+    engine_bytes_seen(clock_now());
     for (i = 0; i < n; i++) {
-        if (parse_feed(bytes[i])) messages++;
+        if (parse_feed(bytes[i])) {
+            messages++;
+            engine_message(parse_message());
+        }
     }
 }
 
@@ -23,6 +29,7 @@ void input_service(void)
     unsigned n;
 
     while ((n = ring_take(chunk, sizeof chunk)) != 0) input_bytes(chunk, n, 1);
+    engine_poll(clock_now());
 }
 
 unsigned long input_cable_bytes(void)

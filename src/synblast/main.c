@@ -11,6 +11,7 @@
 #include "../common/isr.h"
 #include "../common/parse.h"
 #include "../common/show.h"
+#include "engine.h"
 #include "fm.h"
 #include "input.h"
 
@@ -29,6 +30,7 @@ static void cleanup(void)
 {
     isr_mute();
     if (fm_on) {
+        engine_silence();
         fm_shutdown();
         fm_on = 0;
     }
@@ -145,6 +147,7 @@ int main(int argc, char **argv)
     }
     mpu_on = 1;
     fm_init();
+    engine_init();
     fm_on = 1;
     screen_open();
     screen_on = 1;
