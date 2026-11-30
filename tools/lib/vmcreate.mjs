@@ -5,12 +5,11 @@ import { CliError } from './cli.mjs';
 import { deployDisk } from './delivery.mjs';
 import { buildFreedosC } from './freedos.mjs';
 import { copyAtomic, formatBytes, replaceDir, writeAtomic } from './fsx.mjs';
+import { FIRST_BOOT_DOC, hasMasterDisk, needsFirstBoot, nextStep } from './labstate.mjs';
 import { requireRoms } from './launch.mjs';
 import { resolveTool } from './manifest.mjs';
 import { loadProfile } from './profiles.mjs';
 import { assertNotRunning } from './proc.mjs';
-
-const SETUP_HINT = 'synblast env setup';
 
 /**
  * `buildFreedosC`, or the one exported by the module `SYNBLAST_FREEDOS_BUILDER` names (so tests
@@ -24,24 +23,24 @@ async function loadFreedosBuilder(ctx) {
   return mod.buildFreedosC;
 }
 
-/** The seed's BIOS settings folder for this machine; throws with the setup hint when the seed lacks it. */
-function seedNvr(ctx, profile) {
-  const nvr = ctx.paths.seed.nvr(profile.nvrFrom);
-  if (!fs.existsSync(nvr)) {
-    throw new CliError(`the seed has no BIOS settings for ${profile.nvrFrom}`, { hint: SETUP_HINT });
+/**
+ * Throws unless a machine can be created: one whose C: comes from the master disk needs the master
+ * disk to exist. A machine that builds its own C: needs none.
+ */
+export function requireMasterDisk(ctx, profile) {
+  if (profile.c.route === 'seed' && !hasMasterDisk(ctx)) {
+    throw new CliError(`there is no master disk yet, so ${profile.name} cannot be created`, { hint: nextStep(ctx) });
   }
-  return nvr;
 }
 
 /**
- * Produces C: for a machine and its fresh BIOS settings: returns `{ nvr, produce }`, where
- * `produce` writes `c.img`. Everything that can fail (seed, builder) is settled here, before any
- * file of the machine is touched.
+ * Produces C: for a machine: returns `{ nvr, produce, warnings }`, where `nvr` is the master disk's
+ * BIOS settings for the machine (a missing folder gives it empty ones) and `produce` writes `c.img`.
+ * Everything that can fail (the builder) is settled here, before any file of the machine is touched.
  */
 async function sourceC(ctx, profile, vm) {
-  const nvr = seedNvr(ctx, profile);
+  const nvr = ctx.paths.seed.nvr(profile.nvrFrom);
   if (profile.c.route === 'seed') {
-    if (!fs.existsSync(ctx.paths.seed.cImg)) throw new CliError('there is no seed disk', { hint: SETUP_HINT });
     return { nvr, produce: () => copyAtomic(ctx.paths.seed.cImg, vm.cImg), warnings: [] };
   }
   if (profile.c.builder !== 'freedos') throw new CliError(`unknown C: builder '${profile.c.builder}'`);
@@ -56,14 +55,17 @@ async function sourceC(ctx, profile, vm) {
 }
 
 /**
- * Creates a machine: C: from the seed (or the builder), the BIOS settings the profile takes from
- * the seed, `floppy/`, and D:. An existing `c.img` is kept (and its `nvr/`) unless `force`; the
- * caller confirms a forced replacement. Returns `{ vm, c, warnings, deploy }` where `c` is
- * `created` or `kept`.
+ * Creates a machine: C: from the master disk (or the builder), the BIOS settings the profile takes
+ * from the master disk (empty when it has none), `floppy/`, and D:. A machine whose C: comes from the
+ * master disk is refused until there is one, whether or not its C: would be written. An existing
+ * `c.img` is kept (and its `nvr/`) unless `force`; the caller confirms a forced replacement. Returns
+ * `{ vm, c, warnings, deploy, firstBoot }` where `c` is `created` or `kept` and `firstBoot` says the
+ * machine still has no BIOS settings and needs a first boot by hand.
  */
 export async function createVm(ctx, name, { force = false } = {}) {
   const profile = loadProfile(ctx.repo, name);
   const vm = ctx.paths.vm(name);
+  requireMasterDisk(ctx, profile);
   for (const tool of profile.tools) resolveTool(ctx, tool);
   requireRoms(ctx, profile);
   assertNotRunning(vm, name);
@@ -87,5 +89,7 @@ export async function createVm(ctx, name, { force = false } = {}) {
   const deploy = deployDisk(ctx, name);
   for (const warning of deploy.warnings) ctx.log.warn(warning);
   ctx.log.ok(`deployed D: (${deploy.files} files, ${formatBytes(deploy.bytesUsed)})`);
-  return { vm: name, c: source ? 'created' : 'kept', warnings: [...warnings, ...deploy.warnings], deploy };
+  const firstBoot = needsFirstBoot(ctx, name);
+  if (firstBoot) ctx.log.info(`${name} needs a first boot by hand to save its BIOS settings: see ${FIRST_BOOT_DOC}`);
+  return { vm: name, c: source ? 'created' : 'kept', warnings: [...warnings, ...deploy.warnings], deploy, firstBoot };
 }

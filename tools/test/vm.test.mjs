@@ -4,6 +4,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, test } from 'node:test';
 import { sha256File } from '../lib/download.mjs';
 import { readImage } from '../lib/fat.mjs';
+import { DISK_NAMES, FLOPPY_BYTES } from '../lib/media.mjs';
 import { runSynblast } from './helpers.mjs';
 import { alive, seedEnv, snapshotTree, waitFor, writeFile } from './vmenv.mjs';
 
@@ -90,19 +91,62 @@ describe('vm create', () => {
     assert.equal(fs.readFileSync(nvrFile('slow-386sx'), 'utf8'), 'seed-bios-slow-386sx');
   });
 
-  test('with no seed it refuses and creates nothing, naming env setup', () => {
-    fs.rmSync(s.paths.seed.cImg);
-    const result = s.json('vm', 'create', 'mirror-msdos');
-    assert.equal(result.code, 1);
-    assert.equal(result.envelope.error.hint, 'synblast env setup');
-    assert.equal(fs.existsSync(vmPaths('mirror-msdos').dir), false);
+  describe('with no master disk', () => {
+    beforeEach(() => fs.rmSync(s.paths.seed.dir, { recursive: true }));
+    const FLOPPIES = 'synblast media add msdos622 <folder>';
 
-    fs.writeFileSync(s.paths.seed.cImg, 'x');
+    test('an MS-DOS machine is refused, creating nothing, with the next command', () => {
+      const result = s.json('vm', 'create', 'sb15-msdos');
+      assert.equal(result.code, 1);
+      assert.match(result.envelope.error.message, /no master disk/);
+      assert.equal(result.envelope.error.hint, FLOPPIES);
+      assert.equal(fs.existsSync(s.paths.vms), false);
+      assert.equal(s.synblast('vm', 'create', 'sb15-msdos', '--preview').code, 1, 'a preview refuses too');
+
+      for (const name of DISK_NAMES) writeFile(path.join(s.paths.media.msdos622, name), Buffer.alloc(FLOPPY_BYTES));
+      assert.equal(s.json('vm', 'create', 'sb15-msdos').envelope.error.hint, 'synblast vm run mirror-msdos --install');
+    });
+
+    test('so is an existing rig copy, which is left as it is', () => {
+      writeFile(vmPaths('mirror-msdos').cImg, 'installed by hand');
+      const before = snapshotTree(s.home);
+      for (const args of [[], ['--force', '--yes'], ['--preview']]) {
+        const result = s.synblast('vm', 'create', 'mirror-msdos', ...args);
+        assert.equal(result.code, 1, args.join(' '));
+        assert.match(result.stderr, /no master disk/);
+      }
+      assert.deepEqual(snapshotTree(s.home), before);
+    });
+
+    test('mirror-freedos builds its own C: and is created, with empty BIOS settings and a first boot to do', () => {
+      const builder = path.join(s.tmp, 'builder.mjs');
+      fs.writeFileSync(builder, 'export async function buildFreedosC() { return { image: Buffer.from("built"), warnings: [] }; }\n');
+      s.env.SYNBLAST_FREEDOS_BUILDER = builder;
+      const result = s.json('vm', 'create', 'mirror-freedos');
+      assert.equal(result.code, 0, result.stderr);
+      assert.equal(result.envelope.data.firstBoot, true);
+      assert.match(result.stderr, /needs a first boot by hand/);
+      assert.equal(fs.readFileSync(vmPaths('mirror-freedos').cImg, 'utf8'), 'built');
+      assert.deepEqual(fs.readdirSync(vmPaths('mirror-freedos').nvr), []);
+      assert.ok(fs.existsSync(vmPaths('mirror-freedos').dImg));
+    });
+  });
+
+  test('a master disk with no BIOS settings for the machine gives it empty ones, says so, and a preview says so first', () => {
     fs.rmSync(s.paths.seed.nvr('mirror-msdos'), { recursive: true });
-    const noNvr = s.json('vm', 'create', 'mirror-msdos');
-    assert.equal(noNvr.code, 1);
-    assert.match(noNvr.envelope.error.message, /no BIOS settings for mirror-msdos/);
-    assert.equal(fs.existsSync(vmPaths('mirror-msdos').dir), false);
+    const preview = s.synblast('vm', 'create', 'sb15-msdos', '--preview');
+    assert.equal(preview.code, 0, preview.stderr);
+    assert.match(preview.stdout, /BIOS settings would be empty/);
+    assert.equal(fs.existsSync(vmPaths('sb15-msdos').dir), false);
+
+    const result = s.json('vm', 'create', 'sb15-msdos');
+    assert.equal(result.code, 0, result.stderr);
+    assert.equal(result.envelope.data.firstBoot, true);
+    assert.match(result.stderr, /needs a first boot by hand/);
+    assert.deepEqual(fs.readdirSync(vmPaths('sb15-msdos').nvr), []);
+
+    create('slow-386sx');
+    assert.equal(s.json('vm', 'create', 'slow-386sx').envelope.data.firstBoot, false, 'a machine with BIOS settings needs none');
   });
 
   test('creating again keeps c.img and nvr/; --force needs --yes, then replaces both', () => {
@@ -373,6 +417,38 @@ describe('vm snapshot and reset', () => {
     assert.equal(fs.readFileSync(nvrFile('slow-386sx'), 'utf8'), 'seed-bios-slow-386sx', 'the BIOS settings survive the rebuild');
     assert.deepEqual(fs.readdirSync(vm.nvr), ['machine.nvr']);
     assert.deepEqual(fs.readdirSync(vm.floppy), []);
+  });
+
+  test('reset with no baseline says when the master disk has no BIOS settings, and leaves the machine with empty ones', () => {
+    create('slow-386sx');
+    fs.rmSync(s.paths.seed.nvr('slow-386sx'), { recursive: true });
+    const preview = s.synblast('vm', 'reset', 'slow-386sx', '--preview');
+    assert.equal(preview.code, 0, preview.stderr);
+    assert.match(preview.stdout, /empty BIOS settings/);
+    assert.match(preview.stdout, /first boot/);
+
+    const reset = s.synblast('vm', 'reset', 'slow-386sx', '--yes');
+    assert.equal(reset.code, 0, reset.stderr);
+    assert.deepEqual(fs.readdirSync(vmPaths('slow-386sx').nvr), []);
+
+    create('sb20-msdos');
+    const withSettings = s.synblast('vm', 'reset', 'sb20-msdos', '--preview');
+    assert.match(withSettings.stdout, /master disk's BIOS settings/);
+  });
+
+  test('reset with no baseline and no master disk refuses an MS-DOS machine and leaves its C: alone', () => {
+    create();
+    markC('mirror-msdos', 9);
+    fs.rmSync(s.paths.seed.dir, { recursive: true });
+    const after = snapshotTree(s.home);
+    for (const args of [['--yes'], ['--preview']]) {
+      const result = s.json('vm', 'reset', 'mirror-msdos', ...args);
+      assert.equal(result.code, 1, args.join(' '));
+      assert.match(result.envelope.error.message, /no master disk/);
+      assert.equal(result.envelope.error.hint, 'synblast media add msdos622 <folder>');
+    }
+    assert.deepEqual(snapshotTree(s.home), after);
+    assert.equal(fs.readFileSync(vmPaths('mirror-msdos').cImg)[4096], 9);
   });
 
   test('reset refuses a baseline whose c.img no longer matches its meta, and a preview changes nothing', async () => {

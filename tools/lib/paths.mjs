@@ -48,7 +48,8 @@ export function resolveHome({ home, env = process.env, cwd = process.cwd() } = {
  *   build server that deletes them cannot strand the lab. `env clean` must never delete it.
  * - `box86`, `globalCfg`: the 86Box working folder and its global config.
  * - `media`: the imported install floppies (`msdos622`, a folder of `DISK1.IMA` to `DISK3.IMA`). `env clean --all` deletes it.
- * - `seed`: the lab's own saved MS-DOS disk (`cImg`) and BIOS settings (`nvr(from)`), with `meta`.
+ * - `seed`: the master disk (`cImg`, made by `env setup` from the MS-DOS install on mirror-msdos) and the
+ *   BIOS settings saved with it (`nvr(from)`; a machine whose folder is missing starts with empty settings), with `meta`.
  * - `vm(name)`: one lab machine; `baseline(name)`: a saved clean state of a machine.
  * - `run(id)`: a scratch folder for one MIDI check.
  */

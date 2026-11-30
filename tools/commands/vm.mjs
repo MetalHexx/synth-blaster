@@ -6,11 +6,12 @@ import { sha256File } from '../lib/download.mjs';
 import { copyAtomic, emptyDir, formatBytes, replaceDir, writeAtomic } from '../lib/fsx.mjs';
 import { launch86Box, requireRoms } from '../lib/launch.mjs';
 import { manifestFor, resolveTool } from '../lib/manifest.mjs';
+import { holdsFile } from '../lib/labstate.mjs';
 import { DISK_NAMES, importedFloppies, INSTALL_VM } from '../lib/media.mjs';
 import { inputIndex, labPortName, listPorts, midiSupported } from '../lib/midi.mjs';
 import { listProfiles, loadProfile } from '../lib/profiles.mjs';
 import { assertNotRunning, isRunning } from '../lib/proc.mjs';
-import { createVm } from '../lib/vmcreate.mjs';
+import { createVm, requireMasterDisk } from '../lib/vmcreate.mjs';
 
 const vmArg = { name: 'vm', required: true, description: 'Machine name' };
 
@@ -99,21 +100,28 @@ async function checkBaselineImage(baseline, meta, name) {
   }
 }
 
-/** `create` as a verb: a forced replacement of an existing C: is previewed and confirmed. */
+/**
+ * `create` as a verb: refused while a machine that needs the master disk has none; a forced
+ * replacement of an existing C: is previewed and confirmed.
+ */
 async function createVerb(ctx) {
   const name = ctx.args.vm;
   const profile = loadProfile(ctx.repo, name);
+  requireMasterDisk(ctx, profile);
   const vm = ctx.paths.vm(name);
   assertNotRunning(vm, name, { readonly: ctx.preview });
   const exists = fs.existsSync(vm.cImg);
   const replacing = Boolean(ctx.opts.force) && exists;
   if (ctx.preview) {
+    const empty = !holdsFile(ctx.paths.seed.nvr(profile.nvrFrom))
+      ? `; its BIOS settings would be empty (the master disk has none for ${profile.nvrFrom}), so it would need a first boot by hand`
+      : '';
     ctx.log.info(
       replacing
-        ? `would replace ${vm.cImg} and ${vm.nvr} with a fresh ${profile.c.route} C: and BIOS settings, and rebuild D:`
+        ? `would replace ${vm.cImg} and ${vm.nvr} with a fresh ${profile.c.route} C: and BIOS settings, and rebuild D:${empty}`
         : exists
           ? `would keep ${vm.cImg} and rebuild D:, dropping the files DOS wrote to it`
-          : `would create ${name} (C: ${profile.c.route}, then D:)`,
+          : `would create ${name} (C: ${profile.c.route}, then D:)${empty}`,
     );
     return { preview: true, vm: name, replaces: replacing ? [vm.cImg, vm.nvr] : [] };
   }
@@ -217,8 +225,9 @@ async function installVm(ctx, name) {
 }
 
 /**
- * Plans a reset: `restore` from the baseline, or `rebuild` when there is none. Reads and checks;
- * in a preview it changes nothing.
+ * Plans a reset: `restore` from the baseline, or `rebuild` when there is none (refused for a machine
+ * that needs the master disk while there is none, so C: is never lost to a reset that cannot finish).
+ * Reads and checks; in a preview it changes nothing.
  */
 function planReset(ctx, name) {
   const profile = loadProfile(ctx.repo, name);
@@ -244,11 +253,15 @@ function planReset(ctx, name) {
       description: `restore c.img and nvr/ from the baseline of ${meta.createdAt}, empty floppy/, redeploy D:`,
     };
   }
+  requireMasterDisk(ctx, profile);
+  const settings = holdsFile(ctx.paths.seed.nvr(profile.nvrFrom))
+    ? "the master disk's BIOS settings in nvr/"
+    : 'empty BIOS settings in nvr/ (the master disk has none, so it needs a first boot by hand again)';
   return {
     vm: name,
     action: 'rebuild',
     replaces,
-    description: `no baseline, rebuilding: new ${profile.c.route} c.img and the seed's BIOS settings in nvr/, empty floppy/, redeploy D:`,
+    description: `no baseline, rebuilding: new ${profile.c.route} c.img and ${settings}, empty floppy/, redeploy D:`,
   };
 }
 
@@ -415,9 +428,9 @@ export default {
     },
     {
       name: 'create',
-      summary: 'Create a machine from the lab seed',
+      summary: "Create a machine from the lab's master disk",
       description:
-        "Copies the seed's C: disk and the BIOS settings the profile takes from the seed, then deploys D:. An existing c.img is kept. --force replaces it and its nvr/, which needs --yes or a confirm.",
+        "Copies the master disk's C: and the BIOS settings the profile takes from it (empty when it has none: the machine then needs a first boot by hand), then deploys D:. An MS-DOS machine is refused until there is a master disk (`env setup` makes it from your own install); mirror-freedos builds its own C: and needs none. An existing c.img is kept. --force replaces it and its nvr/, which needs --yes or a confirm.",
       args: [vmArg],
       options: [{ name: 'force', type: 'boolean', description: 'Replace an existing c.img and nvr/' }],
       destructive: true,
@@ -455,7 +468,7 @@ export default {
       name: 'reset',
       summary: 'Restore a machine to its baseline',
       description:
-        "Restores C: and nvr/ from the baseline. With no baseline, rebuilds C: from the seed (or the builder) and copies the seed's BIOS settings into nvr/ again.",
+        "Restores C: and nvr/ from the baseline. With no baseline, rebuilds C: from the master disk (or the builder) and copies the master disk's BIOS settings into nvr/ again, or leaves nvr/ empty when it has none. An MS-DOS machine with no baseline is refused while there is no master disk, so its C: is never lost.",
       args: [vmArg],
       options: [],
       destructive: true,

@@ -1,53 +1,22 @@
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { CliError } from './cli.mjs';
+import { deployDisk } from './delivery.mjs';
 import { sha256Buffer } from './download.mjs';
 import { checkImage, editImage, readImage, toCrlf } from './fat.mjs';
 import { replaceDir, writeAtomic } from './fsx.mjs';
+import { describeProblems, hasMasterDisk, holdsFile, inspectInstall, installStep, readSeedMeta, rigState } from './labstate.mjs';
 import { resolveTool } from './manifest.mjs';
+import { INSTALL_VM } from './media.mjs';
 import { listProfiles, loadProfile } from './profiles.mjs';
+import { assertNotRunning } from './proc.mjs';
 import { createVm } from './vmcreate.mjs';
 
-/** The lab's tools that go into the seed's metadata; the first run needs all of them fetched. */
+/** The lab's tools that go into the master disk's metadata; `adopt` and `redo` need all of them fetched. */
 const SEED_TOOLS = ['86box', '86box-roms', 'jemm'];
 const GEOMETRY = { cylinders: 260, heads: 16, sectorsPerTrack: 63 };
-const SOURCE_DISK = 'mirror-msdos';
-const SOURCE_HINT =
-  "Setup copies ReBeep's saved MS-DOS 6.22 disk. Without it, installing MS-DOS by hand is the operator's decision.";
-
-/** What MS-DOS 6.22 puts in the root of C:, and what setup adds. `DRVSPACE.BIN` may or may not be there. */
-const MSDOS_ROOT = ['IO.SYS', 'MSDOS.SYS', 'COMMAND.COM', 'WINA20.386', 'DOS'];
-const OUR_ROOT = ['JEMM', 'CONFIG.SYS', 'AUTOEXEC.BAT'];
-const OPTIONAL_ROOT = ['DRVSPACE.BIN'];
-const REBEEP_LEFTOVERS = ['CONFIG.ORG', 'AUTOEXEC.ORG'];
 const JEMM_FILES = ['JEMMEX.EXE', 'JEMM386.EXE'];
-
-/** ReBeep's home folder: where `env setup` looks unless `--from` says otherwise. */
-export const rebeepHome = () => path.join(os.homedir(), '.rebeep');
-
-/** Whether ReBeep's saved MS-DOS disk is at `from` (`~/.rebeep` by default). */
-export const rebeepDiskFound = (from = rebeepHome()) =>
-  fs.existsSync(path.join(from, 'baselines', SOURCE_DISK, 'c.img'));
-
-const refuse = (message, hint = SOURCE_HINT) => new CliError(message, { hint });
-
-/** The seed's `meta.json`, or `null` when there is no seed (or none that finished). */
-export function readSeedMeta(ctx) {
-  try {
-    return JSON.parse(fs.readFileSync(ctx.paths.seed.meta, 'utf8'));
-  } catch (err) {
-    if (err.code === 'ENOENT') return null;
-    throw new CliError(`cannot read ${ctx.paths.seed.meta}: ${err.message}`, { hint: 'Run `synblast env setup --force` to redo the seed.' });
-  }
-}
-
-/** The BIOS-settings folders the profiles ask the seed for, sorted. */
-function neededNvr(ctx) {
-  return [...new Set(listProfiles(ctx.repo).map((n) => loadProfile(ctx.repo, n).nvrFrom))].sort();
-}
-
-const sourceNvr = (from, name) => path.join(from, 'baselines', name, 'nvr');
+const REDO_HINT = 'Run `synblast env setup --force` to redo the master disk.';
 
 /** First file called `name` (any case) in `dir` or below it, shallowest first, or `null`. */
 function findFile(dir, name) {
@@ -66,87 +35,50 @@ function findFile(dir, name) {
   return null;
 }
 
-/** Reads ReBeep's saved disk and checks it against its `meta.json`. Reads only. */
-function readSource(from, nvrNames) {
-  const baseline = path.join(from, 'baselines', SOURCE_DISK);
-  const cImg = path.join(baseline, 'c.img');
-  const metaFile = path.join(baseline, 'meta.json');
-  if (!fs.existsSync(cImg)) throw refuse(`ReBeep's saved MS-DOS disk is missing: ${cImg}`);
-  let meta;
-  try {
-    meta = JSON.parse(fs.readFileSync(metaFile, 'utf8'));
-  } catch (err) {
-    throw refuse(`cannot read ReBeep's disk metadata ${metaFile}: ${err.code === 'ENOENT' ? 'missing' : err.message}`);
+/** The problem with an image after preparing, or `null` when it is MS-DOS's own files plus the lab's and passes `checkImage`. */
+function verifyPrepared(image) {
+  const found = inspectInstall(image);
+  if (found.state !== 'installed') return describeProblems(found).join('; ');
+  const listing = readImage(image).list();
+  const root = listing.filter((e) => !e.path.includes('/')).map((e) => e.path.toUpperCase());
+  if (root[0] !== 'IO.SYS' || root[1] !== 'MSDOS.SYS') {
+    return `the root of C: must start with IO.SYS and MSDOS.SYS, it starts with ${root.slice(0, 2).join(', ')}`;
   }
-  const geometry = meta?.geometry;
-  if (!geometry || Object.keys(GEOMETRY).some((k) => geometry[k] !== GEOMETRY[k])) {
-    throw refuse(`ReBeep's disk metadata says geometry ${JSON.stringify(geometry)}; setup needs 260/16/63`);
+  const inJemm = listing.filter((e) => e.path.toUpperCase().startsWith('JEMM/')).map((e) => e.path.slice(5).toUpperCase()).sort();
+  if (inJemm.join() !== [...JEMM_FILES].sort().join()) {
+    return `JEMM holds ${inJemm.join(', ') || 'nothing'}, expected ${JEMM_FILES.join(' and ')}`;
   }
-  const image = fs.readFileSync(cImg);
-  const sha256 = sha256Buffer(image);
-  if (typeof meta.sha256 !== 'string' || meta.sha256.toLowerCase() !== sha256) {
-    throw refuse(`ReBeep's saved MS-DOS disk ${cImg} does not match its meta.json (sha256 ${sha256})`);
-  }
-  if (meta.size !== undefined && meta.size !== image.length) {
-    throw refuse(`ReBeep's saved MS-DOS disk ${cImg} is ${image.length} bytes, its meta.json says ${meta.size}`);
-  }
-  for (const name of nvrNames) requireNvr(from, name);
-  return { image, sha256 };
+  const check = checkImage(image);
+  return check.ok ? null : `the prepared C: fails its check: ${check.errors.join('; ')}`;
 }
 
-function requireNvr(from, name) {
-  const dir = sourceNvr(from, name);
-  if (!fs.existsSync(dir) || !fs.statSync(dir).isDirectory()) {
-    throw refuse(`ReBeep's saved BIOS settings for ${name} are missing: ${dir}`);
-  }
-  return dir;
-}
-
-/** Removes what ReBeep added, puts ours in, and checks the result. Works on `image` in memory; throws before anything is written to disk. */
-function cleanImage(ctx, image, jemmDir) {
+/**
+ * Prepares `image` (the rig copy's C:, edited in place in memory): ours replace its startup files and
+ * its `JEMM` folder, then the result is verified. Returns `{ image }` or `{ problem }`; a file missing
+ * from the jemm tool or the repo is an ordinary error. Writes nothing to disk.
+ */
+function prepareImage(ctx, image, jemmDir) {
   const jemmFiles = JEMM_FILES.map((name) => {
     const file = findFile(jemmDir, name);
     if (!file) throw new CliError(`the jemm tool has no ${name}`, { hint: 'synblast tool fetch jemm --force' });
     return { name, bytes: fs.readFileSync(file) };
   });
   const dosDir = path.join(ctx.repo.dos, 'msdos622');
+  const startup = ['CONFIG.SYS', 'AUTOEXEC.BAT'].map((name) => ({ name, bytes: toCrlf(fs.readFileSync(path.join(dosDir, name))) }));
   try {
     const disk = editImage(image);
     if (disk.exists('JEMM')) disk.removeTree('JEMM');
-    for (const name of REBEEP_LEFTOVERS) if (disk.exists(name)) disk.remove(name);
-    for (const name of ['CONFIG.SYS', 'AUTOEXEC.BAT']) disk.writeFile(name, toCrlf(fs.readFileSync(path.join(dosDir, name))));
+    for (const { name, bytes } of startup) disk.writeFile(name, bytes);
     disk.mkdir('JEMM');
     for (const { name, bytes } of jemmFiles) disk.writeFile(`JEMM/${name}`, bytes);
   } catch (err) {
-    throw new CliError(`cannot clean the copied disk: ${err.message}`, { hint: SOURCE_HINT });
+    return { problem: `cannot prepare the rig copy's C: ${err.message}` };
   }
-  verifyImage(image);
+  const problem = verifyPrepared(image);
+  return problem ? { problem } : { image };
 }
 
-/** Throws, naming what it found, unless the disk is MS-DOS's own files plus ours and passes `checkImage`. */
-function verifyImage(image) {
-  const listing = readImage(image).list();
-  const root = listing.filter((e) => !e.path.includes('/'));
-  const names = root.map((e) => e.path.toUpperCase());
-  const known = new Set([...MSDOS_ROOT, ...OUR_ROOT, ...OPTIONAL_ROOT]);
-  const unexpected = root.filter((e) => !known.has(e.path.toUpperCase())).map((e) => e.path);
-  const missing = [...MSDOS_ROOT, ...OUR_ROOT].filter((n) => !names.includes(n));
-  if (unexpected.length) {
-    throw refuse(`the copied disk has files in its root that are not MS-DOS's: ${unexpected.join(', ')}. Nothing was changed.`);
-  }
-  if (missing.length) throw refuse(`the copied disk is missing from its root: ${missing.join(', ')}. Nothing was changed.`);
-  if (names[0] !== 'IO.SYS' || names[1] !== 'MSDOS.SYS') {
-    throw refuse(`the copied disk's root must start with IO.SYS and MSDOS.SYS, it starts with ${names.slice(0, 2).join(', ')}. Nothing was changed.`);
-  }
-  const inJemm = listing.filter((e) => e.path.toUpperCase().startsWith('JEMM/')).map((e) => e.path.slice(5).toUpperCase()).sort();
-  if (inJemm.join() !== [...JEMM_FILES].sort().join()) {
-    throw refuse(`JEMM on the copied disk holds ${inJemm.join(', ') || 'nothing'}, expected ${JEMM_FILES.join(' and ')}. Nothing was changed.`);
-  }
-  const check = checkImage(image);
-  if (!check.ok) throw refuse(`the cleaned disk fails its check: ${check.errors.join('; ')}. Nothing was changed.`);
-}
-
-/** Puts a seed back if a swap died between moving the old one aside and the new one in. */
+/** Puts the master disk folder back if a swap died between moving the old one aside and the new one in. */
 function recoverSeed(seedDir) {
   const old = `${seedDir}.old`;
   if (!fs.existsSync(seedDir) && fs.existsSync(old)) fs.renameSync(old, seedDir);
@@ -157,128 +89,172 @@ const jsonFile = (file, value) => writeAtomic(file, (tmp) => fs.writeFileSync(tm
 /** Which of the profiles' machines still have no C: disk. */
 const uncreated = (ctx) => listProfiles(ctx.repo).filter((n) => !fs.existsSync(ctx.paths.vm(n).cImg));
 
+/** The uncreated machines that build their own C:, which need no master disk. */
+const uncreatedBuilt = (ctx) => uncreated(ctx).filter((n) => loadProfile(ctx.repo, n).c.route === 'build');
+
+/** Resolves (fails when not fetched) the tools of the machines to create plus `extra`, by name. */
+function resolveAll(ctx, machines, extra = []) {
+  const names = new Set(extra);
+  for (const machine of machines) for (const tool of loadProfile(ctx.repo, machine).tools) names.add(tool);
+  return Object.fromEntries([...names].map((name) => [name, resolveTool(ctx, name)]));
+}
+
 /**
  * Works out what `setupSeed` would do and checks everything it can without writing: the tools, the
- * source (read only) and the cleaned disk (in memory). Returns `{ mode, from, nvr, missingNvr, machines, image?, sourceSha?, tools }`
- * where `mode` is `full` (copy and clean the disk) or `incremental` (add what is missing).
+ * rig copy's C: (read only) and the prepared disk (in memory). Returns
+ * `{ mode, machines, replaces, image?, sourceSha?, tools, problems? }` where `mode` is
+ *
+ * - `incremental`: a master disk exists, so only machines with no C: are added;
+ * - `free`: nothing is installed on the rig copy, so only machines that build their own C: are created;
+ * - `unrecognized`: the rig copy's C: is not a finished MS-DOS 6.22 install (`problems` says what),
+ *   so only the machines that build their own C: are created;
+ * - `adopt`: MS-DOS is installed on the rig copy and there is no master disk: `image` becomes it;
+ * - `redo`: as `adopt`, asked for with `force`, and an existing master disk is replaced.
+ *
+ * `replaces` lists the paths that would be replaced. Throws a `CliError` when the master disk folder
+ * is damaged, when `force` has nothing installed to work from, or when a tool is not fetched.
  */
-export function planSetup(ctx, { from, force }) {
-  const tools = Object.fromEntries(SEED_TOOLS.map((name) => [name, resolveTool(ctx, name)]));
+export function planSetup(ctx, { force = false } = {}) {
   const seed = ctx.paths.seed;
   if (!ctx.preview) recoverSeed(seed.dir);
-  const nvr = neededNvr(ctx);
   const existing = force ? null : readSeedMeta(ctx);
-  const machines = uncreated(ctx);
 
   if (!force && !existing && fs.existsSync(seed.dir) && fs.readdirSync(seed.dir).length) {
-    throw new CliError(`the seed at ${seed.dir} has no meta.json: an earlier setup did not finish`, {
-      hint: 'Run `synblast env setup --force` to redo it.',
-    });
+    throw new CliError(`the master disk folder ${seed.dir} has no meta.json: an earlier setup did not finish`, { hint: REDO_HINT });
   }
   if (existing) {
-    if (!fs.existsSync(seed.cImg)) {
-      throw new CliError(`the seed has a meta.json but no ${seed.cImg}`, { hint: 'Run `synblast env setup --force` to redo it.' });
-    }
-    const missingNvr = nvr.filter((n) => !fs.existsSync(seed.nvr(n)));
-    for (const name of missingNvr) requireNvr(from, name);
-    return { mode: 'incremental', from, nvr, missingNvr, machines, tools, replaces: false };
+    if (!hasMasterDisk(ctx)) throw new CliError(`the master disk folder has a meta.json but no ${seed.cImg}`, { hint: REDO_HINT });
+    const machines = uncreated(ctx);
+    return { mode: 'incremental', machines, replaces: [], tools: resolveAll(ctx, machines) };
   }
 
-  const { image, sha256 } = readSource(from, nvr);
-  cleanImage(ctx, image, tools.jemm.dir);
+  const rig = ctx.paths.vm(INSTALL_VM);
+  if (fs.existsSync(rig.cImg)) assertNotRunning(rig, INSTALL_VM, { readonly: ctx.preview });
+  const state = rigState(ctx);
+  if (state.state === 'absent' || state.state === 'blank') {
+    if (force) {
+      throw new CliError(`${INSTALL_VM} has no MS-DOS installed on its C:, so there is nothing to redo the master disk from`, {
+        hint: installStep(ctx),
+      });
+    }
+    const machines = uncreatedBuilt(ctx);
+    return { mode: 'free', machines, replaces: [], tools: resolveAll(ctx, machines) };
+  }
+
+  const unrecognized = (problems) => {
+    const machines = uncreatedBuilt(ctx);
+    return { mode: 'unrecognized', machines, replaces: [], tools: resolveAll(ctx, machines), problems };
+  };
+  if (state.state === 'unrecognized') return unrecognized(describeProblems(state));
+
+  const machines = uncreated(ctx);
+  const tools = resolveAll(ctx, machines, SEED_TOOLS);
+  const original = fs.readFileSync(rig.cImg);
+  const sourceSha = sha256Buffer(original);
+  const prepared = prepareImage(ctx, original, tools.jemm.dir);
+  if (prepared.problem) return unrecognized([prepared.problem]);
+  const replacesSeed = fs.existsSync(seed.dir) && fs.readdirSync(seed.dir).length > 0;
   return {
-    mode: 'full',
-    from,
-    nvr,
-    missingNvr: nvr,
+    mode: force ? 'redo' : 'adopt',
     machines,
+    replaces: [rig.cImg, ...(replacesSeed ? [seed.dir] : [])],
     tools,
-    image,
-    sourceSha: sha256,
-    replaces: fs.existsSync(seed.dir),
+    image: prepared.image,
+    sourceSha,
   };
 }
 
-/** Stages the new seed beside `seed/` and swaps it in; the old one stays as `seed.old` until the swap works. */
-function writeSeed(ctx, plan) {
+/** Builds the new master disk folder in `staging` and returns its metadata. Does not touch `seed/` or the rig copy. */
+function stageMaster(ctx, plan, staging) {
   const { seed } = ctx.paths;
-  const staging = `${seed.dir}.new`;
-  const old = `${seed.dir}.old`;
-  fs.rmSync(staging, { recursive: true, force: true });
-  fs.mkdirSync(path.join(staging, 'nvr'), { recursive: true });
+  const rig = ctx.paths.vm(INSTALL_VM);
+  const nvrRoot = path.join(staging, 'nvr');
+  fs.mkdirSync(nvrRoot, { recursive: true });
+  writeAtomic(path.join(staging, 'c.img'), (tmp) => fs.writeFileSync(tmp, plan.image));
+  const saved = path.join(seed.dir, 'nvr');
+  if (fs.existsSync(saved)) fs.cpSync(saved, nvrRoot, { recursive: true });
+  if (holdsFile(rig.nvr)) replaceDir(rig.nvr, path.join(nvrRoot, loadProfile(ctx.repo, INSTALL_VM).nvrFrom));
   const meta = {
     createdAt: new Date().toISOString(),
     source: { sha256: plan.sourceSha },
     sha256: sha256Buffer(plan.image),
     geometry: GEOMETRY,
-    nvr: plan.nvr,
+    nvr: fs.readdirSync(nvrRoot, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name).sort(),
     tools: Object.fromEntries(SEED_TOOLS.map((name) => [name, plan.tools[name].version])),
   };
-  try {
-    writeAtomic(path.join(staging, 'c.img'), (tmp) => fs.writeFileSync(tmp, plan.image));
-    for (const name of plan.nvr) fs.cpSync(sourceNvr(plan.from, name), path.join(staging, 'nvr', name), { recursive: true });
-    jsonFile(path.join(staging, 'meta.json'), meta);
-
-    fs.rmSync(old, { recursive: true, force: true });
-    const hadOld = fs.existsSync(seed.dir);
-    if (hadOld) fs.renameSync(seed.dir, old);
-    try {
-      fs.renameSync(staging, seed.dir);
-    } catch (err) {
-      if (hadOld) fs.renameSync(old, seed.dir);
-      throw err;
-    }
-    fs.rmSync(old, { recursive: true, force: true });
-  } finally {
-    fs.rmSync(staging, { recursive: true, force: true });
-  }
+  jsonFile(path.join(staging, 'meta.json'), meta);
   return meta;
 }
 
-/** Adds the `nvr/` folders the seed lacks and records them in its meta. The disk is not touched. */
-function addNvr(ctx, plan) {
-  const meta = readSeedMeta(ctx);
-  for (const name of plan.missingNvr) replaceDir(sourceNvr(plan.from, name), ctx.paths.seed.nvr(name));
-  const updated = { ...meta, nvr: [...new Set([...(meta.nvr ?? []), ...plan.nvr])].sort() };
-  jsonFile(ctx.paths.seed.meta, updated);
-  return updated;
+/**
+ * Writes the master disk. Stages `seed.new/` completely, checks the rig copy is still stopped, writes
+ * the prepared image over the rig copy's C:, then swaps `seed.new` into `seed/`, keeping the old folder
+ * as `seed.old` until the rename works. A failure before the rig write changes nothing; one after it
+ * leaves the rig copy prepared and `seed/` as it was, and running the same command again finishes the job.
+ */
+function writeMaster(ctx, plan) {
+  const { seed } = ctx.paths;
+  const rig = ctx.paths.vm(INSTALL_VM);
+  const staging = `${seed.dir}.new`;
+  const old = `${seed.dir}.old`;
+  fs.rmSync(staging, { recursive: true, force: true });
+  try {
+    const meta = stageMaster(ctx, plan, staging);
+    assertNotRunning(rig, INSTALL_VM);
+    writeAtomic(rig.cImg, (tmp) => fs.writeFileSync(tmp, plan.image));
+
+    fs.rmSync(old, { recursive: true, force: true });
+    const hadOld = fs.existsSync(seed.dir);
+    try {
+      if (hadOld) fs.renameSync(seed.dir, old);
+      try {
+        fs.renameSync(staging, seed.dir);
+      } catch (err) {
+        if (hadOld) fs.renameSync(old, seed.dir);
+        throw err;
+      }
+    } catch (err) {
+      const again = plan.mode === 'redo' ? 'synblast env setup --force' : 'synblast env setup';
+      throw new CliError(
+        `the rig copy's C: is prepared, but the master disk was not saved: ${err.message}. Run \`${again}\` again to finish.`,
+      );
+    }
+    fs.rmSync(old, { recursive: true, force: true });
+    return meta;
+  } finally {
+    fs.rmSync(staging, { recursive: true, force: true });
+  }
 }
 
-/** Creates the machines the plan lists. */
-async function createMachines(ctx, plan) {
+/**
+ * Carries out a plan from `planSetup`: in `adopt` and `redo` turns the rig copy's prepared C: into the
+ * master disk and saves its BIOS settings, then creates the machines the plan lists (and deploys the
+ * rig copy's D: when it has none). An existing machine other than the rig copy's C: is never rewritten.
+ * The caller has already confirmed. Returns `{ seed, created, changed }` where `seed` is the master
+ * disk's metadata (`null` when there is none).
+ *
+ * @param {object} ctx The command context.
+ * @param {{plan: object}} options `plan` is a result of `planSetup`.
+ * @returns {Promise<{seed: object|null, created: string[], changed: boolean}>}
+ */
+export async function setupSeed(ctx, { plan }) {
+  let seed;
+  if (plan.image) {
+    ctx.log.step(`preparing ${INSTALL_VM}'s C: and writing the master disk`);
+    seed = writeMaster(ctx, plan);
+    ctx.log.ok(`master disk written to ${ctx.paths.seed.dir}`);
+  } else {
+    seed = readSeedMeta(ctx);
+  }
   const created = [];
   for (const name of plan.machines) {
     await createVm(ctx, name);
     created.push(name);
   }
-  return created;
-}
-
-/**
- * Copies ReBeep's MS-DOS disk and saved BIOS settings once into `seed/`, cleaned of everything
- * ReBeep added and carrying our startup files and the pinned Jemm, then creates the machines that
- * do not exist yet. ReBeep's files are only read. With a seed already there and no `force`, it
- * adds only the missing `nvr/` folders and machines. The caller has already confirmed a `force`.
- *
- * @param {object} ctx The command context.
- * @param {{from: string, force?: boolean, plan?: object}} options `from` is ReBeep's home folder; `plan` is a result of `planSetup`.
- * @returns {Promise<{seed: object, created: string[], changed: boolean}>}
- */
-export async function setupSeed(ctx, { from, force = false, plan = planSetup(ctx, { from, force }) }) {
-  let seed;
-  let changed = true;
-  if (plan.mode === 'full') {
-    ctx.log.step('copying and cleaning ReBeep\'s MS-DOS disk');
-    seed = writeSeed(ctx, plan);
-    ctx.log.ok(`seed written to ${ctx.paths.seed.dir}`);
-  } else if (plan.missingNvr.length) {
-    seed = addNvr(ctx, plan);
-    ctx.log.ok(`added BIOS settings to the seed: ${plan.missingNvr.join(', ')}`);
-  } else {
-    seed = readSeedMeta(ctx);
-    changed = false;
+  if (plan.image && !fs.existsSync(ctx.paths.vm(INSTALL_VM).dImg)) {
+    const deploy = deployDisk(ctx, INSTALL_VM);
+    for (const warning of deploy.warnings) ctx.log.warn(warning);
+    ctx.log.ok(`deployed D: for ${INSTALL_VM} (${deploy.files} files)`);
   }
-  const created = await createMachines(ctx, plan);
-  if (!changed && !plan.machines.length) ctx.log.info('nothing is missing: the seed and every machine are already set up');
-  return { seed, created, changed: changed || created.length > 0 };
+  return { seed, created, changed: Boolean(plan.image) || created.length > 0 };
 }
