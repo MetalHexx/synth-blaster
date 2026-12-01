@@ -9,7 +9,7 @@ notes). Want to know how? See [how it works](../architecture/how-it-works.md).
 
 | You need | Why |
 |---|---|
-| A DOS PC, or a DOS emulator (software that imitates one) | The program is a real-mode DOS program |
+| A DOS PC, or an emulator (software that imitates one) | The program is a real-mode DOS program. Of the emulators, you can count on 86Box, where it is tested with MIDI |
 | A 386 or better | The program's code is built for a 386 |
 | An OPL3 Sound Blaster with an MPU-401 (a MIDI port), such as a Sound Blaster 16 | The program plays the OPL3 FM chip and takes its MIDI from the MPU-401 |
 | `BLASTER` set with a `P` field, the MPU-401's port, such as `SET BLASTER=A220 I5 D1 P330` | The program reads the card from `BLASTER` |

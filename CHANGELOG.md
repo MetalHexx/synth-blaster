@@ -12,13 +12,8 @@ Changes to SynthBlaster that players notice, in [Keep a Changelog](https://keepa
   ([how it works](https://github.com/MetalHexx/synth-blaster/blob/main/docs/architecture/how-it-works.md#what-it-answers-to)).
 - **16 built-in sounds**, one per channel, including two four-operator sounds
   ([getting started](https://github.com/MetalHexx/synth-blaster/blob/main/docs/guide/getting-started.md#the-sounds)).
-- **A status screen** while it plays, and a plain message when the hardware is wrong. Esc quits and leaves the card
-  as it was ([getting started](https://github.com/MetalHexx/synth-blaster/blob/main/docs/guide/getting-started.md#the-status-screen)).
-
-### Changed
-
-- **SynthBlaster now names its hardware:** an OPL2 or OPL3 Sound Blaster with MIDI input
-  ([roadmap](https://github.com/MetalHexx/synth-blaster/blob/main/docs/roadmap.md#next)).
+- **A status screen** while it plays, and a plain message when the hardware is wrong. Esc quits and silences the
+  card ([getting started](https://github.com/MetalHexx/synth-blaster/blob/main/docs/guide/getting-started.md#the-status-screen)).
 
 ### Known issues
 

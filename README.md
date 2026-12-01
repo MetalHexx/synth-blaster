@@ -42,7 +42,7 @@ Download the zip or the floppy image from [Releases](https://github.com/MetalHex
 | Need | |
 |---|---|
 | CPU | A 386 or better |
-| DOS | A DOS PC, or a DOS emulator |
+| DOS | A DOS PC, or an emulator: it is tested in 86Box |
 | Sound | An OPL3 Sound Blaster with an MPU-401 (a MIDI port), such as a Sound Blaster 16 |
 | MIDI | A keyboard, controller or DAW on the card's MIDI input |
 

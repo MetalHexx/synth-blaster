@@ -134,7 +134,7 @@ Each doc has one job. When two docs need the same fact, one owns it and the othe
 |---|---|
 | `README.md` | The front door: a short undated vision, a status line, what the current release is, what you need, how to get it, and the docs index |
 | `docs/guide/` | The guide, for a DOS user with no dev tools: getting started and using it |
-| `docs/architecture/` | How it works, for the curious; its first page comes when there is a design to describe |
+| `docs/architecture/` | How it works, for the curious |
 | `docs/roadmap.md` | Where SynthBlaster is headed: now, next, and how to help |
 | `docs/lab/` | For contributors: setup, the 86Box lab, contributing and releasing |
 | `CHANGELOG.md` | Changes players notice |
