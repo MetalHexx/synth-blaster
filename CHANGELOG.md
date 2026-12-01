@@ -4,6 +4,8 @@ Changes to SynthBlaster that players notice, in [Keep a Changelog](https://keepa
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-01
+
 ### Added
 
 - **The program now plays** an OPL3 Sound Blaster's FM chip from MIDI on its MPU-401: all 16 channels at once,
