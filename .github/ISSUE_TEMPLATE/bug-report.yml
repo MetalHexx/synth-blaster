@@ -53,7 +53,7 @@ body:
     id: version
     attributes:
       label: "SynthBlaster version"
-      description: "The version in the release file name, such as 0.0.1."
+      description: "The version in the release file name, such as 0.1.0."
     validations:
       required: true
   - type: textarea

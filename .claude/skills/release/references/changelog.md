@@ -52,7 +52,7 @@ dropped, spaces to hyphens) and compare.
 
 The release notes cut down for a chat, drafted after the publish for the user to post, never posted.
 
-- A bold first line, `**SYNTH-BLASTER X.Y.Z is out**`, then one sentence on what SYNTH-BLASTER is.
+- A bold first line, `**SynthBlaster X.Y.Z is out**`, then one sentence on what SynthBlaster is.
 - Three to five short bullets: the highlights a player cares about, in plain words, with no doc
   links and no options unless one is the news.
 - One line for what could stop someone: the requirements, or a known issue that bites. For a

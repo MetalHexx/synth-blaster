@@ -1,6 +1,6 @@
 # Releasing
 
-How a version of SYNTH-BLASTER gets from a branch to a GitHub Release. The maintainer runs it, in
+How a version of SynthBlaster gets from a branch to a GitHub Release. The maintainer runs it, in
 this order, on the release branch: the checks run on the final files.
 
 ## 1. The release steps

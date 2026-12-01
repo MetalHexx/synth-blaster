@@ -6,12 +6,12 @@
 ## 1. Overview
 
 What exists: `SYNBLAST.EXE`, a DOS program that plays an OPL3 Sound Blaster's FM chip from MIDI on its
-MPU-401 (not yet released: the published pre-release is still the placeholder that prints its name and
-version); the dev CLI, `synblast`; its 86Box lab with the automated MIDI and engine checks; a headless
+MPU-401; the dev CLI, `synblast`; its 86Box lab with the automated MIDI and engine checks; a headless
 DOS test in DOSBox-X; the build with the pinned Open Watcom; and the release path, from the package to
-the GitHub pre-release and the product page.
-SYNTH-BLASTER is becoming a DOS program for an OPL2 or OPL3 Sound Blaster with MIDI input: it plays
-the card's FM chip (OPL2 or OPL3) as an FM synthesizer. See the [roadmap](docs/roadmap.md).
+the GitHub Release and the product page.
+SynthBlaster is becoming a DOS program for an OPL2 or OPL3 Sound Blaster with MIDI input: it plays
+the card's FM chip (OPL2 or OPL3) as an FM synthesizer. See the [roadmap](docs/roadmap.md). Text
+people read writes **SynthBlaster**; the program's output, the repo and file names keep their spelling.
 
 ## 2. Repo map
 
@@ -82,7 +82,7 @@ The dev loop: edit `src/`, run `synblast build run --deploy`, then run `SYNBLAST
 ```mermaid
 flowchart LR
   src["src/"] --> build["synblast build run"] --> pkg["synblast release create"]
-  pkg --> rel["release.yml"] --> gh["GitHub pre-release"]
+  pkg --> rel["release.yml"] --> gh["GitHub Release"]
   rel --> pages["pages.yml"] --> site["product page"]
 ```
 
@@ -132,10 +132,10 @@ Each doc has one job. When two docs need the same fact, one owns it and the othe
 
 | Doc | Job |
 |---|---|
-| `README.md` | The front door: a short undated vision, the pre-release status, what the current release is, what you need, how to get it, and the docs index |
+| `README.md` | The front door: a short undated vision, a status line, what the current release is, what you need, how to get it, and the docs index |
 | `docs/guide/` | The guide, for a DOS user with no dev tools: getting started and using it |
 | `docs/architecture/` | How it works, for the curious; its first page comes when there is a design to describe |
-| `docs/roadmap.md` | Where SYNTH-BLASTER is headed: now, next, and how to help |
+| `docs/roadmap.md` | Where SynthBlaster is headed: now, next, and how to help |
 | `docs/lab/` | For contributors: setup, the 86Box lab, contributing and releasing |
 | `CHANGELOG.md` | Changes players notice |
 | Folder `AGENTS.md` | That folder's rules and pitfalls |
@@ -164,9 +164,9 @@ with its own invariants, split into a nested `AGENTS.md`. Never raise a budget.
 - Rewrite in place, and delete lines that stopped being true. Never append "Update:" or dated notes;
   history lives in git and `CHANGELOG.md`.
 - Plans and ideas live only in `docs/roadmap.md`. The README, the root `AGENTS.md` overview and
-  `release/README.TXT` may each carry one short undated sentence on what SYNTH-BLASTER is
+  `release/README.TXT` may each carry one short undated sentence on what SynthBlaster is
   becoming, plus a status line; the first two link the roadmap. Saying what the current release
-  is, such as "a pre-release placeholder", is a fact, not a plan, and any page may state it. No
+  is, such as "an early release", is a fact, not a plan, and any page may state it. No
   other doc carries a roadmap or status. No private paths, no references to planning documents, no
   agent attribution.
 - A nested `AGENTS.md` is allowed only for a subfolder with its own invariants, and its parent

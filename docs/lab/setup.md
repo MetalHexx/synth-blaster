@@ -32,7 +32,7 @@ synblast build run                # compiles build/SYNBLAST.EXE
 - On Windows, `tool fetch` unpacks with `%SystemRoot%\System32\tar.exe`, run by absolute path: Git
   Bash's GNU `tar` reads `C:\...` as `host:file`.
 - Run `SYNBLAST` in DOS, from a real PC, a floppy through a Gotek, or an emulator you mount
-  `build/` in. The program prints its name and version.
+  `build/` in. The program shows its status screen, with its version, and Esc quits.
 - Something odd? `synblast tool verify` re-hashes the fetched files, and `synblast build clean`
   deletes `build/`.
 
