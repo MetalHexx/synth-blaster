@@ -1,5 +1,5 @@
 name: "Bug report"
-description: "SYNTH-BLASTER doesn't load, shows an error, crashes, or sounds wrong."
+description: "SynthBlaster doesn't load, shows an error, crashes, or sounds wrong."
 title: "Bug: "
 body:
   - type: markdown
@@ -52,7 +52,7 @@ body:
   - type: input
     id: version
     attributes:
-      label: "SYNTH-BLASTER version"
+      label: "SynthBlaster version"
       description: "The version in the release file name, such as 0.0.1."
     validations:
       required: true

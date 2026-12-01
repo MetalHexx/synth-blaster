@@ -116,7 +116,7 @@ jobs:
             flags=()
             if [ "$PRERELEASE" = "true" ]; then flags+=(--prerelease); fi
             gh release create "$TAG" "${files[@]}" \
-              --title "SYNTH-BLASTER $VERSION" \
+              --title "SynthBlaster $VERSION" \
               --notes-file build/release/NOTES.md \
               --verify-tag "${flags[@]}"
           fi

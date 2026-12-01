@@ -99,7 +99,7 @@ function entryText(lines) {
  * @throws {CliError} on a character that has no ASCII form
  */
 export function changesText(md, { version }) {
-  const lines = ['SYNTH-BLASTER - Changes', '=======================', ''];
+  const lines = ['SynthBlaster - Changes', '======================', ''];
   const entries = changelogEntries(md).filter((e) => e.date && compareSemver(e.version, version) <= 0);
   if (!entries.length) lines.push('No released versions yet.', '');
   for (const entry of entries) {
@@ -112,8 +112,8 @@ export function changesText(md, { version }) {
 /**
  * The Markdown body of the changelog entry for `version`, or of `[Unreleased]` when there is no
  * dated entry yet.
- * @returns {{heading: string, body: string}} `heading` is `SYNTH-BLASTER <version>` or
- *   `SYNTH-BLASTER <version> - Unreleased preview`
+ * @returns {{heading: string, body: string}} `heading` is `SynthBlaster <version>` or
+ *   `SynthBlaster <version> - Unreleased preview`
  */
 export function releaseNotes(md, { version }) {
   const entries = changelogEntries(md);
@@ -121,7 +121,7 @@ export function releaseNotes(md, { version }) {
   const entry = dated ?? entries.find((e) => e.version === 'Unreleased');
   if (!entry) throw new CliError(`CHANGELOG.md has no entry for ${version} and no [Unreleased] section`);
   return {
-    heading: dated ? `SYNTH-BLASTER ${version}` : `SYNTH-BLASTER ${version} - Unreleased preview`,
+    heading: dated ? `SynthBlaster ${version}` : `SynthBlaster ${version} - Unreleased preview`,
     body: entry.body,
   };
 }
