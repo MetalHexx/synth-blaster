@@ -27,7 +27,8 @@ void engine_message(const parse_msg_t *m);
 /* Input bytes arrived, cable or feed: restarts the sensing timer. */
 void engine_bytes_seen(unsigned long now);
 
-/* Ends the fades whose time has come, then the sensing timeout. The only place FREE and sensing OFF happen. */
+/* Ends the fades whose time has come, then the sensing timeout. The only place FREE and sensing OFF happen. Once
+   active sensing has been seen, 330 to 385 ms without a byte releases the held notes: a sender may leave 300 ms. */
 void engine_poll(unsigned long now);
 
 /* Every voice damped and keyed off at once, for quitting. */

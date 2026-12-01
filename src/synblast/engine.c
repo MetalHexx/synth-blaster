@@ -7,7 +7,7 @@
 
 #define NONE 0xFF            /* owner[] of a free voice */
 #define PAIR_COUNT 6
-#define SENSING_TICKS 5
+#define SENSING_TICKS 6      /* active sensing times out after more than 6 BIOS ticks: 330 to 385 ms of silence */
 #define MAX_BLOCK 7
 #define FNUM_MAX 1023
 #define PITCH_LIFT 24        /* semitones added so the pitch arithmetic never goes negative */
@@ -208,7 +208,9 @@ static void key_off(int v)
     fm_write(reg, (unsigned char)(fm_reg(reg) & ~FM_KEY_ON));
 }
 
-/* Key off, after release rate 15 on both operators unless `rewritten`: a voice the next note rewrites at once. */
+/* Key off, after release rate 15 on both operators unless `rewritten`. Pass `rewritten` only for a voice that a note
+   started in the same call programs again: that writes its release rate before the old one can be heard. A cut voice
+   left out of the new note, such as the rest of a stolen pair, must be damped or its old release rings on. */
 static void damp_voice(int v, int rewritten)
 {
     int op;

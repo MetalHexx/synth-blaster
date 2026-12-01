@@ -12,7 +12,4 @@ void input_service(void);
 unsigned long input_cable_bytes(void);
 unsigned long input_feed_bytes(void);
 
-/* Messages the parser completed. */
-unsigned long input_messages(void);
-
 #endif

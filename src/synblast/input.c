@@ -6,7 +6,6 @@
 
 static unsigned long cable_bytes;
 static unsigned long feed_bytes;
-static unsigned long messages;
 
 void input_bytes(const unsigned char *bytes, unsigned n, int cable)
 {
@@ -16,10 +15,7 @@ void input_bytes(const unsigned char *bytes, unsigned n, int cable)
     else feed_bytes += n;
     engine_bytes_seen(clock_now());
     for (i = 0; i < n; i++) {
-        if (parse_feed(bytes[i])) {
-            messages++;
-            engine_message(parse_message());
-        }
+        if (parse_feed(bytes[i])) engine_message(parse_message());
     }
 }
 
@@ -40,9 +36,4 @@ unsigned long input_cable_bytes(void)
 unsigned long input_feed_bytes(void)
 {
     return feed_bytes;
-}
-
-unsigned long input_messages(void)
-{
-    return messages;
 }
