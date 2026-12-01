@@ -30,7 +30,8 @@ the card's FM chip (OPL2 or OPL3) as an FM synthesizer. See the [roadmap](docs/r
 Skills: [`synblast-dev`](.claude/skills/synblast-dev/SKILL.md) drives the CLI: environment, tools, the build, tests,
 adding a command · [`update-docs`](.claude/skills/update-docs/SKILL.md) keeps the docs true before a commit ·
 [`release`](.claude/skills/release/SKILL.md) cuts a release · [`update-site`](.claude/skills/update-site/SKILL.md)
-edits and previews the page and remakes the wordmark images.
+edits and previews the page and remakes the wordmark images ·
+[`demo-video`](.claude/skills/demo-video/SKILL.md) cuts a demo video and fills in its YouTube draft.
 
 ## 3. Orient fast
 

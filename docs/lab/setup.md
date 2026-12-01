@@ -92,6 +92,7 @@ The repo ships skills for AI coding assistants, such as Claude Code, which picks
 | [`update-docs`](../../.claude/skills/update-docs/SKILL.md) | Keeps the docs and `AGENTS.md` files true before each commit |
 | [`release`](../../.claude/skills/release/SKILL.md) | Cuts a release: the changelog from the branch's commits, your review of the notes, the checks, the merge and the publish |
 | [`update-site`](../../.claude/skills/update-site/SKILL.md) | Changes the product page with a live three-width preview, and remakes the wordmark images |
+| [`demo-video`](../../.claude/skills/demo-video/SKILL.md) | Cuts a demo video from a screen recording and the project art, and fills in its YouTube draft for your review |
 
 For this page, the [environment](../../.claude/skills/synblast-dev/references/environment.md)
 reference covers the home folder and the overrides, and the
