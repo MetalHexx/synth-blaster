@@ -29,21 +29,34 @@ The checks CI and the release workflow run:
 6. `synblast site create --offline`, then `synblast site check`
 7. `synblast repo check --strict`
 
-Linux also runs `fsck.fat -n` on the floppy image in CI.
+Linux also runs `fsck.fat -n` on the floppy image in CI, and Windows runs the headless DOS test:
+`synblast tool fetch dosbox-x`, then `synblast test run --suite dos`.
+
+CI has no lab. Run these on the release branch's build too, one machine at a time
+([the 86Box lab](86box-lab.md)):
+
+| Check | About | Proves |
+|---|---|---|
+| `synblast midi check` | 17 min | MIDI reaches every machine, card and boot choice, and the program runs on each |
+| `synblast engine check` | 11 min | The engine plays as designed on the OPL3 machines, and the others are refused |
 
 ## 3. The checks done by a person
 
 These gate the merge. A failed check means a fix on the branch, then section 2 again, never a merge.
 
-- [ ] Run `SYNBLAST.EXE` from `build/release/synth-blaster-<v>.zip` on a DOS machine, the real rig or any emulator: it
-  prints `SYNTH-BLASTER` and the version.
+- [ ] Run `SYNBLAST.EXE` from `build/release/synth-blaster-<v>.zip` on a DOS machine, the real rig or any
+  emulator: it shows the status screen with the version.
 - [ ] Run it from `build/release/synth-blaster-<v>-floppy.img` as `A:\SYNBLAST`, through the Gotek or
   mounted in an emulator, with the same result. Left in A: at startup, the floppy hands the boot to
   the hard disk.
+- [ ] On `mirror-msdos` and `slow-386sx`, play it from a MIDI keyboard and from a DAW: every note
+  sounds, and none sticks.
+- [ ] Quit with <kbd>Esc</kbd>, <kbd>Ctrl</kbd>+<kbd>C</kbd> and <kbd>Ctrl</kbd>+<kbd>Break</kbd>: each leaves
+  a usable prompt, and a second run starts.
 - [ ] Read `README.TXT` from the package: its title carries the version, and its steps match
   [getting started](../guide/getting-started.md).
 - [ ] Preview the site with `synblast site run` at three widths (desktop, tablet and phone, side by side
-  at `/synth-blaster/__dev/preview`), and look for broken layout.
+  at `/synth-blaster/__dev/preview`): look for broken layout, and play the video.
 
 ## 4. After the merge
 
@@ -53,8 +66,8 @@ These gate the merge. A failed check means a fix on the branch, then section 2 a
    and `SHA256SUMS.txt`. A re-run finishes a half-done release and never makes a second tag.
 3. The workflow rebuilds the downloads on GitHub's Linux runner rather than copying the candidate.
    When the published `SHA256SUMS.txt` matches the local `build/release/SHA256SUMS.txt`, they are the
-   bytes you tested. Either way, download the zip or the floppy and run `SYNBLAST`. A failure is
-   fixed in a patch release.
+   bytes you tested. Either way, download the zip or the floppy and run `SYNBLAST`: it shows the
+   status screen with the new version. A failure is fixed in a patch release.
 4. Publishing also republishes the product page: the `pages` workflow runs after `release` completes
    on `main` and stamps the new version into it. Open the live site,
    `https://metalhexx.github.io/synth-blaster/`, and confirm it shows the new version and its

@@ -28,7 +28,8 @@ says what the agent does at each step.
 ```sh
 git fetch origin
 git branch --show-current; gh pr list --head "$(git branch --show-current)" --state open
-git log --no-merges --format='%h %s%n%b' origin/main..HEAD     # every commit to be released
+git log --no-merges --format='%h %s%n%b' origin/main..HEAD     # the branch's commits
+git log --format='%h %s' "$(git describe --tags --abbrev=0 origin/main)..origin/main"   # merged, not yet released
 git log --no-merges --format='%h %s' origin/main..HEAD -- '*.md' release/README.TXT
 synblast version show
 ```
@@ -68,16 +69,15 @@ Suggest one, then let the user choose. `0.0.x` versions are published as GitHub 
 synblast version bump <patch|minor|major|X.Y.Z> --preview   # then the same with --yes
 ```
 
-The bump dates the entry today and sets `package.json`. Already dated, because the release was
-prepared earlier? Skip the bump, and fix the date on merge day (step 6). Then run section 2 of
-`releasing.md`, check that every surface shows the same version ([lockstep](references/package.md#lockstep)),
+The bump dates the entry today and sets `package.json`. Already dated, because the release was prepared earlier?
+Skip the bump, and fix the date on merge day (step 6). Then run section 2 of `releasing.md`, lab checks included
+(one machine at a time), check that every surface shows the same version ([lockstep](references/package.md#lockstep)),
 commit `chore: release X.Y.Z`, push, and open or update the release PR as a draft.
 
 ## 5. The checks by a person
 
-Hand the user `releasing.md` section 3 one item at a time: the zip, the floppy image, `README.TXT` and
-the site preview. There are no compatibility or 386SX rows to record. A failure: fix it on the
-branch, then step 4.
+Hand the user `releasing.md` section 3 one item at a time. A failure: fix it on the branch, then
+step 4.
 
 ## 6. Merge day
 
@@ -90,8 +90,8 @@ branch, then step 4.
 Watch it with `gh run list --workflow release.yml --limit 1`, then `gh run watch <id>`.
 
 - Compare the release's `SHA256SUMS.txt` with `build/release/SHA256SUMS.txt`: a match is the tested bytes.
-- Have the user run the download: `SYNBLAST` prints its name and version. Once the `pages` workflow
-  finishes, open the live site and confirm it shows the new version.
+- Have the user run the download: `SYNBLAST` shows the status screen with the version. Once the
+  `pages` workflow finishes, open the live site and confirm it shows the new version.
 - Draft the [Discord post](references/changelog.md#discord-announcement) for the user to post.
 - Half done? Re-run the workflow on `main` (`gh workflow run release.yml --ref main`); it never
   makes a second tag. Broken? Make a patch release. Never move or delete a published tag.
