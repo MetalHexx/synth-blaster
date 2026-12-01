@@ -884,6 +884,7 @@ kbd {
 .js .monitor__glass::after { animation: sweep 7s linear infinite; }
 .is-paused .pip,
 .is-paused .cursor,
+.is-paused .monitor__glass::after,
 .monitor.is-still .cursor,
 .monitor.is-still .monitor__glass::after { animation: none; }
 

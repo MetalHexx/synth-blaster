@@ -45,19 +45,22 @@
   // Either pause button stops the engine diagram, the TV's scan line, and the page's blinking dot and cursor.
   var pauseButtons = Array.prototype.slice.call(document.querySelectorAll('[data-monitor="pause"], [data-flow="pause"]'));
   var paused = false;
+  var onResume = [];
   pauseButtons.forEach(function (button) {
     button.addEventListener('click', function () {
       paused = !paused;
       root.classList.toggle('is-paused', paused);
       pauseButtons.forEach(function (b) { b.setAttribute('aria-pressed', paused ? 'true' : 'false'); });
+      if (!paused) onResume.splice(0).forEach(function (run) { run(); });
     });
   });
 
   /**
    * Watches a moving part. `hold(true)` is called while it should stand still: under a mouse, with keyboard focus
-   * inside it, off screen, in a hidden tab, or under reduced motion. `first()` runs once, the first time it is seen.
+   * inside it (a pause button's own focus aside, or resuming would show nothing), off screen, in a hidden tab, or
+   * under reduced motion. `first()` runs once, the first time `share` of it is on screen.
    */
-  function watch(el, hover, hold, first) {
+  function watch(el, hover, hold, first, share) {
     var over = false;
     var focused = false;
     var seen = false;
@@ -70,7 +73,7 @@
     });
     hover.addEventListener('pointerleave', function () { over = false; settle(); });
     el.addEventListener('focusin', function (e) {
-      try { focused = e.target.matches(':focus-visible'); } catch (err) { focused = true; }
+      try { focused = e.target.matches(':focus-visible:not([aria-pressed])'); } catch (err) { focused = true; }
       settle();
     });
     el.addEventListener('focusout', function (e) {
@@ -80,13 +83,13 @@
 
     if (!visible) {
       new IntersectionObserver(function (entries) {
-        visible = entries[0].intersectionRatio >= 0.3;
+        visible = entries[0].intersectionRatio >= share;
         if (visible && !seen) {
           seen = true;
           first();
         }
         settle();
-      }, { threshold: [0, 0.3] }).observe(el);
+      }, { threshold: [0, share] }).observe(el);
     } else {
       first();
     }
@@ -107,7 +110,7 @@
         monitor.classList.add('is-on');
         setTimeout(function () { monitor.classList.remove('is-on'); }, ON);
       }, 250);
-    });
+    }, 0.3);
   }
 
   // ---------- the engine diagram: its loop starts the first time it is on screen ----------
@@ -117,9 +120,13 @@
     var flowPause = flow.querySelector('[data-flow="pause"]');
     if (flowPause) flowPause.hidden = false;
     var stage = flow.querySelector('.flow__stage');
+    var start = function () { flow.classList.add('is-live'); };
+    // The single-column figure is taller than a short screen, so a small share of it counts as seen.
     watch(flow, stage, function (still) { flow.classList.toggle('is-held', still); }, function () {
-      flow.classList.add('is-live');
-    });
+      // Paused before it was ever seen: it stays the full still picture, not the loop's empty first frame.
+      if (paused) onResume.push(start);
+      else start();
+    }, 0.15);
   }
 
   // ---------- video facade: nothing loads from YouTube until play ----------
