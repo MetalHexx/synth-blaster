@@ -1,5 +1,5 @@
-SYNTH-BLASTER @VERSION@
-=======================
+SynthBlaster @VERSION@
+======================
 
 1. What this is
 ---------------
@@ -8,11 +8,11 @@ SYNBLAST.EXE plays the FM chip of an OPL3 Sound Blaster as a 16-channel
 synthesizer, played from MIDI on the card's MPU-401. Its 16 sounds are
 built-in test sounds, one per channel: there are no patches yet.
 
-SYNTH-BLASTER is becoming an FM synthesizer for DOS that plays the FM chip of
+SynthBlaster is becoming an FM synthesizer for DOS that plays the FM chip of
 an OPL2 or OPL3 Sound Blaster with MIDI input, from MIDI or from streamed
 register writes.
 
-This is a pre-release.
+It has been tested in the 86Box emulator, not yet on real hardware.
 
 
 2. What you need
@@ -95,4 +95,4 @@ exits. The reasons you may see:
 
 Source and releases: https://github.com/MetalHexx/synth-blaster
 
-SYNTH-BLASTER is released under the MIT licence.
+SynthBlaster is released under the MIT licence.

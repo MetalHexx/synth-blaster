@@ -1,8 +1,9 @@
 # Getting started
 
-SYNTH-BLASTER is a program for Sound Blaster cards that runs on DOS, the command-line operating
+SynthBlaster is a program for Sound Blaster cards that runs on DOS, the command-line operating
 system of early PCs. `SYNBLAST.EXE` plays the card's FM chip (the chip that makes the card's music)
-as a 16-channel synthesizer, played from MIDI.
+as a 16-channel synthesizer, played from MIDI (the language keyboards and music software use to send
+notes). Want to know how? See [how it works](../architecture/how-it-works.md).
 
 ## What you need
 
@@ -22,7 +23,7 @@ Open [Releases](https://github.com/MetalHexx/synth-blaster/releases) and take on
 | `synth-blaster-X.Y.Z.zip` | The package: `SYNBLAST.EXE`, `README.TXT` and `CHANGES.TXT` |
 | `synth-blaster-X.Y.Z-floppy.img` | The same files on a 1.44 MB floppy disk image (a whole disk saved as one file) |
 
-Pre-releases are marked as such on that page. `SHA256SUMS.txt` lists the checksum of both files: to
+`SHA256SUMS.txt` lists the checksum of both files: to
 check a download on Windows, run `certutil -hashfile <file> SHA256` and compare the result. On Linux or macOS, run
 `sha256sum <file>`.
 
