@@ -16,7 +16,7 @@ Windows only.
 
 ```
 ~/.synblast/
-├─ tools/<name>/<version>/   86Box, its ROMs, Jemm, FreeDOS, Open Watcom
+├─ tools/<name>/<version>/   86Box, its ROMs, Jemm, FreeDOS, Open Watcom, DOSBox-X
 ├─ cache/                    verified downloads
 ├─ kept/                     a second copy of 86Box and its ROMs (see Pinned tools)
 ├─ 86box/86box_global.cfg    an isolated 86Box global config

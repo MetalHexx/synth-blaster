@@ -1,0 +1,99 @@
+// Stand-in for DOSBox-X in tests (SYNBLAST_DOSBOX is Node, and this file its prefix argument). It
+// reads the `-conf` file, runs the DOS suite's batch lines of its [autoexec] on the folder mounted as
+// C:, and plays SYNBLAST's guest on serial1's TCP port. Like DOSBox-X without `-exit`, it then waits
+// to be killed, or for `-time-limit`.
+//
+// `oplmode=opl2`, or a BLASTER with no P field, is a refusal. Anything else plays FEED.BIN through
+// the reference model and reports once it hears `S`.
+//   FAKEDOSBOX_OUT      a file each launch appends one JSON line to: { pid, argv, cwd, sdl, conf }
+//   FAKEDOSBOX_SCRIPT   `<script>` or `<script>@<case>` (the case's folder name); other cases get
+//                       `pass`. Scripts: pass, badbanner (/? names another version), badsteal (one CUT
+//                       names another note), stuck (ENGINE keyon=1), wrongready (READY names another
+//                       port), errorexit (reports, then exits with an error), refuse (refuses a good
+//                       card), accept (starts on a card it must refuse), otherreason (refuses for the
+//                       OPL2 whatever is wrong), mute (never connects), hang (connects, never says
+//                       READY), crash (the emulator exits before the report), noreturn (DOS never
+//                       gets back to the batch file).
+import fs from 'node:fs';
+import net from 'node:net';
+import path from 'node:path';
+import { MPU_REFUSAL, OPL2_REFUSAL, engineReport } from './fakeguest.mjs';
+
+const argv = process.argv.slice(2);
+const conf = fs.readFileSync(argv[argv.indexOf('-conf') + 1], 'utf8');
+const lines = conf.split('\r\n');
+const dir = /^MOUNT C "(.*)"$/m.exec(conf.replaceAll('\r', ''))[1];
+const blaster = (lines.find((l) => l.startsWith('SET BLASTER=')) ?? '').slice('SET BLASTER='.length).split(' ');
+const port = /^serial1=.*\bport:(\d+)/m.exec(conf)?.[1];
+const version = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'package.json'), 'utf8')).version;
+
+const [name, selector] = (process.env.FAKEDOSBOX_SCRIPT ?? 'pass').split('@');
+const script = !selector || selector === path.basename(dir) ? name : 'pass';
+
+if (process.env.FAKEDOSBOX_OUT) {
+  const sdl = [process.env.SDL_VIDEODRIVER, process.env.SDL_AUDIODRIVER];
+  fs.appendFileSync(process.env.FAKEDOSBOX_OUT, `${JSON.stringify({ pid: process.pid, argv, cwd: process.cwd(), sdl, conf })}\n`);
+}
+setTimeout(() => process.exit(0), Number(argv[argv.indexOf('-time-limit') + 1]) * 1000);
+
+/** Why SYNBLAST refuses this card (in the order C's `main` checks), or null when it plays. */
+function refusal() {
+  if (script === 'accept') return null;
+  if (script === 'otherreason' || script === 'refuse' || lines.includes('oplmode=opl2')) return OPL2_REFUSAL;
+  return blaster.some((t) => /^P\d+/i.test(t)) ? null : MPU_REFUSAL;
+}
+
+/** SYNBLAST in check mode: resolves to the text it prints and its exit code once it has ended. */
+function check() {
+  return new Promise((resolve) => {
+    if (script === 'mute') return;
+    const feed = fs.readFileSync(path.join(dir, 'FEED.BIN'));
+    const mpuPort = blaster.find((t) => /^P\d+/i.test(t))?.slice(1) ?? '330';
+    const socket = net.connect({ host: '127.0.0.1', port: Number(port) });
+    socket.on('error', () => process.exit(1));
+    const line = (text, done) => socket.write(`SBLAB ${text}\r\n`, done);
+    socket.on('connect', () => {
+      if (script === 'hang') return;
+      if (script === 'crash') {
+        socket.end(() => process.exit(3));
+        return;
+      }
+      const why = refusal();
+      if (why) {
+        line(`REFUSE ${why}`, () => resolve({ printed: `SYNBLAST: ${why}\r\n`, code: 1 }));
+        return;
+      }
+      line(`READY prog=SYNBLAST route=MPU chip=3 irq=7 port=${script === 'wrongready' ? '300' : mpuPort} boot=? v86=0 ver=${version}`);
+      const counting = setInterval(() => line('COUNT 0'), 20);
+      socket.on('data', (chunk) => {
+        if (!chunk.includes('S')) return;
+        clearInterval(counting);
+        const report = engineReport({ feed, cable: Buffer.alloc(0), script, port: mpuPort, version });
+        for (const text of report.slice(0, -1)) line(text);
+        line(report.at(-1), () => resolve({ printed: '', code: script === 'errorexit' ? 1 : 0 }));
+      });
+    });
+  });
+}
+
+function help() {
+  const banner = `SYNTH-BLASTER ${script === 'badbanner' ? '9.9.9' : version}`;
+  return { printed: `${banner}\r\nPlays the Sound Blaster's OPL3 as a synthesizer.\r\n\r\nSYNBLAST [/?]\r\n`, code: 0 };
+}
+
+let errorlevel = 0;
+for (const command of lines.slice(lines.indexOf('[autoexec]') + 1)) {
+  const run = /^SYNBLAST\.EXE (.*) > (\S+)$/.exec(command);
+  const append = /^IF ERRORLEVEL 1 ECHO (.*)>> (\S+)$/.exec(command);
+  if (run) {
+    if (!fs.existsSync(path.join(dir, 'SYNBLAST.EXE'))) break;
+    if (script === 'crash' && !run[1].startsWith('/CHECK')) process.exit(3);
+    const result = run[1].startsWith('/CHECK') ? await check() : help();
+    fs.writeFileSync(path.join(dir, run[2]), result.printed);
+    errorlevel = result.code;
+  } else if (append) {
+    if (errorlevel >= 1) fs.appendFileSync(path.join(dir, append[2]), `${append[1]}\r\n`);
+  } else if (command === 'ECHO DONE> DONE.TXT' && script !== 'noreturn') {
+    fs.writeFileSync(path.join(dir, 'DONE.TXT'), 'DONE\r\n');
+  }
+}

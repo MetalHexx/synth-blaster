@@ -219,10 +219,12 @@ function sensingFeedPart() {
   return Buffer.from(out);
 }
 
+const LAYOUTS = ['cable', 'feed', 'feed-only'];
+
 /**
  * The engine test set, built deterministically.
  *
- * - `feed`: raw bytes the engine replays before READY (`D:\ENV\FEED.BIN`): malformed fragments,
+ * - `feed`: raw bytes the engine replays before READY (`FEED.BIN`): malformed fragments,
  *   running status, real-time bytes inside messages, one 4,096-byte SysEx, and an end that leaves
  *   nothing held.
  * - `parts`, `messages`, `bytes`: the cable set, back to back, in the order `channels`, `steal`,
@@ -237,16 +239,16 @@ function sensingFeedPart() {
  * of the feed instead, for a lab cable that cannot carry FEh; the cable then has no FEh, and the
  * timeout falls in the runner's pause after READY.
  *
- * @param {{ sensing?: 'cable' | 'feed' }} [options]
+ * `sensing: 'feed-only'` is for a guest that nothing sends MIDI to: the feed, then the cable set's
+ * bytes, then that sensing suffix last, so nothing is played after the notes the timeout releases.
+ * `parts`, `messages` and `bytes` are empty, and `sensingAt` is the last message.
+ *
+ * @param {{ sensing?: 'cable' | 'feed' | 'feed-only' }} [options]
  */
 export function engineSet({ sensing = 'cable' } = {}) {
-  if (sensing !== 'cable' && sensing !== 'feed') throw new RangeError(`sensing must be 'cable' or 'feed', not '${sensing}'`);
+  if (!LAYOUTS.includes(sensing)) throw new RangeError(`sensing must be 'cable', 'feed' or 'feed-only', not '${sensing}'`);
 
-  const feedParts = [malformedPart(), runningStatusPart(), realtimeInsidePart(), longSysexPart(), Buffer.concat(clearAll())];
-  if (sensing === 'feed') feedParts.push(sensingFeedPart());
-  const feed = Buffer.concat(feedParts);
-  const feedMessages = parseMidi(feed).messages.length;
-
+  const opening = Buffer.concat([malformedPart(), runningStatusPart(), realtimeInsidePart(), longSysexPart(), ...clearAll()]);
   const b = cableBuilder();
   const allChannelsAt = channelsPart(b);
   stealPart(b);
@@ -255,15 +257,21 @@ export function engineSet({ sensing = 'cable' } = {}) {
   sysexPart(b);
   if (sensing === 'cable') sensingPart(b);
 
-  const messages = b.parts.flatMap((p) => p.messages);
+  const cable = b.parts.flatMap((p) => p.messages);
+  const fed = sensing === 'feed-only';
+  const feed = Buffer.concat([opening, ...(fed ? cable : []), ...(sensing === 'cable' ? [] : [sensingFeedPart()])]);
+  const feedMessages = parseMidi(feed).messages.length;
+  const messages = fed ? [] : cable;
+  /** The feed's messages ahead of the cable set, wherever the set goes. */
+  const ahead = fed ? parseMidi(opening).messages.length : feedMessages;
   const short = testSet().parts[0];
   return {
     feed,
-    parts: b.parts,
+    parts: fed ? [] : b.parts,
     messages,
     bytes: Buffer.concat(messages),
-    allChannelsAt: feedMessages + allChannelsAt,
-    sensingAt: sensing === 'feed' ? feedMessages - 1 : feedMessages + messages.length - 1,
+    allChannelsAt: ahead + allChannelsAt,
+    sensingAt: sensing === 'cable' ? feedMessages + messages.length - 1 : feedMessages - 1,
     tail: { messages: short.messages, bytes: Buffer.concat(short.messages) },
   };
 }

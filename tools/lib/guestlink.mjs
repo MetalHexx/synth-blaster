@@ -4,9 +4,10 @@ import path from 'node:path';
 import { CliError } from './cli.mjs';
 import { crc32 } from './zip.mjs';
 
-// The host end of MIDITEST's /CHECK link: one serial port (COM1) carried by a named pipe or a
-// local socket. The guest sends ASCII lines that end in CR LF and start with `SBLAB `; the host
-// ignores any other text and sends the single byte `S` to ask for the report.
+// The host end of a DOS program's /CHECK link: one serial port (COM1) carried by a named pipe or a
+// local socket (86Box), or by TCP on this machine (DOSBox-X). The guest sends ASCII lines that end
+// in CR LF and start with `SBLAB `; the host ignores any other text and sends the single byte `S` to
+// ask for the report.
 
 const PREFIX = 'SBLAB ';
 const STOP_BYTE = 'S';
@@ -165,9 +166,11 @@ export function decodeReport(lines) {
 }
 
 /**
- * Listens on `listenPath` for the guest (86Box connects as the pipe's client) and returns the
- * link once it is listening. `log(text)`, when given, hears each guest line and each event.
+ * Listens on `listenOn` (a pipe or socket path, or `{ host, port }` with port 0 for any free one)
+ * for the guest, whose emulator connects as the client, and returns the link once it is listening.
+ * `log(text)`, when given, hears each guest line and each event.
  *
+ * - `address` is where it listens: the path, or Node's `{ address, family, port }`.
  * - `connected` resolves when the guest first connects.
  * - `waitFor(kind, { timeoutMs })` resolves to the next unclaimed line of that kind, one that
  *   already arrived included; it rejects on a timeout, a closed link, or a `FAIL` line.
@@ -175,7 +178,7 @@ export function decodeReport(lines) {
  * - `stop()` sends `S`, asking the guest to report.
  * - `transcript()` is the guest's well-formed lines so far.
  */
-export async function openLink(listenPath, { log = () => {} } = {}) {
+export async function openLink(listenOn, { log = () => {} } = {}) {
   const transcript = [];
   const listeners = new Set();
   const unclaimed = new Map();
@@ -240,13 +243,15 @@ export async function openLink(listenPath, { log = () => {} } = {}) {
   });
   await new Promise((resolve, reject) => {
     server.once('error', reject);
-    server.listen(listenPath, () => {
+    server.listen(listenOn, () => {
       server.off('error', reject);
       resolve();
     });
   });
 
   return {
+    address: server.address(),
+
     connected,
 
     waitFor(kind, { timeoutMs = DEFAULT_WAIT_MS } = {}) {

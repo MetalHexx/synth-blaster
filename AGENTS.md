@@ -7,9 +7,9 @@
 
 What exists: `SYNBLAST.EXE`, a DOS program that plays an OPL3 Sound Blaster's FM chip from MIDI on its
 MPU-401 (not yet released: the published pre-release is still the placeholder that prints its name and
-version); the dev CLI, `synblast`; its 86Box lab with the automated MIDI and engine checks; the build
-with the pinned Open Watcom; and the release path, from the package to the GitHub pre-release and the
-product page.
+version); the dev CLI, `synblast`; its 86Box lab with the automated MIDI and engine checks; a headless
+DOS test in DOSBox-X; the build with the pinned Open Watcom; and the release path, from the package to
+the GitHub pre-release and the product page.
 SYNTH-BLASTER is becoming a DOS program for an OPL2 or OPL3 Sound Blaster with MIDI input: it plays
 the card's FM chip (OPL2 or OPL3) as an FM synthesizer. See the [roadmap](docs/roadmap.md).
 
@@ -58,6 +58,7 @@ The environment lives **outside the repo**, in `~/.synblast` (override with `SYN
 | The engine check: SYNBLAST's engine on each machine and boot | `synblast engine check [vm]` (`--boot`, `--skip-build`, `--keep`, `--timeout <s>`, `--port <name>`; [a full check is slow](docs/lab/86box-lab.md#the-engine-check)) |
 | List the pinned tools | `synblast tool list` |
 | Fetch the pinned Open Watcom | `synblast tool fetch open-watcom` |
+| Fetch the pinned DOSBox-X, for the DOS test | `synblast tool fetch dosbox-x` |
 | Re-check a fetched tool's files | `synblast tool verify` |
 | Compile `build/SYNBLAST.EXE` and `MIDITEST.EXE` | `synblast build run` (`npm run build`; `--deploy` then rebuilds every machine's D:) |
 | Delete `build/` | `synblast build clean` |
@@ -66,6 +67,7 @@ The environment lives **outside the repo**, in `~/.synblast` (override with `SYN
 | Check the version in every place agrees | `synblast version check` (`--release`, `--tag vX.Y.Z`) |
 | Date `[Unreleased]` as a new version | `synblast version bump <major\|minor\|patch\|X.Y.Z>` |
 | Unit tests | `synblast test run --suite tools` (`npm test`) |
+| DOS test: the built `SYNBLAST.EXE` in headless DOSBox-X (Windows only) | `synblast test run --suite dos` (after `build run`) |
 | List the test suites | `synblast test list` |
 | Preview the product page at `http://127.0.0.1:8087/synth-blaster/` | `synblast site run` (`npm run site`; `--port <n>`, `--offline`) |
 | Build the product page into `build/site/` | `synblast site create` (`--offline` skips the release stamp) |
@@ -106,8 +108,9 @@ build rules and [tools/AGENTS.md](tools/AGENTS.md) covers how the CLI is put tog
 ## 7. Testing
 
 - `synblast test run --suite tools` runs the CLI's `node --test` suites in `tools/test/`.
+- `synblast test run --suite dos` checks `SYNBLAST.EXE`'s help, its engine fed from a file, and both refusals, in DOSBox-X. It sends no MIDI and plays no sound.
 - Tests build their own fixtures in a temp folder; no binary fixtures are committed.
-- CI runs on every PR as `tools (windows-latest)`, `tools (ubuntu-latest)` and `tools (macos-latest)`, the three checks the `main` ruleset requires. Each runs `env check`, `version check`, the tools suite, `tool fetch open-watcom`, `build run`, `release create --skip-build`, `site create --offline` with `site check`, and `repo check --strict`. Ubuntu also runs `fsck.fat` on the floppy image.
+- CI runs on every PR as `tools (windows-latest)`, `tools (ubuntu-latest)` and `tools (macos-latest)`, the three checks the `main` ruleset requires. Each runs `env check`, `version check`, the tools suite, `tool fetch open-watcom`, `build run`, `release create --skip-build`, `site create --offline` with `site check`, and `repo check --strict`. Ubuntu also runs `fsck.fat` on the floppy image; Windows also runs `tool fetch dosbox-x` and the `dos` suite.
 
 ## 8. Commits & PRs
 

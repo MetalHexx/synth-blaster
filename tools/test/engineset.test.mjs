@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { CUT_CAUSE, FOUR_OP_PARTS, KIND, OFF_CAUSE, REASON } from '../lib/enginemodel.mjs';
 import { engineSet } from '../lib/engineset.mjs';
+import { verifyEngine } from '../lib/engineverify.mjs';
 import { parseMidi } from '../lib/midiparse.mjs';
 import { CABLE_BYTES_PER_SECOND, testSet } from '../lib/midiset.mjs';
 import { simulate } from './enginesim.mjs';
@@ -193,6 +194,59 @@ describe('engineSet layouts', () => {
     const suffix = engineSet({ sensing: 'feed' }).feed.subarray(cable.feed.length);
     const kinds = parseMidi(suffix).messages.map((m) => m.kind);
     assert.ok(kinds.indexOf('realtime') < kinds.lastIndexOf('channel'));
+  });
+});
+
+describe("engineSet, sensing: 'feed-only'", () => {
+  const cable = engineSet();
+  const split = engineSet({ sensing: 'feed' });
+  const only = engineSet({ sensing: 'feed-only' });
+  /** The `feed` layout's own end: the held notes and their FEh. */
+  const suffix = split.feed.subarray(cable.feed.length);
+  const sim = simulate(only);
+
+  test('is the feed, then the cable bytes, then the sensing suffix last', () => {
+    assert.ok(suffix.length > 0 && split.bytes.length > 0);
+    assert.deepEqual(only.feed, Buffer.concat([cable.feed, split.bytes, suffix]));
+  });
+
+  test('has nothing for the cable', () => {
+    assert.deepEqual([only.parts, only.messages, only.bytes], [[], [], Buffer.alloc(0)]);
+    assert.deepEqual(only.tail, split.tail);
+  });
+
+  test('sensingAt is the last message, an FEh, and nothing but the suffix follows the cable set', () => {
+    const { messages, errors } = parseMidi(only.feed);
+    assert.equal(only.sensingAt, messages.length - 1);
+    assert.equal(messages.at(-1).status, 0xfe);
+    assert.equal(errors, parseMidi(cable.feed).errors);
+    const after = parseMidi(suffix).messages;
+    assert.equal(messages.length, parseMidi(cable.feed).messages.length + parseMidi(split.bytes).messages.length + after.length);
+    assert.deepEqual(messages.slice(-after.length), after);
+  });
+
+  test('allChannelsAt names the same message as in the cable layout, with 16 notes held before it', () => {
+    const before = parseMidi(Buffer.concat([cable.feed, cable.bytes])).messages;
+    assert.equal(only.allChannelsAt, cable.allChannelsAt);
+    assert.deepEqual(parseMidi(only.feed).messages[only.allChannelsAt], before[cable.allChannelsAt]);
+    const held = sim.atAllChannels.filter((v) => v.state === 'held');
+    assert.equal(new Set(held.map((v) => `${v.part}:${v.note}`)).size, 16);
+  });
+
+  test('through the model it covers every reason, the timeout releases the suffix notes, and nothing stays held', () => {
+    for (const reason of Object.values(REASON)) assert.ok(sim.events.some((e) => e.kind === KIND.ON && e.cause === reason), `ON reason ${reason}`);
+    const sensingOffs = sim.events.filter((e) => e.kind === KIND.OFF && e.cause === OFF_CAUSE.SENSING);
+    assert.equal(sensingOffs.length, parseMidi(suffix).messages.filter((m) => m.kind === 'channel').length);
+    assert.equal(sim.model.heldNotes(), 0);
+    const made = sim.events.filter((e) => e.kind !== KIND.FREE);
+    assert.ok(made.length + made.filter((e) => e.kind === KIND.OFF).length < 16000);
+  });
+
+  test('the verifier passes what the model made of it', () => {
+    for (const freeEvery of [0, 400]) {
+      const { report } = simulate(only, { freeEvery });
+      assert.deepEqual(verifyEngine({ report, set: only, version: '0.0.1', port: '330' }).problems, []);
+    }
   });
 });
 

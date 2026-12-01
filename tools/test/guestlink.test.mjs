@@ -265,6 +265,30 @@ describe('openLink', () => {
     await assert.rejects(link.waitFor('COUNT', { timeoutMs: 2000 }), /the link is closed/);
   });
 
+  test('listens on TCP for { host, port: 0 } and says which port it got', async () => {
+    const link = await openLink({ host: '127.0.0.1', port: 0 });
+    links.push(link);
+    assert.equal(link.address.address, '127.0.0.1');
+    assert.ok(link.address.port > 0);
+
+    const guest = net.connect({ host: '127.0.0.1', port: link.address.port });
+    guest.setEncoding('latin1');
+    open.push(guest);
+    await link.connected;
+    const told = new Promise((resolve) => guest.once('data', resolve));
+    guest.write(wire('SBLAB READY prog=SYNBLAST route=MPU chip=3'));
+    assert.equal((await link.waitFor('READY', { timeoutMs: 2000 })).fields.chip, '3');
+    await link.stop();
+    assert.equal(await told, 'S');
+  });
+
+  test('address is the path it was given', async () => {
+    const { listen } = linkPaths(newLinkId());
+    const link = await openLink(listen);
+    links.push(link);
+    assert.equal(link.address, listen);
+  });
+
   test('stop fails while no guest is connected', async () => {
     const { listen } = linkPaths(newLinkId());
     const link = await openLink(listen);

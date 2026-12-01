@@ -246,7 +246,7 @@ describe('help', () => {
   test('verb help shows choices, defaults and value names', async () => {
     const r = await drive(['test', 'run', '--help']);
     assert.match(r.stdout, /--suite <name>/);
-    assert.match(r.stdout, /one of: tools; default: tools/);
+    assert.match(r.stdout, /one of: tools, dos; default: tools/);
   });
 
   test('exactly the destructive verbs list --yes and --preview', async () => {

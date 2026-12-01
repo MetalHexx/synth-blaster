@@ -33,10 +33,12 @@ const PAUSE_MS = 1000;
 const STALL_MS = 5000;
 const CLOSE_GRACE_MS = 10000;
 const POLL_MS = 50;
-const SYNBLAST_OUT = 'SYNBLAST.OUT';
-const EXIT_MARKER = 'SBEXIT ERROR';
+export const SYNBLAST_OUT = 'SYNBLAST.OUT';
+/** The line a batch file adds to `SYNBLAST.OUT` when SYNBLAST exits with an error. */
+export const EXIT_MARKER = 'SBEXIT ERROR';
 const MAX_PROBLEMS = 3;
-const REFUSALS = { 'refuse-opl2': 'needs an OPL3', 'refuse-mpu': 'needs an MPU-401' };
+/** What SYNBLAST's refusal must say, for each card it must refuse. */
+export const REFUSALS = { 'refuse-opl2': 'needs an OPL3', 'refuse-mpu': 'needs an MPU-401' };
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -89,8 +91,20 @@ function mpuPort(profile) {
   return profile.card.blaster.split(/\s+/).find((t) => /^P\d+/i.test(t))?.slice(1) ?? '';
 }
 
+/**
+ * The problems with what SYNBLAST left in `SYNBLAST.OUT`: a run that plays must not have exited with
+ * an error, and a refusal must have printed its `reason` and exited with one.
+ */
+export function outProblems(out, { expect, reason }) {
+  if (expect === 'play') return out.includes(EXIT_MARKER) ? [`${SYNBLAST_OUT} holds ${EXIT_MARKER}: SYNBLAST exited with an error`] : [];
+  return [
+    ...(out.includes(reason) ? [] : [`${SYNBLAST_OUT} lacks the refusal message '${reason}'`]),
+    ...(out.includes(EXIT_MARKER) ? [] : [`${SYNBLAST_OUT} lacks ${EXIT_MARKER}`]),
+  ];
+}
+
 /** The problems, first few only, as one sentence. */
-function summarize(problems) {
+export function summarize(problems) {
   const shown = problems.slice(0, MAX_PROBLEMS).join('; ');
   return problems.length > MAX_PROBLEMS ? `${shown}; and ${problems.length - MAX_PROBLEMS} more` : shown;
 }
@@ -146,8 +160,8 @@ function splitTranscript(lines) {
   return end < 0 ? [lines, []] : [lines.slice(0, end + 1), lines.slice(end + 1)];
 }
 
-/** The problems with MIDITEST's report: its bytes against `tail`, its counters, CRC and `SYNBLAST.OUT`. */
-function checkMiditest(report, tail, { noPolling, allowance, outProblems }) {
+/** The problems with MIDITEST's report: its bytes against `tail`, its counters, CRC and `SYNBLAST.OUT` (judged as `outcome` expects). */
+function checkMiditest(report, tail, { noPolling, allowance, outcome }) {
   const problems = [];
   if (!report.complete) problems.push('the MIDITEST report is incomplete');
   else if (!report.crcOk) problems.push("the MIDITEST report's CRC does not match its bytes");
@@ -163,7 +177,7 @@ function checkMiditest(report, tail, { noPolling, allowance, outProblems }) {
     problems.push(`tail: got ${compared.gotBytes} of ${compared.expectedBytes} bytes; first difference at byte ${compared.firstDifference.at}`);
   }
   const out = report.files[SYNBLAST_OUT]?.toString('latin1') ?? '';
-  problems.push(...outProblems(out));
+  problems.push(...outProblems(out, outcome));
   return problems;
 }
 
@@ -292,17 +306,10 @@ export async function runEngineCombination(
       problemsA.push(...verified.problems);
       if (reportA.bytes.length % 4 === 0) events = decodeEvents(reportA.bytes).map(describeEvent);
     }
-    const outProblems = (out) => {
-      if (combo.expect === 'play') return out.includes(EXIT_MARKER) ? [`${SYNBLAST_OUT} holds ${EXIT_MARKER}: SYNBLAST exited with an error`] : [];
-      return [
-        ...(out.includes(reason) ? [] : [`${SYNBLAST_OUT} lacks the refusal message '${reason}'`]),
-        ...(out.includes(EXIT_MARKER) ? [] : [`${SYNBLAST_OUT} lacks ${EXIT_MARKER}`]),
-      ];
-    };
     const problemsB = checkMiditest(reportB, set.tail.bytes, {
       noPolling: combo.expect === 'play' && combo.route === 'mpu',
       allowance: pollAllowance({ bytes: set.tail.bytes }),
-      outProblems,
+      outcome: { expect: combo.expect, reason },
     });
     problemsA.forEach((p) => note(`engine: ${p}`));
     problemsB.forEach((p) => note(`tail: ${p}`));

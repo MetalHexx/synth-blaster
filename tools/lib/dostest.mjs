@@ -1,0 +1,247 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { CliError } from './cli.mjs';
+import { DOSBOX_LOG, dosboxConf, startDosbox } from './dosbox.mjs';
+import { EXIT_MARKER, REFUSALS, SYNBLAST_OUT, outProblems, summarize } from './enginecheck.mjs';
+import { engineSet } from './engineset.mjs';
+import { decodeEvents, describeEvent, verifyEngine } from './engineverify.mjs';
+import { decodeReport, openLink } from './guestlink.mjs';
+import { resolveBinary } from './run.mjs';
+import { readVersion } from './version.mjs';
+
+// `test run --suite dos`: the built SYNBLAST.EXE in headless DOSBox-X. Nothing sends it MIDI and
+// nothing plays its sound: it covers the start, the card checks, and the engine fed from a file.
+
+const PROGRAM = 'SYNBLAST.EXE';
+const FEED_FILE = 'FEED.BIN';
+/** The batch file's last line writes it: DOS is back and `SYNBLAST.OUT` is complete. */
+const DONE_FILE = 'DONE.TXT';
+const MPU_PORT = '330';
+const BLASTER = `A220 I7 D1 H5 P${MPU_PORT} T6`;
+const NO_MPU_BLASTER = 'A220 I7 D1 H5 T6';
+/** What READY must say about the emulated card. */
+const READY = { prog: 'SYNBLAST', route: 'MPU', chip: '3', irq: '7', port: MPU_PORT };
+/**
+ * The COUNT lines to see after READY before asking for the report. With no MIDI arriving SYNBLAST
+ * sends one every 18 BIOS ticks, so five are about 5 s of the guest's own clock: the sensing timeout
+ * (330 to 385 ms) and the longest fade (3 s) are over, however fast the host is.
+ */
+const QUIET_COUNTS = 5;
+const CASE_TIMEOUT_MS = 90_000;
+/** DOSBox-X's own time limit is the case's plus this many seconds, so the host gives up first. */
+const BACKSTOP_S = 30;
+/** How long a failed case waits to see whether DOSBox-X ended by itself. */
+const ENDED_WAIT_MS = 500;
+const POLL_MS = 50;
+const SHOWN_LINES = 20;
+
+/** The cases, in the order they run. `expect` is what SYNBLAST must do on that card; without it, it is only asked for its help. */
+export const DOS_CASES = [
+  { name: 'help' },
+  { name: 'engine', expect: 'play' },
+  { name: 'refuse-opl2', expect: 'refuse-opl2', oplmode: 'opl2' },
+  { name: 'refuse-mpu', expect: 'refuse-mpu', blaster: NO_MPU_BLASTER },
+];
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** A file's text, or '' while it is missing or cannot be read yet. */
+function readText(file) {
+  try {
+    return fs.readFileSync(file, 'latin1');
+  } catch {
+    return '';
+  }
+}
+
+function commandsFor({ expect }) {
+  const args = expect ? `/CHECK /FEED=C:\\${FEED_FILE}` : '/?';
+  return [`${PROGRAM} ${args} > ${SYNBLAST_OUT}`, `IF ERRORLEVEL 1 ECHO ${EXIT_MARKER}>> ${SYNBLAST_OUT}`, `ECHO DONE> ${DONE_FILE}`];
+}
+
+/**
+ * Talks to SYNBLAST until its report, or its refusal, is in. `wait(kind, what)` is the next line of
+ * that kind, and `what` names it in a timeout. Returns the refusal's reason, or null for a run that
+ * played.
+ */
+async function converse(link, wait, { expect }, version) {
+  const first = await Promise.race(['READY', 'REFUSE'].map((kind) => wait(kind, 'READY or REFUSE')));
+  if (expect !== 'play') {
+    if (first.kind === 'READY') throw new CliError('SYNBLAST started on a card it must refuse');
+    const { reason } = first.fields;
+    if (!reason.includes(REFUSALS[expect])) {
+      throw new CliError(`SYNBLAST refused for another reason: wanted '${REFUSALS[expect]}', got '${reason}'`);
+    }
+    return reason;
+  }
+  if (first.kind === 'REFUSE') throw new CliError(`SYNBLAST refused to start: ${first.fields.reason}`);
+  const wrong = Object.entries({ ...READY, ver: version })
+    .filter(([name, value]) => first.fields[name] !== value)
+    .map(([name, value]) => `READY ${name}=${first.fields[name]}, wanted ${value}`);
+  if (wrong.length) throw new CliError(wrong.join('; '));
+  for (let i = 0; i < QUIET_COUNTS; i++) await wait('COUNT');
+  await link.stop();
+  await wait('END');
+  return null;
+}
+
+/** Waits for the batch file's last line. Fails at `deadline`, or when DOSBox-X is gone first. */
+async function waitForDone(dir, deadline, emulator) {
+  let ended = false;
+  let failure = null;
+  emulator.exited.then(
+    () => {
+      ended = true;
+    },
+    (err) => {
+      failure = err;
+    },
+  );
+  const stuck = 'DOS never got back to the batch file';
+  while (!readText(path.join(dir, DONE_FILE)).startsWith('DONE')) {
+    if (failure) throw failure;
+    if (ended) throw new CliError(stuck);
+    if (Date.now() >= deadline) throw new CliError(`timed out: ${stuck}`);
+    await sleep(POLL_MS);
+  }
+}
+
+/** What a finished run got wrong, and the line that says what it showed. */
+function judge(spec, { dir, link, set, version, reason }) {
+  const out = readText(path.join(dir, SYNBLAST_OUT));
+  if (!spec.expect) {
+    const first = out.split(/\r?\n/)[0];
+    const banner = `SYNTH-BLASTER ${version}`;
+    const problems = first === banner ? [] : [`SYNBLAST /? starts with '${first}', wanted '${banner}'`];
+    return { problems: [...problems, ...outProblems(out, { expect: 'play' })], detail: `/? shows ${banner}` };
+  }
+  if (spec.expect !== 'play') {
+    return { problems: outProblems(out, { expect: spec.expect, reason }), detail: `refused: ${reason}` };
+  }
+  const report = decodeReport(link.transcript());
+  const verified = verifyEngine({ report, set, version, port: MPU_PORT });
+  if (report.bytes.length % 4 === 0) {
+    fs.writeFileSync(path.join(dir, 'events.txt'), `${decodeEvents(report.bytes).map(describeEvent).join('\n')}\n`);
+  }
+  return {
+    problems: [...verified.problems, ...outProblems(out, { expect: 'play' })],
+    detail: `${verified.stats.events} events match the reference model`,
+  };
+}
+
+/** Prints what the guest and DOSBox-X said, since a CI run keeps no files. */
+function showFailure(ctx, dir, lines) {
+  const section = (title, list) => (list.length ? [`${title}:`, ...list.slice(-SHOWN_LINES).map((line) => `  ${line}`)] : []);
+  const textLines = (file) => readText(path.join(dir, file)).split(/\r?\n/).filter(Boolean);
+  const shown = [
+    ...section('the link', lines.filter((line) => !/ SBLAB (DATA|SCREEN|CHAN|COUNT) /.test(line))),
+    ...section(SYNBLAST_OUT, textLines(SYNBLAST_OUT)),
+    ...section("DOSBox-X's log", textLines(DOSBOX_LOG)),
+    `run folder: ${dir}`,
+  ];
+  for (const line of shown) ctx.log.info(`  ${line}`);
+}
+
+async function runCase(ctx, dosbox, spec, { dir, set, version, timeoutMs }) {
+  const started = Date.now();
+  const deadline = started + timeoutMs;
+  const lines = [];
+  const note = (text) => lines.push(`[+${((Date.now() - started) / 1000).toFixed(1)}s] ${text}`);
+  let outcome = { problems: [], detail: null };
+  let link = null;
+  let emulator = null;
+  let connected = false;
+  try {
+    fs.mkdirSync(dir, { recursive: true });
+    fs.copyFileSync(path.join(ctx.repo.build, PROGRAM), path.join(dir, PROGRAM));
+    if (spec.expect) {
+      fs.writeFileSync(path.join(dir, FEED_FILE), set.feed);
+      link = await openLink({ host: '127.0.0.1', port: 0 }, { log: note });
+      link.connected.then(() => {
+        connected = true;
+      });
+    }
+    const confFile = path.join(dir, 'dosbox.conf');
+    fs.writeFileSync(
+      confFile,
+      dosboxConf({
+        dir,
+        commands: commandsFor(spec),
+        blaster: spec.blaster ?? BLASTER,
+        oplmode: spec.oplmode,
+        serialPort: link?.address.port,
+      }),
+    );
+    emulator = startDosbox(ctx, dosbox, { dir, confFile, timeLimitS: Math.ceil(timeoutMs / 1000) + BACKSTOP_S });
+    let reason = null;
+    if (link) {
+      const gone = emulator.exited.then(() => {
+        throw new CliError('no report arrived');
+      });
+      gone.catch(() => {});
+      const wait = (kind, what = kind) =>
+        Promise.race([link.waitFor(kind, { timeoutMs: Math.max(1, deadline - Date.now()) }), gone]).catch((err) => {
+          if (!/^timed out/.test(err.message)) throw err;
+          throw new CliError(`timed out after ${timeoutMs / 1000} s waiting for ${what}`);
+        });
+      reason = await converse(link, wait, spec, version);
+    }
+    await waitForDone(dir, deadline, emulator);
+    outcome = judge(spec, { dir, link, set, version, reason });
+  } catch (err) {
+    let problem = err instanceof Error ? err.message : String(err);
+    // The process's result if it ended by itself, undefined while it runs. One that never started has said so already.
+    const state = await Promise.race([emulator?.exited.catch(() => null) ?? null, sleep(ENDED_WAIT_MS)]);
+    if (state) problem = `DOSBox-X ended by itself (exit code ${state.code}): ${problem}`;
+    else if (state === undefined && link && !connected) problem = `DOSBox-X never connected to the serial link: ${problem}`;
+    note(`failed: ${problem}`);
+    outcome = { problems: [problem], detail: null };
+  } finally {
+    await emulator?.stop().catch(() => {});
+    await link?.close();
+  }
+  fs.writeFileSync(path.join(dir, 'link.log'), lines.map((line) => `${line}\n`).join(''));
+  const ok = outcome.problems.length === 0;
+  const seconds = Math.round((Date.now() - started) / 100) / 10;
+  if (ok) {
+    ctx.log.ok(`${spec.name}: ${outcome.detail} (${seconds} s)`);
+  } else {
+    ctx.log.error(`${spec.name}: ${summarize(outcome.problems)} (${seconds} s)`);
+    showFailure(ctx, dir, lines);
+  }
+  return { name: spec.name, ok, problem: ok ? null : summarize(outcome.problems), seconds };
+}
+
+/**
+ * Runs each of `DOS_CASES` in a DOSBox-X of its own, one after another, with the program in `build/`.
+ * Each case's folder (the configuration, the logs and the DOS files) stays in `build/dostest/<case>/`
+ * until the next run. `timeoutMs` is the limit for one case. Resolves to the suite's result, where a
+ * failed case is reported rather than thrown.
+ */
+export async function runDosSuite(ctx, { timeoutMs = CASE_TIMEOUT_MS } = {}) {
+  if (process.platform !== 'win32' && !ctx.env.SYNBLAST_DOSBOX) {
+    throw new CliError('the dos suite runs on Windows only so far');
+  }
+  if (!fs.existsSync(path.join(ctx.repo.build, PROGRAM))) {
+    throw new CliError(`build/${PROGRAM} is missing`, { hint: 'Run `synblast build run` first.' });
+  }
+  const dosbox = await resolveBinary(ctx, 'dosbox-x', 'SYNBLAST_DOSBOX');
+  const root = path.join(ctx.repo.build, 'dostest');
+  fs.rmSync(root, { recursive: true, force: true, maxRetries: 5 });
+  const shared = { set: engineSet({ sensing: 'feed-only' }), version: readVersion(ctx.repo), timeoutMs };
+  const cases = [];
+  for (const spec of DOS_CASES) {
+    ctx.log.step(`${spec.name}: SYNBLAST in DOSBox-X`);
+    cases.push(await runCase(ctx, dosbox, spec, { ...shared, dir: path.join(root, spec.name) }));
+  }
+  const failed = cases.filter((c) => !c.ok).map((c) => c.name);
+  return {
+    suite: 'dos',
+    ok: failed.length === 0,
+    problem: failed.length ? failed.join(', ') : null,
+    tests: cases.length,
+    pass: cases.length - failed.length,
+    fail: failed.length,
+    cases,
+  };
+}

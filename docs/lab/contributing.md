@@ -28,13 +28,13 @@ Thanks for helping. Here is what you need to know.
    | Anything | `synblast repo check` |
    | Anything | `synblast version check` |
    | `tools/` | `synblast test run --suite tools` |
-   | `src/` | `synblast build run`, then `SYNBLAST` in DOS |
+   | `src/` | `synblast build run`, [`synblast test run --suite dos`](setup.md#the-dos-test) (Windows), then `SYNBLAST` in DOS |
    | `site/` | `synblast site create --offline`, then `synblast site check` |
    | Docs | The rules and budgets in the root [AGENTS.md](../../AGENTS.md#10-writing-docs) |
 
    CI runs the tools suite, `version check`, the build, a package dry run, the site check and the
-   payload guard on Windows, Linux and macOS. It can't run DOS, so running `SYNBLAST` is yours to do
-   before you push.
+   payload guard on Windows, Linux and macOS, and on Windows the [DOS test](setup.md#the-dos-test).
+   That test sends no MIDI and plays no sound, so running `SYNBLAST` is yours to do before you push.
 4. Open a pull request against `main`, as a draft until it's ready, and fill in the template: what
    you ran, and what the program printed in DOS. PRs are squash-merged.
 

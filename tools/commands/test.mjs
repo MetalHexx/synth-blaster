@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { CliError } from '../lib/cli.mjs';
+import { DOS_CASES, runDosSuite } from '../lib/dostest.mjs';
 import { runProcess } from '../lib/run.mjs';
 
 const TOOLS_GLOB = 'tools/test/**/*.test.mjs';
@@ -52,7 +53,7 @@ async function runTools(ctx, repo) {
 }
 
 async function runSuite(ctx, repo, suite) {
-  const result = await runTools(ctx, repo);
+  const result = suite === 'dos' ? await runDosSuite(ctx) : await runTools(ctx, repo);
   if (result.ok) ctx.log.ok(`${suite} tests passed`);
   else ctx.log.error(`${suite} tests failed${result.problem ? `: ${result.problem}` : ''}`);
   return result;
@@ -76,31 +77,41 @@ export default {
             files: toolTestFiles(ctx.repo.root).length,
             runs: `node --test "${TOOLS_GLOB}"`,
           },
+          {
+            suite: 'dos',
+            files: null,
+            runs: `SYNBLAST.EXE in headless DOSBox-X, ${DOS_CASES.length} cases (Windows only)`,
+          },
         ],
       }),
       render: (data, log) =>
-        log.table(data.suites, [
-          { key: 'suite', label: 'suite' },
-          { key: 'files', label: 'files' },
-          { key: 'runs', label: 'runs' },
-        ]),
+        log.table(
+          data.suites.map((s) => ({ ...s, files: s.files ?? '-' })),
+          [
+            { key: 'suite', label: 'suite' },
+            { key: 'files', label: 'files' },
+            { key: 'runs', label: 'runs' },
+          ],
+        ),
     },
     {
       name: 'run',
       summary: 'Run a test suite',
+      description:
+        'The tools suite is the CLI unit tests. The dos suite (Windows only) runs build/SYNBLAST.EXE in headless DOSBox-X: its help, a check-mode run of the engine test set from a file, judged against the reference model, and the refusals of an OPL2 and of a BLASTER with no P field. It does not build first, needs the fetched dosbox-x, sends no MIDI and plays no sound. Each case keeps its folder and logs in build/dostest/.',
       args: [],
       options: [
         {
           name: 'suite',
           type: 'string',
           valueName: 'name',
-          choices: ['tools'],
+          choices: ['tools', 'dos'],
           default: 'tools',
-          description: 'Which suite to run (tools is the CLI unit tests)',
+          description: 'Which suite to run: tools (the CLI unit tests) or dos (SYNBLAST.EXE in DOSBox-X)',
         },
       ],
       destructive: false,
-      examples: ['synblast test run', 'synblast test run --suite tools'],
+      examples: ['synblast test run', 'synblast test run --suite tools', 'synblast test run --suite dos'],
       run: async (ctx) => {
         const suites = [ctx.opts.suite];
         if (ctx.env.NODE_TEST_CONTEXT && suites.includes('tools')) {
