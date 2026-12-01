@@ -5,6 +5,7 @@
   "card": {
     "name": "Sound Blaster 1.5",
     "blaster": "A220 I5 D1 T1",
+    "fm": "opl2",
     "routes": ["sb"],
     "dsp": "1.05"
   },

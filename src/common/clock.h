@@ -1,5 +1,5 @@
-#ifndef MIDITEST_CLOCK_H
-#define MIDITEST_CLOCK_H
+#ifndef COMMON_CLOCK_H
+#define COMMON_CLOCK_H
 
 /* The BIOS tick count: 18.2 ticks a second, so one tick is about 55 ms. */
 unsigned long clock_now(void);

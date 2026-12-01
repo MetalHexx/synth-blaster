@@ -94,6 +94,58 @@ void screen_status(const char *text)
     write_row(rows - 1u, text, 1);
 }
 
+void screen_row(unsigned row, const char *text)
+{
+    write_row(row, text, 1);
+}
+
+void screen_span(unsigned row, unsigned col, const char *text)
+{
+    cursor(row, col);
+    while (*text && col < (unsigned)cols - 1u) {
+        put(*text++);
+        col++;
+    }
+}
+
+void screen_text(unsigned row, char *out, unsigned max)
+{
+    union REGS r;
+    unsigned char home_row;
+    unsigned char home_col;
+    unsigned col;
+    unsigned len = 0;
+
+    if (!max)
+        return;
+    r.h.ah = 3;
+    r.h.bh = page;
+    bios(&r);
+    home_row = r.h.dh;
+    home_col = r.h.dl;
+    for (col = 0; col < cols && len + 1 < max; col++) {
+        cursor(row, col);
+        r.h.ah = 8;
+        r.h.bh = page;
+        bios(&r);
+        out[len++] = r.h.al ? (char)r.h.al : ' ';
+    }
+    while (len && out[len - 1] == ' ')
+        len--;
+    out[len] = '\0';
+    cursor(home_row, home_col);
+}
+
+unsigned screen_rows(void)
+{
+    return rows;
+}
+
+unsigned screen_cols(void)
+{
+    return cols;
+}
+
 void screen_close(void)
 {
     if (!rows)

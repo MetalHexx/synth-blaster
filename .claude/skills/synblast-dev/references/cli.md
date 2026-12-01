@@ -16,7 +16,7 @@ spec, so `synblast <noun> <verb> --help` is the source of truth for options.
 | `version` | `show` · `check` · `bump <target>` | Show the version and its changelog state · check every place agrees (`--release`, `--tag`) · date `[Unreleased]` (`--preview`, `--yes`) |
 | `repo` | `check` | The payload guard (`--range`, `--strict`) |
 | `site` | `run` · `create` · `check` | Preview the page (`--port`, `--offline`) · build it into `build/site/` (`--offline`) · lint the build |
-| `test` | `list` · `run` | List the suites · run one (`--suite tools`) |
+| `test` | `list` · `run` | List the suites · run one (`--suite tools`, or `dos` on Windows) |
 
 Global options go anywhere: `--json`, `--home <path>`, `--verbose`, `-h/--help`, `--version`.
 

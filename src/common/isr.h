@@ -1,5 +1,5 @@
-#ifndef MIDITEST_ISR_H
-#define MIDITEST_ISR_H
+#ifndef COMMON_ISR_H
+#define COMMON_ISR_H
 
 #define ROUTE_MPU 0
 #define ROUTE_SB  1

@@ -6,17 +6,19 @@
 
 | Path | Role |
 |---|---|
-| `synblast.mjs` · `commands/<noun>.mjs` | Entry point (Node 22 guard) · one file per noun (`env tool media build vm disk midi test release version repo site`); `commands/index.mjs` fixes the order help lists them in |
+| `synblast.mjs` · `commands/<noun>.mjs` | Entry point (Node 22 guard) · one file per noun (`env tool media build vm disk midi engine test release version repo site`); `commands/index.mjs` fixes the order help lists them in |
 | `lib/cli` · `lib/paths` | Spec validation, argument parsing, help, the `--json` envelope, `CliError` and `UsageError` · home layout (`~/.synblast`) and repo layout; `NameError` for unsafe folder names |
 | `lib/log` · `lib/fsx` | Output (stdout, stderr, colour, tables) · atomic writes and swaps (use `fsx` to replace a file or folder you built elsewhere; `tool fetch` swaps its own staging folder) |
 | `lib/manifest` · `lib/download` · `lib/zip` | The tool manifest (`resolveTool`, install records) · pinned, SHA-256-checked downloads · zip reading and safe extraction |
 | `lib/run` | `runProcess` (no shell), `resolveBinary` (env override, then the tool manifest), `runTool`, `versionParts` |
-| `commands/build` · `lib/buildrun` · `lib/watcom` | `build run` (`buildTargets` in `lib/buildrun`, which `midi check` also calls) compiles each target in `src/targets.json` into `build/` (`compileExe` runs `wcl` with the DOS flags, `resolveWatcom` finds it, and `build/gen/version.h` comes from the `package.json` version) and writes `build/build.json`; `--deploy` then deploys D: to every created machine; `build clean` deletes `build/`. Exports `readPackageVersion` |
+| `commands/build` · `lib/buildrun` · `lib/watcom` | `build run` (`buildTargets` in `lib/buildrun`, which `midi check` and `engine check` also call) compiles each target in `src/targets.json` into `build/` (`compileExe` runs `wcl` with the DOS flags, `resolveWatcom` finds it, and `build/gen/version.h` comes from the `package.json` version) and writes `build/build.json`; `--deploy` then deploys D: to every created machine; `build clean` deletes `build/`. Exports `readPackageVersion` |
 | `lib/fat` · `lib/bootsector` | FAT12 floppy and FAT16 hard-disk images in pure JS (`buildFloppy`, `buildImage`, `checkImage`, `readImage`, `to83`, `toCrlf`; `editImage` changes a hard-disk buffer in place and throws before it touches a byte) · the floppy's boot sector, carried as bytes (no assembler here; its source is in the file's header comment), code pinned at `0x3E` |
 | `lib/profiles` · `lib/vmcfg` · `lib/launch` · `lib/delivery` · `lib/proc` · `lib/vmcreate` · `commands/vm` | The machines: profile loading and validation · cfg template rendering · starting 86Box on any folder (`launch86Box`) · D: composition, image and deploy (one per machine) · `createVm`, shared by `vm create`, `vm reset` and `env setup` · pid file, lock and running checks (`assertNotRunning` before every write to a machine) · `vm list show create run snapshot reset` |
 | `lib/freedos` | `buildFreedosC`: the scripted FreeDOS C: for `mirror-freedos`, built in memory from the fetched `freedos` tool's `FD14LITE.IMG` (BASE packages), `JEMMEX.EXE` and `JEMM386.EXE` from the `jemm` tool and `env/dos/freedos`; `vm create` and `vm reset` call it for a `build` profile |
 | `lib/media` · `lib/labstate` · `lib/seed` · `commands/media` · `commands/env` (`check setup clean`) | `media add` checks and imports the three MS-DOS 6.22 floppies into `media/msdos622/`; `vm run mirror-msdos --install` boots them on copies in `floppy/`. `labstate` only reads: whether MS-DOS is installed on the rig copy's C:, whether a machine needs a first boot, the next step. `env setup` verifies the rig copy's C: in memory, swaps its `CONFIG.SYS`, `AUTOEXEC.BAT` and `JEMM` for the lab's, saves it as the master disk in `seed/`, then creates the machines; a second run adds only missing machines, `--force` redoes the master disk. `env clean` keeps `kept/`, `seed/`, `baselines/` and `media/` unless `--all` (never `kept/`) |
-| `lib/midi` · `lib/midiset` · `lib/guestlink` · `lib/midicheck` · `lib/bootmenu` · `commands/midi` | MIDI into the lab through the loopMIDI port `SYNBLAST` (the operator installs it); the helper `winmidi.ps1` is Windows PowerShell 5.1 only. `midi check` runs each machine, boot and route on a scratch copy under `runs/` (never the machine's own files) and fails a run that polls more than the SysEx plus 5% of the other bytes. Tests use `test/fake86box.mjs` (plays the guest) and `test/fakemidi.mjs` |
+| `lib/midi` · `lib/midiset` · `lib/guestlink` · `lib/midicheck` · `lib/bootmenu` · `commands/midi` | MIDI into the lab through the loopMIDI port `SYNBLAST` (the operator installs it); the helper `winmidi.ps1` is Windows PowerShell 5.1 only. `midi check` runs each machine, boot and route on a scratch copy under `runs/` (never the machine's own files) and fails a run that polls more than the SysEx plus 5% of the other bytes; it reports a machine that needs its first boot as `not-ready`. `guestlink` reads the guest's lines: `READY`, `RESULT`, `END`, `FAIL`, `FILE`, `DATA`, `COUNT`, and for the engine check `ENGINE`, `CHAN`, `SCREEN`, `REFUSE` |
+| `lib/midiparse` · `lib/enginemodel` · `lib/engineset` · `lib/engineverify` · `lib/enginecheck` · `commands/engine` | MIDI bytes to messages · the reference engine: the voice events SYNBLAST must report · the engine test set: the feed, the cable set and MIDITEST's tail (`feed-only` puts the cable set in the feed) · the check of a SYNBLAST report against the model · `engine check`: each machine and boot on a scratch copy, SYNBLAST in `/CHECK` mode from `D:\ENV\RUN.BAT` (the feed in `D:\ENV\FEED.BIN`), then MIDITEST. A card with an OPL2, or no MPU-401, must be refused; `not-ready` as in `midi check` |
+| `lib/dosbox` · `lib/dostest` · `commands/test` | `test run`: the `tools` suite, or `dos` (Windows only): headless DOSBox-X on a generated `-conf` runs `build/SYNBLAST.EXE`, one emulator per case, COM1 on TCP: `/?`, the `feed-only` set judged against the model, and the OPL2 and no-MPU-401 refusals. Run folders: `build/dostest/` |
 | `commands/disk` | The D: disk of each machine: `disk deploy` (rebuilds it) · `disk show` · `disk fetch` (copies off it) · `disk add` (edits it in place with `editImage`). Refuses while the machine runs. `deployCreated` is shared with `build run --deploy` |
 | `lib/version` · `lib/release` · their commands | `package.json` and `CHANGELOG.md` kept in lockstep; `version show` reports `prerelease` (`0.0.x`) for CI · `release create` packs `build/SYNBLAST.EXE` and `release/` into the zip, floppy image, `SHA256SUMS.txt`, `release.json` and `NOTES.md` in `build/release/`; it fails listing every text-rule problem and a stale EXE banner |
 | `lib/site` · `siteserve` · `sitedev` · `sitecheck` · `commands/site` | The product page: `site create` copies `site/` to `build/site/` and stamps the newest published release (pre-releases included) between the release markers · `site run` serves it at `http://127.0.0.1:8087/synth-blaster/` with live reload, a font trial and a three-width preview at `/synth-blaster/__dev/preview` · `site check` lints the build |
@@ -25,10 +27,8 @@
 
 ## Rules
 
-- **Grammar:** `synblast <noun> <verb> [args] [options]`. Nouns are singular things. Verbs come only from: `list show status
-  check setup create add remove fetch verify run snapshot reset deploy clean bump`. A new verb is added here first, in the same change.
-- Every noun and verb is a **spec object** (name, summary, args, options, run). Help is rendered
-  from it at every level (`synblast`, `synblast <noun>`, `synblast <noun> <verb> --help`), never by hand.
+- **Grammar:** `synblast <noun> <verb> [args] [options]`. Nouns are singular things. Verbs come only from: `list show status check setup create add remove fetch verify run snapshot reset deploy clean bump`. A new verb is added here first, in the same change.
+- Every noun and verb is a **spec object** (name, summary, args, options, run); help at every level comes from it, never by hand.
 - Global options (`--json`, `--home <path>`, `--verbose`, `-h/--help`, `--version`) go anywhere;
   a verb's own options go **after the verb**.
 - `--json` prints exactly one `{ ok, data, error }` on stdout. Exit codes: `0` ok, `1` failure,
@@ -43,10 +43,10 @@
 
 - `node --test` treats arguments as globs: quote them (`"tools/test/**/*.test.mjs"`).
 - Tests use a temp `SYNBLAST_HOME`, never the real `~/.synblast`, and download from the local `test/serve.mjs`, never the network.
-- Windows Node can't spawn a `.cmd` without a shell. Tests fake tools with `process.execPath` and
-  the `*_PREFIX_ARGS` overrides. Never call `test run --suite tools` from a test.
+- Windows Node can't spawn a `.cmd` without a shell: tests fake tools with `process.execPath` and `*_PREFIX_ARGS`. Never call `test run --suite tools` from a test.
+- DOSBox-X quitting by itself (`-exit`) drops serial bytes still in its UART: the DOS test stops it once the report is in.
 - **`tar.xz` on Windows:** `tool fetch` runs `%SystemRoot%\System32\tar.exe` by absolute path. Git Bash's GNU `tar` reads `C:\...` as `host:file`.
-- **Overrides:** every `SYNBLAST_*` variable is listed in [docs/lab/setup.md](../docs/lab/setup.md#3-the-home-folder). Tests point them at fakes (`SYNBLAST_HOME`, `_86BOX`, `_WATCOM`, `_MIDI_HELPER`, `_FREEDOS_BUILDER`) and a local server (`_GITHUB_API`, `_MANIFEST`), never the real home or network.
+- **Overrides:** every `SYNBLAST_*` variable is listed in [docs/lab/setup.md](../docs/lab/setup.md#3-the-home-folder). Tests point them at fakes (`SYNBLAST_HOME`, `_86BOX`, `_DOSBOX`, `_WATCOM`, `_MIDI_HELPER`, `_FREEDOS_BUILDER`) and a local server (`_GITHUB_API`, `_MANIFEST`), never the real home or network. `test/fake86box.mjs` and `fakedosbox.mjs` play SYNBLAST's guest (shared: `fakeguest.mjs`) for the engine check and the DOS suite.
 
 ## Run / test
 

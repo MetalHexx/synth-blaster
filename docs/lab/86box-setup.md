@@ -18,8 +18,8 @@ The one-time walkthrough from a fresh clone to a passing `synblast midi check`. 
 synblast tool fetch
 ```
 
-Fetches 86Box, its ROMs, Jemm, FreeDOS and Open Watcom. It is large; each file is checked against its
-pinned SHA-256.
+Fetches every pinned tool: 86Box, its ROMs, Jemm, FreeDOS, Open Watcom and DOSBox-X. It is large; each
+file is checked against its pinned SHA-256.
 
 - The pinned 86Box is a development build. Such builds may stop being downloadable.
 - `~/.synblast/kept/` holds a second copy, but only on a PC that already fetched it. A new PC then needs

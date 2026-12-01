@@ -1,56 +1,59 @@
 <div align="center">
 
-<img src="docs/images/synth-blaster-logo.png" alt="The SYNTH-BLASTER wordmark" width="400">
+<img src="docs/images/synth-blaster-logo.png" alt="SynthBlaster: an OPL sound chip above a purple MIDI keyboard" width="400">
 
-**Play an OPL2 or OPL3 Sound Blaster with MIDI input as an FM synthesizer, from DOS.**
+**Play an OPL3 Sound Blaster from any MIDI keyboard or DAW: a 16-channel FM synth for DOS.**
 
 [![CI](https://github.com/MetalHexx/synth-blaster/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/MetalHexx/synth-blaster/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/MetalHexx/synth-blaster?include_prereleases)](https://github.com/MetalHexx/synth-blaster/releases)
+[![Release](https://img.shields.io/github/v/release/MetalHexx/synth-blaster)](https://github.com/MetalHexx/synth-blaster/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 <!-- [![Discord](https://img.shields.io/badge/Discord-join%20the%20chat-5865F2?logo=discord&logoColor=white)](https://discord.gg/4wkPZnCfz) -->
 
-**[Visit the SYNTH-BLASTER website →](https://metalhexx.github.io/synth-blaster/)**
+**[Visit the SynthBlaster website →](https://metalhexx.github.io/synth-blaster/)**
 
 </div>
 
 ---
 
-SYNTH-BLASTER is becoming a DOS program that plays the FM chip of an OPL2 or OPL3 Sound Blaster with
+SynthBlaster is becoming a DOS program that plays the FM chip of an OPL2 or OPL3 Sound Blaster with
 MIDI input as an FM synthesizer, in two modes: **synth mode**, played from any MIDI keyboard,
 controller or DAW, and **stream mode**, driven by ASID-style register streams. See the
 [roadmap](docs/roadmap.md).
 
 ## Status
 
-**Pre-release.** Nothing makes a sound yet. The first pre-release is a placeholder:
-`SYNBLAST.EXE` prints its name and version and exits. It proves the build, the package and the
-release path that the synthesizer will ship through.
+**Early days, and it plays.** `SYNBLAST.EXE` turns an OPL3 Sound Blaster into a synthesizer: 16
+channels with a built-in test sound each, sharing the chip's 18 voices. It has been tested in the
+86Box emulator, not yet on real hardware. There are no patches and no OPL2 support yet.
 
 ## Get it
 
 Download the zip or the floppy image from [Releases](https://github.com/MetalHexx/synth-blaster/releases).
-Pre-releases are marked on that page. `SHA256SUMS.txt` lists the checksum of each download.
+`SHA256SUMS.txt` lists the checksum of each download.
 
 - **Zip:** copy `SYNBLAST.EXE` into a folder on your DOS machine and type `SYNBLAST`.
 - **Floppy image:** write it to a 1.44 MB disk, or mount it as drive A: in your emulator, then run
   `A:\SYNBLAST`.
 
-[Getting started](docs/guide/getting-started.md) has the steps, and what it prints.
+[Getting started](docs/guide/getting-started.md) has the steps, and what it shows.
 
 ## What you need
 
 | Need | |
 |---|---|
 | CPU | A 386 or better |
-| DOS | A DOS PC, or a DOS emulator |
+| DOS | A DOS PC, or an emulator: it is tested in 86Box |
+| Sound | An OPL3 Sound Blaster with an MPU-401 (a MIDI port), such as a Sound Blaster 16 |
+| MIDI | A keyboard, controller or DAW on the card's MIDI input |
 
 ## Documentation
 
-**Using SYNTH-BLASTER**
+**Using SynthBlaster**
 
 | Doc | What it covers |
 |---|---|
-| [Getting started](docs/guide/getting-started.md) | What the pre-release is, downloading it, running it from the zip or the floppy image |
+| [Getting started](docs/guide/getting-started.md) | What you need, downloading it, running it, the status screen |
+| [How it works](docs/architecture/how-it-works.md) | The path of a note, the 18 voices, stealing and controllers |
 
 **The lab and contributing**
 
@@ -67,8 +70,6 @@ Pre-releases are marked on that page. `SHA256SUMS.txt` lists the checksum of eac
 | Doc | What it covers |
 |---|---|
 | [Roadmap](docs/roadmap.md) | What is here now, what comes next, and how to help |
-
-How it works gets its own page once there is a design to describe.
 
 ## Build it yourself
 
@@ -89,11 +90,11 @@ Start with [contributing](docs/lab/contributing.md); AI agents start at [AGENTS.
 
 ## Community
 
-Questions and ideas about SYNTH-BLASTER are welcome in
+Questions and ideas about SynthBlaster are welcome in
 [GitHub issues](https://github.com/MetalHexx/synth-blaster/issues).
 
 <!--
-Come chat on [Discord](https://discord.gg/4wkPZnCfz) about SYNTH-BLASTER, FM synthesis on real
+Come chat on [Discord](https://discord.gg/4wkPZnCfz) about SynthBlaster, FM synthesis on real
 Sound Blasters, or other ideas for DOS sound.
 -->
 

@@ -5,11 +5,13 @@
 
 ## 1. Overview
 
-What exists: the first pre-release, a placeholder `SYNBLAST.EXE` that prints its name and version;
-the dev CLI, `synblast`; its 86Box lab with the automated MIDI check; the build with the pinned Open
-Watcom; and the release path, from the package to the GitHub pre-release and the product page.
-SYNTH-BLASTER is becoming a DOS program for an OPL2 or OPL3 Sound Blaster with MIDI input: it plays
-the card's FM chip (OPL2 or OPL3) as an FM synthesizer. See the [roadmap](docs/roadmap.md).
+What exists: `SYNBLAST.EXE`, a DOS program that plays an OPL3 Sound Blaster's FM chip from MIDI on its
+MPU-401; the dev CLI, `synblast`; its 86Box lab with the automated MIDI and engine checks; a headless
+DOS test in DOSBox-X; the build with the pinned Open Watcom; and the release path, from the package to
+the GitHub Release and the product page.
+SynthBlaster is becoming a DOS program for an OPL2 or OPL3 Sound Blaster with MIDI input: it plays
+the card's FM chip (OPL2 or OPL3) as an FM synthesizer. See the [roadmap](docs/roadmap.md). Text
+people read writes **SynthBlaster**; the program's output, the repo and file names keep their spelling.
 
 ## 2. Repo map
 
@@ -28,7 +30,8 @@ the card's FM chip (OPL2 or OPL3) as an FM synthesizer. See the [roadmap](docs/r
 Skills: [`synblast-dev`](.claude/skills/synblast-dev/SKILL.md) drives the CLI: environment, tools, the build, tests,
 adding a command · [`update-docs`](.claude/skills/update-docs/SKILL.md) keeps the docs true before a commit ·
 [`release`](.claude/skills/release/SKILL.md) cuts a release · [`update-site`](.claude/skills/update-site/SKILL.md)
-edits and previews the page and remakes the wordmark images.
+edits and previews the page and remakes the wordmark images ·
+[`demo-video`](.claude/skills/demo-video/SKILL.md) cuts a demo video and fills in its YouTube draft.
 
 ## 3. Orient fast
 
@@ -52,8 +55,10 @@ The environment lives **outside the repo**, in `~/.synblast` (override with `SYN
 | The eight machines: list, create, run, snapshot, reset | `synblast vm <list\|show\|create\|run\|snapshot\|reset>` (`vm run --midi`) |
 | Each machine's D: disk: rebuild, show, copy off, copy on | `synblast disk <deploy\|show\|fetch\|add>` |
 | The PC's MIDI ports, a test set by hand, the automated check | `synblast midi <list\|run\|check>` ([a full check is slow](docs/lab/86box-lab.md#the-automated-check)) |
+| The engine check: SYNBLAST's engine on each machine and boot | `synblast engine check [vm]` (`--boot`, `--skip-build`, `--keep`, `--timeout <s>`, `--port <name>`; [a full check is slow](docs/lab/86box-lab.md#the-engine-check)) |
 | List the pinned tools | `synblast tool list` |
 | Fetch the pinned Open Watcom | `synblast tool fetch open-watcom` |
+| Fetch the pinned DOSBox-X, for the DOS test | `synblast tool fetch dosbox-x` |
 | Re-check a fetched tool's files | `synblast tool verify` |
 | Compile `build/SYNBLAST.EXE` and `MIDITEST.EXE` | `synblast build run` (`npm run build`; `--deploy` then rebuilds every machine's D:) |
 | Delete `build/` | `synblast build clean` |
@@ -62,6 +67,7 @@ The environment lives **outside the repo**, in `~/.synblast` (override with `SYN
 | Check the version in every place agrees | `synblast version check` (`--release`, `--tag vX.Y.Z`) |
 | Date `[Unreleased]` as a new version | `synblast version bump <major\|minor\|patch\|X.Y.Z>` |
 | Unit tests | `synblast test run --suite tools` (`npm test`) |
+| DOS test: the built `SYNBLAST.EXE` in headless DOSBox-X (Windows only) | `synblast test run --suite dos` (after `build run`) |
 | List the test suites | `synblast test list` |
 | Preview the product page at `http://127.0.0.1:8087/synth-blaster/` | `synblast site run` (`npm run site`; `--port <n>`, `--offline`) |
 | Build the product page into `build/site/` | `synblast site create` (`--offline` skips the release stamp) |
@@ -76,7 +82,7 @@ The dev loop: edit `src/`, run `synblast build run --deploy`, then run `SYNBLAST
 ```mermaid
 flowchart LR
   src["src/"] --> build["synblast build run"] --> pkg["synblast release create"]
-  pkg --> rel["release.yml"] --> gh["GitHub pre-release"]
+  pkg --> rel["release.yml"] --> gh["GitHub Release"]
   rel --> pages["pages.yml"] --> site["product page"]
 ```
 
@@ -102,8 +108,9 @@ build rules and [tools/AGENTS.md](tools/AGENTS.md) covers how the CLI is put tog
 ## 7. Testing
 
 - `synblast test run --suite tools` runs the CLI's `node --test` suites in `tools/test/`.
+- `synblast test run --suite dos` checks `SYNBLAST.EXE`'s help, its engine fed from a file, and both refusals, in DOSBox-X. It sends no MIDI and plays no sound.
 - Tests build their own fixtures in a temp folder; no binary fixtures are committed.
-- CI runs on every PR as `tools (windows-latest)`, `tools (ubuntu-latest)` and `tools (macos-latest)`, the three checks the `main` ruleset requires. Each runs `env check`, `version check`, the tools suite, `tool fetch open-watcom`, `build run`, `release create --skip-build`, `site create --offline` with `site check`, and `repo check --strict`. Ubuntu also runs `fsck.fat` on the floppy image.
+- CI runs on every PR as `tools (windows-latest)`, `tools (ubuntu-latest)` and `tools (macos-latest)`, the three checks the `main` ruleset requires. Each runs `env check`, `version check`, the tools suite, `tool fetch open-watcom`, `build run`, `release create --skip-build`, `site create --offline` with `site check`, and `repo check --strict`. Ubuntu also runs `fsck.fat` on the floppy image; Windows also runs `tool fetch dosbox-x` and the `dos` suite.
 
 ## 8. Commits & PRs
 
@@ -125,10 +132,10 @@ Each doc has one job. When two docs need the same fact, one owns it and the othe
 
 | Doc | Job |
 |---|---|
-| `README.md` | The front door: a short undated vision, the pre-release status, what the current release is, what you need, how to get it, and the docs index |
+| `README.md` | The front door: a short undated vision, a status line, what the current release is, what you need, how to get it, and the docs index |
 | `docs/guide/` | The guide, for a DOS user with no dev tools: getting started and using it |
-| `docs/architecture/` | How it works, for the curious; its first page comes when there is a design to describe |
-| `docs/roadmap.md` | Where SYNTH-BLASTER is headed: now, next, and how to help |
+| `docs/architecture/` | How it works, for the curious |
+| `docs/roadmap.md` | Where SynthBlaster is headed: now, next, and how to help |
 | `docs/lab/` | For contributors: setup, the 86Box lab, contributing and releasing |
 | `CHANGELOG.md` | Changes players notice |
 | Folder `AGENTS.md` | That folder's rules and pitfalls |
@@ -157,9 +164,9 @@ with its own invariants, split into a nested `AGENTS.md`. Never raise a budget.
 - Rewrite in place, and delete lines that stopped being true. Never append "Update:" or dated notes;
   history lives in git and `CHANGELOG.md`.
 - Plans and ideas live only in `docs/roadmap.md`. The README, the root `AGENTS.md` overview and
-  `release/README.TXT` may each carry one short undated sentence on what SYNTH-BLASTER is
+  `release/README.TXT` may each carry one short undated sentence on what SynthBlaster is
   becoming, plus a status line; the first two link the roadmap. Saying what the current release
-  is, such as "a pre-release placeholder", is a fact, not a plan, and any page may state it. No
+  is, such as "an early release", is a fact, not a plan, and any page may state it. No
   other doc carries a roadmap or status. No private paths, no references to planning documents, no
   agent attribution.
 - A nested `AGENTS.md` is allowed only for a subfolder with its own invariants, and its parent

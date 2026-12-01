@@ -6,16 +6,15 @@
 
 | Path | Level | Role |
 |---|---|---|
-| `guide/getting-started.md` | Guide | What the pre-release is, downloading it, running it from the zip or the floppy image. `release/README.TXT` mirrors it |
+| `guide/getting-started.md` | Guide | What you need, downloading it, running it from the zip or the floppy image. `release/README.TXT` mirrors it |
+| `architecture/how-it-works.md` | Architecture | The path of a note, the voices and stealing, the controllers, quitting, where it has run |
 | `lab/setup.md` | Lab | Clone to a built `SYNBLAST.EXE`, the home folder, the Verified-on table |
 | `lab/86box-setup.md` | Lab | The one-time lab setup, from a fresh clone to a passing MIDI check: floppies, MS-DOS install, first boots, redo and recover |
 | `lab/86box-lab.md` | Lab | The eight 86Box machines: disks, boot choices, MIDI input, `MIDITEST.EXE`, the automated MIDI check |
 | `lab/contributing.md` | Lab | Workflow and checks, commits, PR and payload rules |
 | `lab/releasing.md` | Lab | The release procedure and the checks by a person. The `release` skill cites its sections by number |
-| `roadmap.md` | — | Where SYNTH-BLASTER is headed, and how to help. The only page with plans |
-| `images/` | — | Pictures. `synth-blaster-logo.png` is the README's wordmark |
-
-`architecture/` does not exist yet: its first page comes when there is a design to describe.
+| `roadmap.md` | — | Where SynthBlaster is headed, and how to help. The only page with plans |
+| `images/` | — | `synth-blaster-logo.png`, the README's mascot, and `synthblaster-art.webp`, the art it and the site's mascot are made from |
 
 ## Rules
 
@@ -33,7 +32,8 @@
 - Every step is a command to copy, then what you should see.
 - No `synblast` CLI, Node or repo; architecture only as "want to know why?". Verified facts only.
 
-**Everywhere:** style and budgets are in the root [AGENTS.md](../AGENTS.md) "Writing docs". A new
+**Everywhere:** the name is written **SynthBlaster**; the program's own output, quoted, reads
+`SYNTH-BLASTER`. Style and budgets are in the root [AGENTS.md](../AGENTS.md) "Writing docs". A new
 page gets a row here, and a line in its level's group of the [README](../README.md)'s index.
 
 ## Pitfalls

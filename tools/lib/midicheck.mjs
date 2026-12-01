@@ -10,6 +10,7 @@ import { launch86Box } from './launch.mjs';
 import { resolveTool } from './manifest.mjs';
 import { inputIndex, labPortName, listPorts, openSender } from './midi.mjs';
 import { compareBytes, sysexBytes, testSet } from './midiset.mjs';
+import { firstBootNote, needsFirstBoot } from './labstate.mjs';
 import { listProfiles, loadProfile } from './profiles.mjs';
 import { assertNotRunning, isLocked, isRunning } from './proc.mjs';
 import { runProcess } from './run.mjs';
@@ -39,7 +40,7 @@ export function pollAllowance(set) {
 }
 
 /** A sortable UTC stamp for folder names: `20261129T024243Z`. */
-function newStamp(now = new Date()) {
+export function newStamp(now = new Date()) {
   return now.toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z');
 }
 
@@ -72,11 +73,10 @@ export function enumerateCombinations(repo, { vm, boot, route } = {}) {
 
 /**
  * Refuses, before anything runs, when a selected machine is not created or is running (including
- * one started outside the CLI, which `assertNotRunning` finds by moving its disks aside and back), when
- * the lab's MIDI port lacks an input or an output, or when the build lacks a program the run
- * needs.
+ * one started outside the CLI, which `assertNotRunning` finds by moving its disks aside and back),
+ * or when the lab's MIDI port lacks an input or an output. `combos` is any list of rows with a `vm`.
  */
-async function preflight(ctx, combos) {
+export async function preflight(ctx, combos) {
   const vms = [...new Set(combos.map((c) => c.vm))];
 
   const missing = vms.filter((name) => !fs.existsSync(ctx.paths.vm(name).cImg));
@@ -97,8 +97,8 @@ async function preflight(ctx, combos) {
   }
 }
 
-/** Fails when the build lacks the two programs the check runs; the D: of a run would be empty without them. */
-function requireBuild(ctx, combos) {
+/** Fails when the build lacks the two programs a check runs; the D: of a run would be empty without them. `combos` rows carry `vm` and `profile`. */
+export function requireBuild(ctx, combos) {
   const need = ['SYNBLAST/SYNBLAST.EXE', 'LAB/MIDITEST.EXE'];
   for (const profile of new Map(combos.map((c) => [c.vm, c.profile])).values()) {
     const have = new Set(composeDelivery(ctx, profile).files.map((f) => f.path));
@@ -109,15 +109,27 @@ function requireBuild(ctx, combos) {
   }
 }
 
-/** `ENV/RUN.BAT`: runs the program, then MIDITEST in check mode on the combination's route. */
+/** `ENV/RUN.BAT`: runs the program's `/?` banner, then MIDITEST in check mode on the combination's route. */
 function runBatch(route) {
-  const text = ['@ECHO OFF', 'D:\\SYNBLAST\\SYNBLAST.EXE > D:\\SYNBLAST.OUT', `D:\\LAB\\MIDITEST.EXE /CHECK /${route.toUpperCase()} /ATTACH=D:\\SYNBLAST.OUT`, ''].join('\n');
+  const text = ['@ECHO OFF', 'D:\\SYNBLAST\\SYNBLAST.EXE /? > D:\\SYNBLAST.OUT', `D:\\LAB\\MIDITEST.EXE /CHECK /${route.toUpperCase()} /ATTACH=D:\\SYNBLAST.OUT`, ''].join('\n');
   const bytes = toCrlf(Buffer.from(text, 'latin1'));
   return { path: 'ENV/RUN.BAT', bytes, size: bytes.length };
 }
 
-/** Copies the machine's C: and BIOS settings into `runDir`, sets the boot choice on the copy, and writes the run's own D:. */
-function prepareRunFolder(ctx, combo, runDir) {
+/**
+ * The problem text for a machine that cannot be checked yet because it has no saved BIOS settings,
+ * or `null` when it is ready. The check reports it instead of waiting out a boot that stops at the
+ * BIOS.
+ */
+export function notReadyProblem(ctx, vm) {
+  return needsFirstBoot(ctx, vm) ? `not ready: ${firstBootNote([vm])}` : null;
+}
+
+/**
+ * Copies the machine's C: and BIOS settings into `runDir`, sets the boot choice on the copy, and
+ * writes the run's own D: (the machine's delivery plus `files`, extra `{ path, bytes, size }` entries).
+ */
+export function prepareRunFolder(ctx, combo, runDir, files) {
   const { profile } = combo;
   const vm = ctx.paths.vm(combo.vm);
   fs.mkdirSync(path.dirname(runDir), { recursive: true });
@@ -132,7 +144,7 @@ function prepareRunFolder(ctx, combo, runDir) {
   fs.writeFileSync(cImg, image);
 
   const composition = composeDelivery(ctx, profile);
-  composition.files.push(runBatch(combo.route));
+  composition.files.push(...files);
   fs.writeFileSync(path.join(runDir, 'd.img'), buildDeliveryImage(profile, composition));
 }
 
@@ -160,7 +172,7 @@ async function killProcess(pid, force) {
 }
 
 /** Closes 86Box politely, then hard after `graceMs`, and waits for it to be gone. */
-async function closeEmulator(pid, pidFile, graceMs) {
+export async function closeEmulator(pid, pidFile, graceMs) {
   if (!pid || !isRunning(pidFile)) return;
   await killProcess(pid, false);
   if (await waitUntil(() => !isRunning(pidFile), graceMs)) return;
@@ -169,7 +181,7 @@ async function closeEmulator(pid, pidFile, graceMs) {
 }
 
 /** Waits for Windows to release the run's disk images, then deletes the folder (unless `keep`). */
-async function removeRunFolder(runDir, keep) {
+export async function removeRunFolder(runDir, keep) {
   const disks = ['c.img', 'd.img'].map((n) => path.join(runDir, n));
   await waitUntil(() => !disks.some((f) => isLocked(f, { rename: true })), RELEASE_WAIT_MS);
   if (keep) return;
@@ -186,7 +198,7 @@ async function removeRunFolder(runDir, keep) {
 }
 
 /** The ways READY can disagree with what was asked for; empty when it is right. */
-function readyProblems(fields, combo) {
+export function readyProblems(fields, combo) {
   const problems = [];
   const route = combo.route.toUpperCase();
   const boot = combo.boot.toUpperCase();
@@ -243,7 +255,7 @@ export async function runCombination(
   let link = null;
   let pid = null;
   try {
-    prepareRunFolder(ctx, combo, runDir);
+    prepareRunFolder(ctx, combo, runDir, [runBatch(combo.route)]);
     const { listen, cfg } = linkPaths(newLinkId());
     link = await openLink(listen, { log: note });
     let gone = null;
@@ -346,6 +358,23 @@ export async function runCombination(
   return { ...row, transcript: lines };
 }
 
+/** The report row of a combination that was not run because its machine is not ready. */
+function notReadyRow(combo, expected, problem) {
+  return {
+    vm: combo.vm,
+    boot: combo.boot,
+    route: combo.route,
+    result: 'not-ready',
+    stage: 'booting',
+    ready: null,
+    bytes: { expected, got: 0, polled: 0 },
+    firstDifference: null,
+    problem,
+    synblast: { ok: false, line: null },
+    seconds: 0,
+  };
+}
+
 /** The one-line account of a row for the table. */
 function detailOf(row) {
   if (row.result === 'pass') return `${row.bytes.got} bytes`;
@@ -367,7 +396,7 @@ export function renderReport(report, log) {
   );
 }
 
-function toolVersion(ctx) {
+export function toolVersion(ctx) {
   try {
     return resolveTool(ctx, '86box').version ?? null;
   } catch {
@@ -378,7 +407,8 @@ function toolVersion(ctx) {
 /**
  * `midi check`: runs every selected combination in turn, writes `build/midicheck/<stamp>/report.json`
  * and a `.log` per combination, and prints the table. Returns the report; throws a `CliError`
- * carrying it when any combination failed. `options`: `{ burstSeconds, timeoutMs }`.
+ * carrying it when any combination failed or was not ready (a machine that still needs its first
+ * boot is reported as `not-ready` without starting 86Box). `options`: `{ burstSeconds, timeoutMs }`.
  */
 export async function runMidiCheck(ctx, { burstSeconds, timeoutMs = DEFAULT_TIMEOUT_S * 1000, ...tuning } = {}) {
   if (process.platform !== 'win32' && !ctx.env.SYNBLAST_86BOX) {
@@ -404,10 +434,22 @@ export async function runMidiCheck(ctx, { burstSeconds, timeoutMs = DEFAULT_TIME
     combinations: [],
   };
 
+  const notReady = new Map();
+  for (const name of new Set(combos.map((c) => c.vm))) {
+    const problem = notReadyProblem(ctx, name);
+    if (problem) notReady.set(name, problem);
+  }
+
   const sender = await openSender(ctx, labPortName(ctx));
   try {
     for (const combo of combos) {
       ctx.log.step(`${combo.vm} ${combo.boot} ${combo.route}`);
+      const problem = notReady.get(combo.vm);
+      if (problem) {
+        report.combinations.push(notReadyRow(combo, set.bytes.length, problem));
+        ctx.log.info(`  not-ready: ${problem}`);
+        continue;
+      }
       const { transcript, ...row } = await runCombination(ctx, combo, { set, timeoutMs, sender, stamp, ...tuning });
       report.combinations.push(row);
       fs.writeFileSync(path.join(reportDir, `${combo.vm}-${combo.boot}-${combo.route}.log`), `${transcript.join('\n')}\n`);
@@ -418,7 +460,7 @@ export async function runMidiCheck(ctx, { burstSeconds, timeoutMs = DEFAULT_TIME
     fs.writeFileSync(path.join(reportDir, 'report.json'), `${JSON.stringify(report, null, 2)}\n`);
   }
 
-  const failed = report.combinations.filter((c) => c.result === 'fail');
+  const failed = report.combinations.filter((c) => c.result === 'fail' || c.result === 'not-ready');
   if (failed.length) {
     renderReport(report, ctx.log);
     throw new CliError(`${failed.length} of ${report.combinations.length} combinations failed`, {

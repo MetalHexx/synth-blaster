@@ -118,7 +118,7 @@ describe('runCombination', () => {
     const batch = readImage(fs.readFileSync(path.join(folder, 'd.img'))).readFile('ENV/RUN.BAT').toString('latin1');
     assert.equal(
       batch,
-      '@ECHO OFF\r\nD:\\SYNBLAST\\SYNBLAST.EXE > D:\\SYNBLAST.OUT\r\nD:\\LAB\\MIDITEST.EXE /CHECK /SB /ATTACH=D:\\SYNBLAST.OUT\r\n',
+      '@ECHO OFF\r\nD:\\SYNBLAST\\SYNBLAST.EXE /? > D:\\SYNBLAST.OUT\r\nD:\\LAB\\MIDITEST.EXE /CHECK /SB /ATTACH=D:\\SYNBLAST.OUT\r\n',
     );
     assert.equal(fs.readFileSync(path.join(folder, 'nvr', 'machine.nvr'), 'utf8'), 'bios-mirror-msdos');
     assert.deepEqual(snapshotTree(lab.paths.vm('mirror-msdos').dir), before);
@@ -296,6 +296,20 @@ describe('runMidiCheck', () => {
   test('the lab port needs both an input and an output', async () => {
     const lonely = { ...checkCtx(), env: { ...ctx.env, FAKEMIDI_INPUTS: '["OTHER"]' } };
     await assert.rejects(runMidiCheck(lonely, tuning), /needs both an input and an output \(found no input, an output\)/);
+  });
+
+  test('a machine that still needs its first boot is reported not-ready, without starting 86Box', async () => {
+    fs.rmSync(lab.paths.vm('sb15-msdos').nvr, { recursive: true });
+    await assert.rejects(runMidiCheck(checkCtx({}, { vm: 'sb15-msdos' }), tuning), (err) => {
+      assert.match(err.message, /3 of 3 combinations failed/);
+      for (const row of err.data.combinations) {
+        assert.equal(row.result, 'not-ready');
+        assert.match(row.problem, /^not ready: sb15-msdos still need a first boot/);
+      }
+      return true;
+    });
+    assert.deepEqual(sentHex(), []);
+    assert.deepEqual(runFolders(), []);
   });
 
   test('a build without MIDITEST is refused with the way to build', async () => {

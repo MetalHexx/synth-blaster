@@ -6,6 +6,7 @@
 | Build, then deploy D: to every created machine | `synblast build run --deploy` |
 | Delete `build/` | `synblast build clean` |
 | CLI unit tests | `synblast test run --suite tools` (`npm test`) |
+| The build in headless DOSBox-X (Windows only) | `synblast test run --suite dos`, after `tool fetch dosbox-x` (once, about 45 MB) and `build run` |
 | List the suites | `synblast test list` |
 | Package the release into `build/release/` | `synblast release create` (`--skip-build` packages the current `build/`) |
 | The payload guard | `synblast repo check` (`npm run check`) |
@@ -22,7 +23,15 @@ fixtures in a temp folder and a temp `SYNBLAST_HOME`, fake tools with `process.e
 from the local `test/serve.mjs`, never the network. Quote the glob when you run `node --test` by hand:
 `"tools/test/**/*.test.mjs"`. Never call `test run --suite tools` from a test.
 
+**The DOS test.** `dos` runs `build/SYNBLAST.EXE` (it does not build first), one headless DOSBox-X per
+case: `help` (`/?`), `engine` (`/CHECK /FEED=` with the `feed-only` engine set, judged by
+`lib/engineverify` as `engine check` is), `refuse-opl2` and `refuse-mpu`. A failure prints the guest's
+lines, `SYNBLAST.OUT` and the end of DOSBox-X's log; `build/dostest/<case>/` keeps `dosbox.conf`,
+`dosbox.log`, `link.log` and `events.txt`. It sends no MIDI, so it proves nothing about MIDI input,
+interrupts or sound. Tools tests never start DOSBox-X: they set `SYNBLAST_DOSBOX` to Node, with
+`test/fakedosbox.mjs` as its prefix argument.
+
 **The loop:** edit `src/` → `synblast build run --deploy` → `synblast vm run <vm>` and run `SYNBLAST` in DOS
-([lab.md](lab.md)). CI cannot run DOS, so that last step is yours.
+([lab.md](lab.md)). CI runs only the DOS test, which sends no MIDI, so that last step is yours.
 
 **Adding a command:** follow [cli.md](cli.md). Its test checks the help and the behaviour.

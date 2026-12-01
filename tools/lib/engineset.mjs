@@ -1,0 +1,277 @@
+import { FOUR_OP_PARTS, VOICES } from './enginemodel.mjs';
+import { parseMidi } from './midiparse.mjs';
+import { testSet } from './midiset.mjs';
+
+/** The cable carries one F8h about every this many bytes: about 120 BPM at cable speed. */
+const CLOCK_BYTES = 64;
+/** While notes are held, the `sensing` part sends an FEh about every this many bytes. */
+const SENSING_GAP_BYTES = 100;
+const SENSING_COUNT = 30;
+const LONG_SYSEX_BYTES = 4096;
+
+/** The channel the `steal` part fills: a two-op sound with a slow fade. */
+const SLOW = 6;
+const FILL_BASE = 36;
+const CHURN_BASE = 64;
+const CHURN_NOTES = 56;
+const CHURN_STRIKES = 2400;
+const FINAL_BASE = 20;
+const SWEEP_STEP = 32;
+/** Channels (from 0) that hold notes through the sensing timeout; both four-op channels are among them. */
+const SENSING_CHANNELS = [0, 1, 2, 3, 4];
+
+const msg = (...bytes) => Buffer.from(bytes);
+const noteOn = (ch, note, velocity = 100) => msg(0x90 | ch, note, velocity);
+const noteOff = (ch, note) => msg(0x80 | ch, note, 0x40);
+const control = (ch, number, value) => msg(0xb0 | ch, number, value);
+const bend = (ch, value) => msg(0xe0 | ch, (value + 8192) & 0x7f, (value + 8192) >> 7);
+const CLOCK = msg(0xf8);
+const START = msg(0xfa);
+const STOP = msg(0xfc);
+const SENSING = msg(0xfe);
+
+/** Pedal up, then all notes off, on every channel: nothing is held afterwards. Touches no other controller. */
+function clearAll() {
+  const out = [];
+  for (let ch = 0; ch < 16; ch++) out.push(control(ch, 64, 0), control(ch, 123, 0));
+  return out;
+}
+
+function sysexShort() {
+  return msg(0xf0, 0x7d, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0xf7);
+}
+
+/** Collects cable messages, adding the clock as cable time passes. */
+function cableBuilder() {
+  const parts = [];
+  let current = null;
+  let count = 0;
+  let bytes = 0;
+  let sinceClock = 0;
+  const builder = {
+    parts,
+    count: () => count,
+    bytes: () => bytes,
+    part(name) {
+      current = [];
+      parts.push({ name, messages: current });
+    },
+    send(...list) {
+      for (const m of list) {
+        if (sinceClock >= CLOCK_BYTES) {
+          current.push(CLOCK);
+          count++;
+          bytes++;
+          sinceClock = 0;
+        }
+        current.push(m);
+        count++;
+        bytes += m.length;
+        sinceClock += m.length;
+      }
+    },
+  };
+  return builder;
+}
+
+function sweep(b, ch) {
+  for (let v = -8192; v < 8192; v += SWEEP_STEP) b.send(bend(ch, v));
+  b.send(bend(ch, 8191));
+  for (let v = 8192 - SWEEP_STEP; v >= -8192; v -= SWEEP_STEP) b.send(bend(ch, v));
+}
+
+function channelsPart(b) {
+  b.part('channels');
+  b.send(START);
+  for (let ch = 0; ch < 16; ch++) b.send(noteOn(ch, 48 + ch));
+  const allChannelsAt = b.count();
+  for (let ch = 0; ch < 16; ch++) b.send(noteOff(ch, 48 + ch));
+  b.send(...clearAll());
+  return allChannelsAt;
+}
+
+function stealPart(b) {
+  const [four1, four2] = FOUR_OP_PARTS;
+  b.part('steal');
+  for (let i = 0; i < VOICES; i++) b.send(noteOn(SLOW, FILL_BASE + i));
+  b.send(noteOn(SLOW, FILL_BASE + 4));
+  for (const k of [5, 7, 9, 11, 13]) b.send(noteOff(SLOW, FILL_BASE + k));
+  b.send(noteOn(SLOW, FILL_BASE + 5));
+  for (let k = 60; k < 64; k++) b.send(noteOn(SLOW, k));
+  for (let i = 0; i < CHURN_STRIKES; i++) b.send(noteOn(SLOW, CHURN_BASE + (i % CHURN_NOTES)));
+  b.send(noteOn(four1, 48), noteOn(four2, 52));
+  for (let i = CHURN_STRIKES - VOICES; i < CHURN_STRIKES; i++) b.send(noteOff(SLOW, CHURN_BASE + (i % CHURN_NOTES)));
+  b.send(noteOn(four1, 50), noteOn(four2, 55));
+  b.send(noteOff(four1, 48), noteOff(four2, 52), noteOff(four1, 50), noteOff(four2, 55));
+  for (let k = 0; k < 20; k++) b.send(noteOn(SLOW, FINAL_BASE + k));
+  b.send(...clearAll());
+}
+
+function sustainPart(b) {
+  b.part('sustain');
+  for (const ch of [0, FOUR_OP_PARTS[0], 9]) {
+    b.send(control(ch, 64, 64));
+    b.send(noteOn(ch, 60), noteOn(ch, 64), noteOn(ch, 67));
+    b.send(noteOff(ch, 60), noteOff(ch, 64));
+    b.send(noteOn(ch, 60), noteOff(ch, 60));
+    b.send(control(ch, 64, 63));
+    b.send(noteOff(ch, 67));
+  }
+  b.send(...clearAll());
+}
+
+function controllersPart(b) {
+  b.part('controllers');
+  const held = [0, 1, FOUR_OP_PARTS[0], 9];
+  for (const ch of held) b.send(noteOn(ch, 60 + ch));
+  for (const ch of held) sweep(b, ch);
+
+  for (const value of [0, 64, 100, 127]) {
+    b.send(control(0, 7, value), control(0, 11, value), control(1, 7, value), control(1, 11, value));
+  }
+  for (const value of [0, 31, 32, 64, 95, 96, 127]) b.send(control(4, 10, value));
+
+  b.send(msg(0xc0, 5), control(0, 1, 100), msg(0xd0, 20), msg(0xa0, 60, 30), control(1, 1, 0));
+
+  const reset = FOUR_OP_PARTS[1];
+  b.send(control(reset, 7, 60), control(reset, 10, 10), control(reset, 11, 20), bend(reset, 1000));
+  b.send(control(reset, 64, 127), noteOn(reset, 70), noteOff(reset, 70), noteOn(reset, 72));
+  b.send(control(reset, 121, 0));
+
+  b.send(noteOn(5, 70), noteOn(5, 72), noteOn(5, 74), noteOff(5, 72), control(5, 120, 0));
+
+  b.send(control(7, 64, 127), noteOn(7, 60), noteOn(7, 62), control(7, 123, 0), control(7, 64, 0));
+  b.send(noteOn(7, 64), noteOn(7, 66), control(7, 123, 0));
+
+  const ends = [
+    [0, 64, 100, 16, 2048],
+    [1, 90, 80, 64, -4096],
+    [2, 40, 127, 112, 8191],
+    [9, 127, 50, 0, -8192],
+    [15, 1, 0, 127, 1],
+  ];
+  for (const [ch, vol, expr, pan, value] of ends) {
+    b.send(control(ch, 7, vol), control(ch, 11, expr), control(ch, 10, pan), bend(ch, value));
+  }
+  b.send(...clearAll());
+}
+
+function sysexPart(b) {
+  b.part('sysex');
+  b.send(noteOn(0, 60), noteOn(1, 64), sysexShort(), noteOff(0, 60), noteOff(1, 64));
+  b.send(...clearAll());
+  b.send(STOP);
+}
+
+function sensingPart(b) {
+  b.part('sensing');
+  for (const ch of SENSING_CHANNELS) b.send(noteOn(ch, 60 + 2 * ch));
+  let last = b.bytes();
+  for (let sent = 0, i = 0; sent < SENSING_COUNT; i++) {
+    b.send(control(i % SENSING_CHANNELS.length, 1, i & 0x7f));
+    if (b.bytes() - last >= SENSING_GAP_BYTES) {
+      b.send(SENSING);
+      last = b.bytes();
+      sent++;
+    }
+  }
+}
+
+function malformedPart() {
+  return Buffer.from([
+    0x40, 0x41, 0x7f,
+    0x90, 0x3c, 0x90, 0x3e, 0x64,
+    0xf7,
+    0xf0, 0x7d, 0x01, 0x02, 0x91, 0x40, 0x64,
+  ]);
+}
+
+function runningStatusPart() {
+  return Buffer.from([
+    0x94, 0x3c, 0x64, 0x40, 0x64, 0x43, 0x64, 0x47, 0x64,
+    0x3c, 0x00, 0x40, 0x00, 0x43, 0x00, 0x47, 0x00,
+    0xb4, 0x07, 0x50, 0x0b, 0x60, 0x0a, 0x20, 0x07, 0x44,
+    0xe4, 0x00, 0x30, 0x7f, 0x50, 0x00, 0x40, 0x10, 0x20,
+  ]);
+}
+
+function realtimeInsidePart() {
+  return Buffer.from([
+    0x91, 0xf8, 0x3c, 0xfa, 0x64,
+    0xb1, 0xfb, 0x07, 0xfc, 0x50,
+    0xe1, 0xf8, 0x00, 0xf8, 0x50,
+    0x91, 0x3c, 0xfc, 0x00,
+  ]);
+}
+
+function longSysexPart() {
+  const body = Buffer.alloc(LONG_SYSEX_BYTES);
+  body[0] = 0xf0;
+  body[1] = 0x7d;
+  for (let i = 2; i < LONG_SYSEX_BYTES - 1; i++) body[i] = (i - 2) & 0x7f;
+  body[LONG_SYSEX_BYTES - 1] = 0xf7;
+  return body;
+}
+
+function sensingFeedPart() {
+  const out = [];
+  for (const ch of SENSING_CHANNELS) out.push(0x90 | ch, 60 + 2 * ch, 100, 0xfe);
+  return Buffer.from(out);
+}
+
+const LAYOUTS = ['cable', 'feed', 'feed-only'];
+
+/**
+ * The engine test set, built deterministically.
+ *
+ * - `feed`: raw bytes the engine replays before READY (`FEED.BIN`): malformed fragments,
+ *   running status, real-time bytes inside messages, one 4,096-byte SysEx, and an end that leaves
+ *   nothing held.
+ * - `parts`, `messages`, `bytes`: the cable set, back to back, in the order `channels`, `steal`,
+ *   `sustain`, `controllers`, `sysex` and, in the default layout, `sensing`. Each message is one
+ *   full-status message of at most 3 bytes or a SysEx; a clock runs through all of it.
+ * - `allChannelsAt`: the index, into `parseMidi(feed ++ bytes).messages`, of the message just after
+ *   the 16th note-on of `channels`. Sixteen notes are held, one per part, before that message.
+ * - `sensingAt`: the index of the message after which the sensing timeout comes.
+ * - `tail`: MIDITEST's `short` part, sent after SYNBLAST quits.
+ *
+ * `sensing: 'cable'` ends the cable with the `sensing` part. `sensing: 'feed'` moves it to the end
+ * of the feed instead, for a lab cable that cannot carry FEh; the cable then has no FEh, and the
+ * timeout falls in the runner's pause after READY.
+ *
+ * `sensing: 'feed-only'` is for a guest that nothing sends MIDI to: the feed, then the cable set's
+ * bytes, then that sensing suffix last, so nothing is played after the notes the timeout releases.
+ * `parts`, `messages` and `bytes` are empty, and `sensingAt` is the last message.
+ *
+ * @param {{ sensing?: 'cable' | 'feed' | 'feed-only' }} [options]
+ */
+export function engineSet({ sensing = 'cable' } = {}) {
+  if (!LAYOUTS.includes(sensing)) throw new RangeError(`sensing must be 'cable', 'feed' or 'feed-only', not '${sensing}'`);
+
+  const opening = Buffer.concat([malformedPart(), runningStatusPart(), realtimeInsidePart(), longSysexPart(), ...clearAll()]);
+  const b = cableBuilder();
+  const allChannelsAt = channelsPart(b);
+  stealPart(b);
+  sustainPart(b);
+  controllersPart(b);
+  sysexPart(b);
+  if (sensing === 'cable') sensingPart(b);
+
+  const cable = b.parts.flatMap((p) => p.messages);
+  const fed = sensing === 'feed-only';
+  const feed = Buffer.concat([opening, ...(fed ? cable : []), ...(sensing === 'cable' ? [] : [sensingFeedPart()])]);
+  const feedMessages = parseMidi(feed).messages.length;
+  const messages = fed ? [] : cable;
+  /** The feed's messages ahead of the cable set, wherever the set goes. */
+  const ahead = fed ? parseMidi(opening).messages.length : feedMessages;
+  const short = testSet().parts[0];
+  return {
+    feed,
+    parts: fed ? [] : b.parts,
+    messages,
+    bytes: Buffer.concat(messages),
+    allChannelsAt: ahead + allChannelsAt,
+    sensingAt: sensing === 'cable' ? feedMessages + messages.length - 1 : feedMessages - 1,
+    tail: { messages: short.messages, bytes: Buffer.concat(short.messages) },
+  };
+}

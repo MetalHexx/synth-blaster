@@ -44,7 +44,7 @@ describe('changesText', () => {
   test('lists each dated version up to the requested one, newest first', () => {
     const text = changesText(CHANGELOG, { version: '1.1.0' });
     const lines = text.split('\n');
-    assert.equal(lines[0], 'SYNTH-BLASTER - Changes');
+    assert.equal(lines[0], 'SynthBlaster - Changes');
     const v11 = lines.indexOf('Version 1.1.0 (2026-03-02)');
     const v10 = lines.indexOf('Version 1.0.0 (2026-01-05)');
     assert.ok(v11 > 0 && v10 > v11);
@@ -85,14 +85,14 @@ describe('changesText', () => {
 describe('releaseNotes', () => {
   test('takes the dated entry for the version', () => {
     const { heading, body } = releaseNotes(CHANGELOG, { version: '1.0.0' });
-    assert.equal(heading, 'SYNTH-BLASTER 1.0.0');
+    assert.equal(heading, 'SynthBlaster 1.0.0');
     assert.ok(body.includes('The first release.'));
     assert.ok(!body.includes('example.test/releases'));
   });
 
   test('falls back to the unreleased entry', () => {
     const { heading, body } = releaseNotes(CHANGELOG, { version: '2.0.0' });
-    assert.equal(heading, 'SYNTH-BLASTER 2.0.0 - Unreleased preview');
+    assert.equal(heading, 'SynthBlaster 2.0.0 - Unreleased preview');
     assert.ok(body.includes('Something not released yet.'));
   });
 });
@@ -229,7 +229,7 @@ describe('release create', () => {
     });
 
     const notes = out('NOTES.md').toString();
-    assert.match(notes, /^# SYNTH-BLASTER 0\.0\.1 - Unreleased preview\n/);
+    assert.match(notes, /^# SynthBlaster 0\.0\.1 - Unreleased preview\n/);
     assert.ok(notes.includes('## SHA-256') && notes.includes(sha256(floppy)));
   });
 
@@ -261,7 +261,7 @@ describe('release create', () => {
     put('package.json', JSON.stringify({ name: 'synth-blaster', version: '1.1.0' }));
     putProgram(programFor('1.1.0'));
     assert.equal(create().code, 0);
-    assert.match(out('NOTES.md').toString(), /^# SYNTH-BLASTER 1\.1\.0\n/);
+    assert.match(out('NOTES.md').toString(), /^# SynthBlaster 1\.1\.0\n/);
   });
 
   test('fails listing every problem in the package texts', () => {

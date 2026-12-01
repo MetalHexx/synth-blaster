@@ -4,8 +4,6 @@
 #define SX_HEAD 6
 #define SX_TAIL 3
 
-enum { K_CHANNEL, K_COMMON, K_REALTIME, K_SYSEX };
-
 static unsigned char status;
 static unsigned char need;
 static unsigned char got;
@@ -16,10 +14,7 @@ static unsigned long sx_len;
 static unsigned char sx_first[SX_HEAD];
 static unsigned char sx_last[SX_TAIL];
 
-static int last_kind;
-static unsigned char last_status;
-static unsigned char last_d0;
-static unsigned char last_d1;
+static parse_msg_t last;
 
 static unsigned long messages;
 static unsigned long sysex;
@@ -53,10 +48,10 @@ static void sx_add(unsigned char byte)
 
 static int complete(int kind, unsigned char s, unsigned char d0, unsigned char d1)
 {
-    last_kind = kind;
-    last_status = s;
-    last_d0 = d0;
-    last_d1 = d1;
+    last.kind = (unsigned char)kind;
+    last.status = s;
+    last.d0 = d0;
+    last.d1 = d1;
     messages++;
     return 1;
 }
@@ -68,7 +63,7 @@ static int status_byte(unsigned char byte)
             sx_add(byte);
             in_sysex = 0;
             sysex++;
-            return complete(K_SYSEX, byte, 0, 0);
+            return complete(PARSE_SYSEX, byte, 0, 0);
         }
         in_sysex = 0;
         errors++;
@@ -101,7 +96,7 @@ static int status_byte(unsigned char byte)
     case 0xF5:
     case 0xF6:
         status = 0;
-        return complete(K_COMMON, byte, 0, 0);
+        return complete(PARSE_COMMON, byte, 0, 0);
     default:
         status = byte;
         need = (unsigned char)(byte >= 0xC0 && byte < 0xE0 ? 1 : 2);
@@ -127,15 +122,15 @@ static int data_byte(unsigned char byte)
         unsigned char s = status;
 
         status = 0;
-        return complete(K_COMMON, s, data[0], need == 2 ? data[1] : 0);
+        return complete(PARSE_COMMON, s, data[0], need == 2 ? data[1] : 0);
     }
-    return complete(K_CHANNEL, status, data[0], need == 2 ? data[1] : 0);
+    return complete(PARSE_CHANNEL, status, data[0], need == 2 ? data[1] : 0);
 }
 
 int parse_feed(unsigned char byte)
 {
     if (byte >= 0xF8)
-        return complete(K_REALTIME, byte, 0, 0);
+        return complete(PARSE_REALTIME, byte, 0, 0);
     if (byte & 0x80)
         return status_byte(byte);
     return data_byte(byte);
@@ -143,65 +138,65 @@ int parse_feed(unsigned char byte)
 
 static void describe_channel(void)
 {
-    unsigned ch = (last_status & 0x0F) + 1u;
-    unsigned note = last_d0;
+    unsigned ch = (last.status & 0x0F) + 1u;
+    unsigned note = last.d0;
 
-    switch (last_status & 0xF0) {
+    switch (last.status & 0xF0) {
     case 0x80:
-        sprintf(text, "Note Off ch %u %s%d vel %u", ch, NOTES[note % 12], (int)(note / 12) - 1, last_d1);
+        sprintf(text, "Note Off ch %u %s%d vel %u", ch, NOTES[note % 12], (int)(note / 12) - 1, last.d1);
         break;
     case 0x90:
-        sprintf(text, "Note On ch %u %s%d vel %u", ch, NOTES[note % 12], (int)(note / 12) - 1, last_d1);
+        sprintf(text, "Note On ch %u %s%d vel %u", ch, NOTES[note % 12], (int)(note / 12) - 1, last.d1);
         break;
     case 0xA0:
-        sprintf(text, "Key Pressure ch %u %s%d = %u", ch, NOTES[note % 12], (int)(note / 12) - 1, last_d1);
+        sprintf(text, "Key Pressure ch %u %s%d = %u", ch, NOTES[note % 12], (int)(note / 12) - 1, last.d1);
         break;
     case 0xB0:
-        sprintf(text, "Controller ch %u #%u = %u", ch, last_d0, last_d1);
+        sprintf(text, "Controller ch %u #%u = %u", ch, last.d0, last.d1);
         break;
     case 0xC0:
-        sprintf(text, "Program Change ch %u #%u", ch, last_d0);
+        sprintf(text, "Program Change ch %u #%u", ch, last.d0);
         break;
     case 0xD0:
-        sprintf(text, "Channel Pressure ch %u = %u", ch, last_d0);
+        sprintf(text, "Channel Pressure ch %u = %u", ch, last.d0);
         break;
     default:
-        sprintf(text, "Pitch Bend ch %u %+d", ch, (int)((last_d1 << 7) | last_d0) - 8192);
+        sprintf(text, "Pitch Bend ch %u %+d", ch, (int)((last.d1 << 7) | last.d0) - 8192);
         break;
     }
 }
 
 static void describe_common(void)
 {
-    switch (last_status) {
+    switch (last.status) {
     case 0xF1:
-        sprintf(text, "MTC Quarter Frame %02X", last_d0);
+        sprintf(text, "MTC Quarter Frame %02X", last.d0);
         break;
     case 0xF2:
-        sprintf(text, "Song Position %u", (last_d1 << 7) | last_d0);
+        sprintf(text, "Song Position %u", (last.d1 << 7) | last.d0);
         break;
     case 0xF3:
-        sprintf(text, "Song Select %u", last_d0);
+        sprintf(text, "Song Select %u", last.d0);
         break;
     case 0xF6:
         sprintf(text, "Tune Request");
         break;
     default:
-        sprintf(text, "Undefined %02X", last_status);
+        sprintf(text, "Undefined %02X", last.status);
         break;
     }
 }
 
 static void describe_realtime(void)
 {
-    switch (last_status) {
+    switch (last.status) {
     case 0xF8: sprintf(text, "Timing Clock"); break;
     case 0xFA: sprintf(text, "Start"); break;
     case 0xFB: sprintf(text, "Continue"); break;
     case 0xFC: sprintf(text, "Stop"); break;
     case 0xFE: sprintf(text, "Active Sensing"); break;
     case 0xFF: sprintf(text, "System Reset"); break;
-    default: sprintf(text, "Undefined %02X", last_status); break;
+    default: sprintf(text, "Undefined %02X", last.status); break;
     }
 }
 
@@ -228,13 +223,18 @@ static void describe_sysex(void)
 
 const char *parse_describe(void)
 {
-    switch (last_kind) {
-    case K_CHANNEL: describe_channel(); break;
-    case K_COMMON: describe_common(); break;
-    case K_REALTIME: describe_realtime(); break;
+    switch (last.kind) {
+    case PARSE_CHANNEL: describe_channel(); break;
+    case PARSE_COMMON: describe_common(); break;
+    case PARSE_REALTIME: describe_realtime(); break;
     default: describe_sysex(); break;
     }
     return text;
+}
+
+const parse_msg_t *parse_message(void)
+{
+    return &last;
 }
 
 unsigned long parse_messages(void)

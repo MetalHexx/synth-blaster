@@ -13,12 +13,21 @@
 //   FAKE86BOX_POLLED_EXTRA   non-SysEx bytes the `polled` script adds to its polled count (default 0)
 //   FAKE86BOX_DSP      the DSP version READY reports (default 4.13)
 //   FAKE86BOX_SYNBLAST_OUT   the text of SYNBLAST.OUT (default: the banner with package.json's version)
+//
+// When D:'s ENV/RUN.BAT runs `SYNBLAST.EXE /CHECK`, the guest is SYNBLAST's engine check followed by
+// MIDITEST on the same link. The BLASTER string in ENV/BOOT.BAT decides what SYNBLAST does: T1 or T3
+// (an OPL2) or no P (no MPU-401) is a refusal; anything else plays ENV/FEED.BIN and the logged MIDI
+// through the reference model. The first `S` makes SYNBLAST report and MIDITEST start; the next `S`
+// makes MIDITEST report, with SYNBLAST.OUT as the batch file would have left it. Scripts, on the same
+// selector: pass, hang, wrongboot, plus badsteal (one CUT names another note), stuck (ENGINE keyon=1),
+// refuse (refuses although the card is fine) and tailfail (MIDITEST drops a byte).
 import fs from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { readImage } from '../lib/fat.mjs';
 import { crc32 } from '../lib/zip.mjs';
+import { MPU_REFUSAL, OPL2_REFUSAL, engineReport, hex } from './fakeguest.mjs';
 
 const out = process.env.FAKE86BOX_OUT;
 if (out) {
@@ -49,8 +58,20 @@ function bootedState(dir) {
   const menu = /^MENUDEFAULT=([A-Z0-9]+),(\d+)/im.exec(c.readFile(file).toString('latin1'));
   const names = file === 'CONFIG.SYS' ? { NONE: 'none', EMM386: 'emm386', JEMM: 'jemm' } : { 1: 'none', 2: 'jemm' };
   const d = readImage(fs.readFileSync(path.join(dir, 'd.img')));
-  const route = /\/(MPU|SB)\b/i.exec(d.readFile('ENV/RUN.BAT').toString('latin1'))?.[1].toLowerCase();
-  return { boot: names[menu[1].toUpperCase()], waits: Number(menu[2]) !== 0, route };
+  const batch = d.readFile('ENV/RUN.BAT').toString('latin1');
+  const route = /\/(MPU|SB)\b/i.exec(batch)?.[1].toLowerCase();
+  const state = { boot: names[menu[1].toUpperCase()], waits: Number(menu[2]) !== 0, route, engine: null };
+  if (/SYNBLAST\.EXE \/CHECK/i.test(batch)) {
+    const blaster = /^SET BLASTER=(.*?)\r?$/im.exec(d.readFile('ENV/BOOT.BAT').toString('latin1'))?.[1] ?? '';
+    state.engine = { feed: d.readFile('ENV/FEED.BIN'), blaster: blaster.split(/\s+/) };
+  }
+  return state;
+}
+
+/** The refusal SYNBLAST gives for this BLASTER (in the order C's `main` checks), or null when it plays. */
+function refusalFor(blaster, script) {
+  if (blaster.some((t) => /^T[13]$/i.test(t)) || script === 'refuse') return OPL2_REFUSAL;
+  return blaster.some((t) => /^P\d+/i.test(t)) ? null : MPU_REFUSAL;
 }
 
 function scriptFor({ boot, route }) {
@@ -58,7 +79,7 @@ function scriptFor({ boot, route }) {
   return !selector || selector === boot || selector === `${boot}-${route}` ? name : 'pass';
 }
 
-const hex = (buf) => buf.toString('hex').toUpperCase();
+const SYNBLAST_OUT = 'SYNBLAST.OUT';
 
 function playGuest({ dir, pipe }) {
   const state = bootedState(dir);
@@ -67,18 +88,23 @@ function playGuest({ dir, pipe }) {
   const startAt = midiLog && fs.existsSync(midiLog) ? fs.statSync(midiLog).size : 0;
   const version = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'package.json'), 'utf8')).version;
   const synblastOut = process.env.FAKE86BOX_SYNBLAST_OUT ?? `SYNTH-BLASTER ${version} (fake)\r\n`;
+  const engine = state.engine;
+  const refusal = engine ? refusalFor(engine.blaster, script) : null;
+  /** Engine mode: where MIDITEST's part of the MIDI log starts, once SYNBLAST has reported. */
+  let miditestAt = null;
 
   const socket = net.connect(pipe);
   socket.on('error', () => {});
   const line = (text) => socket.write(`SBLAB ${text}\r\n`);
 
+  const logText = () => (midiLog && fs.existsSync(midiLog) ? fs.readFileSync(midiLog, 'latin1').slice(startAt) : '');
   const received = () => {
-    if (!midiLog || !fs.existsSync(midiLog)) return Buffer.alloc(0);
-    const text = fs.readFileSync(midiLog, 'latin1').slice(startAt);
+    const text = logText().slice(miditestAt ?? 0);
     const messages = text.split('\n').filter(Boolean).map((h) => Buffer.from(h, 'hex'));
     let bytes = Buffer.concat(messages);
     if (script === 'drop' && bytes.length > 100) bytes = Buffer.concat([bytes.subarray(0, 100), bytes.subarray(101)]);
     if (script === 'extra' && bytes.length > 0) bytes = Buffer.concat([bytes, Buffer.from([0x90])]);
+    if (script === 'tailfail' && miditestAt !== null && bytes.length > 1) bytes = Buffer.concat([bytes.subarray(0, 1), bytes.subarray(2)]);
     return bytes;
   };
   const polledBytes = () => {
@@ -90,25 +116,49 @@ function playGuest({ dir, pipe }) {
     return sysex + Number(process.env.FAKE86BOX_POLLED_EXTRA ?? 0);
   };
 
+  const outText = () => {
+    if (!engine) return synblastOut;
+    return refusal ? `SYNBLAST: ${refusal}\r\nSBEXIT ERROR\r\n` : '';
+  };
   const report = () => {
     const bytes = received();
     line(`RESULT bytes=${bytes.length} overrun=0 lost=0 errors=0 polled=${polledBytes()}`);
     for (let at = 0; at < bytes.length; at += 64) line(`DATA ${hex(bytes.subarray(at, at + 64))}`);
-    const file = Buffer.from(synblastOut, 'latin1');
-    for (let at = 0; at < file.length; at += 64) line(`FILE SYNBLAST.OUT ${hex(file.subarray(at, at + 64))}`);
+    const file = Buffer.from(outText(), 'latin1');
+    if (file.length === 0) line(`FILE ${SYNBLAST_OUT}`);
+    for (let at = 0; at < file.length; at += 64) line(`FILE ${SYNBLAST_OUT} ${hex(file.subarray(at, at + 64))}`);
     line(`END crc=${crc32(bytes).toString(16).toUpperCase().padStart(8, '0')}`);
   };
 
+  const boot = script === 'wrongboot' ? ['none', 'emm386', 'jemm'].find((b) => b !== state.boot) : state.boot;
+  const v86 = state.boot === 'none' ? 0 : 1;
+  const mpuPort = engine?.blaster.find((t) => /^P\d+/i.test(t))?.slice(1);
+  const miditestReady = () =>
+    `READY route=${state.route.toUpperCase()} type=6 dsp=${process.env.FAKE86BOX_DSP ?? '4.13'} irq=5 port=${state.route === 'mpu' ? '330' : '220'} boot=${boot.toUpperCase()} v86=${v86} ver=${version}`;
+  const synblastReady = () => `READY prog=SYNBLAST route=MPU chip=3 irq=5 port=${mpuPort} boot=${boot.toUpperCase()} v86=${v86} ver=${version}`;
+
+  let sent = 0;
   socket.on('data', (chunk) => {
-    if (chunk.includes('S')) report();
+    if (!chunk.includes('S')) return;
+    if (engine && !refusal && miditestAt === null) {
+      const cable = received();
+      miditestAt = logText().length;
+      for (const text of engineReport({ feed: engine.feed, cable, script, port: mpuPort, version })) line(text);
+      sent = 0;
+      line(miditestReady());
+    } else {
+      report();
+    }
   });
   if (script === 'hang') return;
 
-  const boot = script === 'wrongboot' ? ['none', 'emm386', 'jemm'].find((b) => b !== state.boot) : state.boot;
-  line(
-    `READY route=${state.route.toUpperCase()} type=6 dsp=${process.env.FAKE86BOX_DSP ?? '4.13'} irq=5 port=${state.route === 'mpu' ? '330' : '220'} boot=${boot.toUpperCase()} v86=${state.boot === 'none' ? 0 : 1} ver=${version}`,
-  );
-  let sent = 0;
+  if (engine && refusal) {
+    miditestAt = 0;
+    line(`REFUSE ${refusal}`);
+    line(miditestReady());
+  } else {
+    line(engine ? synblastReady() : miditestReady());
+  }
   setInterval(() => {
     const count = received().length;
     if (count !== sent) {

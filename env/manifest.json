@@ -171,6 +171,53 @@
           "archive": "zip"
         }
       }
+    },
+    "dosbox-x": {
+      "version": "2026.10.01",
+      "description": "DOSBox-X, runs the DOS test suite headless",
+      "homepage": "https://dosbox-x.com",
+      "platforms": {
+        "win32-x64": {
+          "url": "https://github.com/joncampbell123/dosbox-x/releases/download/dosbox-x-v2026.10.01/dosbox-x-vsbuild-win64-2026.10.01-portable.zip",
+          "sha256": "3c50915e63aefe35777d65ebb4391a06b4a2c2342e4c75cbee6bbda4c6916e33",
+          "sha256Source": "publisher",
+          "size": 44575207,
+          "archive": "zip",
+          "bin": "bin/x64/Release/dosbox-x.exe"
+        },
+        "win32-arm64": {
+          "url": "https://github.com/joncampbell123/dosbox-x/releases/download/dosbox-x-v2026.10.01/dosbox-x-vsbuild-arm64-2026.10.01-portable.zip",
+          "sha256": "f1a15bcad81610429aea07ac5b74c81b8f78b58527e34b2fabb19ffafb429614",
+          "sha256Source": "publisher",
+          "size": 40966368,
+          "archive": "zip",
+          "bin": "dosbox-x.exe"
+        },
+        "darwin-x64": {
+          "url": "https://github.com/joncampbell123/dosbox-x/releases/download/dosbox-x-v2026.10.01/dosbox-x-macosx-x86_64-2026.10.01.zip",
+          "sha256": "a0605348355ff4a45c781f124c44122e97156ae3f7d048637f545c9de641bedb",
+          "sha256Source": "publisher",
+          "size": 102364921,
+          "archive": "zip",
+          "extractor": "ditto",
+          "bin": "dosbox-x.app/Contents/MacOS/dosbox-x"
+        },
+        "darwin-arm64": {
+          "url": "https://github.com/joncampbell123/dosbox-x/releases/download/dosbox-x-v2026.10.01/dosbox-x-macosx-arm64-2026.10.01.zip",
+          "sha256": "8514ab856e8ac2611fbdac7adf334c34085c1e00d700a88711f842adec50240f",
+          "sha256Source": "publisher",
+          "size": 94369585,
+          "archive": "zip",
+          "extractor": "ditto",
+          "bin": "dosbox-x.app/Contents/MacOS/dosbox-x"
+        },
+        "linux-x64": {
+          "system": { "cmd": "dosbox-x", "versionArgs": ["--version"], "minVersion": "2024.0", "hint": "Install it from your distro, or Flatpak: flatpak install flathub com.dosbox_x.DOSBox-X" }
+        },
+        "linux-arm64": {
+          "system": { "cmd": "dosbox-x", "versionArgs": ["--version"], "minVersion": "2024.0", "hint": "Install it from your distro, or Flatpak: flatpak install flathub com.dosbox_x.DOSBox-X" }
+        }
+      }
     }
   }
 }

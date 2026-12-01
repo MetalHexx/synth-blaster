@@ -105,6 +105,18 @@ describe('runProcess and runTool', () => {
     await assert.rejects(runProcess(path.join(tmp, 'missing-binary'), []), /could not start/);
   });
 
+  test('runProcess kills the process when its signal is aborted, before or after the start', async () => {
+    const sleeper = ['-e', 'setTimeout(() => {}, 30000)'];
+    const later = new AbortController();
+    const running = runProcess(process.execPath, sleeper, { signal: later.signal });
+    setTimeout(() => later.abort(), 100);
+    for (const result of [await running, await runProcess(process.execPath, sleeper, { signal: AbortSignal.abort() })]) {
+      assert.notEqual(result.code, 0);
+      assert.equal(result.timedOut, false);
+      assert.ok(result.elapsedMs < 20000, `${result.elapsedMs} ms`);
+    }
+  });
+
   test('runTool places the prefix args before the arguments, as a *_PREFIX_ARGS override does', async () => {
     const env = { [ENV_VAR]: process.execPath, [`${ENV_VAR}_PREFIX_ARGS`]: JSON.stringify(['-e', 'process.stdout.write(process.argv.slice(1).join("|"))']) };
     const tool = await resolveBinary({ env }, 't', ENV_VAR);

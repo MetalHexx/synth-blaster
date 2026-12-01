@@ -9,9 +9,13 @@ const NAME_83 = /^[A-Z0-9_]{1,8}\.[A-Z0-9_]{1,3}$/;
 
 const isPlainObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 
+/** Whether `v` names a folder inside `src/`: a non-empty relative path with no `..` segment. */
+const isSrcFolder = (v) => typeof v === 'string' && v !== '' && !path.isAbsolute(v) && !v.split(/[\\/]/).includes('..');
+
 /**
- * Validates `targets.json`'s `targets` and returns them as `{ name, source, format }`. `source` is
- * a folder inside `src/` holding the target's C files; `format` is `exe`, the only one.
+ * Validates `targets.json`'s `targets` and returns them as `{ name, source, shared, format }`.
+ * `source` is a folder inside `src/` holding the target's C files; `shared` is an optional list of
+ * other such folders compiled into the target too (default none); `format` is `exe`, the only one.
  */
 function validateTargets(doc, file) {
   const fail = (message) => {
@@ -29,16 +33,21 @@ function validateTargets(doc, file) {
     }
     if (names.has(t.name)) fail(`duplicate target name ${t.name}`);
     names.add(t.name);
-    if (
-      typeof t.source !== 'string' ||
-      t.source === '' ||
-      path.isAbsolute(t.source) ||
-      t.source.split(/[\\/]/).includes('..')
-    ) {
-      fail(`${where}.source must be a folder inside src/`);
+    if (!isSrcFolder(t.source)) fail(`${where}.source must be a folder inside src/`);
+    let shared = [];
+    if (t.shared !== undefined) {
+      if (!Array.isArray(t.shared) || t.shared.length === 0) {
+        fail(`${where}.shared must be a non-empty array of folders inside src/`);
+      }
+      for (const folder of t.shared) {
+        if (!isSrcFolder(folder)) fail(`${where}.shared entry '${folder}' must be a folder inside src/`);
+        if (folder === t.source) fail(`${where}.shared entry '${folder}' must not be the target's own source`);
+      }
+      if (new Set(t.shared).size !== t.shared.length) fail(`${where}.shared must not repeat a folder`);
+      shared = t.shared;
     }
     if (t.format !== 'exe') fail(`${where}.format must be "exe"`);
-    return { name: t.name, source: t.source, format: t.format };
+    return { name: t.name, source: t.source, shared, format: t.format };
   });
 }
 
@@ -52,9 +61,9 @@ function loadTargets(repo) {
   return validateTargets(doc, repo.targets);
 }
 
-/** A target's `*.c` files, sorted. Throws if the source folder is missing or has none. */
-function cSources(repo, target) {
-  const dir = path.join(repo.src, target.source);
+/** The sorted `*.c` files of one `src/` folder. Throws if the folder is missing or has none. */
+function folderSources(repo, target, folder) {
+  const dir = path.join(repo.src, folder);
   let entries;
   try {
     entries = fs.readdirSync(dir, { withFileTypes: true });
@@ -63,7 +72,25 @@ function cSources(repo, target) {
   }
   const names = entries.filter((e) => e.isFile() && /\.c$/i.test(e.name)).map((e) => e.name).sort();
   if (names.length === 0) throw new CliError(`${target.name}: ${dir} has no .c files`);
-  return names.map((name) => path.join(dir, name));
+  return names.map((name) => ({ folder, file: path.join(dir, name), name }));
+}
+
+/**
+ * A target's `*.c` files: its own folder's, sorted, then each shared folder's in the order listed.
+ * Throws if a folder is missing or empty, or two files share a base name (objects land in one
+ * folder and DOS names ignore case).
+ */
+function cSources(repo, target) {
+  const found = [target.source, ...target.shared].flatMap((folder) => folderSources(repo, target, folder));
+  const seen = new Map();
+  for (const { folder, name } of found) {
+    const key = name.toLowerCase();
+    if (seen.has(key)) {
+      throw new CliError(`${target.name}: ${name} is in both src/${seen.get(key)} and src/${folder}`);
+    }
+    seen.set(key, folder);
+  }
+  return found.map((f) => f.file);
 }
 
 const sha256 = (file) => crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');

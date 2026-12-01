@@ -13,7 +13,7 @@ const VALID = {
   name: 'test-box',
   description: 'a test machine',
   dos: 'msdos622',
-  card: { name: 'Test Card', blaster: 'A220 I5 D1 H5 P330 T6', routes: ['mpu', 'sb'] },
+  card: { name: 'Test Card', blaster: 'A220 I5 D1 H5 P330 T6', fm: 'opl3', routes: ['mpu', 'sb'] },
   boots: ['none', 'emm386', 'jemm'],
   c: { route: 'seed', geometry: { cylinders: 260, heads: 16, sectorsPerTrack: 63 } },
   d: { geometry: { cylinders: 130, heads: 16, sectorsPerTrack: 63 }, clusterSize: 2048, label: 'SYNBLAST' },
@@ -68,6 +68,12 @@ describe('the real profiles', () => {
     }
     assert.equal(loadProfile(real, 'sb15-msdos').card.dsp, '1.05');
   });
+
+  test('only the Sound Blaster 1.5 and 2.0 have an OPL2', () => {
+    for (const name of listProfiles(real)) {
+      assert.equal(loadProfile(real, name).card.fm, ['sb15-msdos', 'sb20-msdos'].includes(name) ? 'opl2' : 'opl3', name);
+    }
+  });
 });
 
 describe('loadProfile', () => {
@@ -109,6 +115,14 @@ describe('loadProfile', () => {
     rejects({ ...VALID, card: { ...VALID.card, blaster: 'A220 I5 D1 T1' } }, /no P/);
     write({ ...VALID, card: { ...VALID.card, blaster: 'A220 I5 D1 T1', routes: ['sb'] } });
     assert.doesNotThrow(() => loadProfile(repo, 'test-box'));
+  });
+
+  test('card.fm is required and is opl2 or opl3', () => {
+    const { fm, ...noFm } = VALID.card;
+    rejects({ ...VALID, card: noFm }, /card\.fm must be one of: opl2, opl3/);
+    rejects({ ...VALID, card: { ...VALID.card, fm: 'opl4' } }, /card\.fm/);
+    write({ ...VALID, card: { ...VALID.card, fm: 'opl2' } });
+    assert.equal(loadProfile(repo, 'test-box').card.fm, 'opl2');
   });
 
   test('card.dsp is optional but must be a version', () => {

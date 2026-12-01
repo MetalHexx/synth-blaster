@@ -4,6 +4,7 @@ import { CliError, UsageError } from './cli.mjs';
 
 const C_ROUTES = ['seed', 'build'];
 const CARD_ROUTES = ['mpu', 'sb'];
+const FM_CHIPS = ['opl2', 'opl3'];
 const BOOTS = ['none', 'emm386', 'jemm'];
 const DOS_KINDS = ['msdos622', 'freedos'];
 const NVR_SOURCE = /^[a-z0-9][a-z0-9-]*$/;
@@ -49,6 +50,7 @@ function checkCard(name, card) {
   if (typeof card.blaster !== 'string' || !/^A\d{3}\b/.test(card.blaster)) {
     throw bad(name, "'card.blaster' must be a BLASTER string that starts with an address (for example 'A220 I5 D1 T1')");
   }
+  if (!FM_CHIPS.includes(card.fm)) throw bad(name, `card.fm must be one of: ${FM_CHIPS.join(', ')}`);
   if (!isSubset(card.routes, CARD_ROUTES)) throw bad(name, `card.routes must be a non-empty subset of: ${CARD_ROUTES.join(', ')}`);
   if (card.routes.includes('mpu') && !card.blaster.split(/\s+/).some((t) => /^P\d+/.test(t))) {
     throw bad(name, "card.routes lists 'mpu', but card.blaster has no P (MPU-401 port)");

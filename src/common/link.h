@@ -1,5 +1,5 @@
-#ifndef MIDITEST_LINK_H
-#define MIDITEST_LINK_H
+#ifndef COMMON_LINK_H
+#define COMMON_LINK_H
 
 /* COM1 at 115200 8N1 with the FIFO on, polled, no IRQ: the link to the host's /CHECK run. */
 void link_open(void);

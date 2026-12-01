@@ -9,7 +9,7 @@ import { createLog } from '../lib/log.mjs';
 import { repoRoot } from '../lib/paths.mjs';
 import { captureStreams, makeTempDir, removeDir, runSynblast } from './helpers.mjs';
 
-const NOUN_NAMES = ['env', 'tool', 'media', 'build', 'vm', 'disk', 'midi', 'test', 'release', 'version', 'repo', 'site'];
+const NOUN_NAMES = ['env', 'tool', 'media', 'build', 'vm', 'disk', 'midi', 'engine', 'test', 'release', 'version', 'repo', 'site'];
 const ROOT_SYNOPSIS = 'Usage: synblast <noun> <verb> [args] [options]';
 const TEST_SYNOPSIS = 'Usage: synblast test <verb> [args] [options]';
 
@@ -246,7 +246,7 @@ describe('help', () => {
   test('verb help shows choices, defaults and value names', async () => {
     const r = await drive(['test', 'run', '--help']);
     assert.match(r.stdout, /--suite <name>/);
-    assert.match(r.stdout, /one of: tools; default: tools/);
+    assert.match(r.stdout, /one of: tools, dos; default: tools/);
   });
 
   test('exactly the destructive verbs list --yes and --preview', async () => {

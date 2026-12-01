@@ -5,9 +5,10 @@ import { CliError } from './cli.mjs';
 /**
  * Runs a program with an argument array, never through a shell. Output is captured; with `echo`
  * it is also forwarded to this process's stdout and stderr as it arrives. `timedOut` is set when
- * `timeoutMs` ran out and the process was killed.
+ * `timeoutMs` ran out and the process was killed. Aborting `signal` (an `AbortSignal`) kills the
+ * process too, for a caller that has what it needed.
  */
-export function runProcess(bin, args, { cwd, env, echo = false, timeoutMs } = {}) {
+export function runProcess(bin, args, { cwd, env, echo = false, timeoutMs, signal } = {}) {
   return new Promise((resolve, reject) => {
     const started = Date.now();
     const child = spawn(bin, args, { cwd, env, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
@@ -28,12 +29,19 @@ export function runProcess(bin, args, { cwd, env, echo = false, timeoutMs } = {}
           child.kill();
         }, timeoutMs)
       : undefined;
-    child.on('error', (err) => {
+    const stop = () => child.kill();
+    if (signal?.aborted) stop();
+    else signal?.addEventListener('abort', stop, { once: true });
+    const settled = () => {
       clearTimeout(timer);
+      signal?.removeEventListener('abort', stop);
+    };
+    child.on('error', (err) => {
+      settled();
       reject(new CliError(`could not start ${bin}: ${err.message}`));
     });
     child.on('close', (code) => {
-      clearTimeout(timer);
+      settled();
       resolve({ code, stdout, stderr, timedOut, elapsedMs: Date.now() - started });
     });
   });

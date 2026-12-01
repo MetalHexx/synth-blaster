@@ -62,5 +62,13 @@ jobs:
         if: runner.os == 'Linux'
         run: fsck.fat -n build/release/*-floppy.img
 
+      - name: Fetch DOSBox-X (Windows only)
+        if: runner.os == 'Windows'
+        run: node tools/synblast.mjs tool fetch dosbox-x
+
+      - name: DOS tests (SYNBLAST.EXE in headless DOSBox-X, Windows only)
+        if: runner.os == 'Windows'
+        run: node tools/synblast.mjs test run --suite dos
+
       - name: Payload guard
         run: node tools/synblast.mjs repo check --range origin/main..HEAD --strict

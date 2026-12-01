@@ -31,7 +31,7 @@ Find the owner of each fact in the doc map (AGENTS.md section 10), then:
 
 - Every command, option and path named in the doc exists. Run `synblast <noun> <verb> --help` for commands; `ls` for paths.
 - Every number matches the code: sizes, counts, limits.
-- No version literal: `synblast version check` fails on one. Say "the first pre-release", or write `X.Y.Z`.
+- No version literal: `synblast version check` fails on one. Say "the current release", or write `X.Y.Z`.
 - Nothing describes behaviour the code no longer has.
 - Every link resolves to an existing path.
 - Each touched page sits at its level (guide, architecture or lab) and follows the voice in

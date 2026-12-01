@@ -7,23 +7,23 @@
 | Path | Role |
 |---|---|
 | `manifest.json` | Every pinned tool: version, per-OS asset URL, SHA-256 and where the hash came from |
-| `profiles/<name>/` | One 86Box machine: `profile.json` and its `86box.cfg.tmpl` |
+| `profiles/<name>/` | One 86Box machine: `profile.json` (its `card`: `fm` `opl2` or `opl3`, `routes` `mpu` and/or `sb`, and its `boots`) and its `86box.cfg.tmpl` |
 | `dos/` | DOS boot files: `msdos622/` (`CONFIG.SYS`, `AUTOEXEC.BAT` for C:), `freedos/` (`FDCONFIG.SYS`, `FDAUTO.BAT`, put on the scripted FreeDOS C:) and `common/` (`BOOT.BAT` and `README.TXT` for D:) |
 
 ## Rules
 
 - Every download is pinned in `manifest.json`.
-- **Pinning a tool:** download it once, hash it with SHA-256, cross-check the publisher's sums when
-  they exist (`"sha256Source": "publisher"`), otherwise record our own (`"pinned"`). Commit the
-  manifest.
+- **Pinning a tool:** download it once, hash it with SHA-256, cross-check the publisher's sums when they
+  exist (`"sha256Source": "publisher"`), else record our own (`"pinned"`), and commit the manifest.
+- **`card.fm` and `card.routes`** set what `engine check` expects: [the engine check](../docs/lab/86box-lab.md#the-engine-check).
+- **DOSBox-X** runs only `test run --suite dos`, on a configuration `lib/dosbox` generates, so it has no profile here. Only its Windows x64 pin has been run.
 
 ## Pitfalls
 
 - When a publisher re-issues an archive under the same URL, the pin fails on purpose. Do not use
   the new file: re-pin it by the procedure above.
-- Open Watcom's `tar.xz` is unpacked with the host's `tar`. On Windows that is
-  `%SystemRoot%\System32\tar.exe`, run by absolute path: Git Bash's GNU `tar` reads `C:\...` as
-  `host:file`.
+- Open Watcom's `tar.xz` is unpacked with the host's `tar`; on Windows, `%SystemRoot%\System32\tar.exe`
+  by absolute path (Git Bash's GNU `tar` reads `C:\...` as `host:file`).
 - **`slow-386sx`'s COM1 is a 16450, with no FIFO.** 86Box takes an FCR write only on a 16550
   (`serial_ns8250.c`, `case 2` of the register write), so a 16-byte burst keeps one byte and drops
   the rest. MIDITEST's link sends a byte at a time when `IIR & 0xC0` is not `0xC0`. A run that never

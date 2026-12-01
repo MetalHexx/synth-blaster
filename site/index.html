@@ -3,24 +3,25 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; style-src 'self'; script-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; style-src 'self'; script-src 'self'; font-src 'self'; frame-src https://www.youtube-nocookie.com; object-src 'none'; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="strict-origin-when-cross-origin">
-  <title>SYNTH-BLASTER · Play an OPL2 or OPL3 Sound Blaster with MIDI input as an FM synth</title>
-  <meta name="description" content="SYNTH-BLASTER is a DOS program for an OPL2 or OPL3 Sound Blaster with MIDI input. It plays the card's FM chip as an FM synthesizer, from MIDI through the card's own game port. Pre-release, free and open source.">
+  <title>SynthBlaster · Play an OPL3 Sound Blaster from any MIDI keyboard or DAW</title>
+  <meta name="description" content="SynthBlaster is a free DOS program that turns an OPL3 Sound Blaster into a 16-channel FM synth, played over MIDI through the card's MPU-401.">
   <meta name="theme-color" content="#101010">
   <meta property="og:type" content="website">
-  <meta property="og:title" content="SYNTH-BLASTER · Play an OPL2 or OPL3 Sound Blaster with MIDI input as an FM synth">
-  <meta property="og:description" content="A DOS program for an OPL2 or OPL3 Sound Blaster with MIDI input: it takes MIDI through the card's own game port and plays the FM chip like a hardware FM synth.">
+  <meta property="og:title" content="SynthBlaster · Play an OPL3 Sound Blaster from any MIDI keyboard or DAW">
+  <meta property="og:description" content="A free DOS program that turns an OPL3 Sound Blaster into a 16-channel FM synth, played over MIDI.">
   <meta property="og:url" content="https://metalhexx.github.io/synth-blaster/">
   <meta property="og:image" content="https://metalhexx.github.io/synth-blaster/img/og-card.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="SYNTH-BLASTER in glowing cyan pixel letters on a dark screen, above the line: Play an OPL2 or OPL3 Sound Blaster with MIDI input as an FM synth.">
+  <meta property="og:image:alt" content="The SynthBlaster mascot, an OPL sound chip above a purple MIDI keyboard, over the line: Play an OPL3 Sound Blaster from any MIDI keyboard or DAW.">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" type="image/png" sizes="32x32" href="img/favicon-32.png">
   <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
   <link rel="preload" href="fonts/Web437_IBM_VGA_8x16.woff" as="font" type="font/woff" crossorigin>
   <link rel="stylesheet" href="css/site.css">
+  <link rel="stylesheet" href="css/flow.css">
   <script src="js/site.js" defer></script>
 </head>
 <body>
@@ -28,9 +29,9 @@
 
   <header class="topbar">
     <div class="wrap topbar__in">
-      <a class="brand" href="./" aria-label="SYNTH-BLASTER home">
+      <a class="brand" href="./" aria-label="SynthBlaster home">
         <img class="brand__mark" src="img/favicon-32.png" alt="" width="32" height="32">
-        <span class="brand__word">SYNTH-BLASTER</span>
+        <span class="brand__word">Synth<span class="brand__hot">Blaster</span></span>
       </a>
       <nav class="topnav" aria-label="Project">
         <a class="topnav__link topnav__link--wide" href="https://github.com/MetalHexx/synth-blaster/blob/main/docs/guide/getting-started.md">Docs</a>
@@ -48,167 +49,306 @@
       <div class="hero__dots" aria-hidden="true"></div>
       <div class="wrap hero__grid">
         <div class="hero__copy">
-          <p class="eyebrow eyebrow--hero"><span class="pip" aria-hidden="true"></span>Coming soon: a DOS FM synth</p>
-          <h1 class="hero__title" id="hero-title">Play an <span class="glow-text">OPL2 or OPL3 Sound Blaster</span> with MIDI input as an FM synth.</h1>
-          <p class="hero__lede">SYNTH-BLASTER is a DOS program that takes MIDI through the card's own game port, so the FM chip (OPL2 or OPL3) on a Sound Blaster plays like a hardware FM synth.</p>
-          <p class="hero__status"><span class="hero__status-tag">Pre-release</span><span>Nothing to play yet. The first release is a placeholder, and the synth is still to come.</span></p>
+          <p class="eyebrow eyebrow--hero"><span class="pip" aria-hidden="true"></span>A DOS FM synth for the Sound Blaster</p>
+          <h1 class="hero__title" id="hero-title">Play an <span class="glow-text">OPL3 Sound Blaster</span> from any <span class="glow-midi">MIDI</span> keyboard or DAW.</h1>
+          <p class="hero__lede">SynthBlaster is a DOS program that turns the card's FM chip into a 16-channel synth. MIDI comes in through its MPU-401, and the chip plays up to 18 voices at once.</p>
+          <p class="hero__status"><span class="hero__status-tag">Early days</span><span>16 built-in sounds. Tested in the 86Box emulator, not yet on real hardware.</span></p>
 
           <div class="hero__actions">
-            <a class="btn btn--primary" href="https://github.com/MetalHexx/synth-blaster/releases">
+            <a class="btn btn--primary" href="https://github.com/MetalHexx/synth-blaster/releases/latest">
               <svg class="btn__icon" viewBox="0 0 16 16" aria-hidden="true" shape-rendering="crispEdges"><path fill="currentColor" d="M7 1h2v8h2v-1h1v1h1v1h-1v1h-1v1h-1v1H7v-1H6v-1H5v-1H4V9h1V8h1v1h1zM2 13h12v2H2z"/></svg>
-              <span>Download</span>
+              <span>Download SynthBlaster</span>
             </a>
-            <a class="btn btn--ghost btn--lg" href="https://github.com/MetalHexx/synth-blaster">
-              <svg class="btn__icon" viewBox="0 0 16 16" aria-hidden="true" shape-rendering="crispEdges"><path fill="currentColor" d="M6 3h2v2H6zM4 5h2v2H4zM2 7h2v2H2zM4 9h2v2H4zM6 11h2v2H6zM10 3h2v2h-2zM12 5h2v2h-2zM14 7h2v2h-2zM12 9h2v2h-2zM10 11h2v2h-2z"/></svg>
-              <span>GitHub</span>
-            </a>
+            <a class="link-arrow" href="https://github.com/MetalHexx/synth-blaster/blob/main/docs/guide/getting-started.md">Getting started <span aria-hidden="true">→</span></a>
           </div>
 
           <div class="hero__release">
             <span class="hero__release-label">Latest</span>
             <!-- release:start -->
             <p class="release" data-release="latest">
-              <a class="release__link" href="https://github.com/MetalHexx/synth-blaster/releases">See the releases on GitHub</a>
+              <a class="release__link" href="https://github.com/MetalHexx/synth-blaster/releases/latest">See the latest release on GitHub</a>
             </p>
             <!-- release:end -->
           </div>
         </div>
 
         <div class="hero__art">
-          <div class="monitor">
-            <div class="monitor__bezel">
-              <div class="monitor__screen">
-                <div class="monitor__picture">
-                  <div class="soon">
-                    <p class="soon__tag">Coming soon</p>
-                    <p class="soon__title">SYNTH-BLASTER<span class="cursor" aria-hidden="true"></span></p>
-                    <div class="soon__ab" aria-hidden="true">
-                      <span class="soon__chip soon__chip--a">MIDI</span>
-                      <svg class="soon__arrow" viewBox="0 0 40 12"><path d="M0 6h34M28 1l6 5-6 5" fill="none" stroke="currentColor" stroke-width="2"/></svg>
-                      <span class="soon__chip soon__chip--b">FM chip</span>
-                    </div>
-                  </div>
-                </div>
-                <div class="monitor__glass" aria-hidden="true"></div>
-                <div class="monitor__beam" aria-hidden="true"></div>
-                <div class="monitor__dot" aria-hidden="true"></div>
-              </div>
-              <div class="monitor__chin">
-                <span class="monitor__badge" aria-hidden="true">SYNTH-BLASTER</span>
-                <div class="monitor__controls" hidden>
-                  <button class="monitor__btn" type="button" data-monitor="pause" aria-pressed="false" aria-label="Pause animation" title="Pause animation">
-                    <svg viewBox="0 0 10 10" aria-hidden="true" shape-rendering="crispEdges"><path class="i-pause" fill="currentColor" d="M2 2h2v6H2zM6 2h2v6H6z"/><path class="i-play" fill="currentColor" d="M3 1h1v8H3zM4 2h1v6H4zM5 3h1v4H5zM6 4h1v2H6z"/></svg>
-                  </button>
-                </div>
-                <span class="monitor__vents" aria-hidden="true"></span>
-                <span class="monitor__led" aria-hidden="true"></span>
-              </div>
-            </div>
-            <div class="monitor__stand" aria-hidden="true"><span class="monitor__neck"></span><span class="monitor__base"></span></div>
+          <div class="mascot">
+            <div class="mascot__halo" aria-hidden="true"></div>
+            <img class="mascot__img" src="img/mascot.webp" width="640" height="562" alt="SynthBlaster: an OPL sound chip on its circuit board above a purple MIDI keyboard, with a MIDI cable" fetchpriority="high">
+            <div class="mascot__floor" aria-hidden="true"></div>
           </div>
         </div>
       </div>
     </section>
 
-    <!-- ============ TWO MODES ============ -->
-    <section class="section section--modes" id="modes" aria-labelledby="modes-title">
+    <!-- ============ HIGHLIGHTS ============ -->
+    <section class="section section--features" id="features" aria-labelledby="features-title">
       <div class="wrap">
         <header class="sechead sechead--split" data-reveal>
           <div>
-            <p class="eyebrow"><span class="eyebrow__n">01</span>Two modes</p>
-            <h2 class="sechead__title" id="modes-title">Two ways to play the chip</h2>
+            <p class="eyebrow"><span class="eyebrow__n">01</span>Highlights</p>
+            <h2 class="sechead__title" id="features-title">Your Sound Blaster, played like a synth</h2>
           </div>
-          <p class="sechead__lede">Play it by hand, or let another machine drive it. Both are coming, and both end at the card's FM chip (OPL2 or OPL3).</p>
+          <p class="sechead__lede">Plug in a keyboard or a sequencer, run one program, and the music comes out of the card's own FM chip.</p>
         </header>
 
         <div class="cards">
           <article class="card" data-reveal data-glow>
-            <div class="card__top">
-              <svg class="card__icon" viewBox="0 0 16 16" aria-hidden="true" shape-rendering="crispEdges">
-                <rect x="0" y="3" width="16" height="10" fill="#f0f0d0"/>
-                <rect x="8" y="9" width="3" height="4" fill="#18d0f0"/>
-                <g fill="#101010"><rect x="3" y="9" width="1" height="4"/><rect x="7" y="9" width="1" height="4"/><rect x="11" y="9" width="1" height="4"/><rect x="2" y="3" width="3" height="6"/><rect x="6" y="3" width="3" height="6"/><rect x="10" y="3" width="3" height="6"/></g>
-                <rect x="0" y="13" width="16" height="1" fill="#b0b090"/>
-              </svg>
-              <p class="card__flag">Coming soon</p>
-            </div>
-            <h3 class="card__title">Synth mode</h3>
-            <p class="card__text">Play it like a hardware FM synth, from any MIDI keyboard, controller or DAW. The notes go in through the game port, and the Sound Blaster's own chip plays them.</p>
-            <ul class="tags" aria-label="Plays from">
-              <li>Keyboard</li><li>Controller</li><li>DAW</li>
+            <svg class="card__icon" viewBox="0 0 16 16" aria-hidden="true" shape-rendering="crispEdges">
+              <g fill="#18d0f0"><rect x="1" y="9" width="2" height="6"/><rect x="4" y="5" width="2" height="10"/><rect x="10" y="6" width="2" height="9"/><rect x="13" y="10" width="2" height="5"/></g>
+              <rect x="7" y="2" width="2" height="13" fill="#fa1cfd"/>
+              <g fill="#f0f0f0"><rect x="1" y="8" width="2" height="1"/><rect x="4" y="4" width="2" height="1"/><rect x="7" y="1" width="2" height="1"/><rect x="10" y="5" width="2" height="1"/><rect x="13" y="9" width="2" height="1"/></g>
+            </svg>
+            <h3 class="card__title">16 channels at once</h3>
+            <p class="card__text">Every MIDI channel plays its own sound, and all of them share the chip's 18 voices. When they run out, released notes give way first.</p>
+            <ul class="tags" aria-label="Engine">
+              <li>Multitimbral</li><li>2-op and 4-op</li><li>Voice stealing</li>
             </ul>
           </article>
 
           <article class="card" data-reveal data-glow>
-            <div class="card__top">
-              <svg class="card__icon" viewBox="0 0 16 16" aria-hidden="true" shape-rendering="crispEdges">
-                <rect x="0" y="4" width="5" height="8" fill="#b0b090"/>
-                <rect x="1" y="5" width="3" height="4" fill="#101010"/>
-                <rect x="11" y="4" width="5" height="8" fill="#18d0f0"/>
-                <rect x="12" y="6" width="3" height="4" fill="#101010"/>
-                <g fill="#5ce0f6"><rect x="5" y="8" width="6" height="1"/><rect x="9" y="7" width="1" height="1"/><rect x="9" y="9" width="1" height="1"/><rect x="6" y="5" width="1" height="1"/><rect x="8" y="11" width="1" height="1"/></g>
-              </svg>
-              <p class="card__flag">Coming soon</p>
-            </div>
-            <h3 class="card__title">Stream mode</h3>
-            <p class="card__text">Register writes streamed from another machine as ASID-style SysEx. The card gets the writes as they come, and the real chip plays them.</p>
-            <ul class="tags" aria-label="How it arrives">
-              <li>SysEx</li><li>ASID-style</li><li>Register writes</li>
+            <svg class="card__icon" viewBox="0 0 16 16" aria-hidden="true" shape-rendering="crispEdges">
+              <g fill="#aaaaaa"><rect x="3" y="1" width="1" height="14"/><rect x="8" y="1" width="1" height="14"/><rect x="13" y="1" width="1" height="14"/></g>
+              <g fill="#fa1cfd"><rect x="1" y="9" width="5" height="3"/><rect x="6" y="3" width="5" height="3"/><rect x="11" y="7" width="5" height="3"/></g>
+              <g fill="#f0f0f0"><rect x="1" y="9" width="5" height="1"/><rect x="6" y="3" width="5" height="1"/><rect x="11" y="7" width="5" height="1"/></g>
+            </svg>
+            <h3 class="card__title">Plays the way you do</h3>
+            <p class="card__text">Hit harder and it gets louder. Pitch bend, the sustain pedal, volume, expression and stereo position all work from your keyboard or DAW.</p>
+            <ul class="tags" aria-label="Controls">
+              <li>Velocity</li><li>Bend</li><li>Sustain</li><li>Pan</li>
+            </ul>
+          </article>
+
+          <article class="card" data-reveal data-glow>
+            <svg class="card__icon" viewBox="0 0 16 16" aria-hidden="true" shape-rendering="crispEdges">
+              <rect x="0" y="2" width="16" height="12" fill="#aaaaaa"/>
+              <rect x="1" y="5" width="14" height="8" fill="#101010"/>
+              <rect x="12" y="3" width="2" height="1" fill="#101010"/>
+              <g fill="#18d0f0"><rect x="3" y="7" width="8" height="1"/><rect x="3" y="9" width="5" height="1"/></g>
+              <rect x="3" y="11" width="2" height="1" fill="#f0f0f0"/>
+            </svg>
+            <h3 class="card__title">Clear answers, clean exit</h3>
+            <p class="card__text">On a card it can't use, it says what's missing and returns to DOS. When you're done, <kbd>Esc</kbd> silences the card and quits.</p>
+            <ul class="tags" aria-label="Behaviour">
+              <li>Status screen</li><li>Plain errors</li><li>No stuck notes</li>
+            </ul>
+          </article>
+
+          <article class="card" data-reveal data-glow>
+            <svg class="card__icon" viewBox="0 0 16 16" aria-hidden="true" shape-rendering="crispEdges">
+              <g fill="#aaaaaa"><rect x="4" y="0" width="1" height="3"/><rect x="7" y="0" width="1" height="3"/><rect x="10" y="0" width="1" height="3"/><rect x="4" y="13" width="1" height="3"/><rect x="7" y="13" width="1" height="3"/><rect x="10" y="13" width="1" height="3"/><rect x="0" y="4" width="3" height="1"/><rect x="0" y="7" width="3" height="1"/><rect x="0" y="10" width="3" height="1"/><rect x="13" y="4" width="3" height="1"/><rect x="13" y="7" width="3" height="1"/><rect x="13" y="10" width="3" height="1"/></g>
+              <rect x="2" y="2" width="12" height="12" fill="#f0f0f0"/>
+              <rect x="4" y="4" width="8" height="8" fill="#101010"/>
+              <rect x="6" y="6" width="4" height="4" fill="#18d0f0"/>
+            </svg>
+            <h3 class="card__title">Real-mode DOS</h3>
+            <p class="card__text">One <code>.EXE</code> for a 386 or better. It needs no memory manager, and runs with EMM386 or JEMM loaded.</p>
+            <ul class="tags" aria-label="Runs on">
+              <li>386+</li><li>MS-DOS</li><li>FreeDOS</li>
             </ul>
           </article>
         </div>
       </div>
     </section>
 
-    <!-- ============ REAL HARDWARE ============ -->
-    <section class="section section--hardware" id="hardware" aria-labelledby="hardware-title">
+    <!-- ============ HOW IT WORKS ============ -->
+    <section class="section section--how" id="how" aria-labelledby="how-title">
       <div class="wrap">
         <header class="sechead sechead--split" data-reveal>
           <div>
-            <p class="eyebrow"><span class="eyebrow__n">02</span>Real hardware</p>
-            <h2 class="sechead__title" id="hardware-title">The FM chip, on an OPL2 or OPL3 Sound Blaster</h2>
+            <p class="eyebrow"><span class="eyebrow__n">02</span>How it works</p>
+            <h2 class="sechead__title" id="how-title"><span class="glow-midi">MIDI</span> in, <span class="glow-text">FM</span> out</h2>
           </div>
-          <p class="sechead__lede">SYNTH-BLASTER drives the card's own FM chip, so what you hear is the chip itself, not a model of it.</p>
+          <p class="sechead__lede">Notes arrive at the card's MPU-401, the engine finds each one a voice among the chip's eighteen, and the OPL3 makes the sound.</p>
+        </header>
+
+        <figure class="flow" data-reveal>
+          <div class="flow__stage">
+            <!-- flow:start -->
+<!-- Made by .claude/skills/update-site/scripts/engineflow.mjs: change it there. -->
+<svg class="flow__svg flow__svg--h" viewBox="0 0 1200 430" role="img" aria-labelledby="flow-h-title flow-h-desc">
+<title id="flow-h-title">How SynthBlaster plays a note</title>
+<desc id="flow-h-desc">Keys played on a keyboard or DAW send MIDI to the MPU-401. The engine gives each note one of the chip's 18 voices, and a four-operator sound takes a pair. When all 18 are busy, the oldest released note gives up its voice. The OPL3 chip plays them.</desc>
+<path class="wire wire--midi" d="M262 215H540"/>
+<path class="wire wire--fm" d="M870 215H920"/>
+<g class="fa fl0" opacity="1"><path class="wire wire--fm-lit" d="M870 215H920"/></g>
+<g class="fa fl1" opacity="0"><rect x="265" y="206" width="18" height="18" rx="4" class="midi__halo"/><rect x="270" y="211" width="8" height="8" class="midi__bit"/></g><g class="fa fl2" opacity="0"><rect x="265" y="206" width="18" height="18" rx="4" class="midi__halo"/><rect x="270" y="211" width="8" height="8" class="midi__bit"/></g><g class="fa fl3" opacity="0"><rect x="265" y="206" width="18" height="18" rx="4" class="midi__halo"/><rect x="270" y="211" width="8" height="8" class="midi__bit"/></g><g class="fa fl4" opacity="0"><rect x="265" y="206" width="18" height="18" rx="4" class="midi__halo"/><rect x="270" y="211" width="8" height="8" class="midi__bit"/></g><g class="fa fl5" opacity="0"><rect x="265" y="206" width="18" height="18" rx="4" class="midi__halo"/><rect x="270" y="211" width="8" height="8" class="midi__bit"/></g><g class="fa fl6" opacity="0"><rect x="265" y="206" width="18" height="18" rx="4" class="midi__halo"/><rect x="270" y="211" width="8" height="8" class="midi__bit"/></g><g class="fa fl7" opacity="0"><rect x="265" y="206" width="18" height="18" rx="4" class="midi__halo"/><rect x="270" y="211" width="8" height="8" class="midi__bit"/></g><g class="fa fl8" opacity="0"><rect x="265" y="206" width="18" height="18" rx="4" class="midi__halo"/><rect x="270" y="211" width="8" height="8" class="midi__bit"/></g><g class="fa fl9" opacity="0"><rect x="265" y="206" width="18" height="18" rx="4" class="midi__halo"/><rect x="270" y="211" width="8" height="8" class="midi__bit"/></g><g class="fa fl10" opacity="0"><rect x="265" y="206" width="18" height="18" rx="4" class="midi__halo"/><rect x="270" y="211" width="8" height="8" class="midi__bit"/></g><g class="fa fl11" opacity="0"><rect x="265" y="206" width="18" height="18" rx="4" class="midi__halo"/><rect x="270" y="211" width="8" height="8" class="midi__bit"/></g><g class="fa fl12" opacity="0"><rect x="265" y="206" width="18" height="18" rx="4" class="midi__halo"/><rect x="270" y="211" width="8" height="8" class="midi__bit"/></g><g class="fa fl13" opacity="0"><rect x="265" y="206" width="18" height="18" rx="4" class="midi__halo"/><rect x="270" y="211" width="8" height="8" class="midi__bit"/></g><g class="fa fl14" opacity="0"><rect x="265" y="206" width="18" height="18" rx="4" class="midi__halo"/><rect x="270" y="211" width="8" height="8" class="midi__bit"/></g><g class="fa fl15" opacity="0"><rect x="265" y="206" width="18" height="18" rx="4" class="midi__halo"/><rect x="270" y="211" width="8" height="8" class="midi__bit"/></g><g class="fa fl16" opacity="0"><rect x="265" y="206" width="18" height="18" rx="4" class="midi__halo"/><rect x="270" y="211" width="8" height="8" class="midi__bit"/></g>
+<text class="flow__label flow__label--midi" x="142" y="140" text-anchor="middle">KEYBOARD / DAW</text>
+<rect x="20" y="166" width="244" height="106" rx="10" class="kbd__case"/><rect x="28" y="174" width="36" height="4" class="kbd__trim"/><rect x="220" y="174" width="36" height="4" class="kbd__trim"/><rect x="31" y="188" width="14" height="74" class="kbd__white"/><g class="fa fl17" opacity="0"><rect x="31" y="188" width="14" height="74" class="kbd__hit"/></g><rect x="47" y="188" width="14" height="74" class="kbd__white"/><g class="fa fl18" opacity="0"><rect x="47" y="188" width="14" height="74" class="kbd__hit"/></g><rect x="63" y="188" width="14" height="74" class="kbd__white"/><g class="fa fl19" opacity="0"><rect x="63" y="188" width="14" height="74" class="kbd__hit"/></g><rect x="79" y="188" width="14" height="74" class="kbd__white"/><g class="fa fl20" opacity="0"><rect x="79" y="188" width="14" height="74" class="kbd__hit"/></g><rect x="95" y="188" width="14" height="74" class="kbd__white"/><g class="fa fl21" opacity="0"><rect x="95" y="188" width="14" height="74" class="kbd__hit"/></g><rect x="111" y="188" width="14" height="74" class="kbd__white"/><g class="fa fl22" opacity="0"><rect x="111" y="188" width="14" height="74" class="kbd__hit"/></g><rect x="127" y="188" width="14" height="74" class="kbd__white"/><g class="fa fl23" opacity="0"><rect x="127" y="188" width="14" height="74" class="kbd__hit"/></g><rect x="143" y="188" width="14" height="74" class="kbd__white"/><g class="fa fl24" opacity="1"><rect x="143" y="188" width="14" height="74" class="kbd__hit"/></g><rect x="159" y="188" width="14" height="74" class="kbd__white"/><g class="fa fl25" opacity="0"><rect x="159" y="188" width="14" height="74" class="kbd__hit"/></g><rect x="175" y="188" width="14" height="74" class="kbd__white"/><g class="fa fl26" opacity="0"><rect x="175" y="188" width="14" height="74" class="kbd__hit"/></g><rect x="191" y="188" width="14" height="74" class="kbd__white"/><g class="fa fl27" opacity="0"><rect x="191" y="188" width="14" height="74" class="kbd__hit"/></g><rect x="207" y="188" width="14" height="74" class="kbd__white"/><g class="fa fl28" opacity="0"><rect x="207" y="188" width="14" height="74" class="kbd__hit"/></g><rect x="223" y="188" width="14" height="74" class="kbd__white"/><g class="fa fl29" opacity="0"><rect x="223" y="188" width="14" height="74" class="kbd__hit"/></g><rect x="239" y="188" width="14" height="74" class="kbd__white"/><rect x="40.88" y="188" width="10.24" height="44.4" class="kbd__black"/><rect x="56.88" y="188" width="10.24" height="44.4" class="kbd__black"/><rect x="88.88" y="188" width="10.24" height="44.4" class="kbd__black"/><rect x="104.88" y="188" width="10.24" height="44.4" class="kbd__black"/><rect x="120.88" y="188" width="10.24" height="44.4" class="kbd__black"/><rect x="152.88" y="188" width="10.24" height="44.4" class="kbd__black"/><rect x="168.88" y="188" width="10.24" height="44.4" class="kbd__black"/><rect x="200.88" y="188" width="10.24" height="44.4" class="kbd__black"/><rect x="216.88" y="188" width="10.24" height="44.4" class="kbd__black"/><rect x="232.88" y="188" width="10.24" height="44.4" class="kbd__black"/>
+<rect x="318" y="170" width="180" height="90" rx="12" class="mpu__body"/><text class="flow__big flow__big--midi" x="408" y="213" text-anchor="middle">MPU-401</text><text class="flow__sub" x="408" y="237" text-anchor="middle">the card's MIDI port</text><circle class="mpu__led-off" cx="486" cy="182" r="4"/><g class="fa fl30" opacity="0"><circle class="mpu__led" cx="486" cy="182" r="4"/></g>
+<rect x="540" y="44" width="330" height="340" rx="18" class="engine"/>
+<text class="flow__label" x="705" y="76" text-anchor="middle">SynthBlaster engine</text>
+<rect x="554" y="96" width="48" height="96" rx="10" class="pair"/><g class="fa fl31" opacity="1"><rect x="554" y="96" width="48" height="96" rx="10" class="pair--lit"/></g><rect x="602" y="96" width="48" height="96" rx="10" class="pair"/><g class="fa fl32" opacity="1"><rect x="602" y="96" width="48" height="96" rx="10" class="pair--lit"/></g><rect x="650" y="96" width="48" height="96" rx="10" class="pair"/><g class="fa fl33" opacity="1"><rect x="650" y="96" width="48" height="96" rx="10" class="pair--lit"/></g><rect x="712" y="96" width="48" height="96" rx="10" class="pair"/><g class="fa fl34" opacity="1"><rect x="712" y="96" width="48" height="96" rx="10" class="pair--lit"/></g><rect x="760" y="96" width="48" height="96" rx="10" class="pair"/><g class="fa fl35" opacity="1"><rect x="760" y="96" width="48" height="96" rx="10" class="pair--lit"/></g><rect x="808" y="96" width="48" height="96" rx="10" class="pair"/><path class="voices__rule" d="M554 204H856"/><rect x="558" y="100" width="40" height="40" rx="7" class="lamp"/><g class="fa fl36" opacity="1"><rect x="555" y="97" width="46" height="46" rx="9" class="lamp__halo"/><rect x="558" y="100" width="40" height="40" rx="7" class="lamp__lit"/></g><g class="fa fl37" opacity="1"><text class="lamp__ch" x="578" y="126" text-anchor="middle">3</text></g><rect x="606" y="100" width="40" height="40" rx="7" class="lamp"/><g class="fa fl38" opacity="1"><rect x="603" y="97" width="46" height="46" rx="9" class="lamp__halo"/><rect x="606" y="100" width="40" height="40" rx="7" class="lamp__lit"/></g><g class="fa fl39" opacity="1"><text class="lamp__ch" x="626" y="126" text-anchor="middle">3</text></g><rect x="654" y="100" width="40" height="40" rx="7" class="lamp"/><g class="fa fl40" opacity="1"><rect x="651" y="97" width="46" height="46" rx="9" class="lamp__halo"/><rect x="654" y="100" width="40" height="40" rx="7" class="lamp__lit"/></g><g class="fa fl41" opacity="1"><text class="lamp__ch" x="674" y="126" text-anchor="middle">3</text></g><rect x="558" y="148" width="40" height="40" rx="7" class="lamp"/><g class="fa fl36" opacity="1"><rect x="555" y="145" width="46" height="46" rx="9" class="lamp__halo"/><rect x="558" y="148" width="40" height="40" rx="7" class="lamp__lit"/></g><g class="fa fl37" opacity="1"><text class="lamp__ch" x="578" y="174" text-anchor="middle">3</text></g><rect x="606" y="148" width="40" height="40" rx="7" class="lamp"/><g class="fa fl38" opacity="1"><rect x="603" y="145" width="46" height="46" rx="9" class="lamp__halo"/><rect x="606" y="148" width="40" height="40" rx="7" class="lamp__lit"/></g><g class="fa fl39" opacity="1"><text class="lamp__ch" x="626" y="174" text-anchor="middle">3</text></g><rect x="654" y="148" width="40" height="40" rx="7" class="lamp"/><g class="fa fl40" opacity="1"><rect x="651" y="145" width="46" height="46" rx="9" class="lamp__halo"/><rect x="654" y="148" width="40" height="40" rx="7" class="lamp__lit"/></g><g class="fa fl41" opacity="1"><text class="lamp__ch" x="674" y="174" text-anchor="middle">3</text></g><rect x="558" y="216" width="40" height="40" rx="7" class="lamp"/><g class="fa fl42" opacity="1"><rect x="555" y="213" width="46" height="46" rx="9" class="lamp__halo"/><rect x="558" y="216" width="40" height="40" rx="7" class="lamp__lit"/></g><g class="fa fl43" opacity="1"><text class="lamp__ch" x="578" y="242" text-anchor="middle">2</text></g><rect x="606" y="216" width="40" height="40" rx="7" class="lamp"/><g class="fa fl44" opacity="1"><rect x="603" y="213" width="46" height="46" rx="9" class="lamp__halo"/><rect x="606" y="216" width="40" height="40" rx="7" class="lamp__lit"/></g><g class="fa fl45" opacity="1"><text class="lamp__ch" x="626" y="242" text-anchor="middle">5</text></g><rect x="654" y="216" width="40" height="40" rx="7" class="lamp"/><g class="fa fl46" opacity="1"><rect x="651" y="213" width="46" height="46" rx="9" class="lamp__halo"/><rect x="654" y="216" width="40" height="40" rx="7" class="lamp__lit"/></g><g class="fa fl47" opacity="1"><text class="lamp__ch" x="674" y="242" text-anchor="middle">7</text></g><rect x="716" y="100" width="40" height="40" rx="7" class="lamp"/><g class="fa fl48" opacity="1"><rect x="713" y="97" width="46" height="46" rx="9" class="lamp__halo"/><rect x="716" y="100" width="40" height="40" rx="7" class="lamp__lit"/></g><g class="fa fl49" opacity="1"><text class="lamp__ch" x="736" y="126" text-anchor="middle">4</text></g><g class="fa fl50" opacity="0"><text class="lamp__ch" x="736" y="126" text-anchor="middle">6</text></g><g class="fa fa--centre fl51" opacity="0"><rect x="714" y="98" width="44" height="44" rx="9" class="lamp__steal"/></g><rect x="764" y="100" width="40" height="40" rx="7" class="lamp"/><g class="fa fl52" opacity="1"><rect x="761" y="97" width="46" height="46" rx="9" class="lamp__halo"/><rect x="764" y="100" width="40" height="40" rx="7" class="lamp__lit"/></g><g class="fa fl53" opacity="1"><text class="lamp__ch" x="784" y="126" text-anchor="middle">4</text></g><rect x="812" y="100" width="40" height="40" rx="7" class="lamp"/><g class="fa fl54" opacity="1"><rect x="809" y="97" width="46" height="46" rx="9" class="lamp__halo"/><rect x="812" y="100" width="40" height="40" rx="7" class="lamp__lit"/></g><g class="fa fl55" opacity="1"><text class="lamp__ch" x="832" y="126" text-anchor="middle">1</text></g><rect x="716" y="148" width="40" height="40" rx="7" class="lamp"/><g class="fa fl56" opacity="1"><rect x="713" y="145" width="46" height="46" rx="9" class="lamp__halo"/><rect x="716" y="148" width="40" height="40" rx="7" class="lamp__lit"/></g><g class="fa fl49" opacity="1"><text class="lamp__ch" x="736" y="174" text-anchor="middle">4</text></g><g class="fa fl57" opacity="0"><text class="lamp__ch" x="736" y="174" text-anchor="middle">6</text></g><g class="fa fa--centre fl51" opacity="0"><rect x="714" y="146" width="44" height="44" rx="9" class="lamp__steal"/></g><rect x="764" y="148" width="40" height="40" rx="7" class="lamp"/><g class="fa fl52" opacity="1"><rect x="761" y="145" width="46" height="46" rx="9" class="lamp__halo"/><rect x="764" y="148" width="40" height="40" rx="7" class="lamp__lit"/></g><g class="fa fl53" opacity="1"><text class="lamp__ch" x="784" y="174" text-anchor="middle">4</text></g><rect x="812" y="148" width="40" height="40" rx="7" class="lamp"/><g class="fa fl58" opacity="1"><rect x="809" y="145" width="46" height="46" rx="9" class="lamp__halo"/><rect x="812" y="148" width="40" height="40" rx="7" class="lamp__lit"/></g><g class="fa fl59" opacity="1"><text class="lamp__ch" x="832" y="174" text-anchor="middle">1</text></g><rect x="716" y="216" width="40" height="40" rx="7" class="lamp"/><g class="fa fl60" opacity="1"><rect x="713" y="213" width="46" height="46" rx="9" class="lamp__halo"/><rect x="716" y="216" width="40" height="40" rx="7" class="lamp__lit"/></g><g class="fa fl61" opacity="1"><text class="lamp__ch" x="736" y="242" text-anchor="middle">7</text></g><rect x="764" y="216" width="40" height="40" rx="7" class="lamp"/><g class="fa fl62" opacity="1"><rect x="761" y="213" width="46" height="46" rx="9" class="lamp__halo"/><rect x="764" y="216" width="40" height="40" rx="7" class="lamp__lit"/></g><g class="fa fl63" opacity="1"><text class="lamp__ch" x="784" y="242" text-anchor="middle">7</text></g><rect x="812" y="216" width="40" height="40" rx="7" class="lamp"/><g class="fa fl64" opacity="1"><rect x="809" y="213" width="46" height="46" rx="9" class="lamp__halo"/><rect x="812" y="216" width="40" height="40" rx="7" class="lamp__lit"/></g><g class="fa fl65" opacity="1"><text class="lamp__ch" x="832" y="242" text-anchor="middle">1</text></g><g class="fa fl66" opacity="0"><text class="lamp__ch" x="832" y="242" text-anchor="middle">6</text></g><g class="fa fa--centre fl67" opacity="0"><rect x="810" y="214" width="44" height="44" rx="9" class="lamp__steal"/></g>
+<text class="flow__label" x="708" y="306" text-anchor="end">VOICES</text><text class="flow__label" x="750" y="306">/18</text><g class="fa fl68" opacity="0"><text class="flow__count" x="748" y="306" text-anchor="end">0</text></g><g class="fa fl69" opacity="0"><text class="flow__count" x="748" y="306" text-anchor="end">1</text></g><g class="fa fl70" opacity="0"><text class="flow__count" x="748" y="306" text-anchor="end">2</text></g><g class="fa fl71" opacity="0"><text class="flow__count" x="748" y="306" text-anchor="end">3</text></g><g class="fa fl72" opacity="0"><text class="flow__count" x="748" y="306" text-anchor="end">4</text></g><g class="fa fl73" opacity="0"><text class="flow__count" x="748" y="306" text-anchor="end">5</text></g><g class="fa fl74" opacity="0"><text class="flow__count" x="748" y="306" text-anchor="end">6</text></g><g class="fa fl75" opacity="0"><text class="flow__count" x="748" y="306" text-anchor="end">7</text></g><g class="fa fl76" opacity="0"><text class="flow__count" x="748" y="306" text-anchor="end">8</text></g><g class="fa fl77" opacity="0"><text class="flow__count" x="748" y="306" text-anchor="end">9</text></g><g class="fa fl78" opacity="0"><text class="flow__count" x="748" y="306" text-anchor="end">10</text></g><g class="fa fl79" opacity="0"><text class="flow__count" x="748" y="306" text-anchor="end">11</text></g><g class="fa fl80" opacity="0"><text class="flow__count" x="748" y="306" text-anchor="end">12</text></g><g class="fa fl81" opacity="0"><text class="flow__count" x="748" y="306" text-anchor="end">13</text></g><g class="fa fl82" opacity="0"><text class="flow__count" x="748" y="306" text-anchor="end">14</text></g><g class="fa fl83" opacity="0"><text class="flow__count" x="748" y="306" text-anchor="end">15</text></g><g class="fa fl84" opacity="0"><text class="flow__count" x="748" y="306" text-anchor="end">16</text></g><g class="fa fl85" opacity="0"><text class="flow__count" x="748" y="306" text-anchor="end">17</text></g><g class="fa fl86" opacity="1"><text class="flow__count" x="748" y="306" text-anchor="end">18</text></g>
+<g class="fa fl87" opacity="0"><text class="flow__caption" x="705" y="352" text-anchor="middle">WAITING FOR A NOTE</text></g><g class="fa fl88" opacity="0"><text class="flow__caption" x="705" y="352" text-anchor="middle">A NOTE TAKES A VOICE</text></g><g class="fa fl89" opacity="0"><text class="flow__caption" x="705" y="352" text-anchor="middle">A 4-OP SOUND TAKES A PAIR</text></g><g class="fa fl90" opacity="0"><text class="flow__caption" x="705" y="352" text-anchor="middle">ALL CHANNELS SHARE THE POOL</text></g><g class="fa fl91" opacity="1"><text class="flow__caption" x="705" y="352" text-anchor="middle">ALL 18 VOICES BUSY</text></g><g class="fa fl92" opacity="0"><text class="flow__caption" x="705" y="352" text-anchor="middle">OLDEST RELEASED NOTE MAKES ROOM</text></g><g class="fa fl93" opacity="0"><text class="flow__caption" x="705" y="352" text-anchor="middle">RELEASED NOTES FADE OUT</text></g>
+<g class="fa fl0" opacity="1"><rect x="912" y="157" width="176" height="116" rx="20" class="chip__bloom"/></g><rect x="938" y="158" width="6" height="7" class="chip__pin"/><rect x="938" y="265" width="6" height="7" class="chip__pin"/><rect x="960" y="158" width="6" height="7" class="chip__pin"/><rect x="960" y="265" width="6" height="7" class="chip__pin"/><rect x="982" y="158" width="6" height="7" class="chip__pin"/><rect x="982" y="265" width="6" height="7" class="chip__pin"/><rect x="1004" y="158" width="6" height="7" class="chip__pin"/><rect x="1004" y="265" width="6" height="7" class="chip__pin"/><rect x="1026" y="158" width="6" height="7" class="chip__pin"/><rect x="1026" y="265" width="6" height="7" class="chip__pin"/><rect x="1048" y="158" width="6" height="7" class="chip__pin"/><rect x="1048" y="265" width="6" height="7" class="chip__pin"/><rect x="920" y="165" width="160" height="100" rx="12" class="chip__body"/><circle class="chip__dot" cx="936" cy="181" r="4"/><text class="flow__big flow__big--fm" x="1000" y="217" text-anchor="middle">OPL3</text><text class="flow__sub" x="1000" y="241" text-anchor="middle">FM chip</text>
+<clipPath id="flow-h-wave"><rect x="1092" y="173" width="108" height="84"/></clipPath>
+<g clip-path="url(#flow-h-wave)"><g transform="translate(1092 215)"><g class="fa fl94" transform="scale(1 1)"><path class="fm__wave" d="M0 0L2 -30.8L4 -29.5L6 -13.9L8 -6.6L10 -12.5L12 -26.3L14 -34L16 -26.3L18 -12.5L20 -6.6L22 -13.9L24 -29.5L26 -30.8L28 0L30 30.8L32 29.5L34 13.9L36 6.6L38 12.5L40 26.3L42 34L44 26.3L46 12.5L48 6.6L50 13.9L52 29.5L54 30.8L56 0L58 -30.8L60 -29.5L62 -13.9L64 -6.6L66 -12.5L68 -26.3L70 -34L72 -26.3L74 -12.5L76 -6.6L78 -13.9L80 -29.5L82 -30.8L84 0L86 30.8L88 29.5L90 13.9L92 6.6L94 12.5L96 26.3L98 34L100 26.3L102 12.5L104 6.6L106 13.9L108 29.5L110 30.8L112 0L114 -30.8L116 -29.5L118 -13.9L120 -6.6L122 -12.5L124 -26.3L126 -34L128 -26.3L130 -12.5L132 -6.6L134 -13.9L136 -29.5L138 -30.8L140 0L142 30.8L144 29.5L146 13.9L148 6.6L150 12.5L152 26.3L154 34L156 26.3L158 12.5L160 6.6L162 13.9L164 29.5"/></g></g></g>
+<g class="fa fl0" opacity="1"><g transform="translate(950 108) scale(1.6)"><path class="pix-note pix-note--1" d="M4 0h2v11H4zM6 1h3v1h1v1h1v3h-1V4H9V3H6zM1 9h4v1h1v3H5v1H1v-1H0v-3h1z"/></g><g transform="translate(994 96) scale(1.6)"><path class="pix-note pix-note--2" d="M4 0h2v11H4zM6 1h3v1h1v1h1v3h-1V4H9V3H6zM1 9h4v1h1v3H5v1H1v-1H0v-3h1z"/></g><g transform="translate(1036 112) scale(1.6)"><path class="pix-note pix-note--3" d="M4 0h2v11H4zM6 1h3v1h1v1h1v3h-1V4H9V3H6zM1 9h4v1h1v3H5v1H1v-1H0v-3h1z"/></g></g>
+<text class="flow__label flow__label--fm" x="1146" y="292" text-anchor="middle">SOUND OUT</text>
+</svg>
+<svg class="flow__svg flow__svg--v" viewBox="0 0 360 786" role="img" aria-labelledby="flow-v-title flow-v-desc">
+<title id="flow-v-title">How SynthBlaster plays a note</title>
+<desc id="flow-v-desc">Keys played on a keyboard or DAW send MIDI to the MPU-401. The engine gives each note one of the chip's 18 voices, and a four-operator sound takes a pair. When all 18 are busy, the oldest released note gives up its voice. The OPL3 chip plays them.</desc>
+<path class="wire wire--midi" d="M180 112V250"/>
+<path class="wire wire--fm" d="M180 556V595"/>
+<g class="fa fl0" opacity="1"><path class="wire wire--fm-lit" d="M180 556V595"/></g>
+<g class="fa fl95" opacity="0"><rect x="171" y="109" width="18" height="18" rx="4" class="midi__halo"/><rect x="176" y="114" width="8" height="8" class="midi__bit"/></g><g class="fa fl96" opacity="0"><rect x="171" y="109" width="18" height="18" rx="4" class="midi__halo"/><rect x="176" y="114" width="8" height="8" class="midi__bit"/></g><g class="fa fl97" opacity="0"><rect x="171" y="109" width="18" height="18" rx="4" class="midi__halo"/><rect x="176" y="114" width="8" height="8" class="midi__bit"/></g><g class="fa fl98" opacity="0"><rect x="171" y="109" width="18" height="18" rx="4" class="midi__halo"/><rect x="176" y="114" width="8" height="8" class="midi__bit"/></g><g class="fa fl99" opacity="0"><rect x="171" y="109" width="18" height="18" rx="4" class="midi__halo"/><rect x="176" y="114" width="8" height="8" class="midi__bit"/></g><g class="fa fl100" opacity="0"><rect x="171" y="109" width="18" height="18" rx="4" class="midi__halo"/><rect x="176" y="114" width="8" height="8" class="midi__bit"/></g><g class="fa fl101" opacity="0"><rect x="171" y="109" width="18" height="18" rx="4" class="midi__halo"/><rect x="176" y="114" width="8" height="8" class="midi__bit"/></g><g class="fa fl102" opacity="0"><rect x="171" y="109" width="18" height="18" rx="4" class="midi__halo"/><rect x="176" y="114" width="8" height="8" class="midi__bit"/></g><g class="fa fl103" opacity="0"><rect x="171" y="109" width="18" height="18" rx="4" class="midi__halo"/><rect x="176" y="114" width="8" height="8" class="midi__bit"/></g><g class="fa fl104" opacity="0"><rect x="171" y="109" width="18" height="18" rx="4" class="midi__halo"/><rect x="176" y="114" width="8" height="8" class="midi__bit"/></g><g class="fa fl105" opacity="0"><rect x="171" y="109" width="18" height="18" rx="4" class="midi__halo"/><rect x="176" y="114" width="8" height="8" class="midi__bit"/></g><g class="fa fl106" opacity="0"><rect x="171" y="109" width="18" height="18" rx="4" class="midi__halo"/><rect x="176" y="114" width="8" height="8" class="midi__bit"/></g><g class="fa fl107" opacity="0"><rect x="171" y="109" width="18" height="18" rx="4" class="midi__halo"/><rect x="176" y="114" width="8" height="8" class="midi__bit"/></g><g class="fa fl108" opacity="0"><rect x="171" y="109" width="18" height="18" rx="4" class="midi__halo"/><rect x="176" y="114" width="8" height="8" class="midi__bit"/></g><g class="fa fl109" opacity="0"><rect x="171" y="109" width="18" height="18" rx="4" class="midi__halo"/><rect x="176" y="114" width="8" height="8" class="midi__bit"/></g><g class="fa fl110" opacity="0"><rect x="171" y="109" width="18" height="18" rx="4" class="midi__halo"/><rect x="176" y="114" width="8" height="8" class="midi__bit"/></g>
+<text class="flow__label flow__label--midi" x="180" y="18" text-anchor="middle">KEYBOARD / DAW</text>
+<rect x="30" y="34" width="300" height="88" rx="10" class="kbd__case"/><rect x="38" y="42" width="36" height="4" class="kbd__trim"/><rect x="286" y="42" width="36" height="4" class="kbd__trim"/><rect x="41" y="56" width="18" height="56" class="kbd__white"/><g class="fa fl17" opacity="0"><rect x="41" y="56" width="18" height="56" class="kbd__hit"/></g><rect x="61" y="56" width="18" height="56" class="kbd__white"/><g class="fa fl18" opacity="0"><rect x="61" y="56" width="18" height="56" class="kbd__hit"/></g><rect x="81" y="56" width="18" height="56" class="kbd__white"/><g class="fa fl19" opacity="0"><rect x="81" y="56" width="18" height="56" class="kbd__hit"/></g><rect x="101" y="56" width="18" height="56" class="kbd__white"/><g class="fa fl20" opacity="0"><rect x="101" y="56" width="18" height="56" class="kbd__hit"/></g><rect x="121" y="56" width="18" height="56" class="kbd__white"/><g class="fa fl21" opacity="0"><rect x="121" y="56" width="18" height="56" class="kbd__hit"/></g><rect x="141" y="56" width="18" height="56" class="kbd__white"/><g class="fa fl22" opacity="0"><rect x="141" y="56" width="18" height="56" class="kbd__hit"/></g><rect x="161" y="56" width="18" height="56" class="kbd__white"/><g class="fa fl23" opacity="0"><rect x="161" y="56" width="18" height="56" class="kbd__hit"/></g><rect x="181" y="56" width="18" height="56" class="kbd__white"/><g class="fa fl24" opacity="1"><rect x="181" y="56" width="18" height="56" class="kbd__hit"/></g><rect x="201" y="56" width="18" height="56" class="kbd__white"/><g class="fa fl25" opacity="0"><rect x="201" y="56" width="18" height="56" class="kbd__hit"/></g><rect x="221" y="56" width="18" height="56" class="kbd__white"/><g class="fa fl26" opacity="0"><rect x="221" y="56" width="18" height="56" class="kbd__hit"/></g><rect x="241" y="56" width="18" height="56" class="kbd__white"/><g class="fa fl27" opacity="0"><rect x="241" y="56" width="18" height="56" class="kbd__hit"/></g><rect x="261" y="56" width="18" height="56" class="kbd__white"/><g class="fa fl28" opacity="0"><rect x="261" y="56" width="18" height="56" class="kbd__hit"/></g><rect x="281" y="56" width="18" height="56" class="kbd__white"/><g class="fa fl29" opacity="0"><rect x="281" y="56" width="18" height="56" class="kbd__hit"/></g><rect x="301" y="56" width="18" height="56" class="kbd__white"/><rect x="53.6" y="56" width="12.8" height="33.6" class="kbd__black"/><rect x="73.6" y="56" width="12.8" height="33.6" class="kbd__black"/><rect x="113.6" y="56" width="12.8" height="33.6" class="kbd__black"/><rect x="133.6" y="56" width="12.8" height="33.6" class="kbd__black"/><rect x="153.6" y="56" width="12.8" height="33.6" class="kbd__black"/><rect x="193.6" y="56" width="12.8" height="33.6" class="kbd__black"/><rect x="213.6" y="56" width="12.8" height="33.6" class="kbd__black"/><rect x="253.6" y="56" width="12.8" height="33.6" class="kbd__black"/><rect x="273.6" y="56" width="12.8" height="33.6" class="kbd__black"/><rect x="293.6" y="56" width="12.8" height="33.6" class="kbd__black"/>
+<rect x="80" y="144" width="200" height="74" rx="12" class="mpu__body"/><text class="flow__big flow__big--midi" x="180" y="179" text-anchor="middle">MPU-401</text><text class="flow__sub" x="180" y="203" text-anchor="middle">the card's MIDI port</text><circle class="mpu__led-off" cx="268" cy="156" r="4"/><g class="fa fl30" opacity="0"><circle class="mpu__led" cx="268" cy="156" r="4"/></g>
+<rect x="14" y="244" width="332" height="312" rx="18" class="engine"/>
+<text class="flow__label" x="180" y="276" text-anchor="middle">SynthBlaster engine</text>
+<rect x="29" y="294" width="48" height="97" rx="10" class="pair"/><g class="fa fl31" opacity="1"><rect x="29" y="294" width="48" height="97" rx="10" class="pair--lit"/></g><rect x="78" y="294" width="48" height="97" rx="10" class="pair"/><g class="fa fl32" opacity="1"><rect x="78" y="294" width="48" height="97" rx="10" class="pair--lit"/></g><rect x="127" y="294" width="48" height="97" rx="10" class="pair"/><g class="fa fl33" opacity="1"><rect x="127" y="294" width="48" height="97" rx="10" class="pair--lit"/></g><rect x="186" y="294" width="48" height="97" rx="10" class="pair"/><g class="fa fl34" opacity="1"><rect x="186" y="294" width="48" height="97" rx="10" class="pair--lit"/></g><rect x="235" y="294" width="48" height="97" rx="10" class="pair"/><g class="fa fl35" opacity="1"><rect x="235" y="294" width="48" height="97" rx="10" class="pair--lit"/></g><rect x="284" y="294" width="48" height="97" rx="10" class="pair"/><path class="voices__rule" d="M29 404H332"/><rect x="33" y="298" width="40" height="40" rx="7" class="lamp"/><g class="fa fl36" opacity="1"><rect x="30" y="295" width="46" height="46" rx="9" class="lamp__halo"/><rect x="33" y="298" width="40" height="40" rx="7" class="lamp__lit"/></g><g class="fa fl37" opacity="1"><text class="lamp__ch" x="53" y="324" text-anchor="middle">3</text></g><rect x="82" y="298" width="40" height="40" rx="7" class="lamp"/><g class="fa fl38" opacity="1"><rect x="79" y="295" width="46" height="46" rx="9" class="lamp__halo"/><rect x="82" y="298" width="40" height="40" rx="7" class="lamp__lit"/></g><g class="fa fl39" opacity="1"><text class="lamp__ch" x="102" y="324" text-anchor="middle">3</text></g><rect x="131" y="298" width="40" height="40" rx="7" class="lamp"/><g class="fa fl40" opacity="1"><rect x="128" y="295" width="46" height="46" rx="9" class="lamp__halo"/><rect x="131" y="298" width="40" height="40" rx="7" class="lamp__lit"/></g><g class="fa fl41" opacity="1"><text class="lamp__ch" x="151" y="324" text-anchor="middle">3</text></g><rect x="33" y="347" width="40" height="40" rx="7" class="lamp"/><g class="fa fl36" opacity="1"><rect x="30" y="344" width="46" height="46" rx="9" class="lamp__halo"/><rect x="33" y="347" width="40" height="40" rx="7" class="lamp__lit"/></g><g class="fa fl37" opacity="1"><text class="lamp__ch" x="53" y="373" text-anchor="middle">3</text></g><rect x="82" y="347" width="40" height="40" rx="7" class="lamp"/><g class="fa fl38" opacity="1"><rect x="79" y="344" width="46" height="46" rx="9" class="lamp__halo"/><rect x="82" y="347" width="40" height="40" rx="7" class="lamp__lit"/></g><g class="fa fl39" opacity="1"><text class="lamp__ch" x="102" y="373" text-anchor="middle">3</text></g><rect x="131" y="347" width="40" height="40" rx="7" class="lamp"/><g class="fa fl40" opacity="1"><rect x="128" y="344" width="46" height="46" rx="9" class="lamp__halo"/><rect x="131" y="347" width="40" height="40" rx="7" class="lamp__lit"/></g><g class="fa fl41" opacity="1"><text class="lamp__ch" x="151" y="373" text-anchor="middle">3</text></g><rect x="33" y="416" width="40" height="40" rx="7" class="lamp"/><g class="fa fl42" opacity="1"><rect x="30" y="413" width="46" height="46" rx="9" class="lamp__halo"/><rect x="33" y="416" width="40" height="40" rx="7" class="lamp__lit"/></g><g class="fa fl43" opacity="1"><text class="lamp__ch" x="53" y="442" text-anchor="middle">2</text></g><rect x="82" y="416" width="40" height="40" rx="7" class="lamp"/><g class="fa fl44" opacity="1"><rect x="79" y="413" width="46" height="46" rx="9" class="lamp__halo"/><rect x="82" y="416" width="40" height="40" rx="7" class="lamp__lit"/></g><g class="fa fl45" opacity="1"><text class="lamp__ch" x="102" y="442" text-anchor="middle">5</text></g><rect x="131" y="416" width="40" height="40" rx="7" class="lamp"/><g class="fa fl46" opacity="1"><rect x="128" y="413" width="46" height="46" rx="9" class="lamp__halo"/><rect x="131" y="416" width="40" height="40" rx="7" class="lamp__lit"/></g><g class="fa fl47" opacity="1"><text class="lamp__ch" x="151" y="442" text-anchor="middle">7</text></g><rect x="190" y="298" width="40" height="40" rx="7" class="lamp"/><g class="fa fl48" opacity="1"><rect x="187" y="295" width="46" height="46" rx="9" class="lamp__halo"/><rect x="190" y="298" width="40" height="40" rx="7" class="lamp__lit"/></g><g class="fa fl49" opacity="1"><text class="lamp__ch" x="210" y="324" text-anchor="middle">4</text></g><g class="fa fl50" opacity="0"><text class="lamp__ch" x="210" y="324" text-anchor="middle">6</text></g><g class="fa fa--centre fl51" opacity="0"><rect x="188" y="296" width="44" height="44" rx="9" class="lamp__steal"/></g><rect x="239" y="298" width="40" height="40" rx="7" class="lamp"/><g class="fa fl52" opacity="1"><rect x="236" y="295" width="46" height="46" rx="9" class="lamp__halo"/><rect x="239" y="298" width="40" height="40" rx="7" class="lamp__lit"/></g><g class="fa fl53" opacity="1"><text class="lamp__ch" x="259" y="324" text-anchor="middle">4</text></g><rect x="288" y="298" width="40" height="40" rx="7" class="lamp"/><g class="fa fl54" opacity="1"><rect x="285" y="295" width="46" height="46" rx="9" class="lamp__halo"/><rect x="288" y="298" width="40" height="40" rx="7" class="lamp__lit"/></g><g class="fa fl55" opacity="1"><text class="lamp__ch" x="308" y="324" text-anchor="middle">1</text></g><rect x="190" y="347" width="40" height="40" rx="7" class="lamp"/><g class="fa fl56" opacity="1"><rect x="187" y="344" width="46" height="46" rx="9" class="lamp__halo"/><rect x="190" y="347" width="40" height="40" rx="7" class="lamp__lit"/></g><g class="fa fl49" opacity="1"><text class="lamp__ch" x="210" y="373" text-anchor="middle">4</text></g><g class="fa fl57" opacity="0"><text class="lamp__ch" x="210" y="373" text-anchor="middle">6</text></g><g class="fa fa--centre fl51" opacity="0"><rect x="188" y="345" width="44" height="44" rx="9" class="lamp__steal"/></g><rect x="239" y="347" width="40" height="40" rx="7" class="lamp"/><g class="fa fl52" opacity="1"><rect x="236" y="344" width="46" height="46" rx="9" class="lamp__halo"/><rect x="239" y="347" width="40" height="40" rx="7" class="lamp__lit"/></g><g class="fa fl53" opacity="1"><text class="lamp__ch" x="259" y="373" text-anchor="middle">4</text></g><rect x="288" y="347" width="40" height="40" rx="7" class="lamp"/><g class="fa fl58" opacity="1"><rect x="285" y="344" width="46" height="46" rx="9" class="lamp__halo"/><rect x="288" y="347" width="40" height="40" rx="7" class="lamp__lit"/></g><g class="fa fl59" opacity="1"><text class="lamp__ch" x="308" y="373" text-anchor="middle">1</text></g><rect x="190" y="416" width="40" height="40" rx="7" class="lamp"/><g class="fa fl60" opacity="1"><rect x="187" y="413" width="46" height="46" rx="9" class="lamp__halo"/><rect x="190" y="416" width="40" height="40" rx="7" class="lamp__lit"/></g><g class="fa fl61" opacity="1"><text class="lamp__ch" x="210" y="442" text-anchor="middle">7</text></g><rect x="239" y="416" width="40" height="40" rx="7" class="lamp"/><g class="fa fl62" opacity="1"><rect x="236" y="413" width="46" height="46" rx="9" class="lamp__halo"/><rect x="239" y="416" width="40" height="40" rx="7" class="lamp__lit"/></g><g class="fa fl63" opacity="1"><text class="lamp__ch" x="259" y="442" text-anchor="middle">7</text></g><rect x="288" y="416" width="40" height="40" rx="7" class="lamp"/><g class="fa fl64" opacity="1"><rect x="285" y="413" width="46" height="46" rx="9" class="lamp__halo"/><rect x="288" y="416" width="40" height="40" rx="7" class="lamp__lit"/></g><g class="fa fl65" opacity="1"><text class="lamp__ch" x="308" y="442" text-anchor="middle">1</text></g><g class="fa fl66" opacity="0"><text class="lamp__ch" x="308" y="442" text-anchor="middle">6</text></g><g class="fa fa--centre fl67" opacity="0"><rect x="286" y="414" width="44" height="44" rx="9" class="lamp__steal"/></g>
+<text class="flow__label" x="183" y="503" text-anchor="end">VOICES</text><text class="flow__label" x="225" y="503">/18</text><g class="fa fl68" opacity="0"><text class="flow__count" x="223" y="503" text-anchor="end">0</text></g><g class="fa fl69" opacity="0"><text class="flow__count" x="223" y="503" text-anchor="end">1</text></g><g class="fa fl70" opacity="0"><text class="flow__count" x="223" y="503" text-anchor="end">2</text></g><g class="fa fl71" opacity="0"><text class="flow__count" x="223" y="503" text-anchor="end">3</text></g><g class="fa fl72" opacity="0"><text class="flow__count" x="223" y="503" text-anchor="end">4</text></g><g class="fa fl73" opacity="0"><text class="flow__count" x="223" y="503" text-anchor="end">5</text></g><g class="fa fl74" opacity="0"><text class="flow__count" x="223" y="503" text-anchor="end">6</text></g><g class="fa fl75" opacity="0"><text class="flow__count" x="223" y="503" text-anchor="end">7</text></g><g class="fa fl76" opacity="0"><text class="flow__count" x="223" y="503" text-anchor="end">8</text></g><g class="fa fl77" opacity="0"><text class="flow__count" x="223" y="503" text-anchor="end">9</text></g><g class="fa fl78" opacity="0"><text class="flow__count" x="223" y="503" text-anchor="end">10</text></g><g class="fa fl79" opacity="0"><text class="flow__count" x="223" y="503" text-anchor="end">11</text></g><g class="fa fl80" opacity="0"><text class="flow__count" x="223" y="503" text-anchor="end">12</text></g><g class="fa fl81" opacity="0"><text class="flow__count" x="223" y="503" text-anchor="end">13</text></g><g class="fa fl82" opacity="0"><text class="flow__count" x="223" y="503" text-anchor="end">14</text></g><g class="fa fl83" opacity="0"><text class="flow__count" x="223" y="503" text-anchor="end">15</text></g><g class="fa fl84" opacity="0"><text class="flow__count" x="223" y="503" text-anchor="end">16</text></g><g class="fa fl85" opacity="0"><text class="flow__count" x="223" y="503" text-anchor="end">17</text></g><g class="fa fl86" opacity="1"><text class="flow__count" x="223" y="503" text-anchor="end">18</text></g>
+<g class="fa fl87" opacity="0"><text class="flow__caption" x="180" y="537" text-anchor="middle">WAITING FOR A NOTE</text></g><g class="fa fl88" opacity="0"><text class="flow__caption" x="180" y="537" text-anchor="middle">A NOTE TAKES A VOICE</text></g><g class="fa fl89" opacity="0"><text class="flow__caption" x="180" y="537" text-anchor="middle">A 4-OP SOUND TAKES A PAIR</text></g><g class="fa fl90" opacity="0"><text class="flow__caption" x="180" y="537" text-anchor="middle">ALL CHANNELS SHARE THE POOL</text></g><g class="fa fl91" opacity="1"><text class="flow__caption" x="180" y="537" text-anchor="middle">ALL 18 VOICES BUSY</text></g><g class="fa fl92" opacity="0"><text class="flow__caption" x="180" y="537" text-anchor="middle">OLDEST RELEASED NOTE MAKES ROOM</text></g><g class="fa fl93" opacity="0"><text class="flow__caption" x="180" y="537" text-anchor="middle">RELEASED NOTES FADE OUT</text></g>
+<g class="fa fl0" opacity="1"><rect x="92" y="594" width="176" height="106" rx="20" class="chip__bloom"/></g><rect x="118" y="595" width="6" height="7" class="chip__pin"/><rect x="118" y="692" width="6" height="7" class="chip__pin"/><rect x="140" y="595" width="6" height="7" class="chip__pin"/><rect x="140" y="692" width="6" height="7" class="chip__pin"/><rect x="162" y="595" width="6" height="7" class="chip__pin"/><rect x="162" y="692" width="6" height="7" class="chip__pin"/><rect x="184" y="595" width="6" height="7" class="chip__pin"/><rect x="184" y="692" width="6" height="7" class="chip__pin"/><rect x="206" y="595" width="6" height="7" class="chip__pin"/><rect x="206" y="692" width="6" height="7" class="chip__pin"/><rect x="228" y="595" width="6" height="7" class="chip__pin"/><rect x="228" y="692" width="6" height="7" class="chip__pin"/><rect x="100" y="602" width="160" height="90" rx="12" class="chip__body"/><circle class="chip__dot" cx="116" cy="618" r="4"/><text class="flow__big flow__big--fm" x="180" y="649" text-anchor="middle">OPL3</text><text class="flow__sub" x="180" y="673" text-anchor="middle">FM chip</text>
+<clipPath id="flow-v-wave"><rect x="70" y="700" width="220" height="64"/></clipPath>
+<g clip-path="url(#flow-v-wave)"><g transform="translate(70 732)"><g class="fa fl94" transform="scale(1 1)"><path class="fm__wave" d="M0 0L2 -21.8L4 -20.8L6 -9.8L8 -4.7L10 -8.9L12 -18.6L14 -24L16 -18.6L18 -8.9L20 -4.7L22 -9.8L24 -20.8L26 -21.8L28 0L30 21.8L32 20.8L34 9.8L36 4.7L38 8.9L40 18.6L42 24L44 18.6L46 8.9L48 4.7L50 9.8L52 20.8L54 21.8L56 0L58 -21.8L60 -20.8L62 -9.8L64 -4.7L66 -8.9L68 -18.6L70 -24L72 -18.6L74 -8.9L76 -4.7L78 -9.8L80 -20.8L82 -21.8L84 0L86 21.8L88 20.8L90 9.8L92 4.7L94 8.9L96 18.6L98 24L100 18.6L102 8.9L104 4.7L106 9.8L108 20.8L110 21.8L112 0L114 -21.8L116 -20.8L118 -9.8L120 -4.7L122 -8.9L124 -18.6L126 -24L128 -18.6L130 -8.9L132 -4.7L134 -9.8L136 -20.8L138 -21.8L140 0L142 21.8L144 20.8L146 9.8L148 4.7L150 8.9L152 18.6L154 24L156 18.6L158 8.9L160 4.7L162 9.8L164 20.8L166 21.8L168 0L170 -21.8L172 -20.8L174 -9.8L176 -4.7L178 -8.9L180 -18.6L182 -24L184 -18.6L186 -8.9L188 -4.7L190 -9.8L192 -20.8L194 -21.8L196 0L198 21.8L200 20.8L202 9.8L204 4.7L206 8.9L208 18.6L210 24L212 18.6L214 8.9L216 4.7L218 9.8L220 20.8L222 21.8L224 0L226 -21.8L228 -20.8L230 -9.8L232 -4.7L234 -8.9L236 -18.6L238 -24L240 -18.6L242 -8.9L244 -4.7L246 -9.8L248 -20.8L250 -21.8L252 0L254 21.8L256 20.8L258 9.8L260 4.7L262 8.9L264 18.6L266 24L268 18.6L270 8.9L272 4.7L274 9.8L276 20.8"/></g></g></g>
+<g class="fa fl0" opacity="1"><g transform="translate(284 622) scale(1.6)"><path class="pix-note pix-note--1" d="M4 0h2v11H4zM6 1h3v1h1v1h1v3h-1V4H9V3H6zM1 9h4v1h1v3H5v1H1v-1H0v-3h1z"/></g><g transform="translate(306 600) scale(1.6)"><path class="pix-note pix-note--2" d="M4 0h2v11H4zM6 1h3v1h1v1h1v3h-1V4H9V3H6zM1 9h4v1h1v3H5v1H1v-1H0v-3h1z"/></g><g transform="translate(58 614) scale(1.6)"><path class="pix-note pix-note--3" d="M4 0h2v11H4zM6 1h3v1h1v1h1v3h-1V4H9V3H6zM1 9h4v1h1v3H5v1H1v-1H0v-3h1z"/></g></g>
+<text class="flow__label flow__label--fm" x="180" y="782" text-anchor="middle">SOUND OUT</text>
+</svg>
+            <!-- flow:end -->
+          </div>
+          <figcaption class="steps3">
+            <p class="steps3__item"><span class="steps3__n" aria-hidden="true">1</span><span><b>A note comes in.</b> Your keyboard or DAW sends MIDI to the Sound Blaster's MPU-401.</span></p>
+            <p class="steps3__item"><span class="steps3__n" aria-hidden="true">2</span><span><b>It gets a voice.</b> Four-operator sounds take a pair. When all are busy, the oldest released note makes room.</span></p>
+            <p class="steps3__item"><span class="steps3__n" aria-hidden="true">3</span><span><b>The chip plays it.</b> Real FM synthesis on the card, heard through its own output.</span></p>
+          </figcaption>
+          <div class="flow__foot">
+            <a class="link-arrow" href="https://github.com/MetalHexx/synth-blaster/blob/main/docs/architecture/how-it-works.md">How it works in detail <span aria-hidden="true">→</span></a>
+            <button class="flow__pause" type="button" data-flow="pause" aria-pressed="false" hidden>
+              <svg viewBox="0 0 10 10" aria-hidden="true" shape-rendering="crispEdges"><path class="i-pause" fill="currentColor" d="M2 2h2v6H2zM6 2h2v6H6z"/><path class="i-play" fill="currentColor" d="M3 1h1v8H3zM4 2h1v6H4zM5 3h1v4H5zM6 4h1v2H6z"/></svg>
+              <span>Pause animation</span>
+            </button>
+          </div>
+        </figure>
+      </div>
+    </section>
+
+    <!-- ============ SEE IT ============ -->
+    <section class="section section--demo" id="demo" aria-labelledby="demo-title">
+      <div class="wrap">
+        <header class="sechead sechead--center" data-reveal>
+          <p class="eyebrow"><span class="eyebrow__n">03</span>See it</p>
+          <h2 class="sechead__title" id="demo-title">A first listen</h2>
+          <p class="sechead__lede">A short sneak peek: SynthBlaster in the 86Box emulator, played from Ableton Live.</p>
+        </header>
+
+        <div class="monitor tv" data-reveal>
+          <div class="monitor__bezel">
+            <div class="monitor__screen">
+              <div class="monitor__picture video" data-video-id="XRzkIPumES8" data-video-title="SynthBlaster sneak peek">
+                <a class="video__watch" href="https://www.youtube.com/watch?v=XRzkIPumES8">
+                  <img src="img/demo-poster.webp" width="848" height="636" alt="SynthBlaster's status screen: 16 sounds, one per channel, and all 18 voices playing" loading="lazy">
+                  <span class="video__label">Watch on YouTube</span>
+                </a>
+              </div>
+              <div class="monitor__glass" aria-hidden="true"></div>
+              <div class="monitor__beam" aria-hidden="true"></div>
+              <div class="monitor__dot" aria-hidden="true"></div>
+            </div>
+            <div class="monitor__chin">
+              <span class="monitor__badge" aria-hidden="true">SynthBlaster</span>
+              <div class="monitor__controls" hidden>
+                <button class="monitor__btn" type="button" data-monitor="pause" aria-pressed="false" aria-label="Pause animation" title="Pause animation">
+                  <svg viewBox="0 0 10 10" aria-hidden="true" shape-rendering="crispEdges"><path class="i-pause" fill="currentColor" d="M2 2h2v6H2zM6 2h2v6H6z"/><path class="i-play" fill="currentColor" d="M3 1h1v8H3zM4 2h1v6H4zM5 3h1v4H5zM6 4h1v2H6z"/></svg>
+                </button>
+              </div>
+              <span class="monitor__vents" aria-hidden="true"></span>
+              <span class="monitor__led" aria-hidden="true"></span>
+            </div>
+          </div>
+          <div class="monitor__stand" aria-hidden="true"><span class="monitor__neck"></span><span class="monitor__base"></span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ GET IT ============ -->
+    <section class="section section--get" id="get" aria-labelledby="get-title">
+      <div class="wrap">
+        <header class="sechead sechead--split" data-reveal>
+          <div>
+            <p class="eyebrow"><span class="eyebrow__n">04</span>Get it</p>
+            <h2 class="sechead__title" id="get-title">From download to first note</h2>
+          </div>
+          <p class="sechead__lede">Free and open source. A zip for your hard disk, or a floppy image for a disk, a Gotek or an emulator.</p>
         </header>
 
         <div class="get">
           <div class="panel need" data-reveal>
-            <h3 class="panel__title">What it will need</h3>
+            <h3 class="panel__title">What you need</h3>
             <dl class="spec">
-              <div class="spec__row"><dt>CPU</dt><dd>A 386 or better</dd></div>
-              <div class="spec__row"><dt>Sound</dt><dd>A Sound Blaster with an <code>OPL2</code> or <code>OPL3</code> chip</dd></div>
-              <div class="spec__row"><dt>MIDI</dt><dd>A game-port MIDI adapter</dd></div>
+              <div class="spec__row"><dt>PC</dt><dd>A 386 or better, running DOS</dd></div>
+              <div class="spec__row"><dt>Sound</dt><dd>A Sound Blaster with an <code>OPL3</code> chip and an MPU-401, such as a Sound Blaster 16</dd></div>
+              <div class="spec__row"><dt>MIDI</dt><dd>A keyboard, controller or DAW, wired to the card's MIDI input</dd></div>
+              <div class="spec__row"><dt>Tested</dt><dd>In 86Box, on MS-DOS 6.22 and FreeDOS 1.4. Not yet on real hardware</dd></div>
             </dl>
           </div>
 
           <div class="panel route" data-reveal>
-            <h3 class="panel__title">From keys to chip</h3>
+            <h3 class="panel__title">Run it</h3>
             <ol class="steps">
-              <li><span class="steps__n" aria-hidden="true">1</span><span>A MIDI keyboard, controller or DAW sends the notes.</span></li>
-              <li><span class="steps__n" aria-hidden="true">2</span><span>A game-port MIDI adapter carries them into the Sound Blaster's own game port.</span></li>
-              <li><span class="steps__n" aria-hidden="true">3</span><span>SYNTH-BLASTER, running in DOS, plays them on the card's FM chip (OPL2 or OPL3).</span></li>
+              <li><span class="steps__n" aria-hidden="true">1</span><span>Download the zip or the floppy image, and copy <code>SYNBLAST.EXE</code> to your DOS PC.</span></li>
+              <li><span class="steps__n" aria-hidden="true">2</span><span>Check that <code>BLASTER</code> has a <code>P</code> field, such as <code>SET BLASTER=A220 I5 D1 P330</code>.</span></li>
+              <li><span class="steps__n" aria-hidden="true">3</span><span>Type <code>SYNBLAST</code> and play. <kbd>Esc</kbd> quits.</span></li>
             </ol>
-            <p class="steps__more">That is the plan. The first pre-release does none of it yet.</p>
+            <div class="linkrow">
+              <a class="link-arrow" href="https://github.com/MetalHexx/synth-blaster/releases/latest">Download the latest release <span aria-hidden="true">→</span></a>
+              <a class="link-arrow link-arrow--quiet" href="https://github.com/MetalHexx/synth-blaster/blob/main/docs/guide/getting-started.md">The full guide <span aria-hidden="true">→</span></a>
+            </div>
           </div>
         </div>
       </div>
     </section>
 
-    <!-- ============ STATUS ============ -->
-    <section class="section section--status" id="status" aria-labelledby="status-title">
+    <!-- ============ NO VINTAGE PC ============ -->
+    <section class="section section--novintage" aria-labelledby="nv-title">
       <div class="wrap">
-        <header class="sechead" data-reveal>
-          <p class="eyebrow"><span class="eyebrow__n">03</span>Status</p>
-          <h2 class="sechead__title" id="status-title">A placeholder, for now</h2>
-          <p class="sechead__lede">The first pre-release is a placeholder: a DOS program that prints its name and version. It makes no sound yet. What is still to come is below.</p>
+        <div class="banner" data-reveal>
+          <div class="banner__art" aria-hidden="true">
+            <svg viewBox="0 0 32 24" shape-rendering="crispEdges">
+              <rect x="2" y="1" width="28" height="17" fill="#f0d0b0"/>
+              <rect x="4" y="3" width="24" height="13" fill="#101010"/>
+              <rect x="6" y="5" width="2" height="2" fill="#18d0f0"/><rect x="8" y="5" width="8" height="2" fill="#18d0f0"/>
+              <rect x="6" y="8" width="13" height="1" fill="#fa1cfd"/><rect x="6" y="10" width="9" height="1" fill="#5ce0f6"/><rect x="6" y="12" width="3" height="2" fill="#f0f0f0"/>
+              <rect x="10" y="18" width="12" height="2" fill="#c8ab84"/><rect x="6" y="20" width="20" height="3" fill="#f0d0b0"/>
+              <rect x="25" y="14" width="2" height="1" fill="#18d0f0"/>
+            </svg>
+          </div>
+          <div class="banner__copy">
+            <h2 class="banner__title" id="nv-title">No vintage PC?</h2>
+            <p class="banner__text">86Box is a free emulator of old PCs, sound cards included, and SynthBlaster is tested there. Give a machine a Sound Blaster 16, mount the floppy image and send it MIDI.</p>
+          </div>
+          <div class="banner__links">
+            <a class="link-arrow" href="https://github.com/MetalHexx/synth-blaster/blob/main/docs/lab/86box-setup.md">How we set up 86Box <span aria-hidden="true">→</span></a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ WHAT'S NEXT ============ -->
+    <section class="section section--next" id="next" aria-labelledby="next-title">
+      <div class="wrap">
+        <header class="sechead sechead--center" data-reveal>
+          <p class="eyebrow"><span class="eyebrow__n">05</span>What's next</p>
+          <h2 class="sechead__title" id="next-title">Still on the way</h2>
+          <p class="sechead__lede">The engine plays. These come after it.</p>
         </header>
 
         <div class="locked">
           <article class="lock" data-reveal>
             <span class="lock__shutter" aria-hidden="true"></span>
             <p class="lock__tag"><svg class="lock__icon" viewBox="0 0 10 12" aria-hidden="true" shape-rendering="crispEdges"><path fill="currentColor" d="M3 0h4v1h1v1h1v3H8V2H7V1H3v1H2v3H1V2h1V1h1zM0 5h10v7H0zm4 2v3h2V7z"/></svg>Coming</p>
-            <h3 class="lock__title">Synth mode</h3>
-            <p class="lock__text">MIDI in through the game port, the FM chip out: played like a hardware FM synth.</p>
+            <h3 class="lock__title">The interface</h3>
+            <p class="lock__text">A screen of its own, for playing it and setting it up.</p>
+          </article>
+          <article class="lock" data-reveal>
+            <span class="lock__shutter" aria-hidden="true"></span>
+            <p class="lock__tag"><svg class="lock__icon" viewBox="0 0 10 12" aria-hidden="true" shape-rendering="crispEdges"><path fill="currentColor" d="M3 0h4v1h1v1h1v3H8V2H7V1H3v1H2v3H1V2h1V1h1zM0 5h10v7H0zm4 2v3h2V7z"/></svg>Coming</p>
+            <h3 class="lock__title">Your own sounds</h3>
+            <p class="lock__text">Patches you can edit, save and load, in place of the built-in sixteen.</p>
           </article>
           <article class="lock" data-reveal>
             <span class="lock__shutter" aria-hidden="true"></span>
@@ -219,8 +359,8 @@
           <article class="lock" data-reveal>
             <span class="lock__shutter" aria-hidden="true"></span>
             <p class="lock__tag"><svg class="lock__icon" viewBox="0 0 10 12" aria-hidden="true" shape-rendering="crispEdges"><path fill="currentColor" d="M3 0h4v1h1v1h1v3H8V2H7V1H3v1H2v3H1V2h1V1h1zM0 5h10v7H0zm4 2v3h2V7z"/></svg>Coming</p>
-            <h3 class="lock__title">The interface</h3>
-            <p class="lock__text">The DOS program's own screen, for playing it and setting it up.</p>
+            <h3 class="lock__title">OPL2 cards</h3>
+            <p class="lock__text">The older Sound Blasters, with their OPL2 chip.</p>
           </article>
         </div>
 
@@ -238,11 +378,11 @@
   <footer class="footer">
     <div class="wrap footer__in">
       <div class="footer__brand">
-        <a class="brand" href="./" aria-label="SYNTH-BLASTER home">
+        <a class="brand" href="./" aria-label="SynthBlaster home">
           <img class="brand__mark" src="img/favicon-32.png" alt="" width="32" height="32">
-          <span class="brand__word">SYNTH-BLASTER</span>
+          <span class="brand__word">Synth<span class="brand__hot">Blaster</span></span>
         </a>
-        <p class="footer__tag">An OPL2 or OPL3 FM chip, played like a synth.</p>
+        <p class="footer__tag">An OPL3 FM chip, played like a synth.</p>
       </div>
       <nav class="footer__cols" aria-label="Footer">
         <div class="footer__col">
@@ -261,7 +401,7 @@
     </div>
     <div class="wrap footer__fine">
       <div class="footer__credits">
-        <p>SYNTH-BLASTER is free and open source under the <a href="https://github.com/MetalHexx/synth-blaster/blob/main/LICENSE">MIT licence</a>.</p>
+        <p>SynthBlaster is free and open source under the <a href="https://github.com/MetalHexx/synth-blaster/blob/main/LICENSE">MIT licence</a>.</p>
         <p>Headlines are set in Web437 IBM VGA 8x16, from VileR&#39;s <a href="https://int10h.org/oldschool-pc-fonts/">Ultimate Oldschool PC Font Pack</a>, under <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>.</p>
       </div>
       <p class="footer__prompt" aria-hidden="true">C:\&gt; SYNBLAST<span class="cursor"></span></p>
