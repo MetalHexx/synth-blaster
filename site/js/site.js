@@ -1,4 +1,4 @@
-// SYNTH-BLASTER product page. Progressive only: the page reads fully without this file.
+// SynthBlaster product page. Progressive only: the page reads fully without this file.
 (function () {
   'use strict';
 
@@ -41,67 +41,116 @@
     });
   });
 
-  // ---------- the monitor: it powers on when it scrolls into view, and holds still ----------
-  // The blinking cursor and the scan line stop on hover, on keyboard focus, off screen, in a hidden tab and under
-  // reduced motion. The pause button stops them, and the page's other blinking dot and cursor, for good (WCAG 2.2.2).
-  var monitor = document.querySelector('.monitor');
-  if (monitor) {
-    var controls = monitor.querySelector('.monitor__controls');
-    var pauseBtn = monitor.querySelector('[data-monitor="pause"]');
-    var ON = 420; // the CRT power-on, matching site.css
-    var paused = false;
-    var hover = false;
+  // ---------- pause: one switch for everything that moves by itself (WCAG 2.2.2) ----------
+  // Either pause button stops the engine diagram, the TV's scan line, and the page's blinking dot and cursor.
+  var pauseButtons = Array.prototype.slice.call(document.querySelectorAll('[data-monitor="pause"], [data-flow="pause"]'));
+  var paused = false;
+  pauseButtons.forEach(function (button) {
+    button.addEventListener('click', function () {
+      paused = !paused;
+      root.classList.toggle('is-paused', paused);
+      pauseButtons.forEach(function (b) { b.setAttribute('aria-pressed', paused ? 'true' : 'false'); });
+    });
+  });
+
+  /**
+   * Watches a moving part. `hold(true)` is called while it should stand still: under a mouse, with keyboard focus
+   * inside it, off screen, in a hidden tab, or under reduced motion. `first()` runs once, the first time it is seen.
+   */
+  function watch(el, hover, hold, first) {
+    var over = false;
     var focused = false;
     var seen = false;
     var visible = !('IntersectionObserver' in window);
+    var settle = function () { hold(reduceMotion || over || focused || !visible || document.hidden); };
 
-    var settle = function () {
-      var still = reduceMotion || paused || hover || focused || !visible || document.hidden;
-      monitor.classList.toggle('is-still', still);
-    };
-
-    if (controls) controls.hidden = reduceMotion;
-    if (pauseBtn) {
-      pauseBtn.addEventListener('click', function () {
-        paused = !paused;
-        pauseBtn.setAttribute('aria-pressed', paused ? 'true' : 'false');
-        root.classList.toggle('is-paused', paused);
-        settle();
-      });
-    }
-
-    // A mouse over the monitor, or keyboard focus on its button, holds it. A tap or a click does not.
-    monitor.addEventListener('pointerenter', function (e) {
-      if (e.pointerType === 'mouse') { hover = true; settle(); }
+    // A tap or a click does not hold it: only a mouse resting on it, or the keyboard's focus.
+    hover.addEventListener('pointerenter', function (e) {
+      if (e.pointerType === 'mouse') { over = true; settle(); }
     });
-    monitor.addEventListener('pointerleave', function () { hover = false; settle(); });
-    monitor.addEventListener('focusin', function (e) {
+    hover.addEventListener('pointerleave', function () { over = false; settle(); });
+    el.addEventListener('focusin', function (e) {
       try { focused = e.target.matches(':focus-visible'); } catch (err) { focused = true; }
       settle();
     });
-    monitor.addEventListener('focusout', function (e) {
-      if (!monitor.contains(e.relatedTarget)) { focused = false; settle(); }
+    el.addEventListener('focusout', function (e) {
+      if (!el.contains(e.relatedTarget)) { focused = false; settle(); }
     });
     document.addEventListener('visibilitychange', settle);
 
     if (!visible) {
-      // Dark until the monitor is on screen, then it switches on.
-      if (!reduceMotion) monitor.classList.add('is-dark');
       new IntersectionObserver(function (entries) {
         visible = entries[0].intersectionRatio >= 0.3;
         if (visible && !seen) {
           seen = true;
-          if (!reduceMotion) {
-            setTimeout(function () {
-              monitor.classList.remove('is-dark');
-              monitor.classList.add('is-on');
-              setTimeout(function () { monitor.classList.remove('is-on'); }, ON);
-            }, 250);
-          }
+          first();
         }
         settle();
-      }, { threshold: [0, 0.3] }).observe(monitor);
+      }, { threshold: [0, 0.3] }).observe(el);
+    } else {
+      first();
     }
     settle();
+  }
+
+  // ---------- the TV: dark until it is on screen, then it switches on ----------
+  var monitor = document.querySelector('.monitor');
+  if (monitor) {
+    var ON = 420; // the CRT power-on, matching site.css
+    var controls = monitor.querySelector('.monitor__controls');
+    if (controls) controls.hidden = reduceMotion;
+    if (!reduceMotion && 'IntersectionObserver' in window) monitor.classList.add('is-dark');
+    watch(monitor, monitor, function (still) { monitor.classList.toggle('is-still', still); }, function () {
+      if (reduceMotion) return;
+      setTimeout(function () {
+        monitor.classList.remove('is-dark');
+        monitor.classList.add('is-on');
+        setTimeout(function () { monitor.classList.remove('is-on'); }, ON);
+      }, 250);
+    });
+  }
+
+  // ---------- the engine diagram: its loop starts the first time it is on screen ----------
+  // Without this class (no JS, reduced motion) it is a still picture of the engine with every voice playing.
+  var flow = document.querySelector('.flow');
+  if (flow && !reduceMotion) {
+    var flowPause = flow.querySelector('[data-flow="pause"]');
+    if (flowPause) flowPause.hidden = false;
+    var stage = flow.querySelector('.flow__stage');
+    watch(flow, stage, function (still) { flow.classList.toggle('is-held', still); }, function () {
+      flow.classList.add('is-live');
+    });
+  }
+
+  // ---------- video facade: nothing loads from YouTube until play ----------
+  var ID_RE = /^[A-Za-z0-9_-]{11}$/;
+  var slot = document.querySelector('.video[data-video-id]');
+  if (slot) {
+    var id = slot.getAttribute('data-video-id') || '';
+    var img = slot.querySelector('img');
+    if (ID_RE.test(id) && img) {
+      var title = slot.getAttribute('data-video-title') || 'SynthBlaster video';
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'video__poster';
+      btn.setAttribute('aria-label', 'Play video: ' + title);
+      img.alt = '';
+      var play = document.createElement('span');
+      play.className = 'video__play';
+      play.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true" shape-rendering="crispEdges"><path fill="currentColor" d="M3 1h2v1h2v1h2v1h2v1h2v1h2v1h1v4h-1v1h-2v1h-2v1H9v1H7v1H5v1H3z"/></svg>';
+      btn.appendChild(img);
+      btn.appendChild(play);
+      btn.addEventListener('click', function () {
+        var frame = document.createElement('iframe');
+        frame.src = 'https://www.youtube-nocookie.com/embed/' + id + '?autoplay=1&rel=0&cc_load_policy=1';
+        frame.title = title;
+        frame.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen';
+        frame.referrerPolicy = 'strict-origin-when-cross-origin';
+        if (monitor) monitor.classList.add('is-playing');
+        slot.replaceChildren(frame);
+        frame.focus();
+      });
+      slot.replaceChildren(btn);
+    }
   }
 })();

@@ -1,25 +1,26 @@
-/* SYNTH-BLASTER product page.
-   A late-80s PC on a dark desk. Cyan and blue glow only: no other accent hue, no pink, no purple, no grid. */
+/* SynthBlaster product page.
+   A late-80s PC on a dark desk, in CGA colours. Cyan is the main glow: links, buttons, focus, the chip and the sound
+   out of it. Magenta has one job, MIDI going in. Text is white and grey. The monitor keeps its beige plastic. */
 
 :root {
   --bg: #101010;
-  --bg-2: #0c0c0b;
-  --surface: #171714;
-  --surface-2: #1c1c18;
-  --line: rgba(176, 176, 144, 0.16);
-  --line-2: rgba(176, 176, 144, 0.28);
+  --bg-2: #0c0c0c;
+  --surface: #171718;
+  --surface-2: #1c1c1e;
+  --line: rgba(170, 170, 170, 0.16);
+  --line-2: rgba(170, 170, 170, 0.28);
 
   --cyan: #18d0f0;
   --cyan-2: #5ce0f6;
   --blue-deep: #1060d0;
-  --cream: #f0f0d0;
+  --magenta: #fa1cfd;   /* sampled from the mascot art */
+  --magenta-2: #ff7cff;
   --white: #f0f0f0;
-  --beige: #f0d0b0;
-  --khaki: #b0b090;
+  --grey: #aaaaaa;      /* CGA light grey */
 
-  --text: var(--cream);
-  --text-dim: rgba(240, 240, 208, 0.72);
-  --text-mute: var(--khaki);
+  --text: var(--white);
+  --text-dim: rgba(240, 240, 240, 0.74);
+  --text-mute: var(--grey);
 
   --glow-soft: 0 0 0 1px rgba(24, 208, 240, 0.12), 0 0 30px -6px rgba(24, 208, 240, 0.3);
   --glow-hot: 0 0 0 1px rgba(92, 224, 246, 0.55), 0 0 22px -2px rgba(24, 208, 240, 0.45), 0 0 60px -10px rgba(24, 208, 240, 0.45);
@@ -40,7 +41,6 @@
   --fs-h3: 32px;
   --fs-h2: 32px;
   --fs-hero: 32px;
-  --fs-soon: 32px;
 
   --wrap: 1180px;
   --gutter: 16px;
@@ -99,7 +99,7 @@ a {
   text-decoration-thickness: 1px;
   text-underline-offset: 0.2em;
 }
-a:hover { color: var(--cream); }
+a:hover { color: var(--white); }
 
 :focus-visible {
   outline: 2px solid var(--cyan);
@@ -112,16 +112,16 @@ code, kbd {
   font-size: 0.88em;
 }
 code {
-  color: var(--beige);
-  background: rgba(240, 208, 176, 0.08);
-  border: 1px solid rgba(240, 208, 176, 0.14);
+  color: var(--cyan-2);
+  background: rgba(24, 208, 240, 0.08);
+  border: 1px solid rgba(24, 208, 240, 0.18);
   padding: 0.05em 0.35em;
   border-radius: 5px;
 }
 kbd {
   display: inline-block;
   color: var(--bg);
-  background: linear-gradient(180deg, var(--cream), var(--beige));
+  background: linear-gradient(180deg, var(--white), var(--grey));
   border-radius: 5px;
   padding: 0.02em 0.42em 0.08em;
   box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.28), 0 1px 0 rgba(0, 0, 0, 0.4);
@@ -154,6 +154,11 @@ kbd {
   color: var(--cyan);
   text-shadow: 0 0 18px rgba(24, 208, 240, 0.55), 0 0 2px rgba(92, 224, 246, 0.8);
 }
+/* magenta is MIDI going in */
+.glow-midi {
+  color: var(--magenta-2);
+  text-shadow: 0 0 18px rgba(250, 28, 253, 0.65), 0 0 2px rgba(255, 124, 255, 0.8);
+}
 
 /* ---------- labels, eyebrows ---------- */
 
@@ -174,10 +179,10 @@ kbd {
   place-items: center;
   min-width: 2.4em;
   padding: 2px 6px;
-  border: 1px solid rgba(24, 208, 240, 0.45);
+  border: 1px solid rgba(250, 28, 253, 0.55);
   border-radius: 6px;
-  color: var(--cyan);
-  box-shadow: 0 0 14px -4px rgba(24, 208, 240, 0.6);
+  color: var(--magenta-2);
+  box-shadow: 0 0 14px -4px rgba(250, 28, 253, 0.7);
 }
 .pip {
   width: 8px;
@@ -217,7 +222,7 @@ kbd {
   display: inline-flex;
   align-items: center;
   gap: 10px;
-  color: var(--cream);
+  color: var(--white);
   text-decoration: none;
 }
 .brand__mark {
@@ -233,6 +238,10 @@ kbd {
   font-size: var(--fs-h3);
   line-height: 1;
   letter-spacing: var(--display-tracking);
+}
+.brand__hot {
+  color: var(--magenta-2);
+  text-shadow: 0 0 14px rgba(250, 28, 253, 0.6);
 }
 @media (max-width: 559px) {
   /* 13 letters at 32px are 208px wide: too much beside the mark and the links on a phone */
@@ -250,7 +259,7 @@ kbd {
   text-decoration: none;
   font-size: 15px;
 }
-.topnav__link:hover { color: var(--cream); background: rgba(240, 240, 208, 0.06); }
+.topnav__link:hover { color: var(--white); background: rgba(240, 240, 240, 0.06); }
 @media (max-width: 560px) {
   .topnav__link--wide { display: none; }
   .topnav__link { padding: 8px 9px; }
@@ -271,7 +280,7 @@ kbd {
   position: absolute;
   inset: -72px 0 0;
   z-index: -1;
-  background-image: radial-gradient(rgba(240, 240, 208, 0.13) 1px, transparent 1.6px);
+  background-image: radial-gradient(rgba(240, 240, 240, 0.13) 1px, transparent 1.6px);
   background-size: 14px 14px;
   -webkit-mask-image: radial-gradient(ellipse 60% 70% at 72% 38%, #000 0%, rgba(0, 0, 0, 0.55) 40%, transparent 75%);
   mask-image: radial-gradient(ellipse 60% 70% at 72% 38%, #000 0%, rgba(0, 0, 0, 0.55) 40%, transparent 75%);
@@ -313,8 +322,8 @@ kbd {
   padding: 6px 12px 6px 10px;
   border: 1px solid var(--line-2);
   border-radius: 999px;
-  background: rgba(23, 23, 20, 0.7);
-  color: var(--cream);
+  background: rgba(23, 23, 24, 0.7);
+  color: var(--white);
 }
 
 .hero__title {
@@ -418,13 +427,13 @@ kbd {
   background: rgba(24, 208, 240, 0.08);
 }
 .release__version + .release__dot:has(+ .release__pre) { display: none; }
-.release__dot { color: var(--khaki); }
-.release__date { color: var(--cream); }
+.release__dot { color: var(--text-mute); }
+.release__date { color: var(--white); }
 .release__file {
   display: inline-flex;
   align-items: baseline;
   gap: 6px;
-  color: var(--cream);
+  color: var(--white);
   text-decoration: none;
   border-bottom: 1px solid rgba(24, 208, 240, 0.5);
   padding-bottom: 1px;
@@ -433,26 +442,62 @@ kbd {
 .release__size {
   font-family: var(--font-mono);
   font-size: 0.82em;
-  color: var(--khaki);
+  color: var(--text-mute);
 }
 
-/* the hero's monitor */
+/* the hero's mascot: a cyan outline glow that follows the art's shape, a halo behind it, and the MIDI keyboard's
+   magenta light on the floor under it */
 .hero__art {
   position: relative;
   order: -1;
   display: grid;
   place-items: center;
-  animation: power-on 0.9s cubic-bezier(0.2, 0.7, 0.2, 1) 0.1s both;
 }
 @media (min-width: 900px) {
   .hero__art { order: 0; }
 }
-.hero__art .monitor { width: min(100%, 320px); }
-@media (min-width: 640px) {
-  .hero__art .monitor { width: min(100%, 440px); }
+.mascot {
+  position: relative;
+  width: min(72vw, 300px);
+  padding-bottom: 14px;
+}
+@media (min-width: 560px) and (max-width: 899px) {
+  .mascot { width: 380px; }
 }
 @media (min-width: 900px) {
-  .hero__art .monitor { width: 100%; max-width: 500px; }
+  .mascot { width: min(100%, 540px); }
+}
+.mascot__img {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: auto;
+  filter:
+    drop-shadow(0 0 1px rgba(92, 224, 246, 0.9))
+    drop-shadow(0 0 10px rgba(24, 208, 240, 0.5))
+    drop-shadow(0 0 34px rgba(16, 96, 208, 0.65));
+  animation: power-on 0.9s cubic-bezier(0.2, 0.7, 0.2, 1) 0.1s both;
+}
+.mascot__halo {
+  position: absolute;
+  inset: 4% 0 6%;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 50% 36%, rgba(24, 208, 240, 0.32), rgba(16, 96, 208, 0.14) 46%, transparent 70%),
+    radial-gradient(ellipse 60% 36% at 50% 80%, rgba(250, 28, 253, 0.2), transparent 70%);
+  filter: blur(18px);
+  animation: halo-in 1.6s ease-out 0.15s both;
+}
+.mascot__floor {
+  position: absolute;
+  left: 2%;
+  right: 8%;
+  bottom: 0;
+  height: 11%;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, rgba(250, 28, 253, 0.55), rgba(250, 28, 253, 0.14) 45%, transparent 72%);
+  filter: blur(8px);
+  animation: halo-in 1.6s ease-out 0.35s both;
 }
 
 
@@ -506,8 +551,8 @@ kbd {
 .btn--ghost {
   --btn-pad: 10px 16px;
   font-size: var(--fs-label);
-  color: var(--cream);
-  background: rgba(23, 23, 20, 0.8);
+  color: var(--white);
+  background: rgba(23, 23, 24, 0.8);
   box-shadow: 0 0 0 1px var(--line-2);
 }
 .btn--ghost:hover { color: var(--cyan-2); box-shadow: 0 0 0 1px rgba(24, 208, 240, 0.6), 0 0 22px -6px rgba(24, 208, 240, 0.6); }
@@ -519,7 +564,7 @@ kbd {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  color: var(--cream);
+  color: var(--white);
   font-weight: 600;
   text-decoration: none;
   border-bottom: 1px solid rgba(24, 208, 240, 0.55);
@@ -698,8 +743,8 @@ kbd {
   box-shadow: 0 0 8px var(--cyan), 0 0 2px var(--cyan-2);
 }
 
-/* the screen: coming soon. It is a CRT: it powers on when it scrolls into view (site.js), and holds still on hover,
-   focus, off screen and under reduced motion. Only transform, opacity and filter move. */
+/* the screen: a CRT. It powers on when it scrolls into view (site.js), and holds still on hover, focus, off screen and
+   under reduced motion. Only transform, opacity and filter move. */
 .monitor__picture {
   position: absolute;
   inset: 3.4%;
@@ -707,48 +752,7 @@ kbd {
   border-radius: 10px / 12px;
   background: #000;
   box-shadow: 0 0 28px rgba(24, 208, 240, 0.14);
-  container-type: inline-size;
-}
-.soon {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  padding: 12px 16px;
-  text-align: center;
   transform-origin: 50% 50%;
-  background:
-    radial-gradient(ellipse 70% 60% at 50% 50%, rgba(24, 208, 240, 0.12), transparent 70%),
-    radial-gradient(rgba(24, 208, 240, 0.16) 1px, transparent 1.6px) 0 0 / 12px 12px,
-    #06080a;
-}
-.soon__tag {
-  margin: 0;
-  font-family: var(--font-display);
-  font-size: var(--fs-label);
-  letter-spacing: 0.25em;
-  text-transform: uppercase;
-  color: var(--khaki);
-  text-shadow: 0 0 14px rgba(176, 176, 144, 0.35);
-}
-.soon__title {
-  position: relative;
-  margin: 0;
-  font-family: var(--font-display);
-  font-weight: var(--display-weight);
-  font-size: var(--fs-soon);
-  letter-spacing: var(--display-tracking);
-  line-height: 1.05;
-  white-space: nowrap;
-  color: var(--cyan);
-  text-shadow: 0 0 22px rgba(24, 208, 240, 0.7), 0 0 2px rgba(150, 240, 255, 0.9);
-}
-/* 13 letters at 48px need 312px, plus the padding: below that the wordmark steps down to 32px, never in between. */
-@container (min-width: 344px) {
-  .soon__title { font-size: 48px; }
 }
 .cursor {
   display: inline-block;
@@ -759,25 +763,58 @@ kbd {
   background: currentColor;
   box-shadow: 0 0 12px currentColor;
 }
-/* in the wordmark the cursor hangs off the end, so it never moves the letters */
-.soon__title .cursor { position: absolute; left: 100%; top: 0.1em; }
-.soon__ab {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-top: 8px;
+/* the demo video: without JS the poster links to YouTube; site.js swaps in a play button, and the player on a click */
+.tv { margin-inline: auto; }
+.video__watch,
+.video__poster {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: #000;
+  cursor: pointer;
 }
-.soon__chip {
+.video__watch img,
+.video__poster img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.video__play,
+.video__label { position: relative; z-index: 1; }
+.video__play {
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  color: #04141c;
+  background: linear-gradient(180deg, #6ae6fa, var(--cyan));
+  box-shadow: var(--glow-hot), 0 8px 28px rgba(0, 0, 0, 0.7);
+  transition: transform 0.2s ease;
+}
+@media (min-width: 640px) {
+  .video__play { width: 88px; height: 88px; }
+}
+.video__play svg { width: 30px; height: 30px; margin-left: 4px; }
+.video__poster:hover .video__play { transform: scale(1.07); }
+/* the screen clips what is outside it, so the focus ring is drawn inside */
+.video__poster:focus-visible,
+.video__watch:focus-visible { outline: 3px solid var(--cyan); outline-offset: -3px; }
+.video__label {
+  align-self: end;
+  margin-bottom: 8%;
+  padding: 8px 14px;
+  border-radius: 8px;
   font-family: var(--font-display);
   font-size: var(--fs-label);
-  letter-spacing: 0;
   text-transform: uppercase;
-  padding: 5px 10px;
-  border-radius: 6px;
+  color: #04141c;
+  background: var(--cyan);
 }
-.soon__chip--a { color: var(--khaki); border: 1px dashed rgba(176, 176, 144, 0.5); }
-.soon__chip--b { color: var(--bg); background: var(--cyan); box-shadow: 0 0 16px -2px rgba(24, 208, 240, 0.7); }
-.soon__arrow { width: 40px; height: 12px; color: var(--cyan); }
+.video iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+/* once the player is in, nothing lies over it */
+.monitor.is-playing .monitor__glass,
+.monitor.is-playing .monitor__controls { display: none; }
 
 .monitor__glass {
   position: absolute;
@@ -834,8 +871,8 @@ kbd {
   pointer-events: none;
   background: radial-gradient(circle, #fff 0 14%, rgba(206, 248, 255, 0.95) 24%, rgba(92, 224, 246, 0.5) 46%, transparent 70%);
 }
-.monitor.is-dark .soon { opacity: 0; }
-.monitor.is-on .soon { animation: crt-on-pic 420ms both; }
+.monitor.is-dark .monitor__picture { opacity: 0; }
+.monitor.is-on .monitor__picture { animation: crt-on-pic 420ms both; }
 .monitor.is-on .monitor__beam { animation: crt-on-beam 420ms both; }
 .monitor.is-on .monitor__dot { animation: crt-on-dot 420ms both; }
 .monitor.is-on .monitor__led { animation: led-flick 460ms steps(1); }
@@ -957,8 +994,8 @@ kbd {
   margin-bottom: 22px;
   padding: 8px;
   border-radius: 12px;
-  background: #0d0d0b;
-  box-shadow: inset 0 0 0 1px rgba(176, 176, 144, 0.22), 0 0 20px -6px rgba(24, 208, 240, 0.5);
+  background: #0d0d0d;
+  box-shadow: inset 0 0 0 1px rgba(170, 170, 170, 0.22), 0 0 20px -6px rgba(24, 208, 240, 0.5);
   image-rendering: pixelated;
   box-sizing: content-box;
 }
@@ -987,13 +1024,13 @@ kbd {
 .card__flag {
   margin: 0;
   padding: 3px 8px;
-  border: 1px dashed rgba(176, 176, 144, 0.5);
+  border: 1px dashed rgba(170, 170, 170, 0.5);
   border-radius: 6px;
   font-family: var(--font-display);
   font-size: var(--fs-label);
   letter-spacing: 0;
   text-transform: uppercase;
-  color: var(--khaki);
+  color: var(--text-mute);
 }
 
 
@@ -1067,7 +1104,7 @@ kbd {
   color: var(--cyan-2);
   padding-top: 0.2em;
 }
-.spec dd { margin: 0; color: var(--cream); }
+.spec dd { margin: 0; color: var(--white); }
 
 .steps {
   margin: 0 0 26px;
@@ -1081,7 +1118,7 @@ kbd {
   grid-template-columns: 44px 1fr;
   gap: 16px;
   padding: 0 0 22px;
-  color: var(--cream);
+  color: var(--white);
 }
 .steps li:not(:last-child)::after {
   content: "";
@@ -1115,17 +1152,17 @@ kbd {
   display: grid;
   gap: 16px;
 }
-@media (min-width: 900px) {
-  .locked { grid-template-columns: repeat(3, 1fr); gap: 20px; }
+@media (min-width: 640px) {
+  .locked { grid-template-columns: repeat(2, 1fr); gap: 20px; }
 }
 .lock {
   position: relative;
   padding: 26px 24px;
   border-radius: var(--radius);
   background:
-    repeating-linear-gradient(135deg, rgba(176, 176, 144, 0.035) 0 10px, transparent 10px 20px),
+    repeating-linear-gradient(135deg, rgba(170, 170, 170, 0.035) 0 10px, transparent 10px 20px),
     var(--bg-2);
-  border: 1px dashed rgba(176, 176, 144, 0.3);
+  border: 1px dashed rgba(170, 170, 170, 0.3);
   box-shadow: 0 0 30px -16px rgba(24, 208, 240, 0.35);
   transition: border-color 0.25s ease, box-shadow 0.3s ease;
 }
@@ -1139,7 +1176,7 @@ kbd {
   height: 22px;
   transform: translateX(-50%);
   border-radius: 0 0 6px 6px;
-  background: linear-gradient(180deg, #3b3b35, #2a2a26);
+  background: linear-gradient(180deg, #3b3b3e, #29292c);
   box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.06), 0 2px 6px rgba(0, 0, 0, 0.5);
 }
 .lock__shutter::after {
@@ -1150,7 +1187,7 @@ kbd {
   width: 18%;
   height: 10px;
   border-radius: 2px;
-  background: #0b0b0a;
+  background: #0b0b0b;
 }
 .lock:hover {
   border-color: rgba(24, 208, 240, 0.5);
@@ -1165,7 +1202,7 @@ kbd {
   font-size: var(--fs-label);
   letter-spacing: var(--label-tracking);
   text-transform: uppercase;
-  color: var(--khaki);
+  color: var(--text-mute);
 }
 .lock__icon { width: 10px; height: 12px; color: var(--cyan); filter: drop-shadow(0 0 4px rgba(24, 208, 240, 0.8)); }
 .lock__title {
@@ -1178,6 +1215,210 @@ kbd {
   color: rgba(240, 240, 240, 0.86);
 }
 .lock__text { margin: 0; color: var(--text-dim); font-size: 0.94em; }
+
+/* ---------- how it works: the engine diagram ----------
+   Drawn by engineflow.mjs from the engine's own rules; its clock is in flow.css. Magenta is MIDI going in, cyan is what
+   the chip makes of it. Without JavaScript and under reduced motion it holds still with every voice playing. */
+
+.flow { margin: 0; }
+.flow__stage {
+  padding: 20px 12px 18px;
+  border-radius: 24px;
+  border: 1px solid var(--line);
+  background:
+    radial-gradient(ellipse 60% 16% at 50% 8%, rgba(250, 28, 253, 0.14), transparent 70%),
+    radial-gradient(ellipse 70% 24% at 50% 86%, rgba(24, 208, 240, 0.17), transparent 70%),
+    radial-gradient(rgba(240, 240, 240, 0.07) 1px, transparent 1.5px) 0 0 / 16px 16px,
+    linear-gradient(180deg, #131315, #0d0d0e);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04), 0 30px 60px -40px rgba(0, 0, 0, 0.9);
+  overflow: hidden;
+}
+@media (min-width: 900px) {
+  .flow__stage {
+    padding: 28px 28px 22px;
+    background:
+      radial-gradient(ellipse 28% 60% at 8% 50%, rgba(250, 28, 253, 0.14), transparent 70%),
+      radial-gradient(ellipse 32% 70% at 90% 50%, rgba(24, 208, 240, 0.17), transparent 70%),
+      radial-gradient(rgba(240, 240, 240, 0.07) 1px, transparent 1.5px) 0 0 / 16px 16px,
+      linear-gradient(180deg, #131315, #0d0d0e);
+  }
+}
+.flow__svg { width: 100%; height: auto; overflow: visible; }
+.flow__svg--h { display: none; }
+.flow__svg--v { max-width: 420px; margin: 0 auto; }
+@media (min-width: 900px) {
+  .flow__svg--h { display: block; }
+  .flow__svg--v { display: none; }
+}
+
+.flow__label,
+.flow__big,
+.flow__count,
+.flow__caption,
+.lamp__ch { font-family: var(--font-display); font-size: 16px; letter-spacing: 0; fill: var(--grey); }
+.flow__label--midi { fill: var(--magenta-2); }
+.flow__label--fm { fill: var(--cyan); }
+.flow__big { font-size: 32px; fill: var(--white); }
+.flow__big--midi { fill: var(--magenta-2); }
+.flow__big--fm { fill: var(--cyan); }
+.flow__count { font-size: 32px; fill: var(--cyan); }
+.flow__caption { fill: var(--white); }
+.flow__sub { font-family: var(--font-body); font-size: 14px; fill: var(--grey); }
+
+.kbd__case { fill: #2b0e4a; stroke: var(--magenta); stroke-width: 2; }
+.kbd__trim { fill: var(--magenta); }
+.kbd__white { fill: #ecebf4; }
+.kbd__black { fill: #29223f; }
+.kbd__hit { fill: var(--magenta); stroke: #ffc4ff; stroke-width: 1; }
+
+.wire { fill: none; stroke-width: 3; }
+.wire--midi { stroke: rgba(250, 28, 253, 0.45); }
+.wire--fm { stroke: rgba(170, 170, 170, 0.25); }
+.wire--fm-lit { stroke: var(--cyan); }
+.midi__halo { fill: rgba(250, 28, 253, 0.35); }
+.midi__bit { fill: #ffd0ff; }
+
+.mpu__body { fill: #1d0d24; stroke: var(--magenta); stroke-width: 1.5; }
+.mpu__led-off { fill: #45124c; }
+.mpu__led { fill: #ffb0ff; }
+
+.engine { fill: #131316; stroke: rgba(170, 170, 170, 0.36); stroke-width: 1.5; }
+.pair { fill: none; stroke: rgba(170, 170, 170, 0.24); stroke-width: 1; stroke-dasharray: 3 4; }
+.pair--lit { fill: rgba(24, 208, 240, 0.1); stroke: var(--cyan-2); stroke-width: 2; }
+.voices__rule { fill: none; stroke: rgba(170, 170, 170, 0.3); stroke-width: 1; stroke-dasharray: 2 5; }
+.lamp { fill: #0b191d; stroke: rgba(24, 208, 240, 0.34); stroke-width: 1; }
+.lamp__halo { fill: rgba(24, 208, 240, 0.3); }
+.lamp__lit { fill: var(--cyan); }
+.lamp__ch { fill: #04141c; }
+.lamp__steal { fill: none; stroke: var(--magenta); stroke-width: 4; }
+.fa--centre { transform-box: fill-box; transform-origin: center; }
+
+.chip__bloom { fill: rgba(24, 208, 240, 0.34); filter: blur(12px); }
+.chip__body { fill: #0a1a20; stroke: var(--cyan); stroke-width: 2; }
+.chip__pin { fill: #9a9aa4; }
+.chip__dot { fill: #2c5560; }
+.fm__wave { fill: none; stroke: var(--cyan); stroke-width: 3; stroke-linejoin: round; filter: drop-shadow(0 0 4px rgba(24, 208, 240, 0.85)); }
+.pix-note { fill: var(--cyan-2); opacity: 0.85; }
+.pix-note--2 { fill: var(--cyan); }
+.pix-note--3 { fill: var(--white); }
+
+.flow.is-live .fm__wave { animation: fm-scroll 0.9s linear infinite; }
+.flow.is-live .pix-note { animation: note-rise 2.4s ease-out infinite both; }
+.flow.is-live .pix-note--2 { animation-delay: 0.8s; }
+.flow.is-live .pix-note--3 { animation-delay: 1.6s; }
+.flow.is-held .fm__wave,
+.flow.is-held .pix-note,
+.is-paused .flow .fm__wave,
+.is-paused .flow .pix-note { animation-play-state: paused; }
+
+.steps3 { display: grid; gap: 14px; margin-top: 28px; }
+@media (min-width: 900px) {
+  .steps3 { grid-template-columns: repeat(3, 1fr); gap: 20px; margin-top: 32px; }
+}
+.steps3__item {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 14px;
+  margin: 0;
+  padding: 18px 20px;
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  color: var(--text-dim);
+  font-size: 0.94em;
+}
+.steps3__item b { color: var(--white); font-weight: 650; }
+.steps3__n {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  font-family: var(--font-display);
+  font-size: var(--fs-label);
+  color: var(--cyan);
+  border: 1px solid rgba(24, 208, 240, 0.5);
+  box-shadow: 0 0 14px -4px rgba(24, 208, 240, 0.7);
+}
+/* the first step is the MIDI coming in */
+.steps3__item:first-child .steps3__n {
+  color: var(--magenta-2);
+  border-color: rgba(250, 28, 253, 0.55);
+  box-shadow: 0 0 14px -4px rgba(250, 28, 253, 0.75);
+}
+
+.flow__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px 24px;
+  margin-top: 28px;
+}
+.flow__pause {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  padding: 8px 14px;
+  border: 0;
+  border-radius: 10px;
+  font-family: var(--font-display);
+  font-size: var(--fs-label);
+  color: var(--white);
+  background: rgba(23, 23, 24, 0.8);
+  box-shadow: 0 0 0 1px var(--line-2);
+  cursor: pointer;
+}
+.flow__pause[hidden] { display: none; }
+.flow__pause:hover { color: var(--cyan-2); box-shadow: 0 0 0 1px rgba(24, 208, 240, 0.6), 0 0 22px -6px rgba(24, 208, 240, 0.6); }
+.flow__pause svg { width: 14px; height: 14px; }
+.flow__pause .i-play,
+.flow__pause[aria-pressed="true"] .i-pause { display: none; }
+.flow__pause[aria-pressed="true"] .i-play { display: inline; }
+
+/* ---------- no vintage PC ---------- */
+
+.section--novintage { padding-top: 0; }
+.section--novintage::before { display: none; }
+.banner {
+  position: relative;
+  display: grid;
+  gap: 22px;
+  padding: 30px 24px;
+  border-radius: 22px;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse 50% 120% at 0% 50%, rgba(24, 208, 240, 0.16), transparent 70%),
+    linear-gradient(120deg, #17191d, #121213 60%);
+  border: 1px solid rgba(24, 208, 240, 0.3);
+  box-shadow: 0 0 40px -18px rgba(24, 208, 240, 0.65);
+}
+@media (min-width: 900px) {
+  .banner {
+    grid-template-columns: auto 1fr auto;
+    align-items: center;
+    gap: 36px;
+    padding: 36px 44px;
+  }
+}
+.banner__art svg {
+  width: 96px;
+  height: auto;
+  image-rendering: pixelated;
+  filter: drop-shadow(0 0 12px rgba(24, 208, 240, 0.45));
+}
+.banner__title {
+  margin: 0 0 8px;
+  font-family: var(--font-display);
+  font-weight: var(--display-weight);
+  font-size: var(--fs-h3);
+  letter-spacing: var(--display-tracking);
+  line-height: 1.1;
+  color: var(--white);
+}
+.banner__text { margin: 0; color: var(--text-dim); max-width: 40em; }
+.banner__links { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 14px 28px; }
 
 /* ---------- footer ---------- */
 
@@ -1209,9 +1450,9 @@ kbd {
   font-weight: var(--label-weight);
   letter-spacing: var(--label-tracking);
   text-transform: uppercase;
-  color: var(--khaki);
+  color: var(--text-mute);
 }
-.footer__col a { color: var(--cream); text-decoration: none; font-size: 0.94em; }
+.footer__col a { color: var(--white); text-decoration: none; font-size: 0.94em; }
 .footer__col a:hover { color: var(--cyan-2); }
 .footer__fine {
   display: flex;
@@ -1221,13 +1462,13 @@ kbd {
   margin-top: 44px;
   padding-top: 22px;
   border-top: 1px solid var(--line);
-  color: var(--khaki);
+  color: var(--text-mute);
   font-size: 14px;
 }
 .footer__fine p { margin: 0; }
 .footer__credits { display: grid; gap: 6px; max-width: 46em; }
-.footer__credits p + p { font-size: 13px; color: rgba(176, 176, 144, 0.85); }
-.footer__fine a { color: var(--cream); }
+.footer__credits p + p { font-size: 13px; color: rgba(170, 170, 170, 0.85); }
+.footer__fine a { color: var(--white); }
 .footer__prompt {
   font-family: var(--font-mono);
   color: var(--cyan);
@@ -1259,12 +1500,23 @@ kbd {
   from { opacity: 0; transform: translateY(8px); }
   to { opacity: 1; transform: none; }
 }
+@keyframes halo-in {
+  from { opacity: 0; transform: scale(0.7); }
+  to { opacity: 1; transform: none; }
+}
 @keyframes card-on {
   0% { box-shadow: 0 0 0 1px rgba(24, 208, 240, 0), 0 0 0 0 rgba(24, 208, 240, 0); }
   45% { box-shadow: var(--glow-hot); }
   100% { box-shadow: var(--glow-soft), 0 20px 40px -24px rgba(0, 0, 0, 0.8); }
 }
 @keyframes sweep { to { top: 100%; } }
+/* one wave period, left to right: the sound runs out of the chip */
+@keyframes fm-scroll { from { transform: translateX(-56px); } to { transform: translateX(0); } }
+@keyframes note-rise {
+  0% { opacity: 0; transform: translateY(8px); }
+  25% { opacity: 1; }
+  100% { opacity: 0; transform: translateY(-18px); }
+}
 
 /* The CRT power-on: a hot dot opens to a line, and the line to the picture, with a slight overshoot. */
 @keyframes crt-on-dot {
