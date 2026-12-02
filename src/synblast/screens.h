@@ -3,7 +3,10 @@
 #ifndef SYNBLAST_SCREENS_H
 #define SYNBLAST_SCREENS_H
 
+#include "keys.h"
+
 #define OVW_CHANNELS 16
+#define OVW_VOLUME_MAX 127
 
 typedef struct {
     unsigned char vol, pan, voices, active, four;   /* pan 'L' 'C' 'R'; active: the channel sounds (voices > 0) */
@@ -34,8 +37,38 @@ void ovw_fill(ovw_state_t *st);
 /* Non-zero when the two states would draw differently. */
 int ovw_differs(const ovw_state_t *a, const ovw_state_t *b);
 
+/* The selected channel (0-15) and the focused field (0 = Volume, 1 = Position), which the overview owns. A selection out
+   of range is clamped, and a focus is taken as 0 or 1. */
+int ovw_selected(void);
+void ovw_select(int channel);
+int ovw_focus(void);
+void ovw_set_focus(int focus);
+
+/* What a cell of the overview is, for the mouse. */
+enum { OVW_HIT_NONE, OVW_HIT_ROW, OVW_HIT_BAR, OVW_HIT_POSITION };
+
+typedef struct {
+    int kind;      /* OVW_HIT_* */
+    int chan;      /* the channel of the row hit */
+    int column;    /* OVW_HIT_BAR: the cell of the bar, 0 to its last */
+    int value;     /* OVW_HIT_BAR: the volume it sets, 0-127; OVW_HIT_POSITION: 'L', 'C' or 'R' */
+} ovw_hit_t;
+
+/* What lies at cell (x, y): a channel's volume bar, its position letters L, C and R, or anywhere else on its row. */
+int ovw_hit(int x, int y, ovw_hit_t *hit);
+
+/* The bar's cell under column `x` (clamped to the bar's ends) and the volume that sets, rounded to the nearest. */
+void ovw_bar_at(int x, int *column, int *value);
+
 /* Draws into the back buffer the rows of `st` that differ from `shown`, or every row when `shown` is NULL. Calls
    `yield` (when not NULL) after composing each row, so the caller can serve MIDI between rows. */
 void ovw_draw(const ovw_state_t *st, const ovw_state_t *shown, void (*yield)(void));
+
+/* The help overlay over what the back buffer holds: dims it, then draws a window of `title` with the key table `rows`
+   (`count` of them) and its footer. Calls `yield` (when not NULL) between pieces. */
+void help_draw(const char *title, const HelpRow *rows, int count, void (*yield)(void));
+
+/* Is cell (x, y) inside the help window? */
+int help_hit(int x, int y);
 
 #endif

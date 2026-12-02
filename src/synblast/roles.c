@@ -15,7 +15,8 @@ static const unsigned char table[R_COUNT][2] = {
     {13, 15},   /* midi */
     {7, 7},     /* select */
     {11, 7},    /* focus */
-    {0, 0}      /* focusText */
+    {0, 0},     /* focusText */
+    {1, 0}      /* window */
 };
 
 static int mono_view;

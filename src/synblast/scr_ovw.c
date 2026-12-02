@@ -32,7 +32,7 @@
 #define COL_POSITION 71     /* seven cells: " L C R ", with brackets in the spaces beside the current letter */
 
 #define BAR_CELLS 16
-#define VOLUME_MAX 127
+#define VOLUME_MAX OVW_VOLUME_MAX
 
 static unsigned mpu_port;
 static int check_mode;
@@ -187,15 +187,29 @@ static void draw_voices(const ovw_state_t *st)
     put(COL_COUNT, ROW_VOICES, text, R_VALUE);
 }
 
+/* A key hint: the keys, then what they do. Returns the column after it, with two spaces. */
+static int hint(int x, const char *keys, const char *what)
+{
+    put(x, ROW_HINTS, keys, R_VALUE);
+    x += (int)strlen(keys) + 1;
+    put(x, ROW_HINTS, what, R_TEXT);
+    return x + (int)strlen(what) + 2;
+}
+
 static void draw_hints(const ovw_state_t *st)
 {
+    int x = 1;
+
     clear_row(ROW_HINTS);
     if (st->check) {
-        put(1, ROW_HINTS, "/CHECK: reporting on COM1", R_TEXT);
-    } else {
-        put(1, ROW_HINTS, "Esc", R_VALUE);
-        put(5, ROW_HINTS, "Quit", R_TEXT);
+        put(x, ROW_HINTS, "/CHECK: reporting on COM1", R_TEXT);
+        return;
     }
+    x = hint(x, "F1", "Help");
+    x = hint(x, "Up Down", "Channel");
+    x = hint(x, "Tab", "Field");
+    x = hint(x, "Left Right", "Change");
+    hint(x, "Esc", "Quit");
 }
 
 static void draw_row(const ovw_state_t *st, int y)
@@ -234,6 +248,56 @@ void ovw_open(unsigned port, int check)
     check_mode = check;
     selected = 0;
     focus = 0;
+}
+
+int ovw_selected(void)
+{
+    return selected;
+}
+
+void ovw_select(int channel)
+{
+    selected = channel < 0 ? 0 : (channel >= OVW_CHANNELS ? OVW_CHANNELS - 1 : channel);
+}
+
+int ovw_focus(void)
+{
+    return focus;
+}
+
+void ovw_set_focus(int f)
+{
+    focus = f != 0;
+}
+
+void ovw_bar_at(int x, int *column, int *value)
+{
+    int at = x < COL_BAR ? 0 : (x >= COL_BAR + BAR_CELLS ? BAR_CELLS - 1 : x - COL_BAR);
+    int span = BAR_CELLS - 1;
+
+    *column = at;
+    *value = (int)((2L * at * VOLUME_MAX + span) / (2L * span));
+}
+
+int ovw_hit(int x, int y, ovw_hit_t *hit)
+{
+    int offset = x - (COL_POSITION + 1);
+
+    hit->kind = OVW_HIT_NONE;
+    hit->chan = 0;
+    hit->column = 0;
+    hit->value = 0;
+    if (y < ROW_FIRST || y >= ROW_FIRST + OVW_CHANNELS || x < 0 || x >= WIDTH) return OVW_HIT_NONE;
+    hit->chan = y - ROW_FIRST;
+    hit->kind = OVW_HIT_ROW;
+    if (x >= COL_BAR && x < COL_BAR + BAR_CELLS) {
+        hit->kind = OVW_HIT_BAR;
+        ovw_bar_at(x, &hit->column, &hit->value);
+    } else if (offset >= 0 && offset <= 4 && offset % 2 == 0) {
+        hit->kind = OVW_HIT_POSITION;
+        hit->value = offset == 0 ? 'L' : (offset == 2 ? 'C' : 'R');
+    }
+    return hit->kind;
 }
 
 void ovw_fill(ovw_state_t *st)

@@ -61,6 +61,7 @@ While it runs, the program shows a status screen:
 | `CH  SOUND  NOTES  VOICES` | The header of the channel table |
 | One row per channel, 1 to 16 | The channel's sound, its notes and its FM voices |
 | `Voices n/18  Dropped n  Errors n` | The FM voices in use out of 18, MIDI bytes lost to a full buffer, and malformed MIDI bytes |
+| `F1` | Shows every key over the overview: Up and Down pick a channel, Tab moves between Volume and Position, Left and Right change the value. The mouse works too when a driver is loaded. F1 or Esc closes it |
 | `Esc quits` | Press Esc to stop the program. Ctrl+C and Ctrl+Break also stop it |
 
 `SYNBLAST /?` prints its usage and exits.

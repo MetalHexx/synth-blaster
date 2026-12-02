@@ -11,8 +11,10 @@
 | `roles.c` `roles.h` | The one colour table: a role per use, each with a colour and a mono look |
 | `kbd.c` `kbd.h` | The INT 9 hook: a 32-slot ring of make and break events and the key-down table |
 | `meter.c` `meter.h` | The wait meter: timer channel 0 in mode 2, and the longest gap between two MIDI services |
-| `ui.c` `ui.h` | The loop's interface pass: keys, a frame when something changed, `ui_yield` |
-| `screens.h` `scr_*.c` | One screen each: its state struct and its drawing (`scr_ovw.c`, the overview) |
+| `keys.c` `keys.h` | The one key-binding table: bindings by context (`K_OVERVIEW`, `K_HELP`), each context's help rows, `key_lookup`, `key_mods` |
+| `mouse.c` `mouse.h` | The INT 33h mouse, used only when a driver answers: cells, the left button, the pointer's show and hide |
+| `ui.c` `ui.h` | The loop's interface pass: keys, the mouse, volume and position by hand, the help, a frame when something changed, `ui_yield` |
+| `screens.h` `scr_*.c` | One screen each: its state struct and its drawing (`scr_ovw.c`, the overview, with its selection, focus and hit-testing; `scr_help.c`, the help overlay) |
 
 ## Rules
 
@@ -35,8 +37,15 @@
 - **Interrupt files** (`kbd.c`, like `common/isr.c`): `#pragma off (check_stack)`, only globals, no library call, ports through
   `#pragma intrinsic`. `on_key` calls the old INT 9 handler by far call (the BIOS does the EOI, the shift flags and INT 1Bh), then
   empties the BIOS buffer: no key reaches DOS.
+- **Keys come from the one table in `keys.c`.** A key is a binding in a context, and every non-piano binding has a help row in
+  its context's table, which the overlay draws, so a new key is a table row and a help row. Modifiers match exactly.
+- **Hand changes go through `engine_message`,** as MIDI's controllers 7 and 10 do (`ui.c`), never into the engine's state
+  directly: the last change, hand or MIDI, wins, and the view reads it back from `engine_part_state`.
+- **The mouse is polled once per pass** (cells, the left button's rising edge, a drag along the bar it began on) and only
+  when a driver answers. The pointer is hidden only around a row's write (`video_set_pointer_hide`).
+- **Help is the overview redrawn in full, dimmed, with the window over it,** on every change while it is open.
 - **Emergency exit:** Ctrl+C (the `2Eh` make with Ctrl down) and Ctrl+Break (`isr_break_seen()` or `E0 46`) leave at once, silently,
-  in every mode. Esc quits, except in `/CHECK`.
+  in every mode. Esc quits, except in `/CHECK` (and closes the help).
 - **The meter owns timer channel 0** from `meter_init` to `meter_done`. In `/CHECK`, `meter_skip()` follows anything that is not the
   main loop (the feed), so `wait` is the longest gap since READY.
 

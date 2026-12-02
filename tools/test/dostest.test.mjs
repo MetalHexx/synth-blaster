@@ -128,13 +128,13 @@ describe('runDosSuite with a fake DOSBox-X', () => {
     }
   });
 
-  test('the keys-hook case types Esc after SYNBLAST starts, and runs it with no options', async () => {
+  test('the keys-hook case types F1 and Esc twice after SYNBLAST starts, and runs it with no options', async () => {
     await runDosSuite(ctx);
     const batch = launched().find((l) => l.name === 'keys-hook').conf.split('\r\n');
     const type = batch.findIndex((line) => line.startsWith('AUTOTYPE '));
-    assert.match(batch[type], /^AUTOTYPE -w 3 -p 0\.4 esc$/);
+    assert.match(batch[type], /^AUTOTYPE -w 3 -p 0\.4 f1 esc esc$/);
     assert.equal(batch[type + 1], 'SYNBLAST.EXE > SYNBLAST.OUT');
-    assert.match(streams.out(), /ok: keys-hook: esc typed on the keyboard quit it/);
+    assert.match(streams.out(), /ok: keys-hook: f1 esc esc typed on the keyboard quit it/);
   });
 
   test("the engine case's folder keeps the feed-only set, the link's log and the decoded events", async () => {

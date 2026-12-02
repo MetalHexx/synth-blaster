@@ -1,0 +1,62 @@
+/* The one table of key bindings, from ReBeep Studio's. A screen asks which binding a key event is, in its context, and the
+   help overlay shows the same table's rows. SPDX-License-Identifier: MIT */
+#ifndef SYNBLAST_KEYS_H
+#define SYNBLAST_KEYS_H
+
+/* Contexts. K_GLOBAL bindings work in every context. */
+#define K_GLOBAL 0
+#define K_OVERVIEW 1   /* the overview: channels and their volume and position */
+#define K_HELP 2       /* the help overlay: it closes */
+
+/* Binding ids. */
+#define KID_UP 1          /* previous channel, stopping at the first */
+#define KID_DOWN 2
+#define KID_CH_PREV 3     /* Ctrl+Left and Ctrl+Right: previous or next channel, wrapping */
+#define KID_CH_NEXT 4
+#define KID_TAB 5         /* focus Volume or Position */
+#define KID_BTAB 6
+#define KID_LEFT 7        /* the focused value, down or toward L */
+#define KID_RIGHT 8
+#define KID_HELP 9
+#define KID_ESC 10
+
+#define MOD_SHIFT 1
+#define MOD_CTRL 2
+#define MOD_ALT 4
+
+typedef struct {
+    unsigned char id;
+    unsigned char ctx;
+    unsigned char scan;   /* a scan code; the E0-prefixed twin of a key (grey arrows) matches too */
+    unsigned char mods;   /* exactly these of MOD_SHIFT, MOD_CTRL, MOD_ALT must be held */
+} KeyBinding;
+
+extern const KeyBinding key_table[];
+extern const int key_count;
+
+/* One line of a help page's key table. `col` 0 is the left column, 1 the right; a column's rows run top to bottom in
+   this order. A HEADING shows `keys` as its title; a KEYS row shows `keys` and `text` and documents the bindings in `ids`
+   (0-terminated; one row may cover several, as "Up Down" does); an INFO row shows `keys` and `text` with no binding (the
+   mouse, a blank row). */
+enum { HR_HEADING, HR_KEYS, HR_INFO };
+
+typedef struct {
+    unsigned char col;
+    unsigned char kind;
+    const char *keys;
+    const char *text;
+    const unsigned char *ids;
+} HelpRow;
+
+/* The help rows of context `ctx` (K_OVERVIEW or K_HELP); every binding of the context is in the ids of a KEYS row. NULL
+   with *count 0 for any other. */
+const HelpRow *key_help(int ctx, int *count);
+
+/* The Shift, Ctrl and Alt keys held now (MOD_* bits), from the kbd key-state table. */
+unsigned key_mods(void);
+
+/* The id of the binding that a kbd event (a make, not a break) triggers in `ctx` or K_GLOBAL with exactly `mods` held, or
+   0 when there is none. */
+int key_lookup(int ctx, unsigned event, unsigned mods);
+
+#endif

@@ -15,6 +15,7 @@
 #include "input.h"
 #include "kbd.h"
 #include "meter.h"
+#include "mouse.h"
 #include "roles.h"
 #include "ui.h"
 #include "video.h"
@@ -56,6 +57,7 @@ static void cleanup(void)
     }
     kbd_done();
     meter_done();
+    mouse_done();
     video_restore();
 }
 
@@ -76,6 +78,7 @@ static void usage(void)
     puts("SYNBLAST [/MONO] [/?]");
     puts("");
     puts("/MONO  Show the screen as a monochrome display does, whatever the display.");
+    puts("F1 shows the keys.");
     puts("Esc quits.");
 }
 
@@ -132,6 +135,7 @@ int main(int argc, char **argv)
     int chip;
     int quit = QUIT_NONE;
     int report = 0;
+    int mouse;
 
     parse_args(argc, argv);
     atexit(cleanup);
@@ -167,10 +171,11 @@ int main(int argc, char **argv)
     if (!video_init(opt.mono)) fail("not enough memory for the screen");
     role_set_mono(video_mono());
     kbd_init();
+    mouse = mouse_init();
     meter_init();
     isr_listen();
 
-    ui_open(card.port, opt.check);
+    ui_open(card.port, opt.check, mouse);
     if (opt.check) {
         if (opt.feed) check_feed(opt.feed);
         check_ready(card.port, card.irq);

@@ -15,6 +15,7 @@ typedef enum {
     R_SELECT,      /* the background of the selected row's reverse video */
     R_FOCUS,       /* the background of the focused field */
     R_FOCUSTEXT,   /* text on R_SELECT and R_FOCUS */
+    R_WINDOW,      /* a pop-up window's background: blue, never text */
     R_COUNT
 } Role;
 

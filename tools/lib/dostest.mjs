@@ -46,7 +46,7 @@ const SHOWN_LINES = 20;
 export const DOS_CASES = [
   { name: 'help' },
   { name: 'engine', expect: 'play' },
-  { name: 'keys-hook', typed: ['esc'] },
+  { name: 'keys-hook', typed: ['f1', 'esc', 'esc'] },
   { name: 'refuse-opl2', expect: 'refuse-opl2', oplmode: 'opl2' },
   { name: 'refuse-mpu', expect: 'refuse-mpu', blaster: NO_MPU_BLASTER },
 ];
