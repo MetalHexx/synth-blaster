@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { createModel, firstCandidate } from '../lib/enginemodel.mjs';
-import { KEY_ON, chReg, createRegisterModel, describeRegister, opReg } from '../lib/engineregs.mjs';
+import { KEY_ON, OP_BASES, chReg, createRegisterModel, describeRegister, opReg } from '../lib/engineregs.mjs';
+import { SOUNDS, cloneSound, setOps } from '../lib/sounds.mjs';
 
 const channel = (status, d0, d1 = 0) => ({ kind: 'channel', status, d0, d1 });
 const on = (p, n, velocity = 100) => channel(0x90 | p, n, velocity);
@@ -87,7 +88,7 @@ describe('a two-op note', () => {
     assert.deepEqual([r.reg(chReg(0xa0, 6)), r.reg(chReg(0xb0, 6))], [0xb2, 0x0e]);
   });
 
-  test('transpose -12 sounds an octave down, and a pitch below block 0 halves the F-number into block 0', () => {
+  test('octave -1 sounds an octave down, and a pitch below block 0 halves the F-number into block 0', () => {
     const octave = struck(on(SUB_BASS, 60));
     assert.deepEqual([octave.reg(chReg(0xa0, 6)), octave.reg(chReg(0xb0, 6))], [0xb2, 0x2a]);
     const low = struck(on(SUB_BASS, 30));
@@ -339,5 +340,177 @@ describe('describeRegister', () => {
       }
     }
     assert.equal(seen.size, 180);
+  });
+});
+
+describe('the pitch lift', () => {
+  /** A0h and B0h of `note` on part 0 once its sound has `octave` and the part is bent by `value`. */
+  const pitch = (octave, note, value) => {
+    const regs = createRegisterModel({ sounds: SOUNDS.map((s) => ({ ...s, octave })) });
+    const model = createModel();
+    for (const msg of [bend(GRAND_PIANO, value), on(GRAND_PIANO, note)]) regs.step(msg, model.message(msg, firstCandidate), model);
+    return [regs.image()[chReg(0xa0, 6)], regs.image()[chReg(0xb0, 6)]];
+  };
+
+  test('octave -4 with note 0 and a full bend down halves the F-number into block 0', () => {
+    assert.deepEqual(pitch(-4, 0, -8192), [0x0a, KEY_ON]);
+  });
+
+  test('octave +3 with note 127 and a full bend up stays at block 7', () => {
+    assert.deepEqual(pitch(3, 127, 8191), [0x44, KEY_ON | 0x1e]);
+  });
+
+  test('an octave moves a note by 12 semitones: the same F-number one block away', () => {
+    const [lo, hi] = pitch(0, 60, 0);
+    assert.deepEqual(pitch(1, 60, 0), [lo, hi + 4]);
+    assert.deepEqual(pitch(-1, 60, 0), [lo, hi - 4]);
+  });
+
+  test('registers are what the lift of 24 gave for every note, bend and octave 0 or -1 that it handled', () => {
+    const FNUM = [690, 731, 774, 820, 869, 921, 975, 517, 547, 580, 615, 651];
+    const growth = (i) => Math.round(2 ** (i / 384) * 32768);
+    const old = (note, transpose, value) => {
+      const p = (note + transpose + 24) * 32 + Math.floor((value + 8192 + 64) / 128) - 64;
+      const semi = Math.floor(p / 32);
+      const key = semi % 12;
+      let block = Math.floor(semi / 12) - (key < 7 ? 4 : 3);
+      let f = (FNUM[key] * growth(p % 32) + 16384) >> 15;
+      if (f > 1023) {
+        f = (f + 1) >> 1;
+        block++;
+      }
+      if (block > 7) block = 7;
+      else if (block < 0) {
+        f = (f + (1 << (-block - 1))) >> -block;
+        block = 0;
+      }
+      return [f & 0xff, KEY_ON | (block << 2) | (f >> 8)];
+    };
+    for (const [octave, transpose] of [[0, 0], [-1, -12]]) {
+      for (let note = 0; note < 128; note++) {
+        for (const value of [-8192, -1000, 0, 777, 8191]) assert.deepEqual(pitch(octave, note, value), old(note, transpose, value), `${octave} ${note} ${value}`);
+      }
+    }
+  });
+});
+
+describe('a sound edit', () => {
+  /** The sound of `part` with `change` applied. */
+  const edited = (part, change) => {
+    const sound = cloneSound(SOUNDS[part]);
+    change(sound);
+    return sound;
+  };
+  const opRegs = (r, v) => OP_BASES.flatMap((base) => [r.reg(opReg(base, v, 0)), r.reg(opReg(base, v, 1))]);
+  const voiceRegs = (r, v) => [...opRegs(r, v), r.reg(chReg(0xa0, v)), r.reg(chReg(0xb0, v)), r.reg(chReg(0xc0, v))];
+  /** The registers that differ between two images, as text. */
+  const changed = (before, after) => [...after.keys()].filter((i) => after[i] !== before[i]).map(describeRegister);
+
+  /** Part 0 panned left and bent, with a fading note on voice 6, a sustained one on voice 7 and a held one on voice 8. */
+  function chord() {
+    const r = rig();
+    r.send(cc(GRAND_PIANO, 7, 90));
+    r.send(cc(GRAND_PIANO, 10, 0));
+    r.send(bend(GRAND_PIANO, 2000));
+    r.send(on(GRAND_PIANO, 67, 50));
+    r.send(off(GRAND_PIANO, 67));
+    r.send(cc(GRAND_PIANO, 64, 127));
+    r.send(on(GRAND_PIANO, 64, 80));
+    r.send(off(GRAND_PIANO, 64));
+    r.send(on(GRAND_PIANO, 60, 110));
+    return r;
+  }
+  const edit = (r, part, sound) => {
+    r.regs.edit(part, sound, r.model);
+  };
+
+  test('with the shape unchanged rewrites every operator register and C0h of held, sustained and fading voices, keeping their key bits, pitch and level', () => {
+    const r = chord();
+    const before = r.regs.image();
+    assert.equal(r.reg(opReg(0x40, 8, 0)), 0x80 | (63 - 40));
+    edit(r, GRAND_PIANO, edited(GRAND_PIANO, (s) => { s.op[0].OL = 20; s.op[1].RR = 3; s.fb = 6; s.op[1].WAVE = 4; }));
+    for (const v of [6, 7, 8]) {
+      assert.equal(r.reg(opReg(0x40, v, 0)), 0x80 | (63 - 20), `voice ${v}: operator 1 level`);
+      assert.equal(r.reg(opReg(0x80, v, 1)) & 0x0f, 3, `voice ${v}: operator 2 release`);
+      assert.equal(r.reg(opReg(0xe0, v, 1)), 4, `voice ${v}: operator 2 wave`);
+      assert.equal(r.reg(chReg(0xc0, v)), 0x10 | (6 * 2), `voice ${v}: C0h with the part's pan`);
+      for (const reg of [opReg(0x40, v, 1), chReg(0xa0, v), chReg(0xb0, v)]) assert.equal(r.reg(reg), before[reg], `voice ${v}: ${describeRegister(reg)} is as it was`);
+    }
+    assert.deepEqual([6, 7, 8].map((v) => r.reg(chReg(0xb0, v)) & KEY_ON), [0, KEY_ON, KEY_ON]);
+  });
+
+  test('leaves a freed voice and another part alone', () => {
+    const r = chord();
+    r.send(on(1, 50));
+    r.model.free(6);
+    const before = r.regs.image();
+    edit(r, GRAND_PIANO, edited(GRAND_PIANO, (s) => { s.op[0].OL = 20; }));
+    const touched = changed(before, r.regs.image());
+    assert.equal(touched.length, 2, touched.join('; '));
+    assert.ok(touched.every((text) => /voice [78],/.test(text)), touched.join('; '));
+  });
+
+  test('an octave edit moves the pitch of every voice one block and keeps its key bit', () => {
+    const r = chord();
+    const before = [6, 7, 8].map((v) => [r.reg(chReg(0xa0, v)), r.reg(chReg(0xb0, v))]);
+    edit(r, GRAND_PIANO, edited(GRAND_PIANO, (s) => { s.octave = 1; }));
+    [6, 7, 8].forEach((v, i) => {
+      assert.equal(r.reg(chReg(0xa0, v)), before[i][0], `voice ${v}: F-number`);
+      assert.equal(r.reg(chReg(0xb0, v)), before[i][1] + 4, `voice ${v}: one block up, key bit as it was`);
+    });
+  });
+
+  test("rewrites a four-op note's second voice too, and its pitch on the first voice only", () => {
+    const r = rig();
+    r.send(on(WARM_STRINGS, 60, 127));
+    const second = [r.reg(chReg(0xa0, 3)), r.reg(chReg(0xb0, 3))];
+    edit(r, WARM_STRINGS, edited(WARM_STRINGS, (s) => { s.op[2].OL = 10; s.op[3].WAVE = 6; s.octave = -1; }));
+    assert.equal(r.reg(opReg(0x40, 3, 0)), 63 - 10, 'operator 3 level');
+    assert.equal(r.reg(opReg(0xe0, 3, 1)), 6, 'operator 4 wave');
+    assert.deepEqual([r.reg(chReg(0xa0, 3)), r.reg(chReg(0xb0, 3))], second, "the second voice's pitch is left alone");
+    assert.deepEqual([r.reg(chReg(0xa0, 0)), r.reg(chReg(0xb0, 0))], [0xb2, 0x2a], 'the first voice is an octave down, key on');
+  });
+
+  /** `chord()` switched to four operators: its sustained and held notes are released with OFF edit, and nothing else changes. */
+  function switched() {
+    const r = chord();
+    const sound = edited(GRAND_PIANO, (s) => setOps(s, 4));
+    r.regs.step(cc(GRAND_PIANO, 103, 8), r.model.edit(GRAND_PIANO, 4), r.model);
+    r.regs.edit(GRAND_PIANO, sound, r.model);
+    return { r, sound };
+  }
+
+  test('a switch of shape writes nothing but the key-offs of the notes it releases', () => {
+    const r = chord();
+    const before = r.regs.image();
+    const sound = edited(GRAND_PIANO, (s) => setOps(s, 4));
+    r.regs.step(cc(GRAND_PIANO, 103, 8), r.model.edit(GRAND_PIANO, 4), r.model);
+    r.regs.edit(GRAND_PIANO, sound, r.model);
+    const after = r.regs.image();
+    assert.deepEqual(changed(before, after), [describeRegister(chReg(0xb0, 7)), describeRegister(chReg(0xb0, 8))]);
+    assert.deepEqual([7, 8].map((v) => after[chReg(0xb0, v)] & KEY_ON), [0, 0]);
+  });
+
+  test('a note fading in the old shape is skipped by the refreshes of controllers and by a later edit, and the new note follows them', () => {
+    const { r, sound } = switched();
+    r.send(on(GRAND_PIANO, 72));
+    const old = [6, 7, 8].map((v) => voiceRegs(r, v));
+    for (const msg of [cc(GRAND_PIANO, 7, 20), cc(GRAND_PIANO, 10, 127), bend(GRAND_PIANO, -3000), cc(GRAND_PIANO, 121, 0)]) r.send(msg);
+    sound.op[0].OL = 10;
+    edit(r, GRAND_PIANO, sound);
+    assert.deepEqual([6, 7, 8].map((v) => voiceRegs(r, v)), old);
+    assert.equal(r.reg(opReg(0x40, 0, 0)), 0x80 | (63 - 10), 'the new four-op note took the edit');
+    assert.equal(r.reg(chReg(0xc0, 0)) & 0x30, 0x20, 'and the pan');
+  });
+
+  test('a switch back makes the old shape match again, and those notes follow the sound once more', () => {
+    const { r } = switched();
+    r.send(on(GRAND_PIANO, 72));
+    const four = voiceRegs(r, 0);
+    r.regs.step(cc(GRAND_PIANO, 103, 9), r.model.edit(GRAND_PIANO, 2), r.model);
+    r.regs.edit(GRAND_PIANO, cloneSound(SOUNDS[GRAND_PIANO]), r.model);
+    r.send(cc(GRAND_PIANO, 7, 20));
+    assert.equal(r.reg(opReg(0x40, 8, 1)), 0x80 | (3 + 43), 'voice 8 again: velocity 110 costs 3, volume 20 costs 43');
+    assert.deepEqual(voiceRegs(r, 0).slice(0, 8), four.slice(0, 8), 'the four-op note, now in the old shape, is left alone');
   });
 });

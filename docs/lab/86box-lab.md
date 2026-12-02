@@ -180,12 +180,16 @@ MPU route MIDITEST may not poll: its bytes must come by interrupt. A refusal pas
 `REFUSE` with the expected reason, `SYNBLAST.OUT` holds that reason, and the tail arrives the same way.
 `/CHECK` and `/FEED=<file>` are SYNBLAST's lab-only options: they are not in `/?`, and `/CHECK` ignores Esc.
 
-The cable set carries lab-only markers too: a control change 102 with a number `n`, which the engine ignores and
-`/CHECK` answers by storing the chip's register copy as snapshot `n` (32 at most). The host runs a register model
-beside the voice model and compares each snapshot. For every voice a note owns it must hold the operator registers,
-pitch, stereo bits and, for four-op notes, the pair bit `104h`; a free voice is judged by its key bit alone, because
-the log cannot place a fade's end between controller messages. SYNBLAST then silences the chip and sends a last
-snapshot (tag 255): every key off, every level at its floor. The report's `stats` count the snapshots compared.
+The cable set carries lab-only markers too, control changes the engine ignores. A 102 with a number `n` makes `/CHECK`
+store the chip's register copy as snapshot `n` (32 at most). The host runs a register model beside the voice model and
+compares each snapshot. For every voice a note owns it must hold the operator registers, pitch, stereo bits and, for
+four-op notes, the pair bit `104h`; a free voice is judged by its key bit alone, because the log cannot place a fade's
+end between controller messages. SYNBLAST then silences the chip and sends a last snapshot (tag 255): every key off,
+every level at its floor. The report's `stats` count the snapshots compared.
+
+A 103 with a number `k` applies scripted edit `k` (0-11) to that channel's working sound after logging a MARK: an operator
+value, FB, CONN, the octave, a two/four-operator switch or the built-in sound again (`SCRIPTED_EDITS`, `tools/lib/sounds.mjs`).
+The engine rewrites the channel's voices, or on a switch releases its held notes (OFF edit).
 
 The feed carries what the lab cable cannot send: running status, real-time bytes inside a message, malformed
 fragments and a 4,096-byte SysEx. The cable sends whole messages (`midiOutShortMsg` in `winmidi.ps1`), and its

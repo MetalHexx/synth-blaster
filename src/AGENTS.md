@@ -8,7 +8,7 @@
 |---|---|
 | `targets.json` | The build targets: `name` (8.3, uppercase), `source` (a folder in `src/`), `shared` (folders in `src/` whose `*.c` join the target: `common`), `format` (`exe`) |
 | `common/` | Code both programs share: the BLASTER fields (`card`), the BIOS clock, the MIDI byte parser (`parse`), the interrupt handler (`isr`), the COM1 link to the host (`link`), CRC-32 and the screen helpers (`show`) |
-| `synblast/` | `SYNBLAST.EXE`: `main` (startup, options, quitting), `input` (feeds MIDI to the engine), `engine` (16 parts over the OPL3's 18 voices), `fm` (the chip's registers), `sounds` (the 16 test sounds), `status` (the status screen), `check` (the lab-only `/CHECK` mode, which reports the engine to the host over COM1 for `synblast engine check`) |
+| `synblast/` | `SYNBLAST.EXE`: `main` (startup, options, quitting), `input` (feeds MIDI to the engine), `engine` (16 parts over the OPL3's 18 voices), `fm` (the chip's registers), `sounds` (the 16 built-in sounds, and `sound_set_ops`), `status` (the status screen), `check` (the lab-only `/CHECK` mode, which reports the engine to the host over COM1 for `synblast engine check`) |
 | `miditest/` | `MIDITEST.EXE`: a silent lab tool that reads MIDI on the card's interrupt and shows it, or with `/CHECK` reports it to the host over COM1. It is lab-only: it goes to `D:\LAB`, never into the release package ([how to use it](../docs/lab/86box-lab.md#miditestexe)) |
 
 ## Rules
@@ -20,7 +20,7 @@
 - **C89:** declarations at the top of a block.
 - **Shared code lives in `common/`.** A file in `synblast/` or `miditest/` includes it as `"../common/<name>.h"`.
 - **No floating point in the engine.** `synblast/engine.c` stays integer-only.
-- **The 16 sounds are hardcoded stand-ins.** They live in `synblast/sounds.c` alone, one per channel, until patches exist.
+- **The built-in table is each channel's starting sound.** `synblast/sounds.c` holds it, const; the engine copies it into 16 working sounds, which every note and sounding voice reads and `engine_set_sound` replaces.
 - **The version comes only from `build/gen/version.h`** (`SYNBLAST_VERSION`, `SYNBLAST_VER_MAJOR/MINOR/PATCH`), generated from
   `package.json`. Use the compile-time literal (`"SYNTH-BLASTER " SYNBLAST_VERSION`), never `printf("%s", ...)`, so the
   EXE's bytes hold the version string.

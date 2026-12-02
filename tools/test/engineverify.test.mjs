@@ -20,6 +20,7 @@ describe('the event record', () => {
     const events = [
       ev(KIND.ON, REASON.REUSE, 0, 0, 0),
       ev(KIND.OFF, OFF_CAUSE.SENSING, 9, 60, 3),
+      ev(KIND.OFF, OFF_CAUSE.EDIT, 6, 64, 9, true),
       ev(KIND.CUT, CUT_CAUSE.ALL_SOUND_OFF, 2, 99, 11, true),
       ev(KIND.FREE, 0, 15, 127, 17),
     ];
@@ -45,6 +46,7 @@ describe('the event record', () => {
     assert.equal(describeEvent(ev(KIND.ON, REASON.RELEASED, 6, 40, 3)), 'ON released p6 n40 v3');
     assert.equal(describeEvent(ev(KIND.CUT, CUT_CAUSE.ALL_SOUND_OFF, 2, 60, 9, true)), 'CUT all-sound-off p2 n60 v9 4op');
     assert.equal(describeEvent(ev(KIND.OFF, OFF_CAUSE.ALL_NOTES_OFF, 1, 61, 4)), 'OFF all-notes-off p1 n61 v4');
+    assert.equal(describeEvent(ev(KIND.OFF, OFF_CAUSE.EDIT, 6, 64, 9, true)), 'OFF edit p6 n64 v9 4op');
     assert.equal(describeEvent(ev(KIND.FREE, 0, 1, 61, 4)), 'FREE p1 n61 v4');
     assert.equal(describeEvent(ev(KIND.MARK, MARK_CAUSE.SNAPSHOT, 0, 3, 0)), 'MARK snapshot p0 n3');
     assert.equal(describeEvent(ev(KIND.MARK, MARK_CAUSE.EDIT, 5, 12, 0)), 'MARK edit p5 n12');
@@ -89,7 +91,9 @@ for (const sensing of ['cable', 'feed']) {
         pedal: count(KIND.OFF, OFF_CAUSE.PEDAL),
         allNotesOff: count(KIND.OFF, OFF_CAUSE.ALL_NOTES_OFF),
         sensing: count(KIND.OFF, OFF_CAUSE.SENSING),
+        edit: count(KIND.OFF, OFF_CAUSE.EDIT),
       });
+      assert.ok(stats.offs.edit > 0);
       assert.equal(stats.cutsAllSoundOff, count(KIND.CUT, CUT_CAUSE.ALL_SOUND_OFF));
       assert.ok(stats.pairCuts > 0);
     });
@@ -104,7 +108,7 @@ for (const sensing of ['cable', 'feed']) {
     test('compares every snapshot, and counts them', () => {
       const r = verdict(sim.report);
       assert.equal(r.stats.snapshots, set.snapshots);
-      assert.equal(sim.events.filter((e) => e.kind === KIND.MARK).length, set.snapshots);
+      assert.equal(sim.events.filter((e) => e.kind === KIND.MARK && e.cause === MARK_CAUSE.SNAPSHOT).length, set.snapshots);
     });
 
     test("fails on a snapshot whose tag is not its marker's", () => {
@@ -114,15 +118,16 @@ for (const sensing of ['cable', 'feed']) {
     });
 
     test('fails on a missing snapshot', () => {
-      const last = sim.report.snapshots.filter((s) => s.tag !== 5);
-      assert.match(verdict(withSnapshots(last)).problems[0], /^message \d+ \(B\d 66 05\): the report has no snapshot for this marker$/);
+      const lastTag = set.snapshots;
+      const last = sim.report.snapshots.filter((s) => s.tag !== lastTag);
+      assert.match(verdict(withSnapshots(last)).problems[0], new RegExp(`^message \\d+ \\(B\\d 66 ${lastTag.toString(16).toUpperCase().padStart(2, '0')}\\): the report has no snapshot for this marker$`));
       const middle = sim.report.snapshots.filter((s) => s.tag !== 3);
       assert.match(verdict(withSnapshots(middle)).problems[0], /expected snapshot tag 3, the next one has tag 4/);
     });
 
     test('fails on a snapshot no marker asked for', () => {
-      const extra = [...sim.report.snapshots.slice(0, -1), { tag: 6, regs: sim.report.snapshots[0].regs }, sim.report.snapshots.at(-1)];
-      assert.match(verdict(withSnapshots(extra)).problems.join('\n'), /the report has 6 snapshots for 5 markers/);
+      const extra = [...sim.report.snapshots.slice(0, -1), { tag: set.snapshots + 1, regs: sim.report.snapshots[0].regs }, sim.report.snapshots.at(-1)];
+      assert.match(verdict(withSnapshots(extra)).problems.join('\n'), new RegExp(`the report has ${set.snapshots + 1} snapshots for ${set.snapshots} markers`));
     });
 
     test('fails on a snapshot that is not 512 bytes', () => {
@@ -205,6 +210,33 @@ for (const sensing of ['cable', 'feed']) {
         assert.match(quitWith((regs) => Object.assign(regs, { [reg]: 1 })).problems[0], new RegExp(`${reg.toString(16).toUpperCase()}h \\(.*\\) is 01h, expected 00h`));
       }
       assert.match(quitWith((regs) => regs.subarray(0, 10)).problems[0], /the quit snapshot has 10 bytes, expected 512/);
+    });
+
+    /** The index in the log of the MARK of scripted edit `k`. */
+    const editMark = (k) => sim.events.findIndex((e) => e.kind === KIND.MARK && e.cause === MARK_CAUSE.EDIT && e.note === k);
+
+    test("fails on a guest that never applied an edit: the edited sound's registers are in the snapshot after it", () => {
+      const index = sim.report.snapshots.findIndex((s) => s.tag === 6);
+      const voice = sim.atSnapshots[index].findIndex((v) => v.state === 'held' && v.part === 0);
+      const r = verdict(withSnapshots(sim.report.snapshots.map((s, i) => (i === index ? { ...s, regs: Object.assign(Buffer.from(s.regs), { [opReg(0x40, voice, 0)]: 0x80 | (63 - 40) }) } : s))));
+      assert.equal(r.ok, false);
+      assert.match(r.problems[0], new RegExp(`snapshot 6 differs from the register model: .*\\(voice ${voice}, first operator, 40h\\) is 97h, expected ABh`));
+    });
+
+    test('fails on a missing MARK for an edit, and on a missing OFF edit', () => {
+      const mark = editMark(8);
+      assert.match(verdict(withEvents(without(mark))).problems[0], new RegExp(`^event ${mark}: .*MARK edit p6 n8`));
+      const off = sim.events.findIndex((e) => e.kind === KIND.OFF && e.cause === OFF_CAUSE.EDIT);
+      assert.match(verdict(withEvents(without(off))).problems[0], new RegExp(`^event ${mark}: .*expected \\[MARK edit p6 n8, OFF edit .*, OFF edit `));
+    });
+
+    test('fails on an OFF edit of the wrong cause', () => {
+      const off = sim.events.findIndex((e) => e.kind === KIND.OFF && e.cause === OFF_CAUSE.EDIT);
+      assert.equal(verdict(withEvents(replaceAt(off, { cause: OFF_CAUSE.KEY }))).ok, false);
+    });
+
+    test('fails when the four-op mask is not the model\'s at the end', () => {
+      assert.match(verdict({ ...sim.report, engine: { ...sim.report.engine, four: 0 } }).problems.join('\n'), /engine\.four: expected 12, got 0/);
     });
 
     test('fails on a wrong steal victim, naming the event', () => {
@@ -353,7 +385,7 @@ describe('verifyEngine coverage', () => {
     const coverage = problems.filter((p) => p.startsWith('coverage:')).map((p) => p.replace('coverage: the log has no ', ''));
     assert.deepEqual(coverage, [
       'ON reuse', 'ON released', 'ON held', 'a four-op ON with two CUTs', 'CUT all-sound-off', 'OFF pedal', 'OFF all-notes-off', 'OFF sensing',
-      'snapshot compared',
+      'OFF edit', 'snapshot compared',
     ]);
   });
 });

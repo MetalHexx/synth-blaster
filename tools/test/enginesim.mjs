@@ -1,8 +1,8 @@
-import { KIND, createModel, firstCandidate } from '../lib/enginemodel.mjs';
+import { KIND, createModel } from '../lib/enginemodel.mjs';
 import { QUIT_TAG, createRegisterModel } from '../lib/engineregs.mjs';
 import { encodeEvents } from '../lib/engineverify.mjs';
 import { parseMidi } from '../lib/midiparse.mjs';
-import { markFor, quitImage } from './fakeguest.mjs';
+import { playMessage, quitImage, startSounds } from './fakeguest.mjs';
 
 /**
  * Plays an engine test set through the model the way a faithful guest would: the first candidate
@@ -16,6 +16,7 @@ import { markFor, quitImage } from './fakeguest.mjs';
 export function simulate(set, { freeEvery = 0, version = '0.0.1', port = '330' } = {}) {
   const model = createModel();
   const regs = createRegisterModel();
+  const working = startSounds();
   const snapshots = [];
   const atSnapshots = [];
   const { messages, errors } = parseMidi(Buffer.concat([set.feed, set.bytes]));
@@ -30,11 +31,8 @@ export function simulate(set, { freeEvery = 0, version = '0.0.1', port = '330' }
   messages.forEach((m, i) => {
     if (freeEvery && i && i % freeEvery === 0) freeReleased();
     if (i === set.allChannelsAt) atAllChannels = model.voices();
-    const batch = model.message(m, firstCandidate);
-    const mark = markFor(m);
-    if (mark) batch.push(mark);
+    const { events: batch, mark } = playMessage(m, { model, regs, working });
     events.push(...batch);
-    regs.step(m, batch, model);
     if (mark) {
       snapshots.push({ tag: mark.note, regs: Buffer.from(regs.image()) });
       atSnapshots.push(model.voices());
@@ -56,7 +54,7 @@ export function simulate(set, { freeEvery = 0, version = '0.0.1', port = '330' }
     complete: true,
     crcOk: true,
     result: { bytes: set.bytes.length, overrun: 0, lost: 0, polled: 0, errors },
-    engine: { four: 12, notes, feed: set.feed.length, keyon: 0, held: 0, voices: 0, sensing: 1 },
+    engine: { four: model.fourOpParts().reduce((mask, p) => mask | (1 << p), 0), notes, feed: set.feed.length, keyon: 0, held: 0, voices: 0, sensing: 1 },
     channels: model.parts().map((p, i) => ({ ch: i + 1, ...p })),
     screen: rows,
     bytes: encodeEvents(events),

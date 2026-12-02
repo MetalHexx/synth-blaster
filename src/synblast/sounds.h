@@ -16,12 +16,19 @@ typedef struct { unsigned char conn, fb; Op op[4]; } Voice;
 typedef struct {
     char name[17];            /* at most 16 characters: the status screen's SOUND column */
     unsigned char ops;        /* 2 or 4 */
-    signed char transpose;    /* semitones added to every note */
+    signed char octave;       /* whole octaves added to every note, -4 to +3 */
     Voice v;
 } sound_t;
 
-/* Channel n (0-15) plays sounds[n]. */
+/* The built-in sounds: channel n (0-15) starts with sounds[n], which the engine copies into its working sounds. */
 extern const sound_t sounds[SOUNDS];
+
+/* Switches s between two and four operators. 2 -> 4 builds the four-op voice as ReBeep Studio's make_variant does
+   (FM becomes FM-AM with operators 3 and 4 silent; AM becomes AM-AM with operator 2 moved to 4 and operators 2
+   and 3 silent). 4 -> 2: AM-AM keeps operators 1 and 4 as AM; FM-AM and FM-FM keep operators 1 and 2 as FM; AM-FM
+   keeps operators 1 and 2 as AM; operators 3 and 4 are then zeroed, as a two-op built-in holds them.
+   Does nothing when s already has `ops` operators. */
+void sound_set_ops(sound_t *s, int ops);
 
 /* m,c of 20h 40h 60h 80h E0h, then C0h's FB*2+CNT (no output bits). */
 void sound_regs2(const Voice *v, unsigned char rec[11]);

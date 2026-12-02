@@ -1,9 +1,10 @@
 // What the fake emulators (fake86box.mjs, fakedosbox.mjs) share when they play SYNBLAST in check
 // mode: its refusals and its report.
-import { FOUR_OP_PARTS, KIND, MARK_CAUSE, VOICES, createModel, firstCandidate } from '../lib/enginemodel.mjs';
-import { QUIT_TAG, SNAP_CC, chReg, createRegisterModel, opReg } from '../lib/engineregs.mjs';
+import { KIND, MARK_CAUSE, VOICES, createModel, firstCandidate } from '../lib/enginemodel.mjs';
+import { EDIT_CC, QUIT_TAG, SNAP_CC, chReg, createRegisterModel, opReg } from '../lib/engineregs.mjs';
 import { encodeEvents } from '../lib/engineverify.mjs';
 import { parseMidi } from '../lib/midiparse.mjs';
+import { SOUNDS, applyEdit, cloneSound } from '../lib/sounds.mjs';
 import { crc32 } from '../lib/zip.mjs';
 
 export const OPL2_REFUSAL = 'the FM chip is an OPL2: SYNTH-BLASTER needs an OPL3 for now';
@@ -16,6 +17,36 @@ export function markFor(m) {
   if (m.kind !== 'channel' || (m.status & 0xf0) !== 0xb0 || m.d0 !== SNAP_CC) return null;
   return { kind: KIND.MARK, cause: MARK_CAUSE.SNAPSHOT, part: m.status & 0x0f, note: m.d1, voice: 0, four: false };
 }
+
+/**
+ * What SYNBLAST does with one message, as its event model and register model do it: the events, in log order, and
+ * the snapshot MARK when the message asks for one. A CC 103 logs its edit MARK, then the OFF edit events of a change
+ * of shape, and the register model follows the edited sound. `working` is the 16 working sounds, updated in place.
+ *
+ * @param {object} m A parsed message.
+ * @param {{ model: ReturnType<typeof createModel>, regs: ReturnType<typeof createRegisterModel>, working: typeof SOUNDS }} guest
+ */
+export function playMessage(m, { model, regs, working }) {
+  const events = model.message(m, firstCandidate);
+  const mark = markFor(m);
+  if (mark) events.push(mark);
+  const part = m.status & 0x0f;
+  let edited = null;
+  if (m.kind === 'channel' && (m.status & 0xf0) === 0xb0 && m.d0 === EDIT_CC) {
+    events.push({ kind: KIND.MARK, cause: MARK_CAUSE.EDIT, part, note: m.d1, voice: 0, four: false });
+    edited = applyEdit(working[part], m.d1, SOUNDS[part]);
+    if (edited) {
+      working[part] = edited;
+      events.push(...model.edit(part, edited.ops));
+    }
+  }
+  regs.step(m, events, model);
+  if (edited) regs.edit(part, edited, model);
+  return { events, mark };
+}
+
+/** The 16 working sounds a guest starts with: the built-in ones. */
+export const startSounds = () => SOUNDS.map(cloneSound);
 
 /** The register image once SYNBLAST has silenced the chip and shut it down, from the image it had running. */
 export function quitImage(image) {
@@ -50,16 +81,14 @@ const snapshotLines = (snapshots) =>
 export function engineReport({ feed, cable, script, port, version }) {
   const model = createModel();
   const regs = createRegisterModel();
+  const working = startSounds();
   const snapshots = [];
   const { messages, errors } = parseMidi(Buffer.concat([feed, cable]));
   const sensingAt = feed.includes(0xfe) ? parseMidi(feed).messages.length - 1 : messages.length - 1;
   const events = [];
   messages.forEach((m, i) => {
-    const batch = model.message(m, firstCandidate);
-    const mark = markFor(m);
-    if (mark) batch.push(mark);
+    const { events: batch, mark } = playMessage(m, { model, regs, working });
     events.push(...batch);
-    regs.step(m, batch, model);
     if (mark) {
       const regsNow = regs.image();
       if (script === 'badregs' && snapshots.length === 1) regsNow[chReg(0xc0, model.voices().findIndex((v) => v.state !== 'free'))] ^= 1;
@@ -82,7 +111,7 @@ export function engineReport({ feed, cable, script, port, version }) {
   const log = encodeEvents(events);
 
   const notes = messages.filter((m) => m.kind === 'channel' && (m.status & 0xf0) === 0x90 && m.d1 > 0).length;
-  const four = FOUR_OP_PARTS.reduce((mask, p) => mask | (1 << p), 0);
+  const four = model.fourOpParts().reduce((mask, p) => mask | (1 << p), 0);
   const parts = model.parts();
   const rows = [`SYNTH-BLASTER ${version}  OPL3  MPU-401 at ${port}h`, 'Voices 0/18   /CHECK'];
   parts.forEach((p, i) => rows.push(`${String(i + 1).padStart(2)}  vol ${p.vol}`));

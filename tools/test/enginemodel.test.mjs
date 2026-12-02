@@ -513,3 +513,86 @@ describe('four-op parts', () => {
     assert.deepEqual(m.message(on(FOUR, 61), () => 6), [ON(REASON.FREE, FOUR, 61, 6)]);
   });
 });
+
+describe('sound edits', () => {
+  test('an edit that keeps the shape makes no event and changes nothing', () => {
+    const m = createModel();
+    m.message(on(0, 60), () => 6);
+    m.message(on(FOUR, 61), () => 1);
+    assert.deepEqual(m.edit(0, 2), []);
+    assert.deepEqual(m.edit(FOUR, 4), []);
+    assert.deepEqual(m.fourOpParts(), [2, 3]);
+    assert.equal(m.heldNotes(), 2);
+  });
+
+  test('a switch to four operators releases the held and the sustained notes of the part in voice order, and skips fading ones and other parts', () => {
+    const m = createModel();
+    m.message(on(0, 60), () => 17);
+    m.message(on(0, 61), () => 6);
+    m.message(on(0, 62), () => 7);
+    m.message(off(0, 62));
+    m.message(cc(0, 64, 127));
+    m.message(on(0, 63), () => 8);
+    m.message(off(0, 63));
+    m.message(on(1, 64), () => 15);
+    assert.deepEqual(m.edit(0, 4), [OFF(OFF_CAUSE.EDIT, 0, 61, 6), OFF(OFF_CAUSE.EDIT, 0, 63, 8), OFF(OFF_CAUSE.EDIT, 0, 60, 17)]);
+    const states = m.voices().map((v) => v.state);
+    assert.deepEqual([6, 7, 8, 17].map((v) => states[v]), ['released', 'released', 'released', 'released']);
+    assert.equal(states[15], 'held', 'another part');
+    assert.equal(m.parts()[0].sus, 1, 'the pedal stays down');
+    assert.equal(m.heldNotes(), 1);
+    assert.deepEqual(m.fourOpParts(), [0, 2, 3]);
+  });
+
+  test('a switch to two operators does the same for a four-op part, naming the pair and the four-op flag', () => {
+    const m = createModel();
+    m.message(on(FOUR, 60), () => 9);
+    assert.deepEqual(m.edit(FOUR, 2), [OFF(OFF_CAUSE.EDIT, FOUR, 60, 9, true)]);
+    assert.deepEqual(m.fourOpParts(), [3]);
+    assert.deepEqual(m.edit(FOUR, 2), []);
+  });
+
+  test('the next note after a switch to four operators picks from the pairs, and one after a switch back from the free voices', () => {
+    const m = createModel();
+    let seen;
+    assert.deepEqual(m.message(on(0, 60), (c) => (seen = c, 6)), [ON(REASON.FREE, 0, 60, 6)]);
+    assert.equal(seen.length, 3);
+    m.edit(0, 4);
+    assert.deepEqual(m.message(on(0, 61), (c) => (seen = c, 9)), [ON(REASON.FREE, 0, 61, 9, true)]);
+    assert.deepEqual(seen, [[0, 1, 2, 9, 10, 11]]);
+    m.edit(0, 2);
+    assert.deepEqual(m.message(on(0, 62), (c) => (seen = c, 7)), [ON(REASON.FREE, 0, 62, 7)]);
+    assert.equal(seen.length, 3);
+  });
+
+  test('a note-on for a key fading in the old shape is a new note, and a note-off finds only the new one', () => {
+    const m = createModel();
+    m.message(on(0, 60), () => 6);
+    m.edit(0, 4);
+    assert.deepEqual(m.message(on(0, 60), () => 0), [ON(REASON.FREE, 0, 60, 0, true)]);
+    assert.deepEqual(m.message(off(0, 60)), [OFF(OFF_CAUSE.KEY, 0, 60, 0, true)]);
+    assert.equal(m.voices()[6].state, 'released', 'the old note was never touched');
+    assert.deepEqual(m.message(off(0, 60)), [], 'the old note is not held, and the new one is already released');
+  });
+
+  test('a note-off with only an old-shape note fading finds nothing, and a switch back makes the old note a reuse target again', () => {
+    const m = createModel();
+    m.message(on(0, 60), () => 6);
+    m.message(off(0, 60));
+    m.edit(0, 4);
+    assert.deepEqual(m.message(off(0, 60)), []);
+    m.edit(0, 2);
+    assert.deepEqual(m.message(on(0, 60)), [ON(REASON.REUSE, 0, 60, 6)]);
+  });
+
+  test('CC 120 still cuts a note in the old shape, and a FREE ends it', () => {
+    const m = createModel();
+    m.message(on(0, 60), () => 6);
+    m.message(on(0, 61), () => 7);
+    m.edit(0, 4);
+    m.message(on(0, 62), () => 0);
+    assert.equal(m.free(6), null);
+    assert.deepEqual(m.message(cc(0, 120, 0)), [CUT(CUT_CAUSE.ALL_SOUND_OFF, 0, 62, 0, true), CUT(CUT_CAUSE.ALL_SOUND_OFF, 0, 61, 7)]);
+    assert.ok(m.voices().every((v) => v.state === 'free'));
+  });
+});

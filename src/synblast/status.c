@@ -25,6 +25,7 @@ static unsigned long drawn_at;
 /* Row `row` as the screen shows it: padded with spaces to `width`, so a shorter text erases a longer one. */
 static void compose(unsigned row, char *out)
 {
+    const sound_t *sound;
     unsigned part;
     unsigned len;
 
@@ -34,7 +35,8 @@ static void compose(unsigned row, char *out)
         sprintf(out, "CH  %-23s%5s  %6s", "SOUND", "NOTES", "VOICES");
     } else if (row < VOICES_ROW) {
         part = row - 2;
-        sprintf(out, "%2u  %-16s %-3s   %5u  %6u", part + 1, sounds[part].name, sounds[part].ops == 4 ? "4op" : "",
+        sound = engine_sound((int)part);
+        sprintf(out, "%2u  %-16s %-3s   %5u  %6u", part + 1, sound->name, sound->ops == 4 ? "4op" : "",
                 engine_part_notes((int)part), engine_part_voices((int)part));
     } else if (row == VOICES_ROW) {
         sprintf(out, "Voices %u/%u   Dropped %lu   Errors %lu", engine_voices_used(), FM_VOICES, ring_overruns(),

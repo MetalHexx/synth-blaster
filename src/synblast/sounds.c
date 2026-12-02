@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MIT */
+#include <string.h>
 #include "sounds.h"
 
 #define FADE_MAX 55
@@ -72,6 +73,44 @@ unsigned sound_fade_ticks(const sound_t *s)
     return ticks > FADE_MAX ? FADE_MAX : ticks;
 }
 
+/* An operator that plays nothing: the same values with attack rate 0 and output level 0. */
+static void silent(Op *dst, const Op *src)
+{
+    *dst = *src;
+    dst->v[P_AR] = 0;
+    dst->v[P_OL] = 0;
+}
+
+void sound_set_ops(sound_t *s, int ops)
+{
+    Voice *v = &s->v;
+    Voice two;
+
+    if (s->ops == ops) return;
+    if (ops == 4) {
+        two = *v;
+        memset(v, 0, sizeof *v);
+        v->fb = two.fb;
+        v->op[0] = two.op[0];
+        if (two.conn == 0) {
+            v->conn = 2;
+            v->op[1] = two.op[1];
+            silent(&v->op[2], &two.op[0]);
+            silent(&v->op[3], &two.op[1]);
+        } else {
+            v->conn = 3;
+            silent(&v->op[1], &two.op[0]);
+            silent(&v->op[2], &two.op[1]);
+            v->op[3] = two.op[1];
+        }
+    } else {
+        if (v->conn == 3) v->op[1] = v->op[3];
+        v->conn &= 1;
+        memset(&v->op[2], 0, 2 * sizeof v->op[2]);
+    }
+    s->ops = (unsigned char)ops;
+}
+
 /* AR DR SL RR OL KSL MULT WAVE TREM VIB SUS KSR */
 #define OP(ar, dr, sl, rr, ol, ksl, mult, wave, trem, vib, sus, ksr) \
     {{ar, dr, sl, rr, ol, ksl, mult, wave, trem, vib, sus, ksr}}
@@ -114,7 +153,7 @@ const sound_t sounds[SOUNDS] = {
     {"Clavinet", 2, 0, {0, 4, {
         OP(15, 8, 4, 9, 44, 0, 3, 2, 0, 0, 0, 0),
         OP(15, 8, 3, 9, 58, 0, 1, 0, 0, 0, 0, 0)}}},
-    {"Sub Bass", 2, -12, {1, 1, {
+    {"Sub Bass", 2, -1, {1, 1, {
         OP(9, 0, 3, 6, 51, 0, 0, 0, 0, 0, 1, 1),
         OP(6, 6, 5, 8, 58, 0, 1, 5, 1, 0, 1, 0)}}},
     {"Marimba", 2, 0, {0, 0, {

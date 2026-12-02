@@ -1,6 +1,7 @@
-import { CUT_CAUSE, FOUR_OP_PARTS, KIND, MARK_CAUSE, ModelError, OFF_CAUSE, REASON, VOICES, createModel } from './enginemodel.mjs';
-import { FIRST_VOICES, KEY_ON, OP_BASES, QUIT_TAG, SNAP_CC, chReg, createRegisterModel, describeRegister, opReg } from './engineregs.mjs';
+import { CUT_CAUSE, KIND, MARK_CAUSE, ModelError, OFF_CAUSE, REASON, VOICES, createModel } from './enginemodel.mjs';
+import { EDIT_CC, FIRST_VOICES, KEY_ON, OP_BASES, QUIT_TAG, SNAP_CC, chReg, createRegisterModel, describeRegister, opReg } from './engineregs.mjs';
 import { parseMidi } from './midiparse.mjs';
+import { SOUNDS, applyEdit, cloneSound } from './sounds.mjs';
 
 /** Bytes in one event record. */
 const RECORD_BYTES = 4;
@@ -112,14 +113,14 @@ function newStats() {
     events: 0,
     on: { reuse: 0, free: 0, released: 0, held: 0 },
     pairCuts: 0,
-    offs: { key: 0, pedal: 0, allNotesOff: 0, sensing: 0 },
+    offs: { key: 0, pedal: 0, allNotesOff: 0, sensing: 0, edit: 0 },
     cutsAllSoundOff: 0,
     snapshots: 0,
   };
 }
 
 const ON_STAT = { [REASON.REUSE]: 'reuse', [REASON.FREE]: 'free', [REASON.RELEASED]: 'released', [REASON.HELD]: 'held' };
-const OFF_STAT = { [OFF_CAUSE.KEY]: 'key', [OFF_CAUSE.PEDAL]: 'pedal', [OFF_CAUSE.ALL_NOTES_OFF]: 'allNotesOff', [OFF_CAUSE.SENSING]: 'sensing' };
+const OFF_STAT = { [OFF_CAUSE.KEY]: 'key', [OFF_CAUSE.PEDAL]: 'pedal', [OFF_CAUSE.ALL_NOTES_OFF]: 'allNotesOff', [OFF_CAUSE.SENSING]: 'sensing', [OFF_CAUSE.EDIT]: 'edit' };
 
 function tally(stats, batch) {
   const stolen = batch.filter((e) => e.kind === KIND.CUT && e.cause === CUT_CAUSE.STOLEN).length;
@@ -135,7 +136,7 @@ function tally(stats, batch) {
   }
 }
 
-const isMarker = (m) => m.kind === 'channel' && (m.status & 0xf0) === 0xb0 && m.d0 === SNAP_CC;
+const isControl = (m, number) => m.kind === 'channel' && (m.status & 0xf0) === 0xb0 && m.d0 === number;
 
 /** Up to `MAX_REGISTERS` of the differences, as one sentence. */
 function someOf(diffs) {
@@ -192,6 +193,8 @@ function quitDifferences(image) {
 function replay({ log, set, stats, fail, snapshots }) {
   const model = createModel();
   const regs = createRegisterModel();
+  const working = SOUNDS.map(cloneSound);
+  const markFor = (cause, m) => ({ kind: KIND.MARK, cause, part: m.status & 0x0f, note: m.d1, voice: 0, four: false });
   let markers = 0;
   const { messages } = parseMidi(Buffer.concat([set.feed, set.bytes]));
   let cursor = 0;
@@ -253,12 +256,21 @@ function replay({ log, set, stats, fail, snapshots }) {
       fail(`event ${cursor}: ${label}: ${err.message}`);
       return null;
     }
-    const marker = isMarker(messages[i]);
-    if (marker) {
-      expected.push({ kind: KIND.MARK, cause: MARK_CAUSE.SNAPSHOT, part: messages[i].status & 0x0f, note: messages[i].d1, voice: 0, four: false });
+    const marker = isControl(messages[i], SNAP_CC);
+    if (marker) expected.push(markFor(MARK_CAUSE.SNAPSHOT, messages[i]));
+    let edited = null;
+    if (isControl(messages[i], EDIT_CC)) {
+      const part = messages[i].status & 0x0f;
+      expected.push(markFor(MARK_CAUSE.EDIT, messages[i]));
+      edited = applyEdit(working[part], messages[i].d1, SOUNDS[part]);
+      if (edited) {
+        working[part] = edited;
+        expected.push(...model.edit(part, edited.ops));
+      }
     }
     if (!match(expected, label)) return null;
     regs.step(messages[i], expected, model);
+    if (edited) regs.edit(messages[i].status & 0x0f, edited, model);
     if (marker) checkSnapshot(label, messages[i].d1);
 
     if (i === set.sensingAt) {
@@ -316,6 +328,7 @@ function checkCoverage(stats, fail) {
     ...(stats.offs.pedal ? [] : ['OFF pedal']),
     ...(stats.offs.allNotesOff ? [] : ['OFF all-notes-off']),
     ...(stats.offs.sensing ? [] : ['OFF sensing']),
+    ...(stats.offs.edit ? [] : ['OFF edit']),
     ...(stats.snapshots ? [] : ['snapshot compared']),
   ];
   for (const what of missing) fail(`coverage: the log has no ${what}`);
@@ -330,7 +343,9 @@ function checkCoverage(stats, fail) {
  * `report` is the decoded half of the transcript (`{ result, engine, channels, screen, bytes,
  * snapshots, crcOk, complete }`, `bytes` being the event log and `snapshots` `[{ tag, regs }]`); `version`
  * and `port` are what the screen shows. A snapshot after each CC 102 marker must match the register
- * model, and, unless `quit` is false, the last must be the quit snapshot (tag 255) of a silent chip.
+ * model, and, unless `quit` is false, the last must be the quit snapshot (tag 255) of a silent chip. A CC 103
+ * is a scripted edit: the log must hold its MARK, then the OFF edit events of a change of shape, and the register
+ * model follows the edited sound. `engine.four` must be the mask of the parts the model ends with four-operator.
  *
  * @param {{ report: object, set: ReturnType<typeof import('./engineset.mjs').engineSet>, version: string, port: string | number, quit?: boolean }} args
  * @returns {{ ok: boolean, problems: string[], stats: ReturnType<typeof newStats> }}
@@ -359,7 +374,6 @@ export function verifyEngine({ report, set, version, port, quit = true }) {
 
   const engine = report.engine ?? {};
   const notes = input.messages.filter((m) => m.kind === 'channel' && (m.status & 0xf0) === 0x90 && m.d1 > 0).length;
-  expect('engine.four', engine.four, FOUR_OP_PARTS.reduce((mask, p) => mask | (1 << p), 0));
   expect('engine.notes', engine.notes, notes);
   expect('engine.feed', engine.feed, set.feed.length);
   expect('engine.keyon', engine.keyon, 0);
@@ -390,6 +404,7 @@ export function verifyEngine({ report, set, version, port, quit = true }) {
     const model = replay({ log, set, stats, fail, snapshots: markerSnapshots });
     if (model) {
       checkCoverage(stats, fail);
+      expect('engine.four', engine.four, model.fourOpParts().reduce((mask, p) => mask | (1 << p), 0));
       const stuck = model.voices().flatMap((v, i) => (v.state === 'free' ? [] : [`${i} (${v.state})`]));
       if (stuck.length) fail(`the model's voices are not all free at the end: ${stuck.join(', ')}`);
       if (model.heldNotes()) fail(`the model still holds ${model.heldNotes()} notes at the end`);

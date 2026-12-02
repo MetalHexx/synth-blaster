@@ -1,8 +1,10 @@
 import { KIND, PAIRS, REASON, VOICES } from './enginemodel.mjs';
-import { SOUNDS } from './sounds.mjs';
+import { SOUNDS, cloneSound } from './sounds.mjs';
 
 /** The control change that makes SYNBLAST (under `/CHECK` only) store its register copy: its value is the snapshot's tag. */
 export const SNAP_CC = 102;
+/** The control change that applies a scripted edit to a channel's working sound under `/CHECK`: its value is the edit's number. */
+export const EDIT_CC = 103;
 /** The tag of the snapshot SYNBLAST sends after it has silenced the chip, when it quits. */
 export const QUIT_TAG = 255;
 /** B0h's key-on bit. */
@@ -17,7 +19,7 @@ const OPERATOR_SPAN = 0x16;
 const PAN_BITS = { L: 0x10, R: 0x20, C: 0x30 };
 const LEVEL_MAX = 63;
 const RELEASE_FASTEST = 0x0f;
-const PITCH_LIFT = 24;
+const PITCH_LIFT = 72;
 const MAX_BLOCK = 7;
 const FNUM_MAX = 1023;
 const KSL_BITS = [0, 2, 1, 3];
@@ -106,13 +108,13 @@ function heardOperators(sound) {
   return sound.conn & 1 ? [0, 1] : [1];
 }
 
-/** A0h and B0h, without the key bit, of `note` on a sound with `transpose`, with the part's `bend`. */
-function pitchRegs(note, transpose, bend) {
+/** A0h and B0h, without the key bit, of `note` on a sound with `octave`, with the part's `bend`. */
+function pitchRegs(note, octave, bend) {
   const steps = Math.floor((bend + 8192 + 64) / 128) - 64;
-  const p = (note + transpose + PITCH_LIFT) * 32 + steps;
+  const p = (note + octave * 12 + PITCH_LIFT) * 32 + steps;
   const semitone = Math.floor(p / 32);
   const key = semitone % 12;
-  let block = Math.floor(semitone / 12) - (key < 7 ? 4 : 3);
+  let block = Math.floor(semitone / 12) - (key < 7 ? 8 : 7);
   let fnum = (FNUM[key] * BEND[p % 32] + 16384) >> 15;
   if (fnum > FNUM_MAX) {
     fnum = (fnum + 1) >> 1;
@@ -144,12 +146,17 @@ function startImage() {
  * the message's events in log order, then its controller or bend refresh of the part's sounding voices.
  * `image()` is a copy of the image; `step(msg, events, model)` takes one message (null for the sensing
  * timeout's batch), the events the event model made for it, and the event model as it stands after them.
- * FREE and MARK events write nothing.
+ * FREE and MARK events write nothing. The model keeps a working sound for each part, starting from `sounds`;
+ * `edit(part, sound, model)` makes `sound` the part's, after the event model has made the edit's own events (and
+ * `step` has applied their key-offs): with the shape unchanged it rewrites every sounding note of the part, and with a
+ * new shape it writes nothing, as the notes released by the switch only had their keys turned off.
+ * A note still fading in the old shape is left alone, by `step`'s refreshes and by `edit`.
  *
  * @param {{ sounds?: typeof SOUNDS }} [options]
  */
 export function createRegisterModel({ sounds = SOUNDS } = {}) {
   const regs = startImage();
+  const working = sounds.map(cloneSound);
 
   const setPair = (pair, four) => {
     regs[PAIRS_REG] = four ? regs[PAIRS_REG] | (1 << pair) : regs[PAIRS_REG] & ~(1 << pair);
@@ -160,14 +167,14 @@ export function createRegisterModel({ sounds = SOUNDS } = {}) {
   };
 
   const writePitch = (v, part, note, bend, key) => {
-    const [lo, hi] = pitchRegs(note, sounds[part].transpose, bend);
+    const [lo, hi] = pitchRegs(note, working[part].octave, bend);
     regs[chReg(0xa0, v)] = lo;
     regs[chReg(0xb0, v)] = hi | key;
   };
 
   /** Writes a note's sound: every operator register and C0h (`all`), or only the heard operators' TL, attenuated by velocity, volume and expression. */
   const writeSound = (v, part, vel, ctl, all) => {
-    const sound = sounds[part];
+    const sound = working[part];
     const heard = heardOperators(sound);
     const attenuation = ATT[vel] + ATT[ctl.vol] + ATT[ctl.expr];
     sound.op.forEach((o, i) => {
@@ -211,6 +218,10 @@ export function createRegisterModel({ sounds = SOUNDS } = {}) {
     }
   };
 
+  /** Whether `voice` is the first voice of a note of `part`, held or fading, in the shape the part's sound has now. */
+  const rewritable = (voice, v, part) => voice.state !== 'free' && voice.part === part
+    && (!voice.four || FIRST_VOICES.has(v)) && voice.four === (working[part].ops === 4);
+
   /** What a message rewrites for the part's sounding notes, held or fading, on their first voices. */
   const refresh = (msg, voices, parts) => {
     if (!msg || msg.kind !== 'channel') return;
@@ -221,7 +232,7 @@ export function createRegisterModel({ sounds = SOUNDS } = {}) {
     if (!what) return;
     const ctl = parts[part];
     voices.forEach((voice, v) => {
-      if (voice.state === 'free' || voice.part !== part || (voice.four && !FIRST_VOICES.has(v))) return;
+      if (!rewritable(voice, v, part)) return;
       if (what & PITCH) writePitch(v, part, voice.note, ctl.bend, regs[chReg(0xb0, v)] & KEY_ON);
       if (what & LEVEL) writeSound(v, part, voice.vel, ctl, false);
       if (what & PAN) {
@@ -243,6 +254,19 @@ export function createRegisterModel({ sounds = SOUNDS } = {}) {
         else if (e.kind === KIND.CUT) damp(e);
       }
       refresh(msg, voices, parts);
+    },
+
+    edit(part, sound, model) {
+      const switched = working[part].ops !== sound.ops;
+      working[part] = cloneSound(sound);
+      if (switched) return;
+      const voices = model.voices();
+      const ctl = model.parts()[part];
+      voices.forEach((voice, v) => {
+        if (!rewritable(voice, v, part)) return;
+        writeSound(v, part, voice.vel, ctl, true);
+        writePitch(v, part, voice.note, ctl.bend, regs[chReg(0xb0, v)] & KEY_ON);
+      });
     },
   };
 }

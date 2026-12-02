@@ -24,7 +24,9 @@
 #define DATA_LINE    64u
 #define MARK_KIND    5
 #define MARK_SNAPSHOT 0
+#define MARK_EDIT    1
 #define SNAP_CC      102
+#define EDIT_CC      103
 #define SNAP_MAX     32u
 #define SNAP_REGS    0x200u
 #define SNAP_BYTES   (1u + SNAP_REGS)
@@ -76,13 +78,43 @@ static void save_registers(unsigned slot, unsigned char tag)
     for (reg = 0; reg < SNAP_REGS; reg++) at[1 + reg] = fm_reg(reg);
 }
 
-/* A control change 102 stores a snapshot, after the engine, which ignores it, has seen it. The MARK goes in the log
-   first, so the log orders every FREE against every snapshot. */
+/* Scripted edit `k` of channel `part`'s working sound: logs its MARK, then applies it through engine_set_sound, whose OFF
+   events follow the MARK. An unknown `k` logs its MARK and changes nothing. */
+static void scripted_edit(int part, unsigned char k)
+{
+    sound_t copy = *engine_sound(part);
+
+    put_record((unsigned char)((MARK_KIND << 4) | MARK_EDIT), (unsigned char)part, k, 0);
+    switch (k) {
+    case 0: copy.v.op[0].v[P_OL] = 20; break;
+    case 1: copy.v.op[1].v[P_AR] = 9; break;
+    case 2: copy.v.op[1].v[P_RR] = 3; break;
+    case 3: copy.v.op[0].v[P_WAVE] = 4; break;
+    case 4: copy.v.op[0].v[P_MULT] = 3; break;
+    case 5: copy.v.fb = 6; break;
+    case 6: copy.v.conn = 1; break;
+    case 7: copy.octave = 1; break;
+    case 8: sound_set_ops(&copy, 4); break;
+    case 9: sound_set_ops(&copy, 2); break;
+    case 10: if (copy.ops == 4) copy.v.op[3].v[P_OL] = 50; break;
+    case 11: copy = sounds[part]; break;
+    default: return;
+    }
+    engine_set_sound(part, &copy);
+}
+
+/* A control change 102 stores a snapshot, and a 103 applies a scripted edit, both after the engine, which ignores them,
+   has seen the message. The MARK goes in the log first, so the log orders every FREE and every edit's events against
+   every snapshot. */
 static void on_message(const parse_msg_t *m)
 {
-    if (m->kind != PARSE_CHANNEL || (m->status & 0xF0) != 0xB0 || m->d0 != SNAP_CC) return;
-    put_record((unsigned char)((MARK_KIND << 4) | MARK_SNAPSHOT), (unsigned char)(m->status & 0x0F), m->d1, 0);
-    if (snap_count < SNAP_MAX) save_registers(snap_count++, m->d1);
+    if (m->kind != PARSE_CHANNEL || (m->status & 0xF0) != 0xB0) return;
+    if (m->d0 == SNAP_CC) {
+        put_record((unsigned char)((MARK_KIND << 4) | MARK_SNAPSHOT), (unsigned char)(m->status & 0x0F), m->d1, 0);
+        if (snap_count < SNAP_MAX) save_registers(snap_count++, m->d1);
+    } else if (m->d0 == EDIT_CC) {
+        scripted_edit(m->status & 0x0F, m->d1);
+    }
 }
 
 int check_open(void)
@@ -186,7 +218,7 @@ static unsigned four_op_mask(void)
     unsigned p;
 
     for (p = 0; p < PARTS; p++) {
-        if (sounds[p].ops == 4) mask |= 1u << p;
+        if (engine_sound((int)p)->ops == 4) mask |= 1u << p;
     }
     return mask;
 }

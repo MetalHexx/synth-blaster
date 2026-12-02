@@ -1,5 +1,5 @@
 import { FOUR_OP_PARTS, VOICES } from './enginemodel.mjs';
-import { SNAP_CC } from './engineregs.mjs';
+import { EDIT_CC, SNAP_CC } from './engineregs.mjs';
 import { parseMidi } from './midiparse.mjs';
 import { testSet } from './midiset.mjs';
 
@@ -199,6 +199,41 @@ function registersPart(b) {
   b.send(...clearAll());
 }
 
+/** Scripted edits 0-7 and 10 with the channel each runs on: [edit, channel]. Each sets a value its channel's sound does not hold yet. */
+const FIRST_EDITS = [[0, 0], [1, 1], [2, 2], [3, 3], [4, 4], [5, 5], [6, 8], [7, 11], [10, 3]];
+/** The channel the shape-switch edits (8 and 9) work on: a held two-op sound with a slow fade, so a note fading in the old shape outlasts the part's few messages. */
+const SWITCHED = SLOW;
+/** The channels the `edits` part edits: each ends on its built-in sound again (edit 11). */
+const EDITED = [...new Set([...FIRST_EDITS.map(([, ch]) => ch), SWITCHED])];
+
+/**
+ * Scripted edits (CC 103), with a snapshot after each. Notes sound first: held ones on several channels, both four-op
+ * channels among them, and on channel 0 also a sustained one and a fading one. Each of edits 0-7 and 10 then changes a
+ * value its channel's sound does not already hold. Edit 8 switches a held two-op channel to four operators (its notes
+ * release), a new note takes a pair, and a note-on for a key fading in the old shape starts another new note; edit 9
+ * switches it back. Edit 11 puts every edited channel back on its built-in sound.
+ */
+function editsPart(b) {
+  b.part('edits');
+  b.send(noteOn(0, 67), noteOff(0, 67));
+  b.send(control(0, 64, 64), noteOn(0, 64), noteOff(0, 64), noteOn(0, 60));
+  for (const ch of [1, 2, 3, 4, 5, 8, 11]) b.send(noteOn(ch, 48 + ch));
+  b.send(noteOn(SWITCHED, 60), noteOn(SWITCHED, 64));
+
+  for (const [edit, ch] of FIRST_EDITS) {
+    b.send(control(ch, EDIT_CC, edit));
+    b.snapshot();
+  }
+
+  b.send(control(SWITCHED, EDIT_CC, 8), noteOn(SWITCHED, 67), noteOn(SWITCHED, 60));
+  b.snapshot();
+  b.send(control(SWITCHED, EDIT_CC, 9), noteOn(SWITCHED, 72));
+  b.snapshot();
+
+  for (const ch of EDITED) b.send(control(ch, EDIT_CC, 11));
+  b.send(...clearAll());
+}
+
 function sysexPart(b) {
   b.part('sysex');
   b.send(noteOn(0, 60), noteOn(1, 64), sysexShort(), noteOff(0, 60), noteOff(1, 64));
@@ -271,7 +306,7 @@ const LAYOUTS = ['cable', 'feed', 'feed-only'];
  *   running status, real-time bytes inside messages, one 4,096-byte SysEx, and an end that leaves
  *   nothing held.
  * - `parts`, `messages`, `bytes`: the cable set, back to back, in the order `channels`, `steal`,
- *   `sustain`, `controllers`, `registers`, `sysex` and, in the default layout, `sensing`. Each message is one
+ *   `sustain`, `controllers`, `registers`, `edits`, `sysex` and, in the default layout, `sensing`. Each message is one
  *   full-status message of at most 3 bytes or a SysEx; a clock runs through all of it.
  * - `allChannelsAt`: the index, into `parseMidi(feed ++ bytes).messages`, of the message just after
  *   the 16th note-on of `channels`. Sixteen notes are held, one per part, before that message.
@@ -299,6 +334,7 @@ export function engineSet({ sensing = 'cable' } = {}) {
   sustainPart(b);
   controllersPart(b);
   registersPart(b);
+  editsPart(b);
   sysexPart(b);
   if (sensing === 'cable') sensingPart(b);
 

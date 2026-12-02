@@ -1,17 +1,21 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { CUT_CAUSE, FOUR_OP_PARTS, KIND, OFF_CAUSE, REASON, createModel, firstCandidate } from '../lib/enginemodel.mjs';
-import { SNAP_CC } from '../lib/engineregs.mjs';
+import { CUT_CAUSE, FOUR_OP_PARTS, KIND, MARK_CAUSE, OFF_CAUSE, PAIRS, REASON, createModel, firstCandidate } from '../lib/enginemodel.mjs';
+import { EDIT_CC, KEY_ON, SNAP_CC, chReg, opReg } from '../lib/engineregs.mjs';
 import { engineSet } from '../lib/engineset.mjs';
 import { verifyEngine } from '../lib/engineverify.mjs';
 import { parseMidi } from '../lib/midiparse.mjs';
 import { CABLE_BYTES_PER_SECOND, testSet } from '../lib/midiset.mjs';
+import { SOUNDS, applyEdit, cloneSound } from '../lib/sounds.mjs';
 import { simulate } from './enginesim.mjs';
 
 const isRealtime = (m) => m[0] >= 0xf8;
 const positions = (buf, byte) => [...buf].flatMap((b, i) => (b === byte ? [i] : []));
 const gaps = (list) => list.slice(1).map((p, i) => p - list[i] - 1);
-const markersOf = (messages) => messages.filter((m) => m.kind === 'channel' && (m.status & 0xf0) === 0xb0 && m.d0 === SNAP_CC);
+const controlsOf = (messages, number) => messages.filter((m) => m.kind === 'channel' && (m.status & 0xf0) === 0xb0 && m.d0 === number);
+const markersOf = (messages) => controlsOf(messages, SNAP_CC);
+const editsIn = (set) => controlsOf(parseMidi(Buffer.concat(set.parts.find((p) => p.name === 'edits').messages)).messages, EDIT_CC);
+const upTo = (n) => Array.from({ length: n }, (_, i) => i + 1);
 const clearBlock = Array.from({ length: 16 }, (_, ch) => [[0xb0 | ch, 0x40, 0x00], [0xb0 | ch, 0x7b, 0x00]]).flat();
 
 for (const sensing of ['cable', 'feed']) {
@@ -25,7 +29,7 @@ for (const sensing of ['cable', 'feed']) {
     });
 
     test('has its parts in the pinned order, and messages and bytes follow from them', () => {
-      const wanted = ['channels', 'steal', 'sustain', 'controllers', 'registers', 'sysex'];
+      const wanted = ['channels', 'steal', 'sustain', 'controllers', 'registers', 'edits', 'sysex'];
       assert.deepEqual(names, sensing === 'cable' ? [...wanted, 'sensing'] : wanted);
       assert.deepEqual(set.messages, set.parts.flatMap((p) => p.messages));
       assert.deepEqual(set.bytes, Buffer.concat(set.messages));
@@ -84,12 +88,12 @@ for (const sensing of ['cable', 'feed']) {
       assert.equal(new Set(held.map((v) => `${v.part}:${v.note}`)).size, 16);
     });
 
-    test('carries its snapshot markers: tags count up from 1, one ending steal, one ending controllers, three in registers', () => {
+    test('carries its snapshot markers: tags count up from 1, one ending steal, one ending controllers, three in registers, eleven in edits', () => {
       const markers = markersOf(parseMidi(Buffer.concat([set.feed, set.bytes])).messages);
-      assert.deepEqual(markers.map((m) => m.d1), [1, 2, 3, 4, 5]);
+      assert.deepEqual(markers.map((m) => m.d1), upTo(16));
       assert.equal(set.snapshots, markers.length);
       const inPart = (name) => markersOf(parseMidi(Buffer.concat(set.parts.find((p) => p.name === name).messages)).messages).map((m) => m.d1);
-      assert.deepEqual([inPart('steal'), inPart('controllers'), inPart('registers')], [[1], [2], [3, 4, 5]]);
+      assert.deepEqual([inPart('steal'), inPart('controllers'), inPart('registers'), inPart('edits')], [[1], [2], [3, 4, 5], [6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]]);
       const controllers = set.parts.find((p) => p.name === 'controllers').messages.filter((m) => !isRealtime(m));
       assert.equal(controllers.at(-33)[1], SNAP_CC, 'the marker comes just before the clearing block');
       assert.deepEqual(markersOf(parseMidi(set.feed).messages), [], 'the feed has none');
@@ -108,6 +112,74 @@ for (const sensing of ['cable', 'feed']) {
       assert.deepEqual([...new Set(model.parts().map((p) => p.pan))].sort(), ['C', 'L', 'R']);
       const velocities = held.map((v) => v.vel);
       assert.ok(Math.min(...velocities) >= 20 && Math.max(...velocities) === 127);
+    });
+
+    test('the edits part sends each scripted edit, 0 to 11, and a snapshot follows each of edits 0-7 and 10 and closes each of the two switches', () => {
+      const order = set.parts.find((p) => p.name === 'edits').messages.map((m) => parseMidi(m).messages[0]).flatMap((m) => {
+        if (controlsOf([m], EDIT_CC).length) return ['E' + m.d1];
+        return markersOf([m]).length ? ['S'] : [];
+      });
+      const first = [0, 1, 2, 3, 4, 5, 6, 7, 10].flatMap((k) => ['E' + k, 'S']);
+      assert.deepEqual(order, [...first, 'E8', 'S', 'E9', 'S', ...Array(9).fill('E11')]);
+    });
+
+    test("every scripted edit but the last changes its channel's current sound, and every edited channel ends on its built-in", () => {
+      const working = SOUNDS.map(cloneSound);
+      const edited = new Set();
+      for (const m of editsIn(set)) {
+        const ch = m.status & 0x0f;
+        const next = applyEdit(working[ch], m.d1, SOUNDS[ch]);
+        assert.ok(next, `edit ${m.d1} is a scripted edit`);
+        if (m.d1 !== 11) assert.notDeepEqual(next, working[ch], `edit ${m.d1} on channel ${ch} changes its sound`);
+        working[ch] = next;
+        edited.add(ch);
+      }
+      assert.ok(edited.size >= 8);
+      working.forEach((sound, ch) => assert.deepEqual(sound, SOUNDS[ch], `channel ${ch}`));
+    });
+
+    test('before its first edit the edits part holds notes on several channels, a four-op one among them, and on channel 0 a held, a sustained and a fading note', () => {
+      const { messages } = parseMidi(Buffer.concat([set.feed, set.bytes]));
+      const first = messages.findIndex((m) => controlsOf([m], EDIT_CC).length);
+      const model = createModel();
+      messages.slice(0, first).forEach((m) => model.message(m, firstCandidate));
+      const held = model.voices().filter((v) => v.state === 'held');
+      assert.ok(new Set(held.map((v) => v.part)).size >= 8);
+      assert.ok(held.some((v) => v.four));
+      assert.deepEqual(model.voices().filter((v) => v.part === 0).map((v) => v.state).sort(), ['held', 'held', 'released']);
+      assert.equal(model.parts()[0].sus, 1, 'the pedal is down: one of the held notes is sustained');
+    });
+
+    test('edit 0 reaches every voice of its channel, held, sustained and fading, and leaves the held key on', () => {
+      const index = sim.report.snapshots.findIndex((s) => s.tag === 6);
+      const { regs } = sim.report.snapshots[index];
+      const voices = sim.atSnapshots[index].flatMap((v, i) => (v.state !== 'free' && v.part === 0 ? [[i, v]] : []));
+      assert.deepEqual(voices.map(([, v]) => v.state).sort(), ['held', 'held', 'released']);
+      for (const [i, v] of voices) {
+        assert.equal(regs[opReg(0x40, i, 0)], 0x80 | (63 - 20), `operator 1's 40h on voice ${i}`);
+        assert.equal(regs[chReg(0xb0, i)] & KEY_ON, v.state === 'held' ? KEY_ON : 0, `key bit on voice ${i}`);
+      }
+    });
+
+    test('edit 8 releases its held notes with OFF edit and cuts nothing, the next note takes a pair, and a key fading in the old shape starts a new note; edit 9 does the reverse', () => {
+      const markAt = (k) => sim.events.findIndex((e) => e.kind === KIND.MARK && e.cause === MARK_CAUSE.EDIT && e.part === 6 && e.note === k);
+      const after = (k, n) => sim.events.slice(markAt(k) + 1, markAt(k) + 1 + n);
+      const snapshotOf = (tag) => sim.report.snapshots.findIndex((s) => s.tag === tag);
+
+      const released = after(8, 2);
+      assert.deepEqual(released.map((e) => [e.kind, e.cause, e.part, e.four]), Array(2).fill([KIND.OFF, OFF_CAUSE.EDIT, 6, false]));
+      assert.deepEqual(released.map((e) => e.note).sort(), [60, 64]);
+      const ons = sim.events.slice(markAt(8)).filter((e) => e.kind === KIND.ON && e.part === 6).slice(0, 2);
+      assert.deepEqual(ons.map((e) => [e.note, e.four]), [[67, true], [60, true]]);
+      assert.notEqual(ons[1].cause, REASON.REUSE, 'key 60 still fades in the old shape: a new note');
+      const four = snapshotOf(15);
+      for (const e of ons) assert.ok(sim.report.snapshots[four].regs[0x104] & (1 << PAIRS.findIndex(([a]) => a === e.voice)), `104h has the pair of voice ${e.voice}`);
+
+      const back = after(9, 2);
+      assert.deepEqual(back.map((e) => [e.kind, e.cause, e.part, e.four]), Array(2).fill([KIND.OFF, OFF_CAUSE.EDIT, 6, true]));
+      const next = sim.events.slice(markAt(9)).find((e) => e.kind === KIND.ON && e.part === 6);
+      assert.deepEqual([next.note, next.four], [72, false]);
+      assert.equal(sim.atSnapshots[snapshotOf(16)].filter((v) => v.part === 6 && v.state === 'held').length, 1);
     });
 
     test('carries one short SysEx mid-stream', () => {
@@ -240,7 +312,7 @@ describe("engineSet, sensing: 'feed-only'", () => {
 
   test('holds the same markers, in the feed', () => {
     assert.equal(only.snapshots, cable.snapshots);
-    assert.deepEqual(markersOf(parseMidi(only.feed).messages).map((m) => m.d1), [1, 2, 3, 4, 5]);
+    assert.deepEqual(markersOf(parseMidi(only.feed).messages).map((m) => m.d1), upTo(16));
   });
 
   test('has nothing for the cable', () => {
