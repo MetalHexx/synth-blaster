@@ -45,7 +45,7 @@ CI has no lab. Run these on the release branch's build too, one machine at a tim
 These gate the merge. A failed check means a fix on the branch, then section 2 again, never a merge.
 
 - [ ] Run `SYNBLAST.EXE` from `build/release/synth-blaster-<v>.zip` on a DOS machine, the real rig or any
-  emulator: it shows the status screen with the version.
+  emulator: it shows the overview with the version.
 - [ ] Run it from `build/release/synth-blaster-<v>-floppy.img` as `A:\SYNBLAST`, through the Gotek or
   mounted in an emulator, with the same result. Left in A: at startup, the floppy hands the boot to
   the hard disk.
@@ -67,7 +67,7 @@ These gate the merge. A failed check means a fix on the branch, then section 2 a
 3. The workflow rebuilds the downloads on GitHub's Linux runner rather than copying the candidate.
    When the published `SHA256SUMS.txt` matches the local `build/release/SHA256SUMS.txt`, they are the
    bytes you tested. Either way, download the zip or the floppy and run `SYNBLAST`: it shows the
-   status screen with the new version. A failure is fixed in a patch release.
+   overview with the new version. A failure is fixed in a patch release.
 4. Publishing also republishes the product page: the `pages` workflow runs after `release` completes
    on `main` and stamps the new version into it. Open the live site,
    `https://metalhexx.github.io/synth-blaster/`, and confirm it shows the new version and its

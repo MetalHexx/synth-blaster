@@ -4,7 +4,8 @@
 // to be killed, or for `-time-limit`.
 //
 // `oplmode=opl2`, or a BLASTER with no P field, is a refusal. Anything else plays FEED.BIN through
-// the reference model and reports once it hears `S`. A SYNBLAST run with no options quits when an AUTOTYPE
+// the reference model and reports once it hears `S`; the keys an AUTOTYPE line typed first set volume and
+// position as the overview does (`handCable`). A SYNBLAST run with no options quits when an AUTOTYPE
 // line before it typed `esc`.
 //   FAKEDOSBOX_OUT      a file each launch appends one JSON line to: { pid, argv, cwd, sdl, conf }
 //   FAKEDOSBOX_SCRIPT   `<script>` or `<script>@<case>` (the case's folder name); other cases get
@@ -15,13 +16,14 @@
 //                       card it must refuse), otherreason (refuses for the OPL2 whatever is wrong),
 //                       mute (never connects), hang (connects, never says READY), crash (the emulator
 //                       exits before the report), noreturn (DOS never gets back to the batch file), nohook
-//                       (the typed keys never reach SYNBLAST, which does not quit), baddump (one cell of every
+//                       (the typed keys never reach SYNBLAST, which does not quit), nohand (they reach it but
+//                       set no volume or position), baddump (one cell of every
 //                       screen dump has another colour), unknownscreen (SYNBLAST does not draw overview-help),
 //                       nodump (/DUMP writes nothing).
 import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
-import { MPU_REFUSAL, OPL2_REFUSAL, engineReport, screenDump } from './fakeguest.mjs';
+import { MPU_REFUSAL, OPL2_REFUSAL, engineReport, handCable, screenDump } from './fakeguest.mjs';
 
 const argv = process.argv.slice(2);
 const conf = fs.readFileSync(argv[argv.indexOf('-conf') + 1], 'utf8');
@@ -54,7 +56,8 @@ function refusal() {
 function check() {
   return new Promise((resolve) => {
     if (script === 'mute') return;
-    const feed = fs.readFileSync(path.join(dir, 'FEED.BIN'));
+    const feedFile = path.join(dir, 'FEED.BIN');
+    const feed = fs.existsSync(feedFile) ? fs.readFileSync(feedFile) : Buffer.alloc(0);
     const mpuPort = blaster.find((t) => /^P\d+/i.test(t))?.slice(1) ?? '330';
     const socket = net.connect({ host: '127.0.0.1', port: Number(port) });
     socket.on('error', () => process.exit(1));
@@ -75,7 +78,8 @@ function check() {
       socket.on('data', (chunk) => {
         if (!chunk.includes('S')) return;
         clearInterval(counting);
-        const report = engineReport({ feed, cable: Buffer.alloc(0), script, port: mpuPort, version });
+        const cable = script === 'nohand' ? Buffer.alloc(0) : handCable(typed);
+        const report = engineReport({ feed, cable, script, port: mpuPort, version });
         for (const text of report.slice(0, -1)) line(text);
         line(report.at(-1), () => resolve({ printed: '', code: script === 'errorexit' ? 1 : 0 }));
       });

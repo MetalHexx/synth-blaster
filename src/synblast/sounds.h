@@ -14,7 +14,7 @@ typedef struct { unsigned char conn, fb; Op op[4]; } Voice;
 #define SOUNDS 16
 
 typedef struct {
-    char name[17];            /* at most 16 characters: the status screen's SOUND column */
+    char name[17];            /* at most 16 characters: the overview's SOUND column */
     unsigned char ops;        /* 2 or 4 */
     signed char octave;       /* whole octaves added to every note, -4 to +3 */
     Voice v;

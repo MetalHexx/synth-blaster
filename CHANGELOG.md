@@ -4,6 +4,17 @@ Changes to SynthBlaster that players notice, in [Keep a Changelog](https://keepa
 
 ## [Unreleased]
 
+### Added
+
+- **An overview of all 16 channels** replaces the status screen: each channel's sound, voices, volume and position,
+  and the chip's voices in use out of 18
+  ([getting started](https://github.com/MetalHexx/synth-blaster/blob/main/docs/guide/getting-started.md#the-overview)).
+- **Volume and position by hand:** pick a channel and change them with the keys or the mouse, as MIDI does; the last
+  change wins. F1 shows every key
+  ([getting started](https://github.com/MetalHexx/synth-blaster/blob/main/docs/guide/getting-started.md#the-overview)).
+- **`SYNBLAST /MONO`** shows the screen as a monochrome display does, whatever your display
+  ([getting started](https://github.com/MetalHexx/synth-blaster/blob/main/docs/guide/getting-started.md#the-overview)).
+
 ## [0.1.0] - 2026-12-01
 
 ### Added
@@ -15,7 +26,7 @@ Changes to SynthBlaster that players notice, in [Keep a Changelog](https://keepa
 - **16 built-in sounds**, one per channel, including two four-operator sounds
   ([getting started](https://github.com/MetalHexx/synth-blaster/blob/main/docs/guide/getting-started.md#the-sounds)).
 - **A status screen** while it plays, and a plain message when the hardware is wrong. Esc quits and silences the
-  card ([getting started](https://github.com/MetalHexx/synth-blaster/blob/main/docs/guide/getting-started.md#the-status-screen)).
+  card ([getting started](https://github.com/MetalHexx/synth-blaster/blob/main/docs/guide/getting-started.md#the-overview)).
 
 ### Known issues
 

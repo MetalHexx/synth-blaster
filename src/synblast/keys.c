@@ -58,20 +58,11 @@ static const HelpRow HELP_OVERVIEW[] = {
     {1, HR_INFO, "", "click L, C or R", 0}
 };
 
-static const HelpRow HELP_HELP[] = {
-    {0, HR_KEYS, "F1", "close", IDS_HELP},
-    {0, HR_KEYS, "Esc", "close", IDS_ESC}
-};
-
 const HelpRow *key_help(int ctx, int *count)
 {
     if (ctx == K_OVERVIEW) {
         *count = sizeof HELP_OVERVIEW / sizeof HELP_OVERVIEW[0];
         return HELP_OVERVIEW;
-    }
-    if (ctx == K_HELP) {
-        *count = sizeof HELP_HELP / sizeof HELP_HELP[0];
-        return HELP_HELP;
     }
     *count = 0;
     return NULL;

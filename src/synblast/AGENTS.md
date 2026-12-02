@@ -11,7 +11,7 @@
 | `roles.c` `roles.h` | The one colour table: a role per use, each with a colour and a mono look |
 | `kbd.c` `kbd.h` | The INT 9 hook: a 32-slot ring of make and break events and the key-down table |
 | `meter.c` `meter.h` | The wait meter: timer channel 0 in mode 2, and the longest gap between two MIDI services |
-| `keys.c` `keys.h` | The one key-binding table: bindings by context (`K_OVERVIEW`, `K_HELP`), each context's help rows, `key_lookup`, `key_mods` |
+| `keys.c` `keys.h` | The one key-binding table: bindings by context (`K_OVERVIEW`, `K_HELP`), the overview's help rows, `key_lookup`, `key_mods` |
 | `mouse.c` `mouse.h` | The INT 33h mouse, used only when a driver answers: cells, the left button, the pointer's show and hide |
 | `ui.c` `ui.h` | The loop's interface pass: keys, the mouse, volume and position by hand, the help, a frame when something changed, `ui_yield` |
 | `screens.h` `scr_*.c` | One screen each: its state struct and its drawing (`scr_ovw.c`, the overview, with its selection, focus and hit-testing; `scr_help.c`, the help overlay; `sample.c`, the fixed sample state `/DUMP=` draws through them: a new screen is added there and to `SCREENS` in `tools/lib/screens.mjs`) |
@@ -22,6 +22,9 @@
   and calls every module's done function, so one place restores the machine.
 - **Draw from a state struct, never the engine.** A frame fills `ovw_state_t`, composes the rows that differ from the last one shown,
   and flushes. A screen gains a field in its struct, not a read of the engine, and never draws in the last column.
+- **The overview's layout is deliberate:** the header row holds the version, chip, MPU-401 port, Dropped and Errors; the voices total
+  (a bar of 18 and `n/18`) sits on its own row under the channel table, aligned with the per-channel voice blocks. The chip is the
+  literal `OPL3` because startup refuses any other; a `chip` field joins `ovw_state_t` when an OPL2 can run.
 - **Drawing never holds MIDI for more than one small piece.** Every compose calls `ui_yield()` at least once per row, and
   `video_flush` calls it between rows. A loop over a whole region without it breaks the wait budget, however small each flush.
 - **A frame runs when something it shows changed:** MIDI changes at most once per BIOS tick; keys and the mouse at once, after
@@ -37,8 +40,9 @@
 - **Interrupt files** (`kbd.c`, like `common/isr.c`): `#pragma off (check_stack)`, only globals, no library call, ports through
   `#pragma intrinsic`. `on_key` calls the old INT 9 handler by far call (the BIOS does the EOI, the shift flags and INT 1Bh), then
   empties the BIOS buffer: no key reaches DOS.
-- **Keys come from the one table in `keys.c`.** A key is a binding in a context, and every non-piano binding has a help row in
-  its context's table, which the overlay draws, so a new key is a table row and a help row. Modifiers match exactly.
+- **Keys come from the one table in `keys.c`.** A key is a binding in a context, and every `K_OVERVIEW` binding has a help row in
+  its table, which the overlay draws, so a new key is a table row and a help row. The two `K_HELP` bindings (F1 and Esc close the
+  window) have no rows: the window's frame says so. Modifiers match exactly.
 - **Hand changes go through `engine_message`,** as MIDI's controllers 7 and 10 do (`ui.c`), never into the engine's state
   directly: the last change, hand or MIDI, wins, and the view reads it back from `engine_part_state`.
 - **The mouse is polled once per pass** (cells, the left button's rising edge, a drag along the bar it began on) and only
@@ -58,11 +62,12 @@
 
 ```sh
 synblast build run
-synblast test run --suite dos   # keys-hook: Esc typed through DOSBox-X reaches the INT 9 hook
+synblast test run --suite dos   # keys-hook: F1 and Esc typed through DOSBox-X reach the INT 9 hook; hand-set: Right, Tab and Down set volume and position
 synblast engine check           # SCREEN rows, the screen read-back and wait, on every machine
 ```
 
-By hand after a change here: Esc, then the font, cursor, blink and clock are back; Ctrl+C and Ctrl+Break leave at once.
+By hand after a change here: Esc, then the font, cursor, blink and clock are back; Ctrl+C and Ctrl+Break leave at once; with a mouse
+driver, a click on a row, a volume bar and L, C or R sets that channel, and a drag along the bar follows the pointer.
 
 ## Related
 

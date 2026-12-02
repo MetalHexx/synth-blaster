@@ -3,6 +3,7 @@ import path from 'node:path';
 import { CliError } from './cli.mjs';
 import { DOSBOX_LOG, dosboxConf, startDosbox } from './dosbox.mjs';
 import { EXIT_MARKER, REFUSALS, SYNBLAST_OUT, outProblems, summarize } from './enginecheck.mjs';
+import { createModel } from './enginemodel.mjs';
 import { engineSet } from './engineset.mjs';
 import { decodeEvents, describeEvent, verifyEngine } from './engineverify.mjs';
 import { decodeReport, openLink } from './guestlink.mjs';
@@ -11,8 +12,9 @@ import { SCREENS, compareScreens, describeDifferences, dumpToCells, formatScr, p
 import { readVersion } from './version.mjs';
 
 // `test run --suite dos`: the built SYNBLAST.EXE in headless DOSBox-X. Nothing sends it MIDI and
-// nothing plays its sound: it covers the start, the card checks, the engine fed from a file, the keyboard hook, and
-// every reference screen drawn from its sample data and compared with the `.scr` file checked in.
+// nothing plays its sound: it covers the start, the card checks, the engine fed from a file, the keyboard hook, volume
+// and position set by typed keys, and every reference screen drawn from its sample data and compared with the `.scr`
+// file checked in.
 
 const PROGRAM = 'SYNBLAST.EXE';
 const FEED_FILE = 'FEED.BIN';
@@ -41,15 +43,24 @@ const POLL_MS = 50;
 const SHOWN_LINES = 20;
 
 /**
+ * The keys of the hand-set case, typed at the overview: channel 1's volume up two, its position to the right, then channel
+ * 2's volume down one. Left and Right act on the focused field and Tab changes it, so what each key does depends on the
+ * ones before it.
+ */
+const HAND_KEYS = ['right', 'right', 'tab', 'right', 'down', 'tab', 'left'];
+
+/**
  * The cases, in the order they run. `expect` is what SYNBLAST must do on that card; without it, it is only asked for its
  * help, unless `typed`: the key names (AUTOTYPE's) typed through the emulated keyboard at a SYNBLAST run with no
- * options, which must take them and quit, giving DOS back; or `screens`: one run that dumps every screen of `SCREENS` in
+ * options, which must take them and quit, giving DOS back; or `hand`: keys typed at a `/CHECK` run with no feed, whose
+ * CHAN lines must show the volume and position they set; or `screens`: one run that dumps every screen of `SCREENS` in
  * each of its views, for the host to compare with the references.
  */
 export const DOS_CASES = [
   { name: 'help' },
   { name: 'engine', expect: 'play' },
   { name: 'keys-hook', typed: ['f1', 'esc', 'esc'] },
+  { name: 'hand-set', expect: 'play', hand: HAND_KEYS },
   { name: 'refuse-opl2', expect: 'refuse-opl2', oplmode: 'opl2' },
   { name: 'refuse-mpu', expect: 'refuse-mpu', blaster: NO_MPU_BLASTER },
   { name: 'screens', screens: true },
@@ -78,7 +89,7 @@ function screenDumps() {
   }));
 }
 
-function commandsFor({ expect, typed, screens }) {
+function commandsFor({ expect, typed, hand, screens }) {
   if (screens) {
     return [
       ...screenDumps().map((d) => `${PROGRAM} /DUMP=${d.screen.name}${d.view === 'mono' ? ' /MONO' : ''} /OUT=${d.dump} >> ${SYNBLAST_OUT}`),
@@ -86,10 +97,12 @@ function commandsFor({ expect, typed, screens }) {
     ];
   }
   let run = `${PROGRAM} /?`;
-  if (expect) run = `${PROGRAM} /CHECK /FEED=C:\\${FEED_FILE}`;
+  if (hand) run = `${PROGRAM} /CHECK`;
+  else if (expect) run = `${PROGRAM} /CHECK /FEED=C:\\${FEED_FILE}`;
   else if (typed) run = PROGRAM;
+  const keys = hand ?? typed;
   return [
-    ...(typed ? [`AUTOTYPE -w ${TYPE_WAIT_S} -p ${TYPE_PAUSE_S} ${typed.join(' ')}`] : []),
+    ...(keys ? [`AUTOTYPE -w ${TYPE_WAIT_S} -p ${TYPE_PAUSE_S} ${keys.join(' ')}`] : []),
     `${run} > ${SYNBLAST_OUT}`,
     `IF ERRORLEVEL 1 ECHO ${EXIT_MARKER}>> ${SYNBLAST_OUT}`,
     `ECHO DONE> ${DONE_FILE}`,
@@ -101,7 +114,7 @@ function commandsFor({ expect, typed, screens }) {
  * that kind, and `what` names it in a timeout. Returns the refusal's reason, or null for a run that
  * played.
  */
-async function converse(link, wait, { expect }, version) {
+async function converse(link, wait, { expect, hand }, version) {
   const first = await Promise.race(['READY', 'REFUSE'].map((kind) => wait(kind, 'READY or REFUSE')));
   if (expect !== 'play') {
     if (first.kind === 'READY') throw new CliError('SYNBLAST started on a card it must refuse');
@@ -116,7 +129,9 @@ async function converse(link, wait, { expect }, version) {
     .filter(([name, value]) => first.fields[name] !== value)
     .map(([name, value]) => `READY ${name}=${first.fields[name]}, wanted ${value}`);
   if (wrong.length) throw new CliError(wrong.join('; '));
-  for (let i = 0; i < QUIET_COUNTS; i++) await wait('COUNT');
+  // A COUNT comes about every second: a typed run waits until its keys are all in, and two more.
+  const counts = hand ? Math.max(QUIET_COUNTS, Math.ceil(TYPE_WAIT_S + TYPE_PAUSE_S * hand.length) + 2) : QUIET_COUNTS;
+  for (let i = 0; i < counts; i++) await wait('COUNT');
   await link.stop();
   await wait('END');
   return null;
@@ -181,10 +196,34 @@ function judgeScreens({ dir, refs, writeScreens }) {
   return { problems, detail: writeScreens ? `wrote ${wrote} references` : `${dumps.length} screens match their references` };
 }
 
+/**
+ * The hand-set case's verdict: the CHAN lines of the report must hold the engine's start with the volume and position the
+ * typed `keys` set (see `HAND_KEYS`), which is what the same changes as MIDI controllers 7 and 10 would give.
+ */
+function judgeHand(keys, report) {
+  const want = createModel().parts().map(({ vol, pan }) => ({ vol, pan }));
+  want[0] = { vol: want[0].vol + 2, pan: 'R' };
+  want[1].vol -= 1;
+  const problems = [];
+  if (report.channels.length !== want.length) problems.push(`the report has ${report.channels.length} CHAN lines, wanted ${want.length}`);
+  want.forEach((expected, i) => {
+    const got = report.channels[i];
+    if (!got) return;
+    if (got.vol !== expected.vol) problems.push(`channel ${i + 1}: volume ${got.vol}, wanted ${expected.vol}`);
+    if (got.pan !== expected.pan) problems.push(`channel ${i + 1}: position ${got.pan}, wanted ${expected.pan}`);
+  });
+  const detail = `${keys.join(' ')} typed set channel 1 to volume ${want[0].vol} and position ${want[0].pan}, channel 2 to volume ${want[1].vol}`;
+  return { problems, detail };
+}
+
 /** What a finished run got wrong, and the line that says what it showed. */
 function judge(spec, { dir, link, set, version, reason, refs, writeScreens }) {
   if (spec.screens) return judgeScreens({ dir, refs, writeScreens });
   const out = readText(path.join(dir, SYNBLAST_OUT));
+  if (spec.hand) {
+    const { problems, detail } = judgeHand(spec.hand, decodeReport(link.transcript()));
+    return { problems: [...problems, ...outProblems(out, { expect: 'play' })], detail };
+  }
   if (spec.typed) {
     return { problems: outProblems(out, { expect: 'play' }), detail: `${spec.typed.join(' ')} typed on the keyboard quit it` };
   }
@@ -234,7 +273,7 @@ async function runCase(ctx, dosbox, spec, { dir, set, version, timeoutMs, writeS
     fs.mkdirSync(dir, { recursive: true });
     fs.copyFileSync(path.join(ctx.repo.build, PROGRAM), path.join(dir, PROGRAM));
     if (spec.expect) {
-      fs.writeFileSync(path.join(dir, FEED_FILE), set.feed);
+      if (!spec.hand) fs.writeFileSync(path.join(dir, FEED_FILE), set.feed);
       link = await openLink({ host: '127.0.0.1', port: 0 }, { log: note });
       link.connected.then(() => {
         connected = true;

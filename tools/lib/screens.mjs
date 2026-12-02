@@ -8,6 +8,17 @@
 export const COLS = 80;
 export const ROWS = 25;
 
+/**
+ * The displays a machine's video card can give SYNBLAST, the one list (a profile's `display` is one of its keys), and what
+ * each must report in VIDEO: the soft-font block lines (VGA's 16-line font, EGA's 14, none on a mono card), and whether
+ * the card is a mono one.
+ */
+export const DISPLAYS = {
+  vga: { card: 0, blocks: 16 },
+  ega: { card: 0, blocks: 14 },
+  mono: { card: 1, mono: 1, blocks: 0 },
+};
+
 const OVERVIEW_SAMPLE =
   'the overview with sample data: version X.Y.Z, MPU-401 at 330h, Dropped 0, Errors 0; 16 channels, some sounding with ' +
   'lit activity and voices, two four-op, volumes from 0 to 127 with partial tip cells, all three positions; channel 3 ' +

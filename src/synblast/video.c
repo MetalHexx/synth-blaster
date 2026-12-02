@@ -427,29 +427,6 @@ static unsigned short __far *clip_run(int x, int y, int *skip, int *len)
     return back + y * VIDEO_COLS + x;
 }
 
-void video_put(int x, int y, unsigned char ch, unsigned char attr)
-{
-    if ((unsigned)x >= VIDEO_COLS || (unsigned)y >= VIDEO_ROWS) return;
-    back[y * VIDEO_COLS + x] = ((unsigned short)attr << 8) | ch;
-}
-
-void video_fill(int x, int y, int w, int h, unsigned char ch, unsigned char attr)
-{
-    write_rect(x, y, w, h, ch, attr & 15, attr >> 4);
-}
-
-void video_text(int x, int y, const char *s, unsigned char attr)
-{
-    int len = (int)strlen(s);
-    int skip;
-    unsigned short __far *p = clip_run(x, y, &skip, &len);
-    unsigned short __far *end;
-
-    if (p == NULL) return;
-    s += skip;
-    for (end = p + len; p < end; p++, s++) *p = ((unsigned short)attr << 8) | (unsigned char)*s;
-}
-
 /* What a mono card shows of a colour cell. It has no colours, only normal, bright and inverted, so a coloured background
    inverts its text, and a shape made of colours (a space, block or shade) becomes the blocks that cover its parts that
    are not black. */
@@ -623,10 +600,4 @@ void scr_box(int x, int y, int w, int h, int style, int fg, int bg)
     write_rect(x + 1, y + h - 1, w - 2, 1, g[1], fg, bg);
     write_rect(x, y + 1, 1, h - 2, g[3], fg, bg);
     write_rect(x + w - 1, y + 1, 1, h - 2, g[3], fg, bg);
-}
-
-unsigned scr_cell(int x, int y)
-{
-    if ((unsigned)x >= VIDEO_COLS || (unsigned)y >= VIDEO_ROWS) return 0;
-    return back[y * VIDEO_COLS + x];
 }

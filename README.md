@@ -52,7 +52,7 @@ Download the zip or the floppy image from [Releases](https://github.com/MetalHex
 
 | Doc | What it covers |
 |---|---|
-| [Getting started](docs/guide/getting-started.md) | What you need, downloading it, running it, the status screen |
+| [Getting started](docs/guide/getting-started.md) | What you need, downloading it, running it, the overview |
 | [How it works](docs/architecture/how-it-works.md) | The path of a note, the 18 voices, stealing and controllers |
 
 **The lab and contributing**

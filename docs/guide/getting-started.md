@@ -51,20 +51,33 @@ A:\SYNBLAST
 
 The floppy is not a boot disk. If it is left in A: at startup, it hands the boot to the hard disk.
 
-## The status screen
+## The overview
 
-While it runs, the program shows a status screen:
+While it runs, the program shows the overview, the 16 channels on one screen:
 
-| Line | Shows |
+| Where | Shows |
 |---|---|
-| `SYNTH-BLASTER X.Y.Z  OPL3  MPU-401 at 330h` | The version, the chip, and the MPU-401's port from `BLASTER` |
-| `CH  SOUND  NOTES  VOICES` | The header of the channel table |
-| One row per channel, 1 to 16 | The channel's sound, its notes and its FM voices |
-| `Voices n/18  Dropped n  Errors n` | The FM voices in use out of 18, MIDI bytes lost to a full buffer, and malformed MIDI bytes |
-| `F1` | Shows every key over the overview: Up and Down pick a channel, Tab moves between Volume and Position, Left and Right change the value. The mouse works too when a driver is loaded. F1 or Esc closes it |
-| `Esc quits` | Press Esc to stop the program. Ctrl+C and Ctrl+Break also stop it |
+| Top row: `SYNTH-BLASTER X.Y.Z  OPL3  MPU-401 at 330h  Dropped n  Errors n` | The version, the chip, the MPU-401's port from `BLASTER`, MIDI bytes lost to a full buffer, and malformed MIDI bytes |
+| `CH  SOUND  VOICES  VOLUME  POSITION` | The header of the channel table |
+| One row per channel, 1 to 16 | The channel's sound (`4-OP` marks a four-operator sound), a light that is lit while it sounds, a block for each FM voice it holds and their number, its volume as a bar and a number from 0 to 127, and its position, `L`, `C` or `R` (left, centre or right), in brackets |
+| `Voices` | The FM voices in use out of 18, as a bar and `n/18` |
+| Bottom row | The keys: `F1 Help  Up Down Channel  Tab Field  Left Right Change  Esc Quit` |
 
-`SYNBLAST /?` prints its usage and exits.
+A `►` marker and a highlighted row show the selected channel. To set its volume or position by hand:
+
+| Key | Does |
+|---|---|
+| Up and Down | Pick a channel |
+| Tab | Move between Volume and Position |
+| Left and Right | Lower or raise the volume by one, or move the position toward `L` or `R` |
+| Mouse | When a mouse driver is loaded: click a row to pick it, click or drag along a volume bar, click `L`, `C` or `R` |
+| `F1` | Show every key over the overview. F1 or Esc closes it |
+| `Esc` | Stop the program. Ctrl+C and Ctrl+Break also stop it |
+
+Your keyboard's volume and pan messages set the same values: the last change, from your hand or from MIDI, wins.
+
+`SYNBLAST /MONO` draws the screen as a monochrome display does, whatever your display. `SYNBLAST /?` prints
+its usage and exits.
 
 ## When the hardware is wrong
 

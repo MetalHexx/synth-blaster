@@ -1,7 +1,7 @@
 import { CUT_CAUSE, KIND, MARK_CAUSE, ModelError, OFF_CAUSE, REASON, VOICES, createModel } from './enginemodel.mjs';
 import { EDIT_CC, FIRST_VOICES, KEY_ON, OP_BASES, QUIT_TAG, SNAP_CC, chReg, createRegisterModel, describeRegister, opReg } from './engineregs.mjs';
 import { parseMidi } from './midiparse.mjs';
-import { monoCardCells } from './screens.mjs';
+import { DISPLAYS, monoCardCells } from './screens.mjs';
 import { SOUNDS, applyEdit, cloneSound } from './sounds.mjs';
 
 /** Bytes in one event record. */
@@ -328,13 +328,6 @@ function checkScreen(screen, version, port, fail) {
   if (!rows.some((row) => row.includes('Voices'))) fail("screen: no row with 'Voices'");
   if (!rows.some((row) => row.includes('/CHECK'))) fail("screen: no row with '/CHECK'");
 }
-
-/** What a display must report in VIDEO: the soft-font block lines, and whether the card is a mono one. */
-const DISPLAYS = {
-  vga: { card: 0, blocks: 16 },
-  ega: { card: 0, blocks: 14 },
-  mono: { card: 1, mono: 1, blocks: 0 },
-};
 
 /** Where two cell buffers first differ, as text, or null when they are the same. */
 function firstCellDifference(got, want) {

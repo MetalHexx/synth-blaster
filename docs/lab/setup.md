@@ -32,7 +32,7 @@ synblast build run                # compiles build/SYNBLAST.EXE
 - On Windows, `tool fetch` unpacks with `%SystemRoot%\System32\tar.exe`, run by absolute path: Git
   Bash's GNU `tar` reads `C:\...` as `host:file`.
 - Run `SYNBLAST` in DOS, from a real PC, a floppy through a Gotek, or an emulator you mount
-  `build/` in. The program shows its status screen, with its version, and Esc quits.
+  `build/` in. The program shows its overview, with its version, and Esc quits.
 - Something odd? `synblast tool verify` re-hashes the fetched files, and `synblast build clean`
   deletes `build/`.
 
@@ -73,13 +73,15 @@ Windows only. It needs DOSBox-X once, then a build:
 ```sh
 synblast tool fetch dosbox-x             # about 45 MB, checked against its pinned SHA-256
 synblast build run
-synblast test run --suite dos            # about 15 seconds, no window and no sound
+synblast test run --suite dos            # about 30 seconds, no window and no sound
 ```
 
 | Case | `SYNBLAST.EXE` must |
 |---|---|
 | `help` | Show its version for `/?` |
 | `engine` | Play the engine test set from a file and report what the engine's reference model expects |
+| `keys-hook` | Quit when F1, Esc and Esc are typed on the emulated keyboard, which proves its keyboard hook |
+| `hand-set` | Report the volume and position that typed keys set on channels 1 and 2, as the same changes by MIDI would |
 | `refuse-opl2` | Refuse an OPL2 |
 | `refuse-mpu` | Refuse a `BLASTER` with no `P` field |
 | `screens` | Draw each reference screen from sample data, in colour and mono, as `tests/screens/` holds it (`--write-screens` rewrites those after a change you meant) |

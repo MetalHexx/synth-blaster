@@ -10,7 +10,7 @@ flowchart LR
   midi["Keyboard or DAW"] --> mpu["MPU-401 (interrupt)"] --> ring["Ring buffer"]
   ring --> parse["MIDI parser"] --> engine["Engine: 16 parts, 18 voices"]
   engine --> fm["FM output"] --> opl["OPL3"]
-  engine -.-> screen["Status screen"]
+  engine -.-> screen["Overview"]
 ```
 
 | Stage | What it does |
@@ -19,7 +19,7 @@ flowchart LR
 | Parser | Handles running status, steps over clock and other real-time bytes even in the middle of a message, and skips SysEx of any length. Stray or cut-off bytes are counted, never trusted |
 | Engine | Keeps 16 parts, one per MIDI channel, and shares the chip's voices between them |
 | FM output | The only code that touches the chip. It keeps a copy of every register it writes |
-| Status screen | Reads the engine from the side, redraws only what changed, and never holds up a note |
+| Overview | Reads the engine from the side, redraws only the rows that changed, a row at a time with MIDI served between rows, and never holds up a note. Its volume and position keys send the engine the same messages as MIDI's volume and pan, so the last change wins |
 
 ## Voices
 

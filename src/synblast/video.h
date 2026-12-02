@@ -37,13 +37,6 @@ void video_set_block_lines(int lines);
 int video_mode(void);
 int video_mono_card(void);
 
-/* Back-buffer drawing. Coordinates are 0-based; anything off the screen is clipped. Each call (these and the scr_* ones
-   below) clips once and writes its run straight into the buffer: draw a rectangle or a string in one call, not a cell at
-   a time. */
-void video_put(int x, int y, unsigned char ch, unsigned char attr);
-void video_fill(int x, int y, int w, int h, unsigned char ch, unsigned char attr);
-void video_text(int x, int y, const char *s, unsigned char attr);
-
 /* Copies one row of the back buffer to the screen, only the cells that differ from the shadow of what the card shows;
    on a mono card, converts each to normal, bright and inverted. A row with nothing to write costs only the compare. */
 void video_flush_row(unsigned row);
@@ -66,8 +59,10 @@ void video_capture(unsigned char __far *back_bytes, unsigned char __far *card_by
 /* Lab only. Writes the card's screen memory, VIDEO_BYTES, to the file `path`. Returns 0 when it cannot. */
 int video_dump(const char *path);
 
-/* The screen layer the program draws through. Text is CP437 bytes, so a C literal writes a glyph above 7Fh as a hex
-   escape in a literal of its own ("\xFB" "  text"). A colour of SCR_KEEP leaves that part of the cell as it is. */
+/* The screen layer the program draws through into the back buffer. Coordinates are 0-based; anything off the screen is
+   clipped. Each call clips once and writes its run straight into the buffer: draw a rectangle or a string in one call,
+   not a cell at a time. Text is CP437 bytes, so a C literal writes a glyph above 7Fh as a hex escape in a literal of its
+   own ("\xFB" "  text"). A colour of SCR_KEEP leaves that part of the cell as it is. */
 #define SCR_KEEP (-1)
 #define SCR_SINGLE 0
 #define SCR_DOUBLE 1
@@ -83,8 +78,5 @@ void scr_paint(int x, int y, int w, int h, int fg, int bg);
 
 /* The outline of a rectangle (the corners included), single or double line; the inside is untouched. */
 void scr_box(int x, int y, int w, int h, int style, int fg, int bg);
-
-/* The back buffer's cell as attribute << 8 | character, or 0 off the screen. */
-unsigned scr_cell(int x, int y);
 
 #endif

@@ -7,7 +7,7 @@ Where SynthBlaster is headed. Nothing here is a promise or a date: ideas are tal
 ## Now
 
 **Synth mode's engine.** `SYNBLAST.EXE` plays an OPL3 Sound Blaster from MIDI on its MPU-401: 16
-channels with a built-in test sound each, sharing 18 voices, with a plain status screen
+channels with a built-in test sound each, sharing 18 voices, with an overview screen where you set each one's volume and position
 ([getting started](guide/getting-started.md), [how it works](architecture/how-it-works.md)). It
 comes as a zip and as a floppy image, built and published by the project's own tools.
 

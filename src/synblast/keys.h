@@ -6,7 +6,7 @@
 /* Contexts. K_GLOBAL bindings work in every context. */
 #define K_GLOBAL 0
 #define K_OVERVIEW 1   /* the overview: channels and their volume and position */
-#define K_HELP 2       /* the help overlay: it closes */
+#define K_HELP 2       /* the help overlay: F1 and Esc close it, as its frame says; it has no help rows of its own */
 
 /* Binding ids. */
 #define KID_UP 1          /* previous channel, stopping at the first */
@@ -48,8 +48,8 @@ typedef struct {
     const unsigned char *ids;
 } HelpRow;
 
-/* The help rows of context `ctx` (K_OVERVIEW or K_HELP); every binding of the context is in the ids of a KEYS row. NULL
-   with *count 0 for any other. */
+/* The help rows of context `ctx` (K_OVERVIEW); every binding of the context is in the ids of a KEYS row. NULL with
+   *count 0 for any other. */
 const HelpRow *key_help(int ctx, int *count);
 
 /* The Shift, Ctrl and Alt keys held now (MOD_* bits), from the kbd key-state table. */

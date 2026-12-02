@@ -11,6 +11,40 @@ import { crc32 } from '../lib/zip.mjs';
 export const OPL2_REFUSAL = 'the FM chip is an OPL2: SYNTH-BLASTER needs an OPL3 for now';
 export const MPU_REFUSAL = 'BLASTER has no P field, so there is no MPU-401: SYNTH-BLASTER needs an MPU-401 for now';
 
+const PAN_VALUES = { L: 0, C: 64, R: 127 };
+
+/**
+ * The MIDI bytes SYNBLAST's overview sends its engine for `keys` (AUTOTYPE's names) typed at it, as `src/synblast/ui.c`
+ * does: channel 1 selected with Volume focused; Up and Down pick a channel, Tab swaps the focus, Left and Right lower or
+ * raise the volume by one (controller 7) or move the position one letter (controller 10, 0, 64 or 127).
+ */
+export function handCable(keys) {
+  const parts = createModel().parts().map(({ vol, pan }) => ({ vol, pan }));
+  const bytes = [];
+  let selected = 0;
+  let onPosition = false;
+  for (const key of keys) {
+    const part = parts[selected];
+    if (key === 'up') selected = Math.max(0, selected - 1);
+    else if (key === 'down') selected = Math.min(parts.length - 1, selected + 1);
+    else if (key === 'tab') onPosition = !onPosition;
+    else if (key === 'left' || key === 'right') {
+      const dir = key === 'left' ? -1 : 1;
+      if (!onPosition) {
+        if (part.vol + dir < 0 || part.vol + dir > 127) continue;
+        part.vol += dir;
+        bytes.push(0xb0 | selected, 7, part.vol);
+      } else {
+        const pan = dir < 0 ? (part.pan === 'R' ? 'C' : 'L') : part.pan === 'L' ? 'C' : 'R';
+        if (pan === part.pan) continue;
+        part.pan = pan;
+        bytes.push(0xb0 | selected, 10, PAN_VALUES[pan]);
+      }
+    }
+  }
+  return Buffer.from(bytes);
+}
+
 /** The longest MIDI wait the fake guest reports, in microseconds. */
 export const WAIT_US = 1800;
 
