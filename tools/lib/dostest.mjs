@@ -59,7 +59,7 @@ const HAND_KEYS = ['right', 'right', 'tab', 'right', 'down', 'tab', 'left'];
 export const DOS_CASES = [
   { name: 'help' },
   { name: 'engine', expect: 'play' },
-  { name: 'keys-hook', typed: ['enter', 'right', 'esc', 'esc', 'y'] },
+  { name: 'keys-hook', typed: ['enter', 'left', 'esc', 'esc', 'y'] },
   { name: 'hand-set', expect: 'play', hand: HAND_KEYS },
   { name: 'refuse-opl2', expect: 'refuse-opl2', oplmode: 'opl2' },
   { name: 'refuse-mpu', expect: 'refuse-mpu', blaster: NO_MPU_BLASTER },

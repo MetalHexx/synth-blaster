@@ -72,7 +72,8 @@ void dice_seed(unsigned long s)
     for (i = 0; i < 16; i++) next();
 }
 
-int dice_below(int n)
+/* The next number from 0 to n - 1 (0 when n is below 2). */
+static int dice_below(int n)
 {
     return n > 1 ? (int)((unsigned)(next() >> 16) % (unsigned)n) : 0;
 }

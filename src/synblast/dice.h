@@ -9,9 +9,6 @@
 /* Seeds the generator (xorshift32); the same seed gives the same rolls. A seed of 0 is replaced by a fixed non-zero one. */
 void dice_seed(unsigned long s);
 
-/* The next number from 0 to n - 1 (0 when n is below 2). */
-int dice_below(int n);
-
 /* Fills `v` (n = 2 or 4 operators; the others are left alone) with a random voice across the musical range. Every
    carrier of the connection it picks starts loud (Attack Rate 2 up, Output Level 50 up) and stops after the key is
    released (Release Rate 4 up); a fast Decay Rate to a low Sustain Level can still make a very short pluck. Waveform is

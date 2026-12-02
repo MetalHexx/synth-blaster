@@ -141,13 +141,13 @@ describe('runDosSuite with a fake DOSBox-X', () => {
     }
   });
 
-  test('the keys-hook case types Enter to open a channel, Right to edit it, Esc to leave it, Esc to quit and Y to answer the prompt, after SYNBLAST starts, and runs it with no options', async () => {
+  test('the keys-hook case types Enter to open a channel, Left to edit it, Esc to leave it, Esc to quit and Y to answer the prompt, after SYNBLAST starts, and runs it with no options', async () => {
     await runDosSuite(ctx);
     const batch = launched().find((l) => l.name === 'keys-hook').conf.split('\r\n');
     const type = batch.findIndex((line) => line.startsWith('AUTOTYPE '));
-    assert.match(batch[type], /^AUTOTYPE -w 3 -p 0\.4 enter right esc esc y$/);
+    assert.match(batch[type], /^AUTOTYPE -w 3 -p 0\.4 enter left esc esc y$/);
     assert.equal(batch[type + 1], 'SYNBLAST.EXE > SYNBLAST.OUT');
-    assert.match(streams.out(), /ok: keys-hook: enter right esc esc y typed on the keyboard quit it/);
+    assert.match(streams.out(), /ok: keys-hook: enter left esc esc y typed on the keyboard quit it/);
   });
 
   test('the hand-set case types the keys after SYNBLAST starts in check mode with no feed, and waits for them to land', async () => {

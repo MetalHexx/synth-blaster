@@ -25,8 +25,8 @@ from the local `test/serve.mjs`, never the network. Quote the glob when you run 
 
 **The DOS test.** `dos` runs `build/SYNBLAST.EXE` (it does not build first), one headless DOSBox-X per
 case: `help` (`/?`), `engine` (`/CHECK /FEED=` with the `feed-only` engine set, judged by
-`lib/engineverify` as `engine check` is), `keys-hook` (AUTOTYPE types Enter, Right, Esc, Esc and Y through the emulated keyboard, which opens
-a channel, edits it, leaves it, meets the quit prompt and answers it; the program must quit, which proves the INT 9 hook), `hand-set` (`/CHECK` with no feed, AUTOTYPE types Right, Tab and Down at the overview; the `CHAN` lines must hold the volume and position those keys set), `refuse-opl2`, `refuse-mpu` and `screens` (one run dumps each
+`lib/engineverify` as `engine check` is), `keys-hook` (AUTOTYPE types Enter, Left, Esc, Esc and Y through the emulated keyboard, which opens
+a channel, edits it, leaves it, meets the quit prompt and answers it; the program must quit, which proves the INT 9 hook, though the case cannot see the prompt itself), `hand-set` (`/CHECK` with no feed, AUTOTYPE types Right, Tab and Down at the overview; the `CHAN` lines must hold the volume and position those keys set), `refuse-opl2`, `refuse-mpu` and `screens` (one run dumps each
 screen of `SCREENS` in `tools/lib/screens.mjs`, colour and `/MONO`, and compares it with `tests/screens/`; a screen change you
 meant is `test run --suite dos --write-screens`, then review the `.scr` diff). A failure prints the guest's
 lines, `SYNBLAST.OUT` and the end of DOSBox-X's log; `build/dostest/<case>/` keeps `dosbox.conf`,

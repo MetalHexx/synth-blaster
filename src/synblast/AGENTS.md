@@ -65,7 +65,7 @@
   empties the BIOS buffer: no key reaches DOS.
 - **Keys come from the one table in `keys.c`.** A key is a binding in a context, and every `K_OVERVIEW` and `K_CHANNEL` binding has a
   help row in its table, which the overlay draws, so a new key is a table row and a help row. The `K_HELP` bindings (F1 and Esc close
-  the window, Left and Right turn the channel help's page) have no rows: the window's frame says so; the `K_PROMPT` ones (Y, N, Enter, Esc, Left, Right, Tab, Shift+Tab) are on the prompt's footer. The piano's keys are not bindings (`key_piano`). Modifiers match exactly. Enter
+  the window, Left and Right turn the channel help's page) have no rows: the window's frame says so; the `K_PROMPT` ones are Y, N, Esc, Enter, Left, Right, Tab and Shift+Tab, and the prompt's footer names only Y and N or Esc, so the others are in the user guide alone. The piano's keys are not bindings (`key_piano`). Modifiers match exactly. Enter
   and F2 open the selected channel; in the channel view F2 and Esc go back, Ctrl+Left and Ctrl+Right move to the previous or next
   channel, and PgUp, PgDn, Ctrl+PgUp, Ctrl+PgDn and Ctrl+S are unbound (reserved).
 - **Hand changes go through `engine_message`,** as MIDI's controllers 7 and 10 do (`ui.c`), never into the engine's state
@@ -88,7 +88,7 @@
 
 ```sh
 synblast build run
-synblast test run --suite dos   # keys-hook: Enter (opens a channel), Right (edits it), Esc (leaves it), Esc (the quit prompt) and Y typed through DOSBox-X reach the INT 9 hook and quit; hand-set: Right, Tab and Down set volume and position
+synblast test run --suite dos   # keys-hook: Enter (opens a channel), Left (edits it: Attack Rate 15 becomes 14), Esc (leaves it), Esc (the quit prompt) and Y typed through DOSBox-X reach the INT 9 hook and quit (the case sees only that SYNBLAST quits, not the prompt, which the quit-prompt reference screen covers); hand-set: Right, Tab and Down set volume and position
 synblast engine check           # SCREEN rows, the screen read-back and wait, on every machine
 ```
 
