@@ -61,7 +61,7 @@ While it runs, the program shows the overview, the 16 channels on one screen:
 | `CH  SOUND  VOICES  VOLUME  POSITION` | The header of the channel table |
 | One row per channel, 1 to 16 | The channel's sound (`4-OP` marks a four-operator sound), a light that is lit while it sounds, a block for each FM voice it holds and their number, its volume as a bar and a number from 0 to 127, and its position, `L`, `C` or `R` (left, centre or right), in brackets |
 | `Voices` | The FM voices in use out of 18, as a bar and `n/18` |
-| Bottom row | The keys: `F1 Help  Up Down Channel  Tab Field  Left Right Change  Esc Quit` |
+| Bottom row | The keys: `F1 Help  Up Down Channel  Tab Field  Left Right Change  Enter Edit  Esc Quit` |
 
 A `►` marker and a highlighted row show the selected channel. To set its volume or position by hand:
 
@@ -70,7 +70,8 @@ A `►` marker and a highlighted row show the selected channel. To set its volum
 | Up and Down | Pick a channel |
 | Tab | Move between Volume and Position |
 | Left and Right | Lower or raise the volume by one, or move the position toward `L` or `R` |
-| Mouse | When a mouse driver is loaded: click a row to pick it, click or drag along a volume bar, click `L`, `C` or `R` |
+| Enter or F2 | Open the channel's sound in [the channel view](#the-channel-view) |
+| Mouse | When a mouse driver is loaded: click a row to pick it (twice, quickly, to open its sound), click or drag along a volume bar, click `L`, `C` or `R` |
 | `F1` | Show every key over the overview. F1 or Esc closes it |
 | `Esc` | Stop the program. Ctrl+C and Ctrl+Break also stop it |
 
@@ -78,6 +79,26 @@ Your keyboard's volume and pan messages set the same values: the last change, fr
 
 `SYNBLAST /MONO` draws the screen as a monochrome display does, whatever your display. `SYNBLAST /?` prints
 its usage and exits.
+
+## The channel view
+
+Enter (or F2, or a double-click on a row) opens one channel's sound. Change any value and you hear it at once on
+the notes already sounding: nothing is cut when you open, leave or move between channels. The top row shows
+`Channel ◄ n ►`, the sound's name, its Variant (2-OP or 4-OP) and its Octave (shown as 4 plus the sound's own
+octave shift). Under it are the sound's connection and feedback, a column for each operator with its twelve values
+(attack, decay, sustain and release, output level, key scale, frequency multiplier, waveform, tremolo, vibrato,
+sustained and key scale rate), and the waveform and envelope of the operator in focus.
+
+| Key | Does |
+|---|---|
+| Up and Down | Move between rows: Variant, Octave, Connection, Feedback, then the parameters |
+| Left and Right | Change the focused value (hold to repeat). A switch goes off with Left and on with Right |
+| Alt+1 to Alt+4, Tab, Shift+Tab | Pick the operator |
+| Ctrl+Up and Ctrl+Down | Raise or lower the octave |
+| Ctrl+Left and Ctrl+Right | The previous or next channel, 16 to 1 and back |
+| Mouse | Click a row to focus it, click or drag a bar to set it, click a focused switch, variant or octave to step it, click the connection graphic to cycle it, click `◄` or `►` to change channel |
+| `F1` | Show every key, then what each control means (Left and Right turn the page). F1 or Esc closes it |
+| `F2` or `Esc` | Back to the overview, with this channel selected |
 
 ## When the hardware is wrong
 

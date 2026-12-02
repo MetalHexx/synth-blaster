@@ -23,7 +23,23 @@ static const struct {
     {"Sweep", 120, 'C', 0, 0}
 };
 
-static const char *const screens[] = {"overview", "overview-help"};
+/* The channel view's sounds, written out so that a change to the built-in table moves no reference. Operator values run
+   AR DR SL RR OL KSL MULT WAVE TREM VIB SUS KSR. The four-op sound is an edited FM-AM voice whose operator 2, the one in
+   focus, is a carrier with a half multiplier; the others have x12 and x10, every KSL and both states of each switch. */
+#define SAMPLE_FOUR_PART 2
+#define SAMPLE_TWO_PART 11
+
+static const sound_t four_op = {"Warm Strings", 4, -1, {2, 3, {
+    {{7, 2, 13, 4, 45, 0, 1, 0, 0, 1, 1, 0}},
+    {{11, 5, 9, 6, 28, 2, 0, 5, 0, 1, 0, 1}},
+    {{8, 3, 12, 5, 30, 1, 13, 7, 1, 0, 1, 0}},
+    {{15, 8, 14, 12, 58, 3, 11, 3, 1, 0, 0, 1}}}}};
+
+static const sound_t two_op = {"Bell", 2, 1, {1, 5, {
+    {{15, 4, 5, 8, 53, 1, 6, 3, 0, 0, 0, 0}},
+    {{13, 2, 11, 5, 51, 2, 1, 6, 1, 0, 0, 1}}}}};
+
+static const char *const screens[] = {"overview", "overview-help", "channel-4op", "channel-2op", "channel-help"};
 
 /* The overview as `ovw_draw` takes it: channel 3 selected with Volume focused, 11 of 18 voices in use. */
 static void sample_state(ovw_state_t *st)
@@ -57,13 +73,33 @@ int sample_known(const char *screen)
     return 0;
 }
 
+/* The channel view as chan_draw takes it: the four-op sound on channel 3 with the focus on operator 2's Attack Rate, the
+   two-op sound on channel 12 with the focus on Connection, or the four-op one with the help's first page over it. */
+static void sample_channel(Editor *e, const char *screen)
+{
+    if (stricmp(screen, "channel-2op") == 0) {
+        editor_open(e, SAMPLE_TWO_PART, &two_op);
+        editor_focus(e, F_CONN);
+        return;
+    }
+    editor_open(e, SAMPLE_FOUR_PART, &four_op);
+    editor_op(e, 1);
+    if (stricmp(screen, "channel-help") == 0) editor_help(e, 1);
+}
+
 int sample_draw(const char *screen)
 {
     ovw_state_t st;
+    Editor e;
     const HelpRow *rows;
     int count;
 
     if (!sample_known(screen)) return 0;
+    if (strnicmp(screen, "channel-", 8) == 0) {
+        sample_channel(&e, screen);
+        chan_draw(&e, NULL, NULL);
+        return 1;
+    }
     sample_state(&st);
     ovw_draw(&st, NULL, NULL);
     if (stricmp(screen, "overview-help") == 0) {

@@ -3,6 +3,7 @@
 #ifndef SYNBLAST_SCREENS_H
 #define SYNBLAST_SCREENS_H
 
+#include "editor.h"
 #include "keys.h"
 
 #define OVW_CHANNELS 16
@@ -64,15 +65,48 @@ void ovw_bar_at(int x, int *column, int *value);
    `yield` (when not NULL) after composing each row, so the caller can serve MIDI between rows. */
 void ovw_draw(const ovw_state_t *st, const ovw_state_t *shown, void (*yield)(void));
 
-/* The help overlay over what the back buffer holds: dims it, then draws a window of `title` with the key table `rows`
-   (`count` of them) and its footer. Calls `yield` (when not NULL) between pieces. */
+/* The overview's help overlay over what the back buffer holds: dims it, then draws a window of `title` with the key
+   table `rows` (`count` of them) and its footer. Calls `yield` (when not NULL) between pieces. */
 void help_draw(const char *title, const HelpRow *rows, int count, void (*yield)(void));
 
-/* Is cell (x, y) inside the help window? */
+/* Is cell (x, y) inside the overview's help window? */
 int help_hit(int x, int y);
+
+/* The channel view's help overlay, a larger window: page 1 is the key table `rows`, page 2 what the controls mean. Calls
+   `yield` (when not NULL) between pieces. chan_help_hit says whether cell (x, y) is inside the window. */
+void chan_help_draw(int page, const HelpRow *rows, int count, void (*yield)(void));
+int chan_help_hit(int x, int y);
 
 /* The overview help's title: "Help", the middle dot (CP437 FAh), "Overview". */
 #define OVW_HELP_TITLE "Help \xFA" " Overview"
+
+/* The channel view of the channel in an Editor: row 0 the top row (the channel and its arrows, the sound's name, Variant and
+   Octave), rows 1 to 4 Connection and Feedback, rows 5 to 17 the parameter grid, rows 18 to 23 the waveform and the
+   envelope of the focused operator, row 24 the piano strip and the help control. It draws from the Editor alone, never
+   the engine, and never in the last column. Drawn in parts that own whole rows, so one part can be drawn over a
+   screen that was right for the old state. */
+#define SD_TOP 0x01
+#define SD_VOICE 0x02
+#define SD_GRID 0x04
+#define SD_BAND 0x08
+#define SD_BOTTOM 0x10
+#define SD_ALL 0x1F
+
+/* The parts whose drawing reads a field that differs between the two states, by comparing the fields the drawing reads
+   (not `last_make`): 0 means the screen is the same. SD_ALL when the variant or the help page differs. */
+unsigned chan_parts(const Editor *before, const Editor *after);
+
+/* Draws into the back buffer the parts of `e` that differ from `shown`, or all of them when `shown` is NULL, then the
+   help over everything when `e` has it open (the help is always drawn in full). Calls `yield` (when not NULL) after
+   each row of the grid and of the band, and after the other parts, so the caller can serve MIDI between them. */
+void chan_draw(const Editor *e, const Editor *shown, void (*yield)(void));
+
+/* What cell (x, y) of the channel view is, for a click: the control, the operator, the row, the bar with its extent. It
+   follows the layout chan_draw uses at the sound's current variant. */
+void chan_hit(const Editor *e, int x, int y, SynthHit *h);
+
+/* A pill: an operator's number `label` on the colour `col` between half blocks, at (x, y). Returns the column after it. */
+int pill_draw(int x, int y, const char *label, int col);
 
 /* Lab only (/DUMP): the reference screens, drawn from fixed sample data. Each fills a state struct and calls the same
    drawing the running program does; none reads the engine. The version shows as "X.Y.Z". */

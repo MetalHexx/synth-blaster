@@ -4,6 +4,7 @@
 #include "../common/clock.h"
 #include "../common/isr.h"
 #include "../common/parse.h"
+#include "editor.h"
 #include "engine.h"
 #include "input.h"
 #include "kbd.h"
@@ -24,6 +25,9 @@
 #define PAN_RIGHT 127
 #define FOCUS_VOLUME 0
 #define FOCUS_POSITION 1
+#define DOUBLE_CLICK_TICKS 9   /* two clicks on a row this close (about half a second) are a double-click */
+
+enum { VIEW_OVERVIEW, VIEW_CHANNEL };
 
 static int check_mode;
 static ovw_state_t now;
@@ -37,6 +41,14 @@ static int button_was_down;
 static int drag_chan;        /* the channel whose volume bar a held button drags, or -1 */
 static int drag_column;      /* the bar's cell the drag last set */
 static int pointer_was_shown;
+static int view;
+static Editor ed;            /* the channel view's editor, valid while view is VIEW_CHANNEL */
+static Editor ed_shown;
+static int ed_have_shown;
+static SynthHit drag_hit;    /* the channel view's bar a held button drags (kind SH_BAR), or SH_NONE */
+static int drag_x;           /* the cell the drag last set */
+static int click_chan = -1;  /* the overview row last clicked, for a double-click, or -1 */
+static unsigned long click_tick;
 
 /* Hides the pointer for a row's writes and puts it back after them, only if it was showing. */
 static void pointer_hide(void)
@@ -58,7 +70,9 @@ void ui_open(unsigned port, int check, int mouse)
 
     check_mode = check;
     ovw_open(port, check);
+    view = VIEW_OVERVIEW;
     drag_chan = -1;
+    drag_hit.kind = SH_NONE;
     have_mouse = mouse;
     if (have_mouse) {
         button_was_down = mouse_read(&x, &y) & 1;
@@ -120,7 +134,39 @@ static void step_value(int dir)
     }
 }
 
-/* Runs one binding. Returns QUIT_ESC when it quits. */
+/* Opens channel `part` in the channel view, from its working sound. Nothing here touches a sounding note. */
+static void open_channel(int part)
+{
+    editor_open(&ed, part, engine_sound(part));
+    view = VIEW_CHANNEL;
+    ed_have_shown = 0;
+    drag_hit.kind = SH_NONE;
+    click_chan = -1;
+}
+
+/* Back to the overview with the channel just viewed selected. */
+static void leave_channel(void)
+{
+    ovw_select(ed.part);
+    view = VIEW_OVERVIEW;
+    have_shown = 0;
+    drag_hit.kind = SH_NONE;
+}
+
+/* What an editor key or click asked of the view: leave, or another channel (wrapping) loaded from its working sound. */
+static void channel_action(int act)
+{
+    int part;
+
+    if (act == EA_OVERVIEW) {
+        leave_channel();
+    } else if (act == EA_PREV || act == EA_NEXT) {
+        part = (ed.part + (act == EA_NEXT ? 1 : PARTS - 1)) % PARTS;
+        editor_goto(&ed, part, engine_sound(part));
+    }
+}
+
+/* Runs one overview binding. Returns QUIT_ESC when it quits. */
 static int run_binding(int id)
 {
     int at = ovw_selected();
@@ -138,6 +184,8 @@ static int run_binding(int id)
     case KID_BTAB: ovw_set_focus(!ovw_focus()); break;
     case KID_LEFT: step_value(-1); break;
     case KID_RIGHT: step_value(1); break;
+    case KID_OPEN:
+    case KID_VIEW: open_channel(at); break;
     case KID_HELP: help_open = 1; break;
     case KID_ESC: return check_mode ? QUIT_NONE : QUIT_ESC;
     default: break;
@@ -162,6 +210,11 @@ static int drain_keys(int *acted)
 
     while (kbd_next(&event)) {
         if (emergency(event)) return QUIT_INTERRUPTED;
+        if (view == VIEW_CHANNEL) {
+            *acted = 1;
+            channel_action(editor_event(&ed, event));
+            continue;
+        }
         id = key_lookup(help_open ? K_HELP : K_OVERVIEW, event, key_mods());
         if (id == 0) continue;
         *acted = 1;
@@ -170,8 +223,21 @@ static int drain_keys(int *acted)
     return quit;
 }
 
-/* A press of the left button at cell (x, y). */
-static void press(int x, int y)
+/* A press of the left button at cell (x, y) in the channel view: the help turns its page, or closes when the click is
+   outside it; otherwise the editor takes the click, and a bar pressed is dragged while the button stays down. */
+static void press_channel(int x, int y)
+{
+    if (ed.help) {
+        editor_help(&ed, chan_help_hit(x, y) ? 3 - ed.help : 0);
+        return;
+    }
+    chan_hit(&ed, x, y, &drag_hit);
+    channel_action(editor_press(&ed, &drag_hit, x));
+    drag_x = x;
+}
+
+/* A press of the left button at cell (x, y) in the overview. */
+static void press_overview(int x, int y)
 {
     ovw_hit_t hit;
 
@@ -181,6 +247,15 @@ static void press(int x, int y)
     }
     if (ovw_hit(x, y, &hit) == OVW_HIT_NONE) return;
     ovw_select(hit.chan);
+    if (hit.kind != OVW_HIT_ROW) {
+        click_chan = -1;
+    } else if (hit.chan == click_chan && !clock_elapsed(click_tick, DOUBLE_CLICK_TICKS)) {
+        open_channel(hit.chan);
+        return;
+    } else {
+        click_chan = hit.chan;
+        click_tick = clock_now();
+    }
     if (hit.kind == OVW_HIT_BAR) {
         ovw_set_focus(FOCUS_VOLUME);
         set_volume(hit.chan, hit.value);
@@ -193,7 +268,7 @@ static void press(int x, int y)
 }
 
 /* The held button moves along a bar it was pressed on: only a new column sets the volume. */
-static void drag(int x)
+static void drag_volume(int x)
 {
     int column;
     int value;
@@ -215,35 +290,33 @@ static int mouse_pass(void)
     if (!have_mouse) return 0;
     down = mouse_read(&x, &y) & 1;
     if (down && !button_was_down) {
-        press(x, y);
+        if (view == VIEW_CHANNEL) press_channel(x, y);
+        else press_overview(x, y);
         acted = 1;
-    } else if (down && drag_chan >= 0 && !help_open) {
-        drag(x);
+    } else if (down && view == VIEW_OVERVIEW && drag_chan >= 0 && !help_open) {
+        drag_volume(x);
+        acted = 1;
+    } else if (down && view == VIEW_CHANNEL && drag_hit.kind == SH_BAR && !ed.help && x != drag_x) {
+        editor_bar(&ed, drag_hit.k, drag_hit.key, drag_hit.bx, drag_hit.bw, x, 1);
+        drag_x = x;
         acted = 1;
     }
-    if (!down) drag_chan = -1;
+    if (!down) {
+        drag_chan = -1;
+        drag_hit.kind = SH_NONE;
+    }
     button_was_down = down;
     return acted;
 }
 
-int ui_pass(void)
+/* Draws the overview, or the help over it, if what it shows differs from what was last shown. */
+static void show_overview(void)
 {
-    unsigned long tick;
     const HelpRow *rows;
     int rows_count;
-    int quit;
-    int acted = 0;
 
-    if (isr_break_seen()) return QUIT_INTERRUPTED;
-    quit = drain_keys(&acted);
-    if (quit != QUIT_NONE) return quit;
-    if (mouse_pass()) acted = 1;
-
-    tick = clock_now();
-    if (have_shown && !acted && tick == checked_at) return QUIT_NONE;
-    checked_at = tick;
     ovw_fill(&now);
-    if (have_shown && help_open == help_shown && !ovw_differs(&now, &shown)) return QUIT_NONE;
+    if (have_shown && help_open == help_shown && !ovw_differs(&now, &shown)) return;
     if (help_open) {
         rows = key_help(K_OVERVIEW, &rows_count);
         ovw_draw(&now, NULL, ui_yield);
@@ -255,5 +328,34 @@ int ui_pass(void)
     shown = now;
     help_shown = help_open;
     have_shown = 1;
+}
+
+/* Draws the parts of the channel view that differ from what was last shown (all of it, with the help over it, when the
+   help is open). */
+static void show_channel(void)
+{
+    if (ed_have_shown && chan_parts(&ed_shown, &ed) == 0) return;
+    chan_draw(&ed, ed_have_shown ? &ed_shown : NULL, ui_yield);
+    video_flush(ui_yield);
+    ed_shown = ed;
+    ed_have_shown = 1;
+}
+
+int ui_pass(void)
+{
+    unsigned long tick;
+    int quit;
+    int acted = 0;
+
+    if (isr_break_seen()) return QUIT_INTERRUPTED;
+    quit = drain_keys(&acted);
+    if (quit != QUIT_NONE) return quit;
+    if (mouse_pass()) acted = 1;
+
+    tick = clock_now();
+    if ((view == VIEW_CHANNEL ? ed_have_shown : have_shown) && !acted && tick == checked_at) return QUIT_NONE;
+    checked_at = tick;
+    if (view == VIEW_CHANNEL) show_channel();
+    else show_overview();
     return QUIT_NONE;
 }

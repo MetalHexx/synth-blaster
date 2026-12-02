@@ -24,6 +24,13 @@ const OVERVIEW_SAMPLE =
   'lit activity and voices, two four-op, volumes from 0 to 127 with partial tip cells, all three positions; channel 3 ' +
   'selected with focus on Volume; 11 of 18 voices in use';
 
+const CHANNEL_4OP_SAMPLE =
+  'the channel view of channel 3 with sample data: the four-op sound Warm Strings, edited (FM-AM, feedback 3, octave 3), ' +
+  "focus on operator 2's Attack Rate";
+
+const CHANNEL_2OP_SAMPLE =
+  'the channel view of channel 12 with sample data: the two-op sound Bell, edited (AM, feedback 5, octave 5), focus on Connection';
+
 /**
  * The reference screens, the one list: `name` is what `SYNBLAST /DUMP=` draws, `views` the views checked ('vga' is the
  * colour roles, 'mono' the role table's mono column through `/MONO`), `sample` the state in words for the file's line 2.
@@ -31,6 +38,9 @@ const OVERVIEW_SAMPLE =
 export const SCREENS = [
   { name: 'overview', views: ['vga', 'mono'], sample: OVERVIEW_SAMPLE },
   { name: 'overview-help', views: ['vga', 'mono'], sample: `${OVERVIEW_SAMPLE}; the help window open over it` },
+  { name: 'channel-4op', views: ['vga', 'mono'], sample: CHANNEL_4OP_SAMPLE },
+  { name: 'channel-2op', views: ['vga', 'mono'], sample: CHANNEL_2OP_SAMPLE },
+  { name: 'channel-help', views: ['vga', 'mono'], sample: `${CHANNEL_4OP_SAMPLE}; the help window open over it, on its first page` },
 ];
 
 /** The reference file's name for a screen in a view. */

@@ -80,7 +80,7 @@ synblast test run --suite dos            # about 30 seconds, no window and no so
 |---|---|
 | `help` | Show its version for `/?` |
 | `engine` | Play the engine test set from a file and report what the engine's reference model expects |
-| `keys-hook` | Quit when F1, Esc and Esc are typed on the emulated keyboard, which proves its keyboard hook |
+| `keys-hook` | Quit when F1, Esc, Enter (opens a channel), Esc (leaves it) and Esc are typed on the emulated keyboard, which proves its keyboard hook |
 | `hand-set` | Report the volume and position that typed keys set on channels 1 and 2, as the same changes by MIDI would |
 | `refuse-opl2` | Refuse an OPL2 |
 | `refuse-mpu` | Refuse a `BLASTER` with no `P` field |

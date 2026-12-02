@@ -152,7 +152,7 @@ describe('test run --suite dos, with a fake DOSBox-X', () => {
 
       const written = runDos(root, { FAKEDOSBOX_SCRIPT: 'baddump@screens' }, ['--write-screens']);
       assert.equal(written.code, 0, written.stderr);
-      assert.match(written.stdout, /ok: screens: wrote 4 references/);
+      assert.match(written.stdout, /ok: screens: wrote 10 references/);
       assert.notEqual(fs.readFileSync(reference, 'utf8'), before);
       assert.equal(runDos(root, { FAKEDOSBOX_SCRIPT: 'baddump@screens' }).code, 0);
       assert.equal(runDos(root).code, 1);

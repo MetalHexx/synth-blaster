@@ -1,6 +1,6 @@
 # synblast
 
-> `SYNBLAST.EXE`'s source. The interface (screen, keyboard, wait meter, overview) has rules of its own.
+> `SYNBLAST.EXE`'s source. The interface (screen, keyboard, wait meter, overview, channel view) has rules of its own.
 
 ## What's here
 
@@ -11,17 +11,24 @@
 | `roles.c` `roles.h` | The one colour table: a role per use, each with a colour and a mono look |
 | `kbd.c` `kbd.h` | The INT 9 hook: a 32-slot ring of make and break events and the key-down table |
 | `meter.c` `meter.h` | The wait meter: timer channel 0 in mode 2, and the longest gap between two MIDI services |
-| `keys.c` `keys.h` | The one key-binding table: bindings by context (`K_OVERVIEW`, `K_HELP`), the overview's help rows, `key_lookup`, `key_mods` |
+| `keys.c` `keys.h` | The one key-binding table: bindings by context (`K_OVERVIEW`, `K_CHANNEL`, `K_HELP`), the help rows of the first two, `key_lookup`, `key_mods` |
 | `mouse.c` `mouse.h` | The INT 33h mouse, used only when a driver answers: cells, the left button, the pointer's show and hide |
-| `ui.c` `ui.h` | The loop's interface pass: keys, the mouse, volume and position by hand, the help, a frame when something changed, `ui_yield` |
-| `screens.h` `scr_*.c` | One screen each: its state struct and its drawing (`scr_ovw.c`, the overview, with its selection, focus and hit-testing; `scr_help.c`, the help overlay; `sample.c`, the fixed sample state `/DUMP=` draws through them: a new screen is added there and to `SCREENS` in `tools/lib/screens.mjs`) |
+| `editor.c` `editor.h` | The channel view's editor, no drawing: one `sound_t` copy of a channel, the focused row and operator, the keys' and the mouse's edits; every edit ends in `engine_set_sound` |
+| `ui.c` `ui.h` | The loop's interface pass: the overview and the channel view and the moves between them, keys, the mouse, volume and position by hand, the help, a frame when something changed, `ui_yield` |
+| `screens.h` `scr_*.c` | One screen each: its state and its drawing (`scr_ovw.c`, the overview, with its selection, focus and hit-testing; `scr_chan.c`, the channel view, drawn in parts from an `Editor`, with its hit-testing; `scr_help.c`, the two help overlays; `sample.c`, the fixed sample state `/DUMP=` draws through them: a new screen is added there and to `SCREENS` in `tools/lib/screens.mjs`) |
 
 ## Rules
 
 - **Startup:** the card checks, `fm_init`, `engine_init`, `video_init`, `kbd_init`, `meter_init`, `isr_listen`. `cleanup()` reverses it
   and calls every module's done function, so one place restores the machine.
-- **Draw from a state struct, never the engine.** A frame fills `ovw_state_t`, composes the rows that differ from the last one shown,
+- **Draw from a state struct, never the engine.** A frame fills `ovw_state_t` (the channel view reads its `Editor`), composes the rows that differ from the last one shown,
   and flushes. A screen gains a field in its struct, not a read of the engine, and never draws in the last column.
+- **The channel view is one `Editor` per open channel,** loaded from `engine_sound(part)` when the channel opens or when a channel move lands
+  on it, and every edit ends in `engine_set_sound`, so notes already sounding follow it. Opening, leaving and moving between channels
+  never release or cut a note: nothing in `editor.c` or the view's paths in `ui.c` calls `engine_silence` or a release. A move keeps only the
+  focused row and operator. The view draws in parts (`SD_TOP`, `SD_VOICE`, `SD_GRID`, `SD_BAND`, `SD_BOTTOM`) and calls `ui_yield()` at
+  least once per grid row and per band row; `chan_parts` lists a field the drawing reads, and the envelope (`env_levels`, integers only)
+  is redrawn only when the focused operator's envelope values, the operator or the connection change. Its frame ends in column 78.
 - **The overview's layout is deliberate:** the header row holds the version, chip, MPU-401 port, Dropped and Errors; the voices total
   (a bar of 18 and `n/18`) sits on its own row under the channel table, aligned with the per-channel voice blocks. The chip is the
   literal `OPL3` because startup refuses any other; a `chip` field joins `ovw_state_t` when an OPL2 can run.
@@ -40,16 +47,19 @@
 - **Interrupt files** (`kbd.c`, like `common/isr.c`): `#pragma off (check_stack)`, only globals, no library call, ports through
   `#pragma intrinsic`. `on_key` calls the old INT 9 handler by far call (the BIOS does the EOI, the shift flags and INT 1Bh), then
   empties the BIOS buffer: no key reaches DOS.
-- **Keys come from the one table in `keys.c`.** A key is a binding in a context, and every `K_OVERVIEW` binding has a help row in
-  its table, which the overlay draws, so a new key is a table row and a help row. The two `K_HELP` bindings (F1 and Esc close the
-  window) have no rows: the window's frame says so. Modifiers match exactly.
+- **Keys come from the one table in `keys.c`.** A key is a binding in a context, and every `K_OVERVIEW` and `K_CHANNEL` binding has a
+  help row in its table, which the overlay draws, so a new key is a table row and a help row. The `K_HELP` bindings (F1 and Esc close
+  the window, Left and Right turn the channel help's page) have no rows: the window's frame says so. Modifiers match exactly. Enter
+  and F2 open the selected channel; in the channel view F2 and Esc go back, Ctrl+Left and Ctrl+Right move to the previous or next
+  channel, and PgUp, PgDn, Ctrl+PgUp, Ctrl+PgDn and Ctrl+S are unbound (reserved).
 - **Hand changes go through `engine_message`,** as MIDI's controllers 7 and 10 do (`ui.c`), never into the engine's state
   directly: the last change, hand or MIDI, wins, and the view reads it back from `engine_part_state`.
-- **The mouse is polled once per pass** (cells, the left button's rising edge, a drag along the bar it began on) and only
-  when a driver answers. The pointer is hidden only around a row's write (`video_set_pointer_hide`).
-- **Help is the overview redrawn in full, dimmed, with the window over it,** on every change while it is open.
+- **The mouse is polled once per pass** (cells, the left button's rising edge, a drag along the bar it began on, a double-click on an
+  overview row) and only when a driver answers. The pointer is hidden only around a row's write (`video_set_pointer_hide`).
+- **Help is the view redrawn in full, dimmed, with the window over it,** on every change while it is open. The overview's help is one
+  page; the channel view's has two (the key table, then what the controls mean).
 - **Emergency exit:** Ctrl+C (the `2Eh` make with Ctrl down) and Ctrl+Break (`isr_break_seen()` or `E0 46`) leave at once, silently,
-  in every mode. Esc quits, except in `/CHECK` (and closes the help).
+  in every mode. Esc quits from the overview, except in `/CHECK` (and closes the help); in the channel view it goes back to the overview.
 - **The meter owns timer channel 0** from `meter_init` to `meter_done`. In `/CHECK`, `meter_skip()` follows anything that is not the
   main loop (the feed), so `wait` is the longest gap since READY.
 
@@ -62,12 +72,14 @@
 
 ```sh
 synblast build run
-synblast test run --suite dos   # keys-hook: F1 and Esc typed through DOSBox-X reach the INT 9 hook; hand-set: Right, Tab and Down set volume and position
+synblast test run --suite dos   # keys-hook: F1, Esc, Enter (opens a channel), Esc (leaves it) and Esc typed through DOSBox-X reach the INT 9 hook and quit; hand-set: Right, Tab and Down set volume and position
 synblast engine check           # SCREEN rows, the screen read-back and wait, on every machine
 ```
 
 By hand after a change here: Esc, then the font, cursor, blink and clock are back; Ctrl+C and Ctrl+Break leave at once; with a mouse
 driver, a click on a row, a volume bar and L, C or R sets that channel, and a drag along the bar follows the pointer.
+With a MIDI note held on a channel, Enter opens it, and a change to any value is heard on that note at once; Esc, F2 and Ctrl+Left or
+Right leave the note sounding.
 
 ## Related
 

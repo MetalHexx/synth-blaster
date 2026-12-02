@@ -6,19 +6,29 @@
 /* Contexts. K_GLOBAL bindings work in every context. */
 #define K_GLOBAL 0
 #define K_OVERVIEW 1   /* the overview: channels and their volume and position */
-#define K_HELP 2       /* the help overlay: F1 and Esc close it, as its frame says; it has no help rows of its own */
+#define K_HELP 2       /* the help overlay: F1 and Esc close it, as its frame says; it has no help rows of its own.
+                          Left and Right turn the channel view's help from page to page and do nothing in the overview's. */
+#define K_CHANNEL 3    /* the channel view: one channel's sound */
 
 /* Binding ids. */
-#define KID_UP 1          /* previous channel, stopping at the first */
+#define KID_UP 1          /* previous channel (overview) or row (channel view), stopping at the first */
 #define KID_DOWN 2
 #define KID_CH_PREV 3     /* Ctrl+Left and Ctrl+Right: previous or next channel, wrapping */
 #define KID_CH_NEXT 4
-#define KID_TAB 5         /* focus Volume or Position */
+#define KID_TAB 5         /* overview: focus Volume or Position; channel view: next or previous operator */
 #define KID_BTAB 6
 #define KID_LEFT 7        /* the focused value, down or toward L */
 #define KID_RIGHT 8
 #define KID_HELP 9
-#define KID_ESC 10
+#define KID_ESC 10        /* quits from the overview; leaves the channel view */
+#define KID_OPEN 11       /* Enter: the selected channel's sound, in the channel view */
+#define KID_VIEW 12       /* F2: the overview opens the channel view; the channel view goes back */
+#define KID_OP1 13        /* Alt+1 to Alt+4: operator 1 to 4 */
+#define KID_OP2 14
+#define KID_OP3 15
+#define KID_OP4 16
+#define KID_OCT_UP 17     /* Ctrl+Up and Ctrl+Down: the sound's octave */
+#define KID_OCT_DOWN 18
 
 #define MOD_SHIFT 1
 #define MOD_CTRL 2
@@ -48,8 +58,8 @@ typedef struct {
     const unsigned char *ids;
 } HelpRow;
 
-/* The help rows of context `ctx` (K_OVERVIEW); every binding of the context is in the ids of a KEYS row. NULL with
-   *count 0 for any other. */
+/* The help rows of context `ctx` (K_OVERVIEW or K_CHANNEL); every binding of the context is in the ids of a KEYS row.
+   NULL with *count 0 for any other. */
 const HelpRow *key_help(int ctx, int *count);
 
 /* The Shift, Ctrl and Alt keys held now (MOD_* bits), from the kbd key-state table. */

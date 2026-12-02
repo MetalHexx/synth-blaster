@@ -6,6 +6,10 @@ Changes to SynthBlaster that players notice, in [Keep a Changelog](https://keepa
 
 ### Added
 
+- **A channel view:** press Enter on a channel to edit its sound, with every value of its operators, connection and
+  feedback, and hear each change at once on the notes already sounding. F2 or Esc goes back; Ctrl+Left and Ctrl+Right
+  move to another channel; F1 shows every key and what each control means
+  ([getting started](https://github.com/MetalHexx/synth-blaster/blob/main/docs/guide/getting-started.md#the-channel-view)).
 - **An overview of all 16 channels** replaces the status screen: each channel's sound, voices, volume and position,
   and the chip's voices in use out of 18
   ([getting started](https://github.com/MetalHexx/synth-blaster/blob/main/docs/guide/getting-started.md#the-overview)).

@@ -65,8 +65,10 @@ volume or position by hand:
   Tab           Move between Volume and Position.
   Left, Right   Lower or raise the volume by one, or move the position toward
                 L or R.
-  Mouse         With a mouse driver loaded: click a row to pick it, click or
-                drag along a volume bar, click L, C or R.
+  Enter, F2     Open the channel's sound in the channel view (section 4a).
+  Mouse         With a mouse driver loaded: click a row to pick it (twice,
+                quickly, to open its sound), click or drag along a volume bar,
+                click L, C or R.
   F1            Show every key over the overview. F1 or Esc closes it.
   Esc           Stop the program. Ctrl+C and Ctrl+Break also stop it.
 
@@ -75,6 +77,33 @@ from your hand or from MIDI, wins.
 
 SYNBLAST /MONO draws the screen as a monochrome display does, whatever your
 display. SYNBLAST /? prints its usage and exits.
+
+
+4a. The channel view
+--------------------
+
+Enter (or F2, or a double-click on a row) opens one channel's sound. Change
+any value and you hear it at once on the notes already sounding: nothing is
+cut when you open, leave or move between channels. The top row shows the
+channel, the sound's name, its Variant (2-OP or 4-OP) and its Octave. Under it
+are the connection and feedback, a column for each operator with its twelve
+values, and the waveform and envelope of the operator in focus.
+
+  Up, Down      Move between rows.
+  Left, Right   Change the focused value (hold to repeat). A switch goes off
+                with Left and on with Right.
+  Alt+1 to 4,   Pick the operator.
+  Tab, Shift+Tab
+  Ctrl+Up, Down Raise or lower the octave.
+  Ctrl+Left,    The previous or next channel, 16 to 1 and back.
+  Ctrl+Right
+  Mouse         Click a row to focus it, click or drag a bar to set it, click
+                a focused switch, variant or octave to step it, click the
+                connection graphic to cycle it, click the arrows to change
+                channel.
+  F1            Show every key, then what each control means (Left and Right
+                turn the page). F1 or Esc closes it.
+  F2, Esc       Back to the overview, with this channel selected.
 
 
 5. When the hardware is wrong

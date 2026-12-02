@@ -4,12 +4,15 @@
 #include "keys.h"
 
 #define SCAN_ESC 0x01
+#define SCAN_1 0x02
 #define SCAN_TAB 0x0F
+#define SCAN_ENTER 0x1C
 #define SCAN_CTRL 0x1D
 #define SCAN_LSHIFT 0x2A
 #define SCAN_RSHIFT 0x36
 #define SCAN_ALT 0x38
 #define SCAN_F1 0x3B
+#define SCAN_F2 0x3C
 #define SCAN_UP 0x48
 #define SCAN_LEFT 0x4B
 #define SCAN_RIGHT 0x4D
@@ -24,10 +27,31 @@ const KeyBinding key_table[] = {
     {KID_BTAB, K_OVERVIEW, SCAN_TAB, MOD_SHIFT},
     {KID_LEFT, K_OVERVIEW, SCAN_LEFT, 0},
     {KID_RIGHT, K_OVERVIEW, SCAN_RIGHT, 0},
+    {KID_OPEN, K_OVERVIEW, SCAN_ENTER, 0},
+    {KID_VIEW, K_OVERVIEW, SCAN_F2, 0},
     {KID_HELP, K_OVERVIEW, SCAN_F1, 0},
     {KID_ESC, K_OVERVIEW, SCAN_ESC, 0},
     {KID_HELP, K_HELP, SCAN_F1, 0},
-    {KID_ESC, K_HELP, SCAN_ESC, 0}
+    {KID_ESC, K_HELP, SCAN_ESC, 0},
+    {KID_LEFT, K_HELP, SCAN_LEFT, 0},
+    {KID_RIGHT, K_HELP, SCAN_RIGHT, 0},
+    {KID_UP, K_CHANNEL, SCAN_UP, 0},
+    {KID_DOWN, K_CHANNEL, SCAN_DOWN, 0},
+    {KID_LEFT, K_CHANNEL, SCAN_LEFT, 0},
+    {KID_RIGHT, K_CHANNEL, SCAN_RIGHT, 0},
+    {KID_OP1, K_CHANNEL, SCAN_1, MOD_ALT},
+    {KID_OP2, K_CHANNEL, SCAN_1 + 1, MOD_ALT},
+    {KID_OP3, K_CHANNEL, SCAN_1 + 2, MOD_ALT},
+    {KID_OP4, K_CHANNEL, SCAN_1 + 3, MOD_ALT},
+    {KID_TAB, K_CHANNEL, SCAN_TAB, 0},
+    {KID_BTAB, K_CHANNEL, SCAN_TAB, MOD_SHIFT},
+    {KID_CH_PREV, K_CHANNEL, SCAN_LEFT, MOD_CTRL},
+    {KID_CH_NEXT, K_CHANNEL, SCAN_RIGHT, MOD_CTRL},
+    {KID_OCT_UP, K_CHANNEL, SCAN_UP, MOD_CTRL},
+    {KID_OCT_DOWN, K_CHANNEL, SCAN_DOWN, MOD_CTRL},
+    {KID_HELP, K_CHANNEL, SCAN_F1, 0},
+    {KID_VIEW, K_CHANNEL, SCAN_F2, 0},
+    {KID_ESC, K_CHANNEL, SCAN_ESC, 0}
 };
 
 const int key_count = sizeof key_table / sizeof key_table[0];
@@ -39,13 +63,20 @@ static const unsigned char IDS_BTAB[] = {KID_BTAB, 0};
 static const unsigned char IDS_LEFTRIGHT[] = {KID_LEFT, KID_RIGHT, 0};
 static const unsigned char IDS_HELP[] = {KID_HELP, 0};
 static const unsigned char IDS_ESC[] = {KID_ESC, 0};
+static const unsigned char IDS_OPEN[] = {KID_OPEN, 0};
+static const unsigned char IDS_VIEW[] = {KID_VIEW, 0};
+static const unsigned char IDS_OPS[] = {KID_OP1, KID_OP2, KID_OP3, KID_OP4, 0};
+static const unsigned char IDS_OCT[] = {KID_OCT_UP, KID_OCT_DOWN, 0};
 
 /* The right column's text starts 16 cells in, after the longest key text, "Ctrl+Left Right". */
 static const HelpRow HELP_OVERVIEW[] = {
     {0, HR_HEADING, "CHANNELS", "", 0},
     {0, HR_KEYS, "Up Down", "previous / next", IDS_UPDOWN},
     {0, HR_KEYS, "Ctrl+Left Right", "same, wrapping", IDS_WRAP},
+    {0, HR_KEYS, "Enter", "edit the sound", IDS_OPEN},
+    {0, HR_KEYS, "F2", "same", IDS_VIEW},
     {0, HR_INFO, "Mouse", "click a row", 0},
+    {0, HR_INFO, "", "double-click: edit", 0},
     {0, HR_INFO, "", "", 0},
     {0, HR_HEADING, "PROGRAM", "", 0},
     {0, HR_KEYS, "F1", "this help", IDS_HELP},
@@ -58,11 +89,37 @@ static const HelpRow HELP_OVERVIEW[] = {
     {1, HR_INFO, "", "click L, C or R", 0}
 };
 
+/* Both columns' text starts 16 cells in, so a description is at most 20 cells. */
+static const HelpRow HELP_CHANNEL[] = {
+    {0, HR_HEADING, "MOVING AND EDITING", "", 0},
+    {0, HR_KEYS, "Up Down", "previous / next row", IDS_UPDOWN},
+    {0, HR_KEYS, "Left Right", "value down / up", IDS_LEFTRIGHT},
+    {0, HR_KEYS, "Alt+1 to 4", "operator 1 to 4", IDS_OPS},
+    {0, HR_KEYS, "Tab", "next operator", IDS_TAB},
+    {0, HR_KEYS, "Shift+Tab", "previous operator", IDS_BTAB},
+    {0, HR_INFO, "Mouse", "click to focus, set", 0},
+    {0, HR_INFO, "", "", 0},
+    {0, HR_HEADING, "CHANNELS", "", 0},
+    {0, HR_KEYS, "Ctrl+Left Right", "previous / next", IDS_WRAP},
+    {0, HR_INFO, "Mouse", "click \x11 or \x10", 0},
+    {1, HR_HEADING, "SOUND", "", 0},
+    {1, HR_KEYS, "Ctrl+Up Down", "octave up / down", IDS_OCT},
+    {1, HR_INFO, "", "", 0},
+    {1, HR_HEADING, "PROGRAM", "", 0},
+    {1, HR_KEYS, "F2", "the overview", IDS_VIEW},
+    {1, HR_KEYS, "Esc", "back to the overview", IDS_ESC},
+    {1, HR_KEYS, "F1", "this help", IDS_HELP}
+};
+
 const HelpRow *key_help(int ctx, int *count)
 {
     if (ctx == K_OVERVIEW) {
         *count = sizeof HELP_OVERVIEW / sizeof HELP_OVERVIEW[0];
         return HELP_OVERVIEW;
+    }
+    if (ctx == K_CHANNEL) {
+        *count = sizeof HELP_CHANNEL / sizeof HELP_CHANNEL[0];
+        return HELP_CHANNEL;
     }
     *count = 0;
     return NULL;

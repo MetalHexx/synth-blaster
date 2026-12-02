@@ -209,6 +209,7 @@ static void draw_hints(const ovw_state_t *st)
     x = hint(x, "Up Down", "Channel");
     x = hint(x, "Tab", "Field");
     x = hint(x, "Left Right", "Change");
+    x = hint(x, "Enter", "Edit");
     hint(x, "Esc", "Quit");
 }
 
