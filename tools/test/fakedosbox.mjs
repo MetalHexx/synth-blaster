@@ -8,12 +8,12 @@
 //   FAKEDOSBOX_OUT      a file each launch appends one JSON line to: { pid, argv, cwd, sdl, conf }
 //   FAKEDOSBOX_SCRIPT   `<script>` or `<script>@<case>` (the case's folder name); other cases get
 //                       `pass`. Scripts: pass, badbanner (/? names another version), badsteal (one CUT
-//                       names another note), stuck (ENGINE keyon=1), wrongready (READY names another
-//                       port), errorexit (reports, then exits with an error), refuse (refuses a good
-//                       card), accept (starts on a card it must refuse), otherreason (refuses for the
-//                       OPL2 whatever is wrong), mute (never connects), hang (connects, never says
-//                       READY), crash (the emulator exits before the report), noreturn (DOS never
-//                       gets back to the batch file).
+//                       names another note), badregs (one register of a snapshot differs), stuck
+//                       (ENGINE keyon=1), wrongready (READY names another port), errorexit (reports,
+//                       then exits with an error), refuse (refuses a good card), accept (starts on a
+//                       card it must refuse), otherreason (refuses for the OPL2 whatever is wrong),
+//                       mute (never connects), hang (connects, never says READY), crash (the emulator
+//                       exits before the report), noreturn (DOS never gets back to the batch file).
 import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';

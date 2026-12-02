@@ -1,4 +1,5 @@
 import { FOUR_OP_PARTS, VOICES } from './enginemodel.mjs';
+import { SNAP_CC } from './engineregs.mjs';
 import { parseMidi } from './midiparse.mjs';
 import { testSet } from './midiset.mjs';
 
@@ -48,10 +49,17 @@ function cableBuilder() {
   let count = 0;
   let bytes = 0;
   let sinceClock = 0;
+  let tags = 0;
   const builder = {
     parts,
     count: () => count,
     bytes: () => bytes,
+    /** The marker that makes SYNBLAST store its registers, tagged 1, 2, 3 and on; its channel moves along with the tag. */
+    snapshot() {
+      tags++;
+      builder.send(control(tags % 16, SNAP_CC, tags));
+    },
+    snapshots: () => tags,
     part(name) {
       current = [];
       parts.push({ name, messages: current });
@@ -102,6 +110,7 @@ function stealPart(b) {
   b.send(noteOn(four1, 48), noteOn(four2, 52));
   for (let i = CHURN_STRIKES - VOICES; i < CHURN_STRIKES; i++) b.send(noteOff(SLOW, CHURN_BASE + (i % CHURN_NOTES)));
   b.send(noteOn(four1, 50), noteOn(four2, 55));
+  b.snapshot();
   b.send(noteOff(four1, 48), noteOff(four2, 52), noteOff(four1, 50), noteOff(four2, 55));
   for (let k = 0; k < 20; k++) b.send(noteOn(SLOW, FINAL_BASE + k));
   b.send(...clearAll());
@@ -153,6 +162,40 @@ function controllersPart(b) {
   for (const [ch, vol, expr, pan, value] of ends) {
     b.send(control(ch, 7, vol), control(ch, 11, expr), control(ch, 10, pan), bend(ch, value));
   }
+  b.snapshot();
+  b.send(...clearAll());
+}
+
+/** The note the `registers` part holds on each channel: low enough on channel 11 (a sound an octave down) and high enough on 15 to reach both ends of the block range. */
+const registerNote = (ch) => ({ 11: 30, 15: 120 })[ch] ?? 36 + 4 * ch;
+const registerVelocity = (ch) => 20 + Math.round((ch * 107) / 15);
+
+/** One note on every channel with its controllers set first, then three register snapshots: as struck, retuned while held, and changed while half of them fade. */
+function registersPart(b) {
+  b.part('registers');
+  const pans = [0, 64, 127];
+  for (let ch = 0; ch < 16; ch++) b.send(control(ch, 10, pans[ch % 3]));
+  for (const [ch, vol, expr] of [[1, 80, 127], [2, 90, 100], [4, 100, 90], [7, 60, 110], [10, 127, 50], [13, 30, 127]]) {
+    b.send(control(ch, 7, vol), control(ch, 11, expr));
+  }
+  for (const [ch, value] of [[0, 4096], [2, 2048], [3, -2000], [6, 8191], [9, -8192], [12, 1000], [14, -4096]]) b.send(bend(ch, value));
+
+  // The four-op notes first: with nothing held, every pair is free or fading, so neither can take a held note's voice.
+  const others = Array.from({ length: 16 }, (_, ch) => ch).filter((ch) => !FOUR_OP_PARTS.includes(ch));
+  for (const ch of [...FOUR_OP_PARTS, ...others]) b.send(noteOn(ch, registerNote(ch), registerVelocity(ch)));
+  b.snapshot();
+
+  const retune = [[0, -8192, 127, 90, 127], [2, 8191, 0, 70, 100], [3, 3000, 64, 127, 60], [5, 0, 0, 100, 127], [8, -1500, 127, 127, 80], [11, 8191, 64, 45, 127], [15, -3000, 0, 100, 40]];
+  for (const [ch, value, pan, vol, expr] of retune) b.send(bend(ch, value), control(ch, 10, pan), control(ch, 7, vol), control(ch, 11, expr));
+  b.snapshot();
+
+  const released = [0, 2, 4, 6, 8, 10, 12, 14];
+  for (const ch of released) b.send(noteOff(ch, registerNote(ch)));
+  for (const [ch, value, pan, vol, expr] of [[0, 2048, 127, 60, 127], [2, -6000, 0, 110, 90], [6, 5000, 64, 127, 30], [12, -100, 0, 20, 127]]) {
+    b.send(bend(ch, value), control(ch, 10, pan), control(ch, 7, vol), control(ch, 11, expr));
+  }
+  b.send(control(4, 121, 0));
+  b.snapshot();
   b.send(...clearAll());
 }
 
@@ -228,11 +271,12 @@ const LAYOUTS = ['cable', 'feed', 'feed-only'];
  *   running status, real-time bytes inside messages, one 4,096-byte SysEx, and an end that leaves
  *   nothing held.
  * - `parts`, `messages`, `bytes`: the cable set, back to back, in the order `channels`, `steal`,
- *   `sustain`, `controllers`, `sysex` and, in the default layout, `sensing`. Each message is one
+ *   `sustain`, `controllers`, `registers`, `sysex` and, in the default layout, `sensing`. Each message is one
  *   full-status message of at most 3 bytes or a SysEx; a clock runs through all of it.
  * - `allChannelsAt`: the index, into `parseMidi(feed ++ bytes).messages`, of the message just after
  *   the 16th note-on of `channels`. Sixteen notes are held, one per part, before that message.
  * - `sensingAt`: the index of the message after which the sensing timeout comes.
+ * - `snapshots`: how many register-snapshot markers (CC 102, tagged 1 up) the cable set holds, wherever the layout puts them.
  * - `tail`: MIDITEST's `short` part, sent after SYNBLAST quits.
  *
  * `sensing: 'cable'` ends the cable with the `sensing` part. `sensing: 'feed'` moves it to the end
@@ -254,6 +298,7 @@ export function engineSet({ sensing = 'cable' } = {}) {
   stealPart(b);
   sustainPart(b);
   controllersPart(b);
+  registersPart(b);
   sysexPart(b);
   if (sensing === 'cable') sensingPart(b);
 
@@ -272,6 +317,7 @@ export function engineSet({ sensing = 'cable' } = {}) {
     bytes: Buffer.concat(messages),
     allChannelsAt: ahead + allChannelsAt,
     sensingAt: sensing === 'cable' ? feedMessages + messages.length - 1 : feedMessages - 1,
+    snapshots: b.snapshots(),
     tail: { messages: short.messages, bytes: Buffer.concat(short.messages) },
   };
 }

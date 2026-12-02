@@ -105,6 +105,8 @@ describe('runEngineCombination', () => {
     assert.equal(row.ready.boot, 'NONE');
     assert.deepEqual(row.tail, { expected: set.tail.bytes.length, got: set.tail.bytes.length });
     assert.ok(row.stats.events > 0);
+    assert.equal(row.stats.snapshots, set.snapshots);
+    assert.ok(row.events.includes('MARK snapshot p1 n1'));
     assert.ok(row.events.length > 0);
     assert.deepEqual(sentHex(), hexOf([...set.messages, ...set.tail.messages]));
     assert.deepEqual(runFolders(), []);
@@ -163,6 +165,14 @@ describe('runEngineCombination', () => {
     const row = await run('mirror-msdos', 'none');
     assert.equal(row.result, 'fail');
     assert.match(row.problem, /event \d+: message \d+ .*expected \[.*CUT.*\], got \[/);
+    assert.equal(row.stage, 'reporting');
+  });
+
+  test('a register that differs from the register model fails, naming the register and its voice', async () => {
+    process.env.FAKE86BOX_SCRIPT = 'badregs';
+    const row = await run('mirror-msdos', 'none');
+    assert.equal(row.result, 'fail');
+    assert.match(row.problem, /snapshot 2 differs from the register model: [0-9A-F]{3}h \(voice \d+, C0h\) is /);
     assert.equal(row.stage, 'reporting');
   });
 

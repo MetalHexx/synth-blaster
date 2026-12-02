@@ -22,19 +22,28 @@
 #define COUNT_QUIET  17u
 #define FEED_CHUNK   256u
 #define DATA_LINE    64u
+#define MARK_KIND    5
+#define MARK_SNAPSHOT 0
+#define SNAP_CC      102
+#define SNAP_MAX     32u
+#define SNAP_REGS    0x200u
+#define SNAP_BYTES   (1u + SNAP_REGS)
+#define QUIT_TAG     255
 
 extern unsigned machine_status_word(void);
 #pragma aux machine_status_word = "smsw ax" value [ax];
 
 static unsigned char __far *event_log;
+static unsigned char __far *snapshots;   /* SNAP_MAX slots of a tag byte and the registers, then the quit snapshot's */
+static unsigned snap_count;
 static unsigned log_len;
 static unsigned long lost;
 static unsigned long count_sent;
 static unsigned long count_at;
 static char body[200];
 
-/* One event as `[kind << 4 | cause, part | four << 7, note, voice]`; counted as lost when the log is full. */
-static void record_event(const engine_event_t *e)
+/* Appends one 4-byte record to the event log; counted as lost when the log is full. */
+static void put_record(unsigned char first, unsigned char second, unsigned char third, unsigned char fourth)
 {
     unsigned char record[RECORD_BYTES];
 
@@ -42,12 +51,38 @@ static void record_event(const engine_event_t *e)
         lost++;
         return;
     }
-    record[0] = (unsigned char)((e->kind << 4) | e->cause);
-    record[1] = (unsigned char)(e->part | (e->four ? 0x80 : 0));
-    record[2] = e->note;
-    record[3] = e->voice;
+    record[0] = first;
+    record[1] = second;
+    record[2] = third;
+    record[3] = fourth;
     _fmemcpy(event_log + log_len, record, RECORD_BYTES);
     log_len += RECORD_BYTES;
+}
+
+/* One event as `[kind << 4 | cause, part | four << 7, note, voice]`. */
+static void record_event(const engine_event_t *e)
+{
+    put_record((unsigned char)((e->kind << 4) | e->cause), (unsigned char)(e->part | (e->four ? 0x80 : 0)), e->note,
+               e->voice);
+}
+
+/* The register copy, tagged, into `slot`. */
+static void save_registers(unsigned slot, unsigned char tag)
+{
+    unsigned char __far *at = snapshots + slot * SNAP_BYTES;
+    unsigned reg;
+
+    at[0] = tag;
+    for (reg = 0; reg < SNAP_REGS; reg++) at[1 + reg] = fm_reg(reg);
+}
+
+/* A control change 102 stores a snapshot, after the engine, which ignores it, has seen it. The MARK goes in the log
+   first, so the log orders every FREE against every snapshot. */
+static void on_message(const parse_msg_t *m)
+{
+    if (m->kind != PARSE_CHANNEL || (m->status & 0xF0) != 0xB0 || m->d0 != SNAP_CC) return;
+    put_record((unsigned char)((MARK_KIND << 4) | MARK_SNAPSHOT), (unsigned char)(m->status & 0x0F), m->d1, 0);
+    if (snap_count < SNAP_MAX) save_registers(snap_count++, m->d1);
 }
 
 int check_open(void)
@@ -58,7 +93,13 @@ int check_open(void)
         link_line("FAIL not enough memory for the event log");
         return 0;
     }
+    snapshots = (unsigned char __far *)_fmalloc((SNAP_MAX + 1u) * SNAP_BYTES);
+    if (!snapshots) {
+        link_line("FAIL not enough memory for the register snapshots");
+        return 0;
+    }
     engine_on_event = record_event;
+    input_on_message = on_message;
     return 1;
 }
 
@@ -150,6 +191,21 @@ static unsigned four_op_mask(void)
     return mask;
 }
 
+/* `slot` as SNAP and 8 REGS lines. */
+static void send_snapshot(unsigned slot)
+{
+    unsigned char chunk[DATA_LINE];
+    const unsigned char __far *at = snapshots + slot * SNAP_BYTES;
+    unsigned offset;
+
+    sprintf(body, "SNAP tag=%u", at[0]);
+    link_line(body);
+    for (offset = 0; offset < SNAP_REGS; offset += DATA_LINE) {
+        _fmemcpy(chunk, at + 1 + offset, DATA_LINE);
+        link_hex("REGS", chunk, DATA_LINE);
+    }
+}
+
 void check_report(void)
 {
     engine_part_t state;
@@ -158,6 +214,7 @@ void check_report(void)
     unsigned at;
     unsigned n;
     unsigned row;
+    unsigned slot;
     int p;
 
     sprintf(body, "RESULT bytes=%lu overrun=%lu lost=%lu errors=%lu polled=0", input_cable_bytes(), ring_overruns(), lost,
@@ -183,6 +240,13 @@ void check_report(void)
         _fmemcpy(chunk, event_log + at, n);
         link_hex("DATA", chunk, n);
     }
+    for (slot = 0; slot < snap_count; slot++) send_snapshot(slot);
+}
+
+void check_finish(void)
+{
+    save_registers(SNAP_MAX, QUIT_TAG);
+    send_snapshot(SNAP_MAX);
     sprintf(body, "END crc=%08lX", crc32_far(event_log, log_len));
     link_line(body);
 }

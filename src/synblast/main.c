@@ -149,7 +149,7 @@ int main(int argc, char **argv)
     parse_args(argc, argv);
     atexit(cleanup);
     if (opt.check && !check_open()) {
-        printf("SYNBLAST: not enough memory for the event log\n");
+        printf("SYNBLAST: not enough memory for /CHECK\n");
         exit(1);
     }
 
@@ -195,6 +195,10 @@ int main(int argc, char **argv)
 
     if (report) {
         check_report();
+        engine_silence();
+        fm_shutdown();
+        fm_on = 0;
+        check_finish();
     }
     cleanup();
     if (opt.check && !report) {

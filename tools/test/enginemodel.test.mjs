@@ -93,7 +93,7 @@ describe('choosing a free voice', () => {
     const events = m.message(on(FOUR, 61), (c) => (seen = c, 10));
     assert.deepEqual(seen, [[1, 2, 9, 10, 11]]);
     assert.deepEqual(events, [ON(REASON.FREE, FOUR, 61, 10, true)]);
-    assert.deepEqual(m.voices()[13], { state: 'held', part: FOUR, note: 61, four: true });
+    assert.deepEqual(m.voices()[13], { state: 'held', part: FOUR, note: 61, four: true, vel: 100 });
     assert.throws(() => m.message(on(FOUR, 62), () => 4), ModelError, 'a pair is named by its first voice');
   });
 });
@@ -115,6 +115,24 @@ describe('reuse', () => {
     m.message(on(0, 30));
     const events = m.message(on(0, 99));
     assert.equal(events[0].note, 31);
+  });
+
+  test('voices() carries the velocity a note started with, and the one it was struck again with', () => {
+    const m = createModel();
+    m.message(on(0, 60, 30), () => 6);
+    m.message(on(FOUR, 61, 90), () => 1);
+    assert.deepEqual([m.voices()[6].vel, m.voices()[1].vel, m.voices()[4].vel, m.voices()[0].vel], [30, 90, 90, -1]);
+    m.message(off(0, 60));
+    m.message(on(0, 60, 127));
+    assert.equal(m.voices()[6].vel, 127);
+    assert.equal(m.voices()[1].vel, 90);
+  });
+
+  test('a stealing note brings its own velocity', () => {
+    const m = createModel();
+    fill(m, 18);
+    const events = m.message(on(0, 99, 45));
+    assert.equal(m.voices()[events[1].voice].vel, 45);
   });
 
   test('a four-op note retriggered keeps its pair', () => {
@@ -232,7 +250,7 @@ describe('stealing', () => {
     assert.equal(m.voices().filter((v) => v.state === 'free').length, 0);
     assert.deepEqual(m.message(off(FOUR, 20)), [OFF(OFF_CAUSE.KEY, FOUR, 20, 0, true)]);
     assert.deepEqual(m.message(on(0, 99)), [CUT(CUT_CAUSE.STOLEN, FOUR, 20, 0, true), ON(REASON.RELEASED, 0, 99, 0)]);
-    assert.deepEqual(m.voices()[0], { state: 'held', part: 0, note: 99, four: false });
+    assert.deepEqual(m.voices()[0], { state: 'held', part: 0, note: 99, four: false, vel: 100 });
     assert.equal(m.voices()[3].state, 'free');
     let seen;
     assert.deepEqual(m.message(on(0, 100), (c) => (seen = c, 3)), [ON(REASON.FREE, 0, 100, 3)]);

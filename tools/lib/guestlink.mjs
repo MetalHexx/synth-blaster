@@ -54,7 +54,8 @@ function keyValues(text) {
  * errors, polled }` as numbers; DATA `{}`, with `hex`; FILE `{ name }`, with `hex`; END `{ crc }`
  * as an unsigned number; FAIL `{ reason }`; REFUSE `{ reason }`; ENGINE the `key=value` pairs, all
  * digits, as numbers; CHAN `{ ch, vol, expr, pan, bend, sus }`, `pan` being L, C or R and `bend`
- * possibly negative; SCREEN `{ text }`, the text possibly empty.
+ * possibly negative; SCREEN `{ text }`, the text possibly empty; SNAP `{ tag }` as a number; REGS
+ * `{}`, with `hex`.
  */
 export function parseLine(text) {
   const line = String(text).replace(/[\r\n]+$/, '');
@@ -104,6 +105,12 @@ export function parseLine(text) {
     }
     case 'SCREEN':
       return { kind, fields: { text: args } };
+    case 'SNAP': {
+      const match = /^tag=(\d+)$/.exec(args);
+      return match ? { kind, fields: { tag: Number(match[1]) } } : null;
+    }
+    case 'REGS':
+      return HEX.test(args) ? { kind, fields: {}, hex: args } : null;
     default:
       return null;
   }
@@ -114,8 +121,9 @@ export function parseLine(text) {
  * starts a fresh report. `bytes` joins the `DATA` lines and `files` the `FILE` lines by name;
  * `crcOk` is whether the `END` line's CRC-32 matches `bytes`; `complete` is whether both `RESULT`
  * and `END` arrived. `result` is null when `RESULT` never did. `engine` (the last `ENGINE` line's
- * fields, null until one arrives), `channels` (the `CHAN` lines) and `screen` (the `SCREEN` rows'
- * text) restart with each `RESULT`.
+ * fields, null until one arrives), `channels` (the `CHAN` lines), `screen` (the `SCREEN` rows'
+ * text) and `snapshots` restart with each `RESULT`. `snapshots` is `[{ tag, regs }]` in arrival order,
+ * each `SNAP` with the `REGS` lines after it joined as `regs` (512 bytes when the guest sent all 8).
  */
 export function decodeReport(lines) {
   let result = null;
@@ -125,6 +133,8 @@ export function decodeReport(lines) {
   let engine = null;
   let channels = [];
   let screen = [];
+  let snapshots = [];
+  let pending = null;
   for (const line of lines) {
     const entry = parseLine(line);
     if (!entry) continue;
@@ -136,12 +146,19 @@ export function decodeReport(lines) {
       engine = null;
       channels = [];
       screen = [];
+      snapshots = [];
+      pending = null;
     } else if (entry.kind === 'ENGINE') {
       engine = entry.fields;
     } else if (entry.kind === 'CHAN') {
       channels.push(entry.fields);
     } else if (entry.kind === 'SCREEN') {
       screen.push(entry.fields.text);
+    } else if (entry.kind === 'SNAP') {
+      pending = { tag: entry.fields.tag, parts: [] };
+      snapshots.push(pending);
+    } else if (entry.kind === 'REGS') {
+      pending?.parts.push(Buffer.from(entry.hex, 'hex'));
     } else if (entry.kind === 'DATA') {
       data.push(Buffer.from(entry.hex, 'hex'));
     } else if (entry.kind === 'FILE') {
@@ -159,6 +176,7 @@ export function decodeReport(lines) {
     channels,
     screen,
     bytes,
+    snapshots: snapshots.map(({ tag, parts }) => ({ tag, regs: Buffer.concat(parts) })),
     files: Object.fromEntries([...files].map(([name, parts]) => [name, Buffer.concat(parts)])),
     crcOk: crc !== null && crc32(bytes) === crc,
     complete: result !== null && crc !== null,

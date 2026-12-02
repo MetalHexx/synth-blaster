@@ -134,7 +134,7 @@ function showFailure(ctx, dir, lines) {
   const section = (title, list) => (list.length ? [`${title}:`, ...list.slice(-SHOWN_LINES).map((line) => `  ${line}`)] : []);
   const textLines = (file) => readText(path.join(dir, file)).split(/\r?\n/).filter(Boolean);
   const shown = [
-    ...section('the link', lines.filter((line) => !/ SBLAB (DATA|SCREEN|CHAN|COUNT) /.test(line))),
+    ...section('the link', lines.filter((line) => !/ SBLAB (DATA|SCREEN|CHAN|COUNT|SNAP|REGS) /.test(line))),
     ...section(SYNBLAST_OUT, textLines(SYNBLAST_OUT)),
     ...section("DOSBox-X's log", textLines(DOSBOX_LOG)),
     `run folder: ${dir}`,

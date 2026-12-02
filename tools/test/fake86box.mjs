@@ -19,8 +19,9 @@
 // (an OPL2) or no P (no MPU-401) is a refusal; anything else plays ENV/FEED.BIN and the logged MIDI
 // through the reference model. The first `S` makes SYNBLAST report and MIDITEST start; the next `S`
 // makes MIDITEST report, with SYNBLAST.OUT as the batch file would have left it. Scripts, on the same
-// selector: pass, hang, wrongboot, plus badsteal (one CUT names another note), stuck (ENGINE keyon=1),
-// refuse (refuses although the card is fine) and tailfail (MIDITEST drops a byte).
+// selector: pass, hang, wrongboot, plus badsteal (one CUT names another note), badregs (one register of a
+// snapshot differs), stuck (ENGINE keyon=1), refuse (refuses although the card is fine) and tailfail
+// (MIDITEST drops a byte).
 import fs from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';

@@ -4,6 +4,8 @@
 #include "../common/parse.h"
 #include "engine.h"
 
+void (*input_on_message)(const parse_msg_t *m);
+
 static unsigned long cable_bytes;
 static unsigned long feed_bytes;
 
@@ -15,7 +17,12 @@ void input_bytes(const unsigned char *bytes, unsigned n, int cable)
     else feed_bytes += n;
     engine_bytes_seen(clock_now());
     for (i = 0; i < n; i++) {
-        if (parse_feed(bytes[i])) engine_message(parse_message());
+        if (parse_feed(bytes[i])) {
+            const parse_msg_t *m = parse_message();
+
+            engine_message(m);
+            if (input_on_message) input_on_message(m);
+        }
     }
 }
 

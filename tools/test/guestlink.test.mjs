@@ -87,6 +87,12 @@ describe('parseLine', () => {
     assert.deepEqual(parseLine('SBLAB REFUSE needs an OPL3'), { kind: 'REFUSE', fields: { reason: 'needs an OPL3' } });
   });
 
+  test('reads SNAP as a numeric tag and REGS as hex', () => {
+    assert.deepEqual(parseLine('SBLAB SNAP tag=255'), { kind: 'SNAP', fields: { tag: 255 } });
+    assert.deepEqual(parseLine('SBLAB SNAP tag=0\r\n'), { kind: 'SNAP', fields: { tag: 0 } });
+    assert.deepEqual(parseLine('SBLAB REGS 00FF10'), { kind: 'REGS', fields: {}, hex: '00FF10' });
+  });
+
   test('ignores other text and malformed lines', () => {
     for (const text of [
       '',
@@ -107,6 +113,13 @@ describe('parseLine', () => {
       'SBLAB CHAN ch=1 vol=1 expr=1 pan=X bend=0 sus=0',
       'SBLAB CHAN ch=1 vol=1 expr=1 pan=C bend=0',
       'SBLAB CHAN ch=1 vol=1 expr=1 pan=C bend=up sus=0',
+      'SBLAB SNAP',
+      'SBLAB SNAP 3',
+      'SBLAB SNAP tag=',
+      'SBLAB SNAP tag=x',
+      'SBLAB SNAP tag=3 extra',
+      'SBLAB REGS 0',
+      'SBLAB REGS ZZ',
     ]) {
       assert.equal(parseLine(text), null, text);
     }
@@ -171,6 +184,39 @@ describe('decodeReport', () => {
     assert.deepEqual(report.screen, ['row', '']);
     assert.equal(decodeReport(first).engine.notes, 1);
     assert.equal(decodeReport([]).engine, null);
+  });
+
+  test('assembles each SNAP and the REGS lines after it into a 512-byte image, in order', () => {
+    const image = (seed) => Buffer.from(Array.from({ length: 512 }, (_, i) => (i * 3 + seed) & 0xff));
+    const snap = (tag, regs) => [
+      `SBLAB SNAP tag=${tag}`,
+      ...Array.from({ length: 8 }, (_, k) => `SBLAB REGS ${hex(regs.subarray(k * 64, k * 64 + 64))}`),
+    ];
+    const a = image(1);
+    const b = image(2);
+    const report = decodeReport([
+      'SBLAB REGS 0102',
+      'SBLAB RESULT bytes=0 overrun=0 lost=0 errors=0 polled=0',
+      ...snap(3, a),
+      'SBLAB COUNT 7',
+      ...snap(255, b),
+      'SBLAB END crc=00000000',
+    ]);
+    assert.deepEqual(report.snapshots.map((s) => s.tag), [3, 255]);
+    assert.deepEqual(report.snapshots[0].regs, a);
+    assert.deepEqual(report.snapshots[1].regs, b);
+    assert.equal(report.snapshots[0].regs.length, 512);
+  });
+
+  test('a snapshot keeps whatever REGS lines arrived, and a new RESULT starts the snapshots afresh', () => {
+    const result = 'SBLAB RESULT bytes=0 overrun=0 lost=0 errors=0 polled=0';
+    const report = decodeReport([result, 'SBLAB SNAP tag=1', 'SBLAB REGS 0A0B', 'SBLAB SNAP tag=2', result, 'SBLAB SNAP tag=9', 'SBLAB REGS 0C', 'SBLAB END crc=00000000']);
+    assert.deepEqual(report.snapshots, [{ tag: 9, regs: Buffer.from([0x0c]) }]);
+    assert.deepEqual(decodeReport([result, 'SBLAB SNAP tag=1', 'SBLAB REGS 0A0B', 'SBLAB SNAP tag=2']).snapshots, [
+      { tag: 1, regs: Buffer.from([0x0a, 0x0b]) },
+      { tag: 2, regs: Buffer.alloc(0) },
+    ]);
+    assert.deepEqual(decodeReport([]).snapshots, []);
   });
 
   test('an empty record is a valid report', () => {

@@ -173,12 +173,19 @@ the card's MPU-401 route, or its first route when it has none, and what SYNBLAST
 | OPL3 with no MPU-401 (`sbpro2-msdos`) | 3 | refuse, with a reason that says it needs an MPU-401 |
 
 To play, SYNBLAST replays the feed, `D:\ENV\FEED.BIN`, and reports READY. The host then sends the cable set
-through the lab port: notes on all 16 channels, voice stealing, sustain, controllers, a SysEx and active
-sensing. SYNBLAST reports its voice events, controllers and screen over COM1, and they must match the
+through the lab port: notes on all 16 channels, voice stealing, sustain, controllers, register snapshots, a SysEx
+and active sensing. SYNBLAST reports its voice events, controllers and screen over COM1, and they must match the
 reference model. Once SYNBLAST quits, MIDITEST receives a short tail, which must arrive byte for byte. On the
 MPU route MIDITEST may not poll: its bytes must come by interrupt. A refusal passes when SYNBLAST sends
 `REFUSE` with the expected reason, `SYNBLAST.OUT` holds that reason, and the tail arrives the same way.
 `/CHECK` and `/FEED=<file>` are SYNBLAST's lab-only options: they are not in `/?`, and `/CHECK` ignores Esc.
+
+The cable set carries lab-only markers too: a control change 102 with a number `n`, which the engine ignores and
+`/CHECK` answers by storing the chip's register copy as snapshot `n` (32 at most). The host runs a register model
+beside the voice model and compares each snapshot. For every voice a note owns it must hold the operator registers,
+pitch, stereo bits and, for four-op notes, the pair bit `104h`; a free voice is judged by its key bit alone, because
+the log cannot place a fade's end between controller messages. SYNBLAST then silences the chip and sends a last
+snapshot (tag 255): every key off, every level at its floor. The report's `stats` count the snapshots compared.
 
 The feed carries what the lab cable cannot send: running status, real-time bytes inside a message, malformed
 fragments and a 4,096-byte SysEx. The cable sends whole messages (`midiOutShortMsg` in `winmidi.ps1`), and its

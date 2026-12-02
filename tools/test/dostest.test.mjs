@@ -148,6 +148,7 @@ describe('runDosSuite with a fake DOSBox-X', () => {
   const wrong = [
     ['badbanner@help', /SYNBLAST \/\? starts with 'SYNTH-BLASTER 9\.9\.9', wanted/],
     ['badsteal@engine', /event \d+: message \d+ .*expected \[.*CUT.*\], got \[/],
+    ['badregs@engine', /snapshot 2 differs from the register model: [0-9A-F]{3}h \(voice \d+, C0h\) is /],
     ['stuck@engine', /engine\.keyon: expected 0, got 1/],
     ['wrongready@engine', /READY port=300, wanted 330/],
     ['refuse@engine', /SYNBLAST refused to start: .*needs an OPL3/],
@@ -171,6 +172,13 @@ describe('runDosSuite with a fake DOSBox-X', () => {
       assert.match(streams.out(), new RegExp(`run folder: .*${name}`));
     });
   }
+
+  test("a failed case's printout leaves out the bulk lines: DATA, SCREEN, CHAN, COUNT, SNAP and REGS", async () => {
+    ctx.env.FAKEDOSBOX_SCRIPT = 'badsteal@engine';
+    await runDosSuite(ctx);
+    assert.match(streams.out(), /guest: SBLAB RESULT /);
+    assert.doesNotMatch(streams.out(), / SBLAB (DATA|SCREEN|CHAN|COUNT|SNAP|REGS) /);
+  });
 
   const stalls = [
     ['hang@engine', /^timed out after 4 s waiting for READY or REFUSE$/],

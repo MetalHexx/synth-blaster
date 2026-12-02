@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { CUT_CAUSE, FOUR_OP_PARTS, KIND, OFF_CAUSE, REASON } from '../lib/enginemodel.mjs';
+import { CUT_CAUSE, FOUR_OP_PARTS, KIND, OFF_CAUSE, REASON, createModel, firstCandidate } from '../lib/enginemodel.mjs';
+import { SNAP_CC } from '../lib/engineregs.mjs';
 import { engineSet } from '../lib/engineset.mjs';
 import { verifyEngine } from '../lib/engineverify.mjs';
 import { parseMidi } from '../lib/midiparse.mjs';
@@ -10,6 +11,7 @@ import { simulate } from './enginesim.mjs';
 const isRealtime = (m) => m[0] >= 0xf8;
 const positions = (buf, byte) => [...buf].flatMap((b, i) => (b === byte ? [i] : []));
 const gaps = (list) => list.slice(1).map((p, i) => p - list[i] - 1);
+const markersOf = (messages) => messages.filter((m) => m.kind === 'channel' && (m.status & 0xf0) === 0xb0 && m.d0 === SNAP_CC);
 const clearBlock = Array.from({ length: 16 }, (_, ch) => [[0xb0 | ch, 0x40, 0x00], [0xb0 | ch, 0x7b, 0x00]]).flat();
 
 for (const sensing of ['cable', 'feed']) {
@@ -23,7 +25,7 @@ for (const sensing of ['cable', 'feed']) {
     });
 
     test('has its parts in the pinned order, and messages and bytes follow from them', () => {
-      const wanted = ['channels', 'steal', 'sustain', 'controllers', 'sysex'];
+      const wanted = ['channels', 'steal', 'sustain', 'controllers', 'registers', 'sysex'];
       assert.deepEqual(names, sensing === 'cable' ? [...wanted, 'sensing'] : wanted);
       assert.deepEqual(set.messages, set.parts.flatMap((p) => p.messages));
       assert.deepEqual(set.bytes, Buffer.concat(set.messages));
@@ -80,6 +82,32 @@ for (const sensing of ['cable', 'feed']) {
       const held = sim.atAllChannels.filter((v) => v.state === 'held');
       assert.deepEqual([...new Set(held.map((v) => v.part))].sort((a, b) => a - b), Array.from({ length: 16 }, (_, i) => i));
       assert.equal(new Set(held.map((v) => `${v.part}:${v.note}`)).size, 16);
+    });
+
+    test('carries its snapshot markers: tags count up from 1, one ending steal, one ending controllers, three in registers', () => {
+      const markers = markersOf(parseMidi(Buffer.concat([set.feed, set.bytes])).messages);
+      assert.deepEqual(markers.map((m) => m.d1), [1, 2, 3, 4, 5]);
+      assert.equal(set.snapshots, markers.length);
+      const inPart = (name) => markersOf(parseMidi(Buffer.concat(set.parts.find((p) => p.name === name).messages)).messages).map((m) => m.d1);
+      assert.deepEqual([inPart('steal'), inPart('controllers'), inPart('registers')], [[1], [2], [3, 4, 5]]);
+      const controllers = set.parts.find((p) => p.name === 'controllers').messages.filter((m) => !isRealtime(m));
+      assert.equal(controllers.at(-33)[1], SNAP_CC, 'the marker comes just before the clearing block');
+      assert.deepEqual(markersOf(parseMidi(set.feed).messages), [], 'the feed has none');
+    });
+
+    test('at its first marker the registers part holds a note on each of the 16 channels, in all three pan positions, both four-op channels among them', () => {
+      const { messages } = parseMidi(Buffer.concat([set.feed, set.bytes]));
+      const at = messages.findIndex((m) => markersOf([m]).length && m.d1 === 3);
+      const model = createModel();
+      messages.slice(0, at + 1).forEach((m) => model.message(m, firstCandidate));
+      const held = model.voices().filter((v) => v.state === 'held');
+      assert.equal(model.heldNotes(), 16);
+      const parts = new Set(held.map((v) => v.part));
+      assert.deepEqual([...parts].sort((a, b) => a - b), Array.from({ length: 16 }, (_, i) => i));
+      for (const part of FOUR_OP_PARTS) assert.ok(held.some((v) => v.part === part && v.four), `four-op part ${part}`);
+      assert.deepEqual([...new Set(model.parts().map((p) => p.pan))].sort(), ['C', 'L', 'R']);
+      const velocities = held.map((v) => v.vel);
+      assert.ok(Math.min(...velocities) >= 20 && Math.max(...velocities) === 127);
     });
 
     test('carries one short SysEx mid-stream', () => {
@@ -208,6 +236,11 @@ describe("engineSet, sensing: 'feed-only'", () => {
   test('is the feed, then the cable bytes, then the sensing suffix last', () => {
     assert.ok(suffix.length > 0 && split.bytes.length > 0);
     assert.deepEqual(only.feed, Buffer.concat([cable.feed, split.bytes, suffix]));
+  });
+
+  test('holds the same markers, in the feed', () => {
+    assert.equal(only.snapshots, cable.snapshots);
+    assert.deepEqual(markersOf(parseMidi(only.feed).messages).map((m) => m.d1), [1, 2, 3, 4, 5]);
   });
 
   test('has nothing for the cable', () => {
