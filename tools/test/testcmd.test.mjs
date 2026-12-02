@@ -48,7 +48,7 @@ describe('test list', () => {
     assert.ok(suites[0].files >= 1);
     assert.match(suites[0].runs, /node --test/);
     assert.equal(suites[1].files, null);
-    assert.match(suites[1].runs, /DOSBox-X, 4 cases \(Windows only\)/);
+    assert.match(suites[1].runs, /DOSBox-X, 5 cases \(Windows only\)/);
   });
 
   test('counts the test files under the repo root it is given', () => {
@@ -113,8 +113,8 @@ describe('test run --suite dos, with a fake DOSBox-X', () => {
       const result = runDos(root, {}, ['--json']);
       assert.equal(result.code, 0, result.stderr);
       const [suite] = JSON.parse(result.stdout).data.suites;
-      assert.deepEqual([suite.suite, suite.ok, suite.tests, suite.pass, suite.fail], ['dos', true, 4, 4, 0]);
-      assert.equal(suite.cases.length, 4);
+      assert.deepEqual([suite.suite, suite.ok, suite.tests, suite.pass, suite.fail], ['dos', true, 5, 5, 0]);
+      assert.equal(suite.cases.length, 5);
     });
   });
 

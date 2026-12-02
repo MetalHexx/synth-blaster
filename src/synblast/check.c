@@ -9,11 +9,12 @@
 #include "../common/isr.h"
 #include "../common/link.h"
 #include "../common/parse.h"
-#include "../common/show.h"
 #include "engine.h"
 #include "fm.h"
 #include "input.h"
+#include "meter.h"
 #include "sounds.h"
+#include "video.h"
 
 #define RECORD_BYTES 4u
 #define LOG_RECORDS  16000u
@@ -193,6 +194,7 @@ int check_poll(void)
     if ((bytes != count_sent && clock_elapsed(count_at, COUNT_BUSY)) || clock_elapsed(count_at, COUNT_QUIET)) {
         sprintf(body, "COUNT %lu", bytes);
         link_line(body);
+        meter_skip();   /* the polled UART holds the program for about 1.7 ms: a lab cost, not the player's */
         count_sent = bytes;
         count_at = clock_now();
     }
@@ -252,9 +254,9 @@ void check_report(void)
     sprintf(body, "RESULT bytes=%lu overrun=%lu lost=%lu errors=%lu polled=0", input_cable_bytes(), ring_overruns(), lost,
             parse_errors());
     link_line(body);
-    sprintf(body, "ENGINE notes=%lu voices=%u held=%u keyon=%u sensing=%lu feed=%lu four=%u", engine_notes(),
+    sprintf(body, "ENGINE notes=%lu voices=%u held=%u keyon=%u sensing=%lu feed=%lu four=%u wait=%lu", engine_notes(),
             engine_voices_used(), engine_held_notes(), keyed_on(), engine_sensing_timeouts(), input_feed_bytes(),
-            four_op_mask());
+            four_op_mask(), meter_max_us());
     link_line(body);
     for (p = 0; p < PARTS; p++) {
         engine_part_state(p, &state);
@@ -262,8 +264,8 @@ void check_report(void)
                 state.bend, state.sus);
         link_line(body);
     }
-    for (row = 0; row < screen_rows(); row++) {
-        screen_text(row, text, sizeof text);
+    for (row = 0; row < VIDEO_ROWS; row++) {
+        video_row_text(row, text, sizeof text);
         sprintf(body, "SCREEN %s", text);
         link_line(body);
     }

@@ -73,9 +73,9 @@ describe('parseLine', () => {
   });
 
   test('reads ENGINE as numbers, CHAN with a signed bend and a pan letter, and SCREEN and REFUSE as text', () => {
-    assert.deepEqual(parseLine('SBLAB ENGINE notes=9 voices=0 held=0 keyon=0 sensing=1 feed=4300 four=12'), {
+    assert.deepEqual(parseLine('SBLAB ENGINE notes=9 voices=0 held=0 keyon=0 sensing=1 feed=4300 four=12 wait=1840'), {
       kind: 'ENGINE',
-      fields: { notes: 9, voices: 0, held: 0, keyon: 0, sensing: 1, feed: 4300, four: 12 },
+      fields: { notes: 9, voices: 0, held: 0, keyon: 0, sensing: 1, feed: 4300, four: 12, wait: 1840 },
     });
     assert.deepEqual(parseLine('SBLAB CHAN ch=3 vol=100 expr=127 pan=L bend=-4096 sus=1'), {
       kind: 'CHAN',

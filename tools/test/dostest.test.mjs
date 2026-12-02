@@ -12,7 +12,7 @@ import { layout, repoLayout } from '../lib/paths.mjs';
 import { captureStreams, makeTempDir, removeDir } from './helpers.mjs';
 
 const FAKE = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fakedosbox.mjs');
-const CASES = ['help', 'engine', 'refuse-opl2', 'refuse-mpu'];
+const CASES = ['help', 'engine', 'keys-hook', 'refuse-opl2', 'refuse-mpu'];
 
 let tmp;
 let ctx;
@@ -85,13 +85,13 @@ describe('dosboxConf', () => {
 });
 
 describe('runDosSuite with a fake DOSBox-X', () => {
-  test('all four cases pass, in order, each in a DOSBox-X of its own that is gone afterwards', async () => {
+  test('all five cases pass, in order, each in a DOSBox-X of its own that is gone afterwards', async () => {
     const result = await runDosSuite(ctx);
     assert.deepEqual(
       result.cases.map((c) => [c.name, c.ok, c.problem]),
       CASES.map((name) => [name, true, null]),
     );
-    assert.deepEqual([result.suite, result.ok, result.problem, result.tests, result.pass, result.fail], ['dos', true, null, 4, 4, 0]);
+    assert.deepEqual([result.suite, result.ok, result.problem, result.tests, result.pass, result.fail], ['dos', true, null, 5, 5, 0]);
     assert.deepEqual(launched().map((l) => l.name), CASES);
     for (const { pid } of launched()) assert.equal(isAlive(pid), false, `pid ${pid} is still running`);
     assert.match(streams.out(), /ok: help: \/\? shows SYNTH-BLASTER \d+\.\d+\.\d+ \(/);
@@ -117,14 +117,24 @@ describe('runDosSuite with a fake DOSBox-X', () => {
     const conf = Object.fromEntries(launched().map((l) => [l.name, l.conf]));
     const card = (name) => [/^oplmode=(.*?)\r?$/m.exec(conf[name])[1], /^SET BLASTER=(.*?)\r?$/m.exec(conf[name])[1]];
     assert.deepEqual(card('engine'), ['opl3', 'A220 I7 D1 H5 P330 T6']);
+    assert.deepEqual(card('keys-hook'), card('engine'));
     assert.deepEqual(card('refuse-opl2'), ['opl2', 'A220 I7 D1 H5 P330 T6']);
     assert.deepEqual(card('refuse-mpu'), ['opl3', 'A220 I7 D1 H5 T6']);
-    assert.doesNotMatch(conf.help, /serial1=/);
+    for (const name of ['help', 'keys-hook']) assert.doesNotMatch(conf[name], /serial1=/);
     assert.match(conf.help, /^SYNBLAST\.EXE \/\? > SYNBLAST\.OUT\r?$/m);
-    for (const name of CASES.slice(1)) {
+    for (const name of ['engine', 'refuse-opl2', 'refuse-mpu']) {
       assert.match(conf[name], /^serial1=nullmodem server:127\.0\.0\.1 port:\d+ sock:0 transparent:1\r?$/m);
       assert.match(conf[name], /^SYNBLAST\.EXE \/CHECK \/FEED=C:\\FEED\.BIN > SYNBLAST\.OUT\r?$/m);
     }
+  });
+
+  test('the keys-hook case types Esc after SYNBLAST starts, and runs it with no options', async () => {
+    await runDosSuite(ctx);
+    const batch = launched().find((l) => l.name === 'keys-hook').conf.split('\r\n');
+    const type = batch.findIndex((line) => line.startsWith('AUTOTYPE '));
+    assert.match(batch[type], /^AUTOTYPE -w 3 -p 0\.4 esc$/);
+    assert.equal(batch[type + 1], 'SYNBLAST.EXE > SYNBLAST.OUT');
+    assert.match(streams.out(), /ok: keys-hook: esc typed on the keyboard quit it/);
   });
 
   test("the engine case's folder keeps the feed-only set, the link's log and the decoded events", async () => {
@@ -153,6 +163,7 @@ describe('runDosSuite with a fake DOSBox-X', () => {
     ['wrongready@engine', /READY port=300, wanted 330/],
     ['refuse@engine', /SYNBLAST refused to start: .*needs an OPL3/],
     ['errorexit@engine', /SYNBLAST\.OUT holds SBEXIT ERROR/],
+    ['errorexit@keys-hook', /SYNBLAST\.OUT holds SBEXIT ERROR/],
     ['accept@refuse-opl2', /SYNBLAST started on a card it must refuse/],
     ['accept@refuse-mpu', /SYNBLAST started on a card it must refuse/],
     ['otherreason@refuse-mpu', /refused for another reason: wanted 'needs an MPU-401', got '.*OPL2/],
@@ -166,7 +177,7 @@ describe('runDosSuite with a fake DOSBox-X', () => {
       const result = await runDosSuite(ctx);
       assert.deepEqual(result.cases.filter((c) => !c.ok).map((c) => c.name), [name]);
       assert.match(byName(result)[name].problem, problem);
-      assert.deepEqual([result.ok, result.problem, result.pass, result.fail], [false, name, 3, 1]);
+      assert.deepEqual([result.ok, result.problem, result.pass, result.fail], [false, name, 4, 1]);
       for (const { pid } of launched()) assert.equal(isAlive(pid), false, `pid ${pid} is still running`);
       assert.match(streams.err(), new RegExp(`error: ${name}: `));
       assert.match(streams.out(), new RegExp(`run folder: .*${name}`));
@@ -184,6 +195,7 @@ describe('runDosSuite with a fake DOSBox-X', () => {
     ['hang@engine', /^timed out after 4 s waiting for READY or REFUSE$/],
     ['mute@engine', /^DOSBox-X never connected to the serial link: timed out after 4 s waiting for READY or REFUSE$/],
     ['noreturn@refuse-opl2', /^timed out: DOS never got back to the batch file$/],
+    ['nohook@keys-hook', /^timed out: DOS never got back to the batch file$/],
   ];
   for (const [script, problem] of stalls) {
     test(`${script} times out, and the emulator is stopped`, async () => {
@@ -201,7 +213,7 @@ describe('runDosSuite with a fake DOSBox-X', () => {
     ctx.env.SYNBLAST_DOSBOX = path.join(tmp, 'no-such-dosbox');
     delete ctx.env.SYNBLAST_DOSBOX_PREFIX_ARGS;
     const result = await runDosSuite(ctx);
-    assert.equal(result.fail, 4);
+    assert.equal(result.fail, 5);
     for (const c of result.cases) assert.match(c.problem, /^could not start .*no-such-dosbox/);
   });
 

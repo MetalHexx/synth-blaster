@@ -2,7 +2,7 @@ import { KIND, createModel } from '../lib/enginemodel.mjs';
 import { QUIT_TAG, createRegisterModel } from '../lib/engineregs.mjs';
 import { encodeEvents } from '../lib/engineverify.mjs';
 import { parseMidi } from '../lib/midiparse.mjs';
-import { playMessage, quitImage, startSounds } from './fakeguest.mjs';
+import { WAIT_US, overviewRows, playMessage, quitImage, startSounds } from './fakeguest.mjs';
 
 /**
  * Plays an engine test set through the model the way a faithful guest would: the first candidate
@@ -48,13 +48,12 @@ export function simulate(set, { freeEvery = 0, version = '0.0.1', port = '330' }
   snapshots.push({ tag: QUIT_TAG, regs: Buffer.from(quitImage(regs.image())) });
 
   const notes = messages.filter((m) => m.kind === 'channel' && (m.status & 0xf0) === 0x90 && m.d1 > 0).length;
-  const rows = [`SYNTH-BLASTER ${version}  OPL3  MPU-401 at ${port}h`, 'Voices 0/18   /CHECK'];
-  model.parts().forEach((p, i) => rows.push(`${String(i + 1).padStart(2)}  vol ${p.vol}`));
+  const rows = overviewRows({ version, port, parts: model.parts(), sounds: working });
   const report = {
     complete: true,
     crcOk: true,
     result: { bytes: set.bytes.length, overrun: 0, lost: 0, polled: 0, errors },
-    engine: { four: model.fourOpParts().reduce((mask, p) => mask | (1 << p), 0), notes, feed: set.feed.length, keyon: 0, held: 0, voices: 0, sensing: 1 },
+    engine: { four: model.fourOpParts().reduce((mask, p) => mask | (1 << p), 0), notes, feed: set.feed.length, keyon: 0, held: 0, voices: 0, sensing: 1, wait: WAIT_US },
     channels: model.parts().map((p, i) => ({ ch: i + 1, ...p })),
     screen: rows,
     bytes: encodeEvents(events),

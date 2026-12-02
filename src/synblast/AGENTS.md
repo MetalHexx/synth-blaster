@@ -1,0 +1,60 @@
+# synblast
+
+> `SYNBLAST.EXE`'s source. The interface (screen, keyboard, wait meter, overview) has rules of its own.
+
+## What's here
+
+| Path | Role |
+|---|---|
+| `main.c` | Options (`/MONO`, `/CHECK`, `/FEED=`), startup and cleanup order, the loop |
+| `video.c` `video.h` | The screen layer: far back buffer and shadow, row flush, mono conversion, soft-font blocks, restore |
+| `roles.c` `roles.h` | The one colour table: a role per use, each with a colour and a mono look |
+| `kbd.c` `kbd.h` | The INT 9 hook: a 32-slot ring of make and break events and the key-down table |
+| `meter.c` `meter.h` | The wait meter: timer channel 0 in mode 2, and the longest gap between two MIDI services |
+| `ui.c` `ui.h` | The loop's interface pass: keys, a frame when something changed, `ui_yield` |
+| `screens.h` `scr_*.c` | One screen each: its state struct and its drawing (`scr_ovw.c`, the overview) |
+
+## Rules
+
+- **Startup:** the card checks, `fm_init`, `engine_init`, `video_init`, `kbd_init`, `meter_init`, `isr_listen`. `cleanup()` reverses it
+  and calls every module's done function, so one place restores the machine.
+- **Draw from a state struct, never the engine.** A frame fills `ovw_state_t`, composes the rows that differ from the last one shown,
+  and flushes. A screen gains a field in its struct, not a read of the engine, and never draws in the last column.
+- **Drawing never holds MIDI for more than one small piece.** Every compose calls `ui_yield()` at least once per row, and
+  `video_flush` calls it between rows. A loop over a whole region without it breaks the wait budget, however small each flush.
+- **A frame runs when something it shows changed:** MIDI changes at most once per BIOS tick; keys and the mouse at once, after
+  every queued key is drained and the mouse read once.
+- **The 64 KB data group must hold:** the back buffer and the shadow are far (`_fmalloc`, 4,000 bytes each).
+- **Roles, not colours.** Light cyan and cyan are the glow, light magenta (`R_MIDI`) only MIDI coming in, white and light grey text,
+  blue a window background and never text. Mono is black, light grey, dark grey and white, with reverse for focus. Colour never
+  carries a meaning alone: the selection, the focused field and the activity light also have a symbol or reverse video.
+- **Soft-font codes `C7 CA CB CC CE CF D0`-`D8` are the 15 sixteenth blocks** (`VIDEO_BLOCK`), loaded on EGA and VGA and read back
+  from plane 2; without them (`video_block_lines() == 0`) draw half blocks. No screen draws those codes as text.
+- **Mono:** `video_mono()` (a mono card, the monitor's DCC, `/MONO`) picks the role table's mono column; a mono card (mode 7) also
+  has each cell converted to normal, bright or inverse and written to `B000:`.
+- **Interrupt files** (`kbd.c`, like `common/isr.c`): `#pragma off (check_stack)`, only globals, no library call, ports through
+  `#pragma intrinsic`. `on_key` calls the old INT 9 handler by far call (the BIOS does the EOI, the shift flags and INT 1Bh), then
+  empties the BIOS buffer: no key reaches DOS.
+- **Emergency exit:** Ctrl+C (the `2Eh` make with Ctrl down) and Ctrl+Break (`isr_break_seen()` or `E0 46`) leave at once, silently,
+  in every mode. Esc quits, except in `/CHECK`.
+- **The meter owns timer channel 0** from `meter_init` to `meter_done`. In `/CHECK`, `meter_skip()` follows anything that is not the
+  main loop (the feed), so `wait` is the longest gap since READY.
+
+## Pitfalls
+
+- A CP437 glyph above `7Fh` goes in a string literal of its own (`"\xFB" "  text"`), or the next hex digit joins it.
+- `video_init` loads the font first, then turns blink off and hides the cursor: an IBM EGA's font load resets both.
+
+## Run / test
+
+```sh
+synblast build run
+synblast test run --suite dos   # keys-hook: Esc typed through DOSBox-X reaches the INT 9 hook
+synblast engine check           # SCREEN rows and wait, on every machine
+```
+
+By hand after a change here: Esc, then the font, cursor, blink and clock are back; Ctrl+C and Ctrl+Break leave at once.
+
+## Related
+
+- [src/AGENTS.md](../AGENTS.md): build rules and the shared code

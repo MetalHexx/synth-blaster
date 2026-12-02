@@ -4,7 +4,8 @@
 // to be killed, or for `-time-limit`.
 //
 // `oplmode=opl2`, or a BLASTER with no P field, is a refusal. Anything else plays FEED.BIN through
-// the reference model and reports once it hears `S`.
+// the reference model and reports once it hears `S`. A SYNBLAST run with no options quits when an AUTOTYPE
+// line before it typed `esc`.
 //   FAKEDOSBOX_OUT      a file each launch appends one JSON line to: { pid, argv, cwd, sdl, conf }
 //   FAKEDOSBOX_SCRIPT   `<script>` or `<script>@<case>` (the case's folder name); other cases get
 //                       `pass`. Scripts: pass, badbanner (/? names another version), badsteal (one CUT
@@ -13,7 +14,8 @@
 //                       then exits with an error), refuse (refuses a good card), accept (starts on a
 //                       card it must refuse), otherreason (refuses for the OPL2 whatever is wrong),
 //                       mute (never connects), hang (connects, never says READY), crash (the emulator
-//                       exits before the report), noreturn (DOS never gets back to the batch file).
+//                       exits before the report), noreturn (DOS never gets back to the batch file), nohook
+//                       (the typed keys never reach SYNBLAST, which does not quit).
 import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
@@ -26,6 +28,9 @@ const dir = /^MOUNT C "(.*)"$/m.exec(conf.replaceAll('\r', ''))[1];
 const blaster = (lines.find((l) => l.startsWith('SET BLASTER=')) ?? '').slice('SET BLASTER='.length).split(' ');
 const port = /^serial1=.*\bport:(\d+)/m.exec(conf)?.[1];
 const version = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'package.json'), 'utf8')).version;
+
+/** The key names an AUTOTYPE line of the batch file typed. */
+let typed = [];
 
 const [name, selector] = (process.env.FAKEDOSBOX_SCRIPT ?? 'pass').split('@');
 const script = !selector || selector === path.basename(dir) ? name : 'pass';
@@ -76,6 +81,12 @@ function check() {
   });
 }
 
+/** SYNBLAST with no options: it plays until Esc, which its keyboard hook takes. */
+async function interactive() {
+  if (script === 'nohook' || !typed.includes('esc')) await new Promise(() => {});
+  return { printed: '', code: script === 'errorexit' ? 1 : 0 };
+}
+
 function help() {
   const banner = `SYNTH-BLASTER ${script === 'badbanner' ? '9.9.9' : version}`;
   return { printed: `${banner}\r\nPlays the Sound Blaster's OPL3 as a synthesizer.\r\n\r\nSYNBLAST [/?]\r\n`, code: 0 };
@@ -83,12 +94,16 @@ function help() {
 
 let errorlevel = 0;
 for (const command of lines.slice(lines.indexOf('[autoexec]') + 1)) {
-  const run = /^SYNBLAST\.EXE (.*) > (\S+)$/.exec(command);
+  const type = /^AUTOTYPE -w \S+ -p \S+ (.*)$/.exec(command);
+  const run = /^SYNBLAST\.EXE(?: (.*))? > (\S+)$/.exec(command);
   const append = /^IF ERRORLEVEL 1 ECHO (.*)>> (\S+)$/.exec(command);
-  if (run) {
+  if (type) {
+    typed = type[1].split(' ');
+  } else if (run) {
+    const args = run[1] ?? '';
     if (!fs.existsSync(path.join(dir, 'SYNBLAST.EXE'))) break;
-    if (script === 'crash' && !run[1].startsWith('/CHECK')) process.exit(3);
-    const result = run[1].startsWith('/CHECK') ? await check() : help();
+    if (script === 'crash' && !args.startsWith('/CHECK')) process.exit(3);
+    const result = args.startsWith('/CHECK') ? await check() : args ? help() : await interactive();
     fs.writeFileSync(path.join(dir, run[2]), result.printed);
     errorlevel = result.code;
   } else if (append) {

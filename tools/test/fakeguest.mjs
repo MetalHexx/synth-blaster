@@ -10,6 +10,9 @@ import { crc32 } from '../lib/zip.mjs';
 export const OPL2_REFUSAL = 'the FM chip is an OPL2: SYNTH-BLASTER needs an OPL3 for now';
 export const MPU_REFUSAL = 'BLASTER has no P field, so there is no MPU-401: SYNTH-BLASTER needs an MPU-401 for now';
 
+/** The longest MIDI wait the fake guest reports, in microseconds. */
+export const WAIT_US = 1800;
+
 export const hex = (buf) => buf.toString('hex').toUpperCase();
 
 /** The MARK a CC 102 message makes in SYNBLAST's event log, or null for any other message. */
@@ -43,6 +46,37 @@ export function playMessage(m, { model, regs, working }) {
   regs.step(m, events, model);
   if (edited) regs.edit(part, edited, model);
   return { events, mark };
+}
+
+const POSITION_CELLS = { L: '[L]C R ', C: ' L[C]R ', R: ' L C[R]' };
+
+/**
+ * The 25 rows of the overview SYNBLAST shows once a run is over, as the check reports them: what the card's memory holds,
+ * a byte outside 20h-7Eh sent as '.', trailing spaces dropped. `parts` is the model's, `sounds` the 16 working sounds. Every
+ * channel is silent, and the first is the selected one. A row's cells follow `src/synblast/scr_ovw.c`.
+ */
+export function overviewRows({ version, port, parts, sounds }) {
+  const rows = Array.from({ length: 25 }, () => Array(80).fill(' '));
+  const put = (y, x, text) => [...text].forEach((ch, k) => { rows[y][x + k] = ch; });
+  put(0, 1, `SYNTH-BLASTER ${version}  OPL3  MPU-401 at ${port}h  Dropped 0  Errors 0`);
+  for (const [x, head] of [[1, 'CH'], [4, 'SOUND'], [28, 'VOICES'], [50, 'VOLUME'], [70, 'POSITION']]) put(1, x, head);
+  parts.forEach((p, i) => {
+    const y = 2 + i;
+    if (i === 0) put(y, 0, '.');
+    put(y, 1, String(i + 1).padStart(2));
+    put(y, 4, sounds[i].name);
+    if (sounds[i].ops === 4) put(y, 21, '4-OP');
+    put(y, 26, '.');
+    put(y, 47, ' 0');
+    put(y, 50, '.'.repeat(16));
+    put(y, 67, String(p.vol).padStart(3));
+    put(y, 71, POSITION_CELLS[p.pan]);
+  });
+  put(19, 4, 'Voices');
+  put(19, 28, '.'.repeat(18));
+  put(19, 47, ' 0/18');
+  put(23, 1, '/CHECK: reporting on COM1');
+  return rows.map((cells) => cells.join('').trimEnd());
 }
 
 /** The 16 working sounds a guest starts with: the built-in ones. */
@@ -113,12 +147,11 @@ export function engineReport({ feed, cable, script, port, version }) {
   const notes = messages.filter((m) => m.kind === 'channel' && (m.status & 0xf0) === 0x90 && m.d1 > 0).length;
   const four = model.fourOpParts().reduce((mask, p) => mask | (1 << p), 0);
   const parts = model.parts();
-  const rows = [`SYNTH-BLASTER ${version}  OPL3  MPU-401 at ${port}h`, 'Voices 0/18   /CHECK'];
-  parts.forEach((p, i) => rows.push(`${String(i + 1).padStart(2)}  vol ${p.vol}`));
+  const rows = overviewRows({ version, port, parts, sounds: working });
 
   return [
     `RESULT bytes=${cable.length} overrun=0 lost=0 errors=${errors} polled=0`,
-    `ENGINE notes=${notes} voices=0 held=0 keyon=${script === 'stuck' ? 1 : 0} sensing=1 feed=${feed.length} four=${four}`,
+    `ENGINE notes=${notes} voices=0 held=0 keyon=${script === 'stuck' ? 1 : 0} sensing=1 feed=${feed.length} four=${four} wait=${WAIT_US}`,
     ...parts.map((p, i) => `CHAN ch=${i + 1} vol=${p.vol} expr=${p.expr} pan=${p.pan} bend=${p.bend} sus=${p.sus}`),
     ...rows.map((row) => `SCREEN ${row}`),
     ...Array.from({ length: Math.ceil(log.length / 64) }, (_, k) => `DATA ${hex(log.subarray(k * 64, k * 64 + 64))}`),

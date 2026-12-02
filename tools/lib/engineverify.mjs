@@ -306,6 +306,15 @@ function checkChannels(channels, model, fail) {
   });
 }
 
+/**
+ * Is `row` channel `channel`'s row of the overview? It starts with the marker cell (the selection mark, which the
+ * report sends as '.', or a space), then the channel's number right-aligned in two cells and a space. The one place that
+ * says where the number column is.
+ */
+export function isChannelRow(row, channel) {
+  return row.length > 3 && (row[0] === ' ' || row[0] === '.') && row.slice(1, 4) === `${String(channel).padStart(2)} `;
+}
+
 function checkScreen(screen, version, port, fail) {
   const rows = Array.isArray(screen) ? screen : String(screen ?? '').split(/\r?\n/);
   const row0 = rows[0] ?? '';
@@ -313,8 +322,7 @@ function checkScreen(screen, version, port, fail) {
     if (!row0.includes(text)) fail(`screen: row 0 lacks '${text}': '${row0}'`);
   }
   for (let c = 1; c <= 16; c++) {
-    const prefix = `${String(c).padStart(2)}  `;
-    if (!rows.some((row) => row.startsWith(prefix))) fail(`screen: no row for channel ${c}`);
+    if (!rows.some((row) => isChannelRow(row, c))) fail(`screen: no row for channel ${c}`);
   }
   if (!rows.some((row) => row.includes('Voices'))) fail("screen: no row with 'Voices'");
   if (!rows.some((row) => row.includes('/CHECK'))) fail("screen: no row with '/CHECK'");
@@ -345,7 +353,9 @@ function checkCoverage(stats, fail) {
  * and `port` are what the screen shows. A snapshot after each CC 102 marker must match the register
  * model, and, unless `quit` is false, the last must be the quit snapshot (tag 255) of a silent chip. A CC 103
  * is a scripted edit: the log must hold its MARK, then the OFF edit events of a change of shape, and the register
- * model follows the edited sound. `engine.four` must be the mask of the parts the model ends with four-operator.
+ * model follows the edited sound. `engine.four` must be the mask of the parts the model ends with four-operator, and
+ * `engine.wait` (the longest wait of MIDI for service) a count of microseconds. The screen must be the overview: see
+ * `isChannelRow` for where a channel's row is.
  *
  * @param {{ report: object, set: ReturnType<typeof import('./engineset.mjs').engineSet>, version: string, port: string | number, quit?: boolean }} args
  * @returns {{ ok: boolean, problems: string[], stats: ReturnType<typeof newStats> }}
@@ -380,6 +390,7 @@ export function verifyEngine({ report, set, version, port, quit = true }) {
   expect('engine.held', engine.held, 0);
   expect('engine.voices', engine.voices, 0);
   expect('engine.sensing', engine.sensing, 1);
+  if (!Number.isInteger(engine.wait) || engine.wait < 0) fail(`engine.wait: expected a count of microseconds, got ${engine.wait}`);
 
   const sent = report.snapshots ?? [];
   const quitSnapshot = sent.at(-1)?.tag === QUIT_TAG ? sent.at(-1) : null;

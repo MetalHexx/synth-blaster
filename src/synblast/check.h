@@ -25,8 +25,9 @@ void check_ready(unsigned port, unsigned irq);
 /* Sends COUNT (the cable bytes so far) on MIDITEST's cadence. Returns 1 when the host has asked for the report. */
 int check_poll(void);
 
-/* Sends the first half of the report: RESULT, ENGINE, CHAN for each part, SCREEN for each row, DATA (the event log),
-   then each stored snapshot as SNAP tag=<n> and 8 REGS lines of 64 bytes (registers 000h to 1FFh). */
+/* Sends the first half of the report: RESULT, ENGINE (`wait` is the longest MIDI wait since the loop began, in
+   microseconds), CHAN for each part, SCREEN for each row as the card's text memory holds it, DATA (the event log), then
+   each stored snapshot as SNAP tag=<n> and 8 REGS lines of 64 bytes (registers 000h to 1FFh). */
 void check_report(void);
 
 /* Sends the second half, after the caller has silenced the chip: the register copy as it is now as SNAP tag=255 and

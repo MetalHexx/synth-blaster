@@ -10,7 +10,7 @@ import { resolveBinary } from './run.mjs';
 import { readVersion } from './version.mjs';
 
 // `test run --suite dos`: the built SYNBLAST.EXE in headless DOSBox-X. Nothing sends it MIDI and
-// nothing plays its sound: it covers the start, the card checks, and the engine fed from a file.
+// nothing plays its sound: it covers the start, the card checks, the engine fed from a file, and the keyboard hook.
 
 const PROGRAM = 'SYNBLAST.EXE';
 const FEED_FILE = 'FEED.BIN';
@@ -27,6 +27,9 @@ const READY = { prog: 'SYNBLAST', route: 'MPU', chip: '3', irq: '7', port: MPU_P
  * (330 to 385 ms) and the longest fade (3 s) are over, however fast the host is.
  */
 const QUIET_COUNTS = 5;
+/** AUTOTYPE, DOSBox-X's own typist, waits this many seconds before the first key and this many between keys. */
+const TYPE_WAIT_S = 3;
+const TYPE_PAUSE_S = 0.4;
 const CASE_TIMEOUT_MS = 90_000;
 /** DOSBox-X's own time limit is the case's plus this many seconds, so the host gives up first. */
 const BACKSTOP_S = 30;
@@ -35,10 +38,15 @@ const ENDED_WAIT_MS = 500;
 const POLL_MS = 50;
 const SHOWN_LINES = 20;
 
-/** The cases, in the order they run. `expect` is what SYNBLAST must do on that card; without it, it is only asked for its help. */
+/**
+ * The cases, in the order they run. `expect` is what SYNBLAST must do on that card; without it, it is only asked for its
+ * help, unless `typed`: the key names (AUTOTYPE's) typed through the emulated keyboard at a SYNBLAST run with no
+ * options, which must take them and quit, giving DOS back.
+ */
 export const DOS_CASES = [
   { name: 'help' },
   { name: 'engine', expect: 'play' },
+  { name: 'keys-hook', typed: ['esc'] },
   { name: 'refuse-opl2', expect: 'refuse-opl2', oplmode: 'opl2' },
   { name: 'refuse-mpu', expect: 'refuse-mpu', blaster: NO_MPU_BLASTER },
 ];
@@ -54,9 +62,16 @@ function readText(file) {
   }
 }
 
-function commandsFor({ expect }) {
-  const args = expect ? `/CHECK /FEED=C:\\${FEED_FILE}` : '/?';
-  return [`${PROGRAM} ${args} > ${SYNBLAST_OUT}`, `IF ERRORLEVEL 1 ECHO ${EXIT_MARKER}>> ${SYNBLAST_OUT}`, `ECHO DONE> ${DONE_FILE}`];
+function commandsFor({ expect, typed }) {
+  let run = `${PROGRAM} /?`;
+  if (expect) run = `${PROGRAM} /CHECK /FEED=C:\\${FEED_FILE}`;
+  else if (typed) run = PROGRAM;
+  return [
+    ...(typed ? [`AUTOTYPE -w ${TYPE_WAIT_S} -p ${TYPE_PAUSE_S} ${typed.join(' ')}`] : []),
+    `${run} > ${SYNBLAST_OUT}`,
+    `IF ERRORLEVEL 1 ECHO ${EXIT_MARKER}>> ${SYNBLAST_OUT}`,
+    `ECHO DONE> ${DONE_FILE}`,
+  ];
 }
 
 /**
@@ -109,6 +124,9 @@ async function waitForDone(dir, deadline, emulator) {
 /** What a finished run got wrong, and the line that says what it showed. */
 function judge(spec, { dir, link, set, version, reason }) {
   const out = readText(path.join(dir, SYNBLAST_OUT));
+  if (spec.typed) {
+    return { problems: outProblems(out, { expect: 'play' }), detail: `${spec.typed.join(' ')} typed on the keyboard quit it` };
+  }
   if (!spec.expect) {
     const first = out.split(/\r?\n/)[0];
     const banner = `SYNTH-BLASTER ${version}`;

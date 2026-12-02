@@ -25,10 +25,11 @@ from the local `test/serve.mjs`, never the network. Quote the glob when you run 
 
 **The DOS test.** `dos` runs `build/SYNBLAST.EXE` (it does not build first), one headless DOSBox-X per
 case: `help` (`/?`), `engine` (`/CHECK /FEED=` with the `feed-only` engine set, judged by
-`lib/engineverify` as `engine check` is), `refuse-opl2` and `refuse-mpu`. A failure prints the guest's
+`lib/engineverify` as `engine check` is), `keys-hook` (AUTOTYPE types Esc through the emulated keyboard; the
+program must quit, which proves the INT 9 hook), `refuse-opl2` and `refuse-mpu`. A failure prints the guest's
 lines, `SYNBLAST.OUT` and the end of DOSBox-X's log; `build/dostest/<case>/` keeps `dosbox.conf`,
 `dosbox.log`, `link.log` and `events.txt`. It sends no MIDI, so it proves nothing about MIDI input,
-interrupts or sound. Tools tests never start DOSBox-X: they set `SYNBLAST_DOSBOX` to Node, with
+the MIDI interrupt or sound. Tools tests never start DOSBox-X: they set `SYNBLAST_DOSBOX` to Node, with
 `test/fakedosbox.mjs` as its prefix argument.
 
 **The loop:** edit `src/` → `synblast build run --deploy` → `synblast vm run <vm>` and run `SYNBLAST` in DOS

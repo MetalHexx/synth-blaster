@@ -1,7 +1,6 @@
 /*
  * SYNBLAST: plays the Sound Blaster's OPL3 as a 16-channel FM synthesizer, from MIDI on its MPU-401.
  */
-#include <bios.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -10,31 +9,31 @@
 #include "../common/isr.h"
 #include "../common/link.h"
 #include "../common/parse.h"
-#include "../common/show.h"
 #include "check.h"
 #include "engine.h"
 #include "fm.h"
 #include "input.h"
-#include "status.h"
-
-#define QUIT_NONE        0
-#define QUIT_ESC         1
-#define QUIT_INTERRUPTED 2
+#include "kbd.h"
+#include "meter.h"
+#include "roles.h"
+#include "ui.h"
+#include "video.h"
 
 static const char banner[] = "SYNTH-BLASTER " SYNBLAST_VERSION;
 
 static struct {
     int check;
+    int mono;
     const char *feed;
-} opt = { 0, NULL };
+} opt = { 0, 0, NULL };
 
 static blaster_t card;
 static int hooked;
 static int installed;
 static int fm_on;
 static int mpu_on;
-static int screen_on;
 
+/* Undoes startup in reverse, and only what was done: each module's done function is safe when it never started. */
 static void cleanup(void)
 {
     isr_mute();
@@ -55,10 +54,9 @@ static void cleanup(void)
         isr_unhook_break();
         hooked = 0;
     }
-    if (screen_on) {
-        screen_close();
-        screen_on = 0;
-    }
+    kbd_done();
+    meter_done();
+    video_restore();
 }
 
 /* A start that cannot go ahead: says why, and in /CHECK tells the host too. */
@@ -75,8 +73,9 @@ static void usage(void)
     puts(banner);
     puts("Plays the Sound Blaster's OPL3 as a 16-channel FM synthesizer, from MIDI on its MPU-401.");
     puts("");
-    puts("SYNBLAST [/?]");
+    puts("SYNBLAST [/MONO] [/?]");
     puts("");
+    puts("/MONO  Show the screen as a monochrome display does, whatever the display.");
     puts("Esc quits.");
 }
 
@@ -113,6 +112,8 @@ static void parse_args(int argc, char **argv)
             exit(0);
         } else if (is_option(arg, "CHECK")) {
             opt.check = 1;
+        } else if (is_option(arg, "MONO")) {
+            opt.mono = 1;
         } else if (option_value(arg, "FEED")) {
             opt.feed = option_value(arg, "FEED");
             feed_arg = arg;
@@ -121,20 +122,6 @@ static void parse_args(int argc, char **argv)
         }
     }
     if (opt.feed && !opt.check) bad_option(feed_arg);
-}
-
-/* QUIT_ESC for Esc, QUIT_INTERRUPTED for Ctrl+C or Ctrl+Break. In /CHECK Esc is ignored. */
-static int quit_requested(void)
-{
-    unsigned key;
-
-    if (isr_break_seen()) return QUIT_INTERRUPTED;
-    while (_bios_keybrd(_KEYBRD_READY)) {
-        key = _bios_keybrd(_KEYBRD_READ) & 0xFF;
-        if (key == 0x03) return QUIT_INTERRUPTED;
-        if (key == 0x1B && !opt.check) return QUIT_ESC;
-    }
-    return QUIT_NONE;
 }
 
 int main(int argc, char **argv)
@@ -177,20 +164,23 @@ int main(int argc, char **argv)
     fm_init();
     engine_init();
     fm_on = 1;
-    screen_open();
-    screen_on = 1;
+    if (!video_init(opt.mono)) fail("not enough memory for the screen");
+    role_set_mono(video_mono());
+    kbd_init();
+    meter_init();
     isr_listen();
 
-    status_open(card.port, opt.check);
+    ui_open(card.port, opt.check);
     if (opt.check) {
         if (opt.feed) check_feed(opt.feed);
         check_ready(card.port, card.irq);
     }
+    meter_skip();
     while (quit == QUIT_NONE && !report) {
         input_service();
-        status_update(input_service);
+        meter_mark();
+        quit = ui_pass();
         if (opt.check) report = check_poll();
-        quit = quit_requested();
     }
 
     if (report) {

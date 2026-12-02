@@ -3,7 +3,7 @@ import { describe, test } from 'node:test';
 import { CUT_CAUSE, KIND, MARK_CAUSE, OFF_CAUSE, REASON, createModel, firstCandidate } from '../lib/enginemodel.mjs';
 import { FIRST_VOICES, KEY_ON, QUIT_TAG, chReg, createRegisterModel, opReg } from '../lib/engineregs.mjs';
 import { engineSet } from '../lib/engineset.mjs';
-import { decodeEvents, describeEvent, encodeEvents, verifyEngine } from '../lib/engineverify.mjs';
+import { decodeEvents, describeEvent, encodeEvents, isChannelRow, verifyEngine } from '../lib/engineverify.mjs';
 import { parseMidi } from '../lib/midiparse.mjs';
 import { simulate } from './enginesim.mjs';
 import { markFor, quitImage } from './fakeguest.mjs';
@@ -333,10 +333,31 @@ for (const sensing of ['cable', 'feed']) {
     });
 
     test('fails on a missing screen row', () => {
-      const rows = sim.report.screen.filter((row) => !row.startsWith(' 7  '));
+      const rows = sim.report.screen.filter((row) => !isChannelRow(row, 7));
       assert.deepEqual(verdict({ ...sim.report, screen: rows }).problems, ['screen: no row for channel 7']);
       assert.deepEqual(verdict({ ...sim.report, screen: sim.report.screen.map((r) => r.replace('Voices', '')) }).problems, ["screen: no row with 'Voices'"]);
       assert.deepEqual(verdict({ ...sim.report, screen: sim.report.screen.map((r) => r.replace('/CHECK', '')) }).problems, ["screen: no row with '/CHECK'"]);
+    });
+
+    test("finds a channel's row by its number column, the selected one's marker included", () => {
+      assert.equal(sim.report.screen.filter((row) => isChannelRow(row, 1)).length, 1);
+      assert.match(sim.report.screen[2], /^\. 1 /);
+      assert.equal(isChannelRow('  1 Piano', 1), true);
+      assert.equal(isChannelRow('. 1 Piano', 1), true);
+      assert.equal(isChannelRow('.11 Piano', 11), true);
+      assert.equal(isChannelRow('. 1 Piano', 11), false);
+      assert.equal(isChannelRow('11 Piano', 11), false, 'the marker cell comes first');
+      assert.equal(isChannelRow('   Piano 1 ', 1), false, 'the number is not in its column');
+      const moved = sim.report.screen.map((row) => (isChannelRow(row, 12) ? ` ${row}` : row));
+      assert.deepEqual(verdict({ ...sim.report, screen: moved }).problems, ['screen: no row for channel 12']);
+    });
+
+    test('fails when the report has no wait, or one that is not a count of microseconds', () => {
+      for (const wait of [undefined, -1, 1.5, '1800']) {
+        const report = { ...sim.report, engine: { ...sim.report.engine, wait } };
+        assert.match(verdict(report).problems.join('\n'), /engine\.wait: expected a count of microseconds/);
+      }
+      assert.deepEqual(verdict({ ...sim.report, engine: { ...sim.report.engine, wait: 0 } }).problems, []);
     });
 
     test('checks the banner row against the version, the card and the port', () => {
@@ -376,7 +397,7 @@ describe('verifyEngine coverage', () => {
       complete: true,
       crcOk: true,
       result: { bytes: 6, overrun: 0, lost: 0, polled: 0, errors: 0 },
-      engine: { four: 12, notes: 1, feed: 0, keyon: 0, held: 0, voices: 0, sensing: 1 },
+      engine: { four: 12, notes: 1, feed: 0, keyon: 0, held: 0, voices: 0, sensing: 1, wait: 0 },
       channels: Array.from({ length: 16 }, (_, i) => ({ ch: i + 1, vol: 100, expr: 127, pan: 'C', bend: 0, sus: 0 })),
       screen: [],
       bytes: encodeEvents(events),
@@ -424,7 +445,7 @@ describe('verifyEngine where the log cannot place a FREE', () => {
       complete: true,
       crcOk: true,
       result: { bytes: bytes.length, overrun: 0, lost: 0, polled: 0, errors: 0 },
-      engine: { four: 12, notes: 1, feed: 0, keyon: 0, held: 0, voices: 0, sensing: 1 },
+      engine: { four: 12, notes: 1, feed: 0, keyon: 0, held: 0, voices: 0, sensing: 1, wait: 0 },
       channels: played.model.parts().map((p, i) => ({ ch: i + 1, ...p })),
       screen: [],
       bytes: encodeEvents(played.events),
