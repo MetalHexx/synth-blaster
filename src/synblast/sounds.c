@@ -49,12 +49,17 @@ void sound_regs4(const Voice *v, unsigned char rec[22])
     rec[21] = (unsigned char)((v->conn >> 1) & 1);
 }
 
-unsigned sound_carriers(const sound_t *s)
+unsigned voice_carriers(const Voice *v, int ops)
 {
     static const unsigned char two[2] = {0x02, 0x03};
     static const unsigned char four[4] = {0x08, 0x09, 0x0A, 0x0D};
 
-    return s->ops == 4 ? four[s->v.conn & 3] : two[s->v.conn & 1];
+    return ops == 4 ? four[v->conn & 3] : two[v->conn & 1];
+}
+
+unsigned sound_carriers(const sound_t *s)
+{
+    return voice_carriers(&s->v, s->ops);
 }
 
 unsigned sound_fade_ticks(const sound_t *s)

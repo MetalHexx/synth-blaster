@@ -8,9 +8,11 @@
 #define SAMPLE_PORT 0x330
 #define SAMPLE_VOICES 11
 #define SAMPLE_SELECTED 2
+#define KEY(k) (1UL << (k))
 
 /* The overview's channels. Some sound (lit activity, voices), channels 4 and 9 are four-op, the volumes run from 0 to
-   127 with every partial tip cell but one, all three positions appear, and the voices add up to SAMPLE_VOICES. */
+   127 with every partial tip cell but one, all three positions appear, and the voices add up to SAMPLE_VOICES. The
+   selected channel's sound has octave 0, with the piano's C4 and G4 held. */
 static const struct {
     const char *name;
     unsigned char vol, pan, voices, four;
@@ -39,7 +41,7 @@ static const sound_t two_op = {"Bell", 2, 1, {1, 5, {
     {{15, 4, 5, 8, 53, 1, 6, 3, 0, 0, 0, 0}},
     {{13, 2, 11, 5, 51, 2, 1, 6, 1, 0, 0, 1}}}}};
 
-static const char *const screens[] = {"overview", "overview-help", "channel-4op", "channel-2op", "channel-help"};
+static const char *const screens[] = {"overview", "overview-help", "quit-prompt", "channel-4op", "channel-2op", "channel-help"};
 
 /* The overview as `ovw_draw` takes it: channel 3 selected with Volume focused, 11 of 18 voices in use. */
 static void sample_state(ovw_state_t *st)
@@ -51,6 +53,7 @@ static void sample_state(ovw_state_t *st)
     st->port = SAMPLE_PORT;
     st->voices = SAMPLE_VOICES;
     st->selected = SAMPLE_SELECTED;
+    st->piano = KEY(12) | KEY(19);
     for (i = 0; i < OVW_CHANNELS; i++) {
         ovw_chan_t *c = &st->chan[i];
 
@@ -73,17 +76,21 @@ int sample_known(const char *screen)
     return 0;
 }
 
-/* The channel view as chan_draw takes it: the four-op sound on channel 3 with the focus on operator 2's Attack Rate, the
-   two-op sound on channel 12 with the focus on Connection, or the four-op one with the help's first page over it. */
+/* The channel view as chan_draw takes it: the four-op sound on channel 3 with the focus on operator 2's Attack Rate and
+   the piano's C4 and G4 held, the two-op sound on channel 12 with the focus on Connection, the piano's C, E and G held
+   and "Undo" said, or the four-op one with the help's first page over it. */
 static void sample_channel(Editor *e, const char *screen)
 {
     if (stricmp(screen, "channel-2op") == 0) {
         editor_open(e, SAMPLE_TWO_PART, &two_op);
         editor_focus(e, F_CONN);
+        e->piano = KEY(0) | KEY(4) | KEY(7);
+        strcpy(e->msg, "Undo");
         return;
     }
     editor_open(e, SAMPLE_FOUR_PART, &four_op);
     editor_op(e, 1);
+    e->piano = KEY(12) | KEY(19);
     if (stricmp(screen, "channel-help") == 0) editor_help(e, 1);
 }
 
@@ -105,6 +112,8 @@ int sample_draw(const char *screen)
     if (stricmp(screen, "overview-help") == 0) {
         rows = key_help(K_OVERVIEW, &count);
         help_draw(OVW_HELP_TITLE, rows, count, NULL);
+    } else if (stricmp(screen, "quit-prompt") == 0) {
+        prompt_draw(PROMPT_STAY, NULL);
     }
     return 1;
 }

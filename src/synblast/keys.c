@@ -11,8 +11,13 @@
 #define SCAN_LSHIFT 0x2A
 #define SCAN_RSHIFT 0x36
 #define SCAN_ALT 0x38
+#define SCAN_Y 0x15
+#define SCAN_N 0x31
+#define SCAN_Z 0x2C
 #define SCAN_F1 0x3B
 #define SCAN_F2 0x3C
+#define SCAN_F11 0x57
+#define SCAN_F12 0x58
 #define SCAN_UP 0x48
 #define SCAN_LEFT 0x4B
 #define SCAN_RIGHT 0x4D
@@ -49,9 +54,27 @@ const KeyBinding key_table[] = {
     {KID_CH_NEXT, K_CHANNEL, SCAN_RIGHT, MOD_CTRL},
     {KID_OCT_UP, K_CHANNEL, SCAN_UP, MOD_CTRL},
     {KID_OCT_DOWN, K_CHANNEL, SCAN_DOWN, MOD_CTRL},
+    {KID_UNDO, K_CHANNEL, SCAN_Z, MOD_CTRL},
+    {KID_REDO, K_CHANNEL, SCAN_Y, MOD_CTRL},
+    {KID_RANDOM, K_CHANNEL, SCAN_F12, 0},
+    {KID_MUTATE, K_CHANNEL, SCAN_F11, 0},   /* not Ctrl+F12: 86Box sends Ctrl+Alt+Del on it, DOSBox changes speed */
     {KID_HELP, K_CHANNEL, SCAN_F1, 0},
     {KID_VIEW, K_CHANNEL, SCAN_F2, 0},
-    {KID_ESC, K_CHANNEL, SCAN_ESC, 0}
+    {KID_ESC, K_CHANNEL, SCAN_ESC, 0},
+    {KID_YES, K_PROMPT, SCAN_Y, 0},
+    {KID_NO, K_PROMPT, SCAN_N, 0},
+    {KID_ESC, K_PROMPT, SCAN_ESC, 0},
+    {KID_PICK, K_PROMPT, SCAN_ENTER, 0},
+    {KID_LEFT, K_PROMPT, SCAN_LEFT, 0},
+    {KID_RIGHT, K_PROMPT, SCAN_RIGHT, 0},
+    {KID_TAB, K_PROMPT, SCAN_TAB, 0},
+    {KID_BTAB, K_PROMPT, SCAN_TAB, MOD_SHIFT}
+};
+
+/* The piano's scan codes, key 0 up: Z S X D C V G B H N J M, then Q 2 W 3 E R 5 T 6 Y 7 U I 9 O 0 P. */
+static const unsigned char PIANO_SCAN[KEY_PIANO_KEYS] = {
+    0x2C, 0x1F, 0x2D, 0x20, 0x2E, 0x2F, 0x22, 0x30, 0x23, 0x31, 0x24, 0x32,
+    0x10, 0x03, 0x11, 0x04, 0x12, 0x13, 0x06, 0x14, 0x07, 0x15, 0x08, 0x16, 0x17, 0x0A, 0x18, 0x0B, 0x19
 };
 
 const int key_count = sizeof key_table / sizeof key_table[0];
@@ -67,6 +90,10 @@ static const unsigned char IDS_OPEN[] = {KID_OPEN, 0};
 static const unsigned char IDS_VIEW[] = {KID_VIEW, 0};
 static const unsigned char IDS_OPS[] = {KID_OP1, KID_OP2, KID_OP3, KID_OP4, 0};
 static const unsigned char IDS_OCT[] = {KID_OCT_UP, KID_OCT_DOWN, 0};
+static const unsigned char IDS_UNDO[] = {KID_UNDO, 0};
+static const unsigned char IDS_REDO[] = {KID_REDO, 0};
+static const unsigned char IDS_RANDOM[] = {KID_RANDOM, 0};
+static const unsigned char IDS_MUTATE[] = {KID_MUTATE, 0};
 
 /* The right column's text starts 16 cells in, after the longest key text, "Ctrl+Left Right". */
 static const HelpRow HELP_OVERVIEW[] = {
@@ -104,6 +131,10 @@ static const HelpRow HELP_CHANNEL[] = {
     {0, HR_INFO, "Mouse", "click \x11 or \x10", 0},
     {1, HR_HEADING, "SOUND", "", 0},
     {1, HR_KEYS, "Ctrl+Up Down", "octave up / down", IDS_OCT},
+    {1, HR_KEYS, "Ctrl+Z", "undo", IDS_UNDO},
+    {1, HR_KEYS, "Ctrl+Y", "redo", IDS_REDO},
+    {1, HR_KEYS, "F12", "random voice", IDS_RANDOM},
+    {1, HR_KEYS, "F11", "nudge the voice", IDS_MUTATE},
     {1, HR_INFO, "", "", 0},
     {1, HR_HEADING, "PROGRAM", "", 0},
     {1, HR_KEYS, "F2", "the overview", IDS_VIEW},
@@ -133,6 +164,17 @@ unsigned key_mods(void)
     if (kbd_down(SCAN_CTRL) || kbd_down(SCAN_CTRL | KBD_EXT)) mods |= MOD_CTRL;
     if (kbd_down(SCAN_ALT) || kbd_down(SCAN_ALT | KBD_EXT)) mods |= MOD_ALT;
     return mods;
+}
+
+int key_piano(unsigned event)
+{
+    int i;
+
+    if (event & KBD_EXT) return -1;
+    for (i = 0; i < KEY_PIANO_KEYS; i++) {
+        if (PIANO_SCAN[i] == (event & KBD_CODE)) return i;
+    }
+    return -1;
 }
 
 int key_lookup(int ctx, unsigned event, unsigned mods)

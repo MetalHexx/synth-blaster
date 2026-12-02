@@ -22,14 +22,15 @@ export const DISPLAYS = {
 const OVERVIEW_SAMPLE =
   'the overview with sample data: version X.Y.Z, MPU-401 at 330h, Dropped 0, Errors 0; 16 channels, some sounding with ' +
   'lit activity and voices, two four-op, volumes from 0 to 127 with partial tip cells, all three positions; channel 3 ' +
-  'selected with focus on Volume; 11 of 18 voices in use';
+  "selected with focus on Volume and its sound at octave 0; 11 of 18 voices in use; the piano's C4 and G4 held (names C4 G4)";
 
 const CHANNEL_4OP_SAMPLE =
   'the channel view of channel 3 with sample data: the four-op sound Warm Strings, edited (FM-AM, feedback 3, octave 3), ' +
-  "focus on operator 2's Attack Rate";
+  "focus on operator 2's Attack Rate; the piano's C4 and G4 held (names C3 G3 at octave 3)";
 
 const CHANNEL_2OP_SAMPLE =
-  'the channel view of channel 12 with sample data: the two-op sound Bell, edited (AM, feedback 5, octave 5), focus on Connection';
+  'the channel view of channel 12 with sample data: the two-op sound Bell, edited (AM, feedback 5, octave 5), focus on Connection; ' +
+  "the piano's C, E and G held (names C4 E4 G4 at octave 5) and 'Undo' said";
 
 /**
  * The reference screens, the one list: `name` is what `SYNBLAST /DUMP=` draws, `views` the views checked ('vga' is the
@@ -38,6 +39,7 @@ const CHANNEL_2OP_SAMPLE =
 export const SCREENS = [
   { name: 'overview', views: ['vga', 'mono'], sample: OVERVIEW_SAMPLE },
   { name: 'overview-help', views: ['vga', 'mono'], sample: `${OVERVIEW_SAMPLE}; the help window open over it` },
+  { name: 'quit-prompt', views: ['vga', 'mono'], sample: `${OVERVIEW_SAMPLE}; the quit prompt open over it, with Stay focused` },
   { name: 'channel-4op', views: ['vga', 'mono'], sample: CHANNEL_4OP_SAMPLE },
   { name: 'channel-2op', views: ['vga', 'mono'], sample: CHANNEL_2OP_SAMPLE },
   { name: 'channel-help', views: ['vga', 'mono'], sample: `${CHANNEL_4OP_SAMPLE}; the help window open over it, on its first page` },

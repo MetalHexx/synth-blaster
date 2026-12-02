@@ -21,11 +21,13 @@ typedef struct {
     unsigned voices;              /* in use, 0-18 */
     int check;                    /* check mode: the hints row says so */
     int selected, focus;          /* channel 0-15; focus 0 = Volume, 1 = Position */
+    unsigned long piano;          /* the piano keys held on the selected channel (bit k is key k) */
+    signed char octave;           /* the selected channel's own octave, which shifts the names of the held keys */
     ovw_chan_t chan[OVW_CHANNELS];
 } ovw_state_t;
 
 /* The overview, in 80x25 and never in the last column. Rows: 0 the header, 1 the column heads, 2 to 17 the channels, 19
-   the voices total, 23 the key hints, 24 kept blank for the piano strip. A channel's row starts with its marker cell (the
+   the voices total, 23 the key hints, 24 the piano strip. A channel's row starts with its marker cell (the
    selection mark, or a space), then its number right-aligned in two cells, then a space. */
 
 /* Starts the overview for the MPU-401 at `port`, in check mode or not, with channel 1 selected and Volume focused. */
@@ -77,6 +79,16 @@ int help_hit(int x, int y);
 void chan_help_draw(int page, const HelpRow *rows, int count, void (*yield)(void));
 int chan_help_hit(int x, int y);
 
+/* The quit prompt, shown over the overview when Esc quits with edits that would be lost: dims what the back buffer holds,
+   then draws a window with the question and the buttons Quit (PROMPT_QUIT) and Stay (PROMPT_STAY), the one numbered
+   `focus` lit. Calls `yield` (when not NULL) between pieces. prompt_hit gives the button under cell (x, y), PROMPT_REST
+   for the rest of the window and -1 outside it. */
+#define PROMPT_QUIT 0
+#define PROMPT_STAY 1
+#define PROMPT_REST 2
+void prompt_draw(int focus, void (*yield)(void));
+int prompt_hit(int x, int y);
+
 /* The overview help's title: "Help", the middle dot (CP437 FAh), "Overview". */
 #define OVW_HELP_TITLE "Help \xFA" " Overview"
 
@@ -104,6 +116,12 @@ void chan_draw(const Editor *e, const Editor *shown, void (*yield)(void));
 /* What cell (x, y) of the channel view is, for a click: the control, the operator, the row, the bar with its extent. It
    follows the layout chan_draw uses at the sound's current variant. */
 void chan_hit(const Editor *e, int x, int y, SynthHit *h);
+
+/* The piano strip on row y of the back buffer, from column 1 to the held notes' names: 29 keys from C3, those in bit
+   order of `held` lit (a bullet on a mono view, so that colour is not what shows it), and the names of the held keys from
+   column 33, as the pitch heard with a sound of octave `octave` (-4 to +3). Writes only those cells; the caller clears
+   the row. Returns 1 when names were written (the cells after them are then the message's from column 45). */
+int piano_draw(int y, unsigned long held, int octave);
 
 /* A pill: an operator's number `label` on the colour `col` between half blocks, at (x, y). Returns the column after it. */
 int pill_draw(int x, int y, const char *label, int col);

@@ -73,7 +73,7 @@ A `►` marker and a highlighted row show the selected channel. To set its volum
 | Enter or F2 | Open the channel's sound in [the channel view](#the-channel-view) |
 | Mouse | When a mouse driver is loaded: click a row to pick it (twice, quickly, to open its sound), click or drag along a volume bar, click `L`, `C` or `R` |
 | `F1` | Show every key over the overview. F1 or Esc closes it |
-| `Esc` | Stop the program. Ctrl+C and Ctrl+Break also stop it |
+| `Esc` | Stop the program. When any channel's sound has been edited, it first asks `Quit? Your edits will be lost.`: Y quits; N, Esc, or Enter on Stay stays; Left, Right and Tab move between the buttons (or click one). Ctrl+C and Ctrl+Break stop it at once, without asking |
 
 Your keyboard's volume and pan messages set the same values: the last change, from your hand or from MIDI, wins.
 
@@ -96,9 +96,25 @@ sustained and key scale rate), and the waveform and envelope of the operator in 
 | Alt+1 to Alt+4, Tab, Shift+Tab | Pick the operator |
 | Ctrl+Up and Ctrl+Down | Raise or lower the octave |
 | Ctrl+Left and Ctrl+Right | The previous or next channel, 16 to 1 and back |
+| Ctrl+Z and Ctrl+Y | Undo and redo: each channel keeps its last ten changes, and a held key or a drag along a bar counts as one |
+| F12 and F11 | Random: a new voice for the sound's shape (2-OP or 4-OP). Mutate: a small nudge of the current one. Each is one undo step and plays the last piano key |
 | Mouse | Click a row to focus it, click or drag a bar to set it, click a focused switch, variant or octave to step it, click the connection graphic to cycle it, click `◄` or `►` to change channel |
 | `F1` | Show every key, then what each control means (Left and Right turn the page). F1 or Esc closes it |
 | `F2` or `Esc` | Back to the overview, with this channel selected |
+
+### The computer keyboard as a piano
+
+In the overview and the channel view the keys below play the channel on screen (in the overview, the selected one),
+held while you press them. The piano strip on the bottom row lights the keys and names the notes you hold; the
+channel's Octave shifts what you hear, as it does for MIDI.
+
+| Keys | Play |
+|---|---|
+| `Z S X D C V G B H N J M` | C3 to B3 |
+| `Q 2 W 3 E R 5 T 6 Y 7 U I 9 O 0 P` | C4 to E5 |
+
+The piano is off while Ctrl or Alt is held, and while the help or the quit prompt is open. F12 and F11 in the channel
+view play the last piano key (C4 until you play one), and hold it until both keys are up.
 
 ## When the hardware is wrong
 

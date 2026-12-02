@@ -6,10 +6,12 @@
 #include <string.h>
 #include "version.h"
 #include "../common/card.h"
+#include "../common/clock.h"
 #include "../common/isr.h"
 #include "../common/link.h"
 #include "../common/parse.h"
 #include "check.h"
+#include "dice.h"
 #include "engine.h"
 #include "fm.h"
 #include "input.h"
@@ -19,6 +21,7 @@
 #include "roles.h"
 #include "screens.h"
 #include "ui.h"
+#include "undo.h"
 #include "video.h"
 
 #define EXIT_WRITE 3    /* /DUMP could not write its file */
@@ -61,6 +64,7 @@ static void cleanup(void)
         isr_unhook_break();
         hooked = 0;
     }
+    undo_done();
     kbd_done();
     meter_done();
     mouse_done();
@@ -212,6 +216,8 @@ int main(int argc, char **argv)
     fm_on = 1;
     if (!video_init(opt.mono)) fail("not enough memory for the screen");
     role_set_mono(video_mono());
+    undo_init();   /* when it cannot, the program runs without undo */
+    dice_seed(clock_now());
     kbd_init();
     mouse = mouse_init();
     meter_init();

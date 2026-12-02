@@ -70,7 +70,10 @@ volume or position by hand:
                 quickly, to open its sound), click or drag along a volume bar,
                 click L, C or R.
   F1            Show every key over the overview. F1 or Esc closes it.
-  Esc           Stop the program. Ctrl+C and Ctrl+Break also stop it.
+  Esc           Stop the program. When any channel's sound has been edited,
+                it first asks "Quit? Your edits will be lost.": Y quits; N, Esc
+                or Enter on Stay stays; Left, Right and Tab move between the
+                buttons. Ctrl+C and Ctrl+Break stop it at once, without asking.
 
 Your keyboard's volume and pan messages set the same values: the last change,
 from your hand or from MIDI, wins.
@@ -97,6 +100,10 @@ values, and the waveform and envelope of the operator in focus.
   Ctrl+Up, Down Raise or lower the octave.
   Ctrl+Left,    The previous or next channel, 16 to 1 and back.
   Ctrl+Right
+  Ctrl+Z, Y     Undo and redo: each channel keeps its last ten changes.
+  F12, F11      Random: a new voice for the sound's shape. Mutate: a small
+                nudge of the current one. Each is one undo step and plays the
+                last piano key.
   Mouse         Click a row to focus it, click or drag a bar to set it, click
                 a focused switch, variant or octave to step it, click the
                 connection graphic to cycle it, click the arrows to change
@@ -104,6 +111,22 @@ values, and the waveform and envelope of the operator in focus.
   F1            Show every key, then what each control means (Left and Right
                 turn the page). F1 or Esc closes it.
   F2, Esc       Back to the overview, with this channel selected.
+
+
+4b. The computer keyboard as a piano
+-----------------------------------
+
+In the overview and the channel view these keys play the channel on screen (in
+the overview, the selected one), held while pressed. The piano strip on the
+bottom row lights them and names the notes held. The channel's Octave shifts
+what you hear. The piano is off while Ctrl or Alt is held, and while the help or
+the quit prompt is open.
+
+  Z S X D C V G B H N J M              C3 to B3.
+  Q 2 W 3 E R 5 T 6 Y 7 U I 9 O 0 P    C4 to E5.
+
+F12 and F11 in the channel view play the last piano key (C4 until you play
+one), and hold it until both keys are up.
 
 
 5. When the hardware is wrong

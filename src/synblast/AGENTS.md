@@ -11,15 +11,17 @@
 | `roles.c` `roles.h` | The one colour table: a role per use, each with a colour and a mono look |
 | `kbd.c` `kbd.h` | The INT 9 hook: a 32-slot ring of make and break events and the key-down table |
 | `meter.c` `meter.h` | The wait meter: timer channel 0 in mode 2, and the longest gap between two MIDI services |
-| `keys.c` `keys.h` | The one key-binding table: bindings by context (`K_OVERVIEW`, `K_CHANNEL`, `K_HELP`), the help rows of the first two, `key_lookup`, `key_mods` |
+| `keys.c` `keys.h` | The one key-binding table: bindings by context (`K_OVERVIEW`, `K_CHANNEL`, `K_HELP`, `K_PROMPT`), the help rows of the first two, `key_lookup`, `key_mods`, `key_piano` (the piano's scan map) |
 | `mouse.c` `mouse.h` | The INT 33h mouse, used only when a driver answers: cells, the left button, the pointer's show and hide |
-| `editor.c` `editor.h` | The channel view's editor, no drawing: one `sound_t` copy of a channel, the focused row and operator, the keys' and the mouse's edits; every edit ends in `engine_set_sound` |
-| `ui.c` `ui.h` | The loop's interface pass: the overview and the channel view and the moves between them, keys, the mouse, volume and position by hand, the help, a frame when something changed, `ui_yield` |
+| `editor.c` `editor.h` | The channel view's editor, no drawing: one `sound_t` copy of a channel, the focused row and operator, the keys' and the mouse's edits; every edit is an undo step and ends in `engine_set_sound`. Also the piano (the computer keyboard's notes, through `engine_message`) and Random and Mutate |
+| `undo.c` `undo.h` | Undo and redo: 16 per-channel histories of 10 `sound_t` snapshots each way, in one far block |
+| `dice.c` `dice.h` | The dice, ported from ReBeep Studio unchanged in its tuning: `dice_roll` a random voice for a shape, `dice_mutate` a nudge of one, a seeded xorshift32 |
+| `ui.c` `ui.h` | The loop's interface pass: the overview and the channel view and the moves between them, keys, the mouse, volume and position by hand, the help, the quit prompt, a frame when something changed, `ui_yield` |
 | `screens.h` `scr_*.c` | One screen each: its state and its drawing (`scr_ovw.c`, the overview, with its selection, focus and hit-testing; `scr_chan.c`, the channel view, drawn in parts from an `Editor`, with its hit-testing; `scr_help.c`, the two help overlays; `sample.c`, the fixed sample state `/DUMP=` draws through them: a new screen is added there and to `SCREENS` in `tools/lib/screens.mjs`) |
 
 ## Rules
 
-- **Startup:** the card checks, `fm_init`, `engine_init`, `video_init`, `kbd_init`, `meter_init`, `isr_listen`. `cleanup()` reverses it
+- **Startup:** the card checks, `fm_init`, `engine_init`, `video_init`, `undo_init`, `dice_seed` (from the BIOS tick), `kbd_init`, `meter_init`, `isr_listen`. `cleanup()` reverses it
   and calls every module's done function, so one place restores the machine.
 - **Draw from a state struct, never the engine.** A frame fills `ovw_state_t` (the channel view reads its `Editor`), composes the rows that differ from the last one shown,
   and flushes. A screen gains a field in its struct, not a read of the engine, and never draws in the last column.
@@ -29,8 +31,22 @@
   focused row and operator. The view draws in parts (`SD_TOP`, `SD_VOICE`, `SD_GRID`, `SD_BAND`, `SD_BOTTOM`) and calls `ui_yield()` at
   least once per grid row and per band row; `chan_parts` lists a field the drawing reads, and the envelope (`env_levels`, integers only)
   is redrawn only when the focused operator's envelope values, the operator or the connection change. Its frame ends in column 78.
+- **Undo is one history per channel, keyed by the channel and never by the editor,** so it survives moving away and back. An edit
+  pushes the sound it replaces (`undo_edit`, ahead of `engine_set_sound`); a held key or a drag along one cell's bar is one step
+  (`repeat` with the same key); every focus or operator move is an `undo_break`. Ctrl+Z and Ctrl+Y restore through
+  `engine_set_sound`, so the chip follows. `undo_init` returns 0 without memory and the program then runs without undo: both keys
+  say "Undo is unavailable: not enough memory".
+- **The quit prompt** shows when Esc quits from the overview and any channel's `engine_sound` differs from `sounds[part]` (the
+  whole `sound_t`). Y quits; N, Esc and Enter on Stay stay; Left, Right and Tab move between the buttons, Stay first; a click on a
+  button picks it. Ctrl+C and Ctrl+Break never ask, and `/CHECK` Esc does nothing.
+- **The piano plays only through `engine_message`** (`{ PARSE_CHANNEL, 0x90 | part, 48 + key, 100 }`, and `0x80 | part` on the
+  break), on the channel on screen or the overview's selected one. `ui.c` passes every key event to `piano_event` first. The held
+  keys get their note-offs, on the channel they started on, before the view or the channel changes and before the help or the prompt
+  opens (`piano_release`); the piano is off while either is open, so Y and N reach the prompt. A piano note and a MIDI note on the
+  same channel and key are one engine note: the piano's release releases it. F12 and F11 (Random, Mutate) are one undo step each
+  and play the last piano key until both are up; they do nothing in the overview.
 - **The overview's layout is deliberate:** the header row holds the version, chip, MPU-401 port, Dropped and Errors; the voices total
-  (a bar of 18 and `n/18`) sits on its own row under the channel table, aligned with the per-channel voice blocks. The chip is the
+  (a bar of 18 and `n/18`) sits on its own row under the channel table, aligned with the per-channel voice blocks. Row 24 is the piano strip, as in the channel view. The chip is the
   literal `OPL3` because startup refuses any other; a `chip` field joins `ovw_state_t` when an OPL2 can run.
 - **Drawing never holds MIDI for more than one small piece.** Every compose calls `ui_yield()` at least once per row, and
   `video_flush` calls it between rows. A loop over a whole region without it breaks the wait budget, however small each flush.
@@ -49,7 +65,7 @@
   empties the BIOS buffer: no key reaches DOS.
 - **Keys come from the one table in `keys.c`.** A key is a binding in a context, and every `K_OVERVIEW` and `K_CHANNEL` binding has a
   help row in its table, which the overlay draws, so a new key is a table row and a help row. The `K_HELP` bindings (F1 and Esc close
-  the window, Left and Right turn the channel help's page) have no rows: the window's frame says so. Modifiers match exactly. Enter
+  the window, Left and Right turn the channel help's page) have no rows: the window's frame says so; the `K_PROMPT` ones (Y, N, Enter, Esc, Left, Right, Tab, Shift+Tab) are on the prompt's footer. The piano's keys are not bindings (`key_piano`). Modifiers match exactly. Enter
   and F2 open the selected channel; in the channel view F2 and Esc go back, Ctrl+Left and Ctrl+Right move to the previous or next
   channel, and PgUp, PgDn, Ctrl+PgUp, Ctrl+PgDn and Ctrl+S are unbound (reserved).
 - **Hand changes go through `engine_message`,** as MIDI's controllers 7 and 10 do (`ui.c`), never into the engine's state
@@ -59,7 +75,7 @@
 - **Help is the view redrawn in full, dimmed, with the window over it,** on every change while it is open. The overview's help is one
   page; the channel view's has two (the key table, then what the controls mean).
 - **Emergency exit:** Ctrl+C (the `2Eh` make with Ctrl down) and Ctrl+Break (`isr_break_seen()` or `E0 46`) leave at once, silently,
-  in every mode. Esc quits from the overview, except in `/CHECK` (and closes the help); in the channel view it goes back to the overview.
+  in every mode. Esc quits from the overview (after the quit prompt when a sound was edited), except in `/CHECK` (and closes the help); in the channel view it goes back to the overview.
 - **The meter owns timer channel 0** from `meter_init` to `meter_done`. In `/CHECK`, `meter_skip()` follows anything that is not the
   main loop (the feed), so `wait` is the longest gap since READY.
 
@@ -72,7 +88,7 @@
 
 ```sh
 synblast build run
-synblast test run --suite dos   # keys-hook: F1, Esc, Enter (opens a channel), Esc (leaves it) and Esc typed through DOSBox-X reach the INT 9 hook and quit; hand-set: Right, Tab and Down set volume and position
+synblast test run --suite dos   # keys-hook: Enter (opens a channel), Right (edits it), Esc (leaves it), Esc (the quit prompt) and Y typed through DOSBox-X reach the INT 9 hook and quit; hand-set: Right, Tab and Down set volume and position
 synblast engine check           # SCREEN rows, the screen read-back and wait, on every machine
 ```
 

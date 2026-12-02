@@ -18,6 +18,7 @@
 #define ROW_FIRST 2
 #define ROW_VOICES (ROW_FIRST + OVW_CHANNELS + 1)
 #define ROW_HINTS 23
+#define ROW_KEYS 24    /* the piano strip */
 
 #define COL_MARK 0
 #define COL_NUMBER 1
@@ -213,6 +214,12 @@ static void draw_hints(const ovw_state_t *st)
     hint(x, "Esc", "Quit");
 }
 
+static void draw_piano(const ovw_state_t *st)
+{
+    clear_row(ROW_KEYS);
+    piano_draw(ROW_KEYS, st->piano, st->octave);
+}
+
 static void draw_row(const ovw_state_t *st, int y)
 {
     if (y == ROW_HEAD) draw_head(st);
@@ -220,6 +227,7 @@ static void draw_row(const ovw_state_t *st, int y)
     else if (y >= ROW_FIRST && y < ROW_FIRST + OVW_CHANNELS) draw_channel(st, y - ROW_FIRST);
     else if (y == ROW_VOICES) draw_voices(st);
     else if (y == ROW_HINTS) draw_hints(st);
+    else if (y == ROW_KEYS) draw_piano(st);
     else clear_row(y);
 }
 
@@ -240,6 +248,7 @@ static int row_differs(const ovw_state_t *st, const ovw_state_t *was, int y)
     }
     if (y == ROW_VOICES) return st->voices != was->voices;
     if (y == ROW_HINTS) return st->check != was->check;
+    if (y == ROW_KEYS) return st->piano != was->piano || st->octave != was->octave;
     return 0;
 }
 
@@ -315,6 +324,8 @@ void ovw_fill(ovw_state_t *st)
     st->check = check_mode;
     st->selected = selected;
     st->focus = focus;
+    st->piano = piano_held();
+    st->octave = engine_sound(selected)->octave;
     for (i = 0; i < OVW_CHANNELS; i++) {
         c = &st->chan[i];
         engine_part_state(i, &part);

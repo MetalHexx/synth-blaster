@@ -19,6 +19,12 @@ typedef struct { int x0, y0, x1, y1; } Win;
 
 static const Win OVERVIEW_WIN = {2, 4, 77, 17};
 static const Win CHANNEL_WIN = {2, 1, 77, 22};
+static const Win PROMPT_WIN = {17, 8, 62, 14};
+
+#define PROMPT_BUTTONS 2
+#define PROMPT_GAP 2        /* cells between the two buttons */
+#define PROMPT_TEXT_ROW 10
+static const char *const PROMPT_BUTTON[PROMPT_BUTTONS] = {"Quit", "Stay"};
 
 static const struct {
     const char *label;
@@ -139,4 +145,57 @@ void chan_help_draw(int page, const HelpRow *rows, int count, void (*yield)(void
 int chan_help_hit(int x, int y)
 {
     return x >= CHANNEL_WIN.x0 && x <= CHANNEL_WIN.x1 && y >= CHANNEL_WIN.y0 && y <= CHANNEL_WIN.y1;
+}
+
+/* The first column of each button: a space, the text and a space, PROMPT_GAP between them, centred in the window. */
+static void prompt_layout(int xs[PROMPT_BUTTONS])
+{
+    int total = PROMPT_GAP * (PROMPT_BUTTONS - 1);
+    int x;
+    int i;
+
+    for (i = 0; i < PROMPT_BUTTONS; i++) total += (int)strlen(PROMPT_BUTTON[i]) + 2;
+    x = PROMPT_WIN.x0 + 1 + (PROMPT_WIN.x1 - PROMPT_WIN.x0 - 1 - total) / 2;
+    for (i = 0; i < PROMPT_BUTTONS; i++) {
+        xs[i] = x;
+        x += (int)strlen(PROMPT_BUTTON[i]) + 2 + PROMPT_GAP;
+    }
+}
+
+void prompt_draw(int focus, void (*yield)(void))
+{
+    static const char LINE[] = "Quit? Your edits will be lost.";
+    static const char FOOT[] = " Y quits   N or Esc stays ";
+    int xs[PROMPT_BUTTONS];
+    int y = PROMPT_WIN.y1 - 2;
+    int inner = PROMPT_WIN.x1 - PROMPT_WIN.x0 - 1;
+    int i;
+
+    dim_under(yield);
+    window_draw(&PROMPT_WIN, "Unsaved edits", NULL);
+    scr_put(PROMPT_WIN.x0 + 1 + (inner - (int)strlen(LINE)) / 2, PROMPT_TEXT_ROW, LINE, role(R_VALUE), SCR_KEEP);
+    scr_put(PROMPT_WIN.x0 + 1 + (inner - (int)strlen(FOOT)) / 2, PROMPT_WIN.y1, FOOT, role(R_ACCENT), role(R_WINDOW));
+    prompt_layout(xs);
+    for (i = 0; i < PROMPT_BUTTONS; i++) {
+        int focused = i == focus;
+        char text[12];
+
+        sprintf(text, " %s ", PROMPT_BUTTON[i]);
+        scr_put(xs[i], y, text, role(focused ? R_FOCUSTEXT : R_VALUE), role(focused ? R_FOCUS : R_GROUND));
+    }
+    if (yield) yield();
+}
+
+int prompt_hit(int x, int y)
+{
+    int xs[PROMPT_BUTTONS];
+    int i;
+
+    if (x < PROMPT_WIN.x0 || x > PROMPT_WIN.x1 || y < PROMPT_WIN.y0 || y > PROMPT_WIN.y1) return -1;
+    if (y != PROMPT_WIN.y1 - 2) return PROMPT_BUTTONS;
+    prompt_layout(xs);
+    for (i = 0; i < PROMPT_BUTTONS; i++) {
+        if (x >= xs[i] && x < xs[i] + (int)strlen(PROMPT_BUTTON[i]) + 2) return i;
+    }
+    return PROMPT_BUTTONS;
 }

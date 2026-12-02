@@ -25,8 +25,12 @@
 #define ENV_W 55
 #define BAND_ROWS 4
 #define BAND_PIXELS (BAND_ROWS * 2)
-#define PIANO_KEYS 29
 #define KB_X 3
+#define HELD_X 33      /* the held notes' names, in HELD_W cells; a message starts after them */
+#define HELD_W 11
+#define MSG_X 45
+#define MSG_END 71     /* a message ends before the help control */
+#define PIANO_LOW_OCTAVE 3   /* the octave of the piano's key 0 (C3) while the sound's own octave is 0 */
 #define BAR_CELLS_FB 7
 
 #define H_LINE "\xC4"
@@ -242,24 +246,64 @@ static void top_bar(const Editor *e)
     scr_put(TB_OCTAVE + 7, 0, oct, role(octave_focus ? R_FOCUSTEXT : R_VALUE), octave_focus ? role(R_FOCUS) : SCR_KEEP);
 }
 
-/* The piano strip, 29 keys from C, and the help control. */
-static void bottom_bar(void)
+/* The held keys' names in HELD_W cells, as the pitch heard (the sound's own octave shifts the piano's), whole names only;
+   what does not fit is counted as +n. */
+static void held_text(unsigned long held, int octave, char *out)
 {
-    int y = ROW_KEYS;
+    static const char *const NAME[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
+    int left = 0;
+    int key;
+
+    out[0] = '\0';
+    for (key = 0; key < KEY_PIANO_KEYS; key++) left += (int)(held >> key & 1);
+    for (key = 0; key < KEY_PIANO_KEYS; key++) {
+        char name[10];
+        int more = left > 1 ? 2 : 0;
+
+        if (!(held >> key & 1)) continue;
+        sprintf(name, "%s%s%d", out[0] != '\0' ? " " : "", NAME[key % 12], PIANO_LOW_OCTAVE + key / 12 + octave);
+        if ((int)(strlen(out) + strlen(name)) + more > HELD_W) break;
+        strcat(out, name);
+        left--;
+    }
+    if (left > 0) sprintf(out + strlen(out), "+%d", left);
+}
+
+int piano_draw(int y, unsigned long held, int octave)
+{
+    char names[24];
     int i;
 
     scr_put(1, y, "\x0E", role(R_ACCENT), SCR_KEEP);
-    for (i = 0; i < PIANO_KEYS; i++) {
+    for (i = 0; i < KEY_PIANO_KEYS; i++) {
         int pc = i % 12;
+        int lit = (int)(held >> i & 1);
 
-        if (pc == 1 || pc == 3 || pc == 6 || pc == 8 || pc == 10) {
-            scr_put(KB_X + i, y, "\xDF", role(R_GROUND), role(R_TEXT));
-        } else if ((pc == 4 || pc == 11) && i < PIANO_KEYS - 1) {
-            scr_put(KB_X + i, y, "\xDD", role(R_TEXT), role(R_GROUND));
+        if (lit && role_mono()) {   /* a change of colour might not show there */
+            scr_put(KB_X + i, y, "\x07", role(R_GROUND), role(R_MIDI));
+        } else if (pc == 1 || pc == 3 || pc == 6 || pc == 8 || pc == 10) {
+            scr_put(KB_X + i, y, "\xDF", role(lit ? R_MIDI : R_GROUND), role(R_TEXT));
+        } else if ((pc == 4 || pc == 11) && i < KEY_PIANO_KEYS - 1) {
+            scr_put(KB_X + i, y, "\xDD", role(lit ? R_MIDI : R_TEXT), role(R_GROUND));
         } else {
-            scr_put(KB_X + i, y, " ", role(R_TEXT), role(R_TEXT));
+            scr_put(KB_X + i, y, " ", role(R_TEXT), role(lit ? R_MIDI : R_TEXT));
         }
     }
+    held_text(held, octave, names);
+    scr_put(HELD_X, y, names, role(R_MIDI), SCR_KEEP);
+    return names[0] != '\0';
+}
+
+/* The bottom row: the piano strip with what is held, the message, and the help control. */
+static void bottom_bar(const Editor *e)
+{
+    int y = ROW_KEYS;
+    int msg_x = piano_draw(y, e->piano, e->sound.octave) ? MSG_X : HELD_X;
+    char msg[sizeof e->msg];
+
+    strncpy(msg, e->msg, MSG_END - msg_x);
+    msg[MSG_END - msg_x] = '\0';
+    scr_put(msg_x, y, msg, role(R_VALUE), SCR_KEEP);
     scr_put(HELP_X, y, "F1", role(R_ACCENT), SCR_KEEP);
     scr_put(HELP_X + 3, y, "Help", role(R_TEXT), SCR_KEEP);
 }
@@ -678,10 +722,10 @@ static void part_band(const Editor *e, void (*yield)(void))
     step(yield);
 }
 
-static void part_bottom(void (*yield)(void))
+static void part_bottom(const Editor *e, void (*yield)(void))
 {
     ground(ROW_KEYS, ROW_KEYS);
-    bottom_bar();
+    bottom_bar(e);
     step(yield);
 }
 
@@ -727,6 +771,10 @@ unsigned chan_parts(const Editor *before, const Editor *after)
             if (a->op[after->cur].v[BAND_KEYS[i]] != b->op[after->cur].v[BAND_KEYS[i]]) parts |= SD_BAND;
         }
     }
+    if (before->piano != after->piano || before->sound.octave != after->sound.octave ||
+        strcmp(before->msg, after->msg) != 0) {
+        parts |= SD_BOTTOM;
+    }
     return parts;
 }
 
@@ -741,7 +789,7 @@ void chan_draw(const Editor *e, const Editor *shown, void (*yield)(void))
     if (parts & SD_VOICE) part_voice(e, yield);
     if (parts & SD_GRID) part_grid(e, yield);
     if (parts & SD_BAND) part_band(e, yield);
-    if (parts & SD_BOTTOM) part_bottom(yield);
+    if (parts & SD_BOTTOM) part_bottom(e, yield);
     if (e->help) {
         rows = key_help(K_CHANNEL, &count);
         chan_help_draw(e->help, rows, count, yield);

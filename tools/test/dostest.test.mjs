@@ -141,13 +141,13 @@ describe('runDosSuite with a fake DOSBox-X', () => {
     }
   });
 
-  test('the keys-hook case types F1 and Esc, then Enter to open a channel, Esc to leave it and Esc to quit, after SYNBLAST starts, and runs it with no options', async () => {
+  test('the keys-hook case types Enter to open a channel, Right to edit it, Esc to leave it, Esc to quit and Y to answer the prompt, after SYNBLAST starts, and runs it with no options', async () => {
     await runDosSuite(ctx);
     const batch = launched().find((l) => l.name === 'keys-hook').conf.split('\r\n');
     const type = batch.findIndex((line) => line.startsWith('AUTOTYPE '));
-    assert.match(batch[type], /^AUTOTYPE -w 3 -p 0\.4 f1 esc enter esc esc$/);
+    assert.match(batch[type], /^AUTOTYPE -w 3 -p 0\.4 enter right esc esc y$/);
     assert.equal(batch[type + 1], 'SYNBLAST.EXE > SYNBLAST.OUT');
-    assert.match(streams.out(), /ok: keys-hook: f1 esc enter esc esc typed on the keyboard quit it/);
+    assert.match(streams.out(), /ok: keys-hook: enter right esc esc y typed on the keyboard quit it/);
   });
 
   test('the hand-set case types the keys after SYNBLAST starts in check mode with no feed, and waits for them to land', async () => {
@@ -249,16 +249,18 @@ describe('runDosSuite with a fake DOSBox-X', () => {
         'SYNBLAST.EXE /DUMP=overview /MONO /OUT=D01.DMP >> SYNBLAST.OUT',
         'SYNBLAST.EXE /DUMP=overview-help /OUT=D02.DMP >> SYNBLAST.OUT',
         'SYNBLAST.EXE /DUMP=overview-help /MONO /OUT=D03.DMP >> SYNBLAST.OUT',
-        'SYNBLAST.EXE /DUMP=channel-4op /OUT=D04.DMP >> SYNBLAST.OUT',
-        'SYNBLAST.EXE /DUMP=channel-4op /MONO /OUT=D05.DMP >> SYNBLAST.OUT',
-        'SYNBLAST.EXE /DUMP=channel-2op /OUT=D06.DMP >> SYNBLAST.OUT',
-        'SYNBLAST.EXE /DUMP=channel-2op /MONO /OUT=D07.DMP >> SYNBLAST.OUT',
-        'SYNBLAST.EXE /DUMP=channel-help /OUT=D08.DMP >> SYNBLAST.OUT',
-        'SYNBLAST.EXE /DUMP=channel-help /MONO /OUT=D09.DMP >> SYNBLAST.OUT',
+        'SYNBLAST.EXE /DUMP=quit-prompt /OUT=D04.DMP >> SYNBLAST.OUT',
+        'SYNBLAST.EXE /DUMP=quit-prompt /MONO /OUT=D05.DMP >> SYNBLAST.OUT',
+        'SYNBLAST.EXE /DUMP=channel-4op /OUT=D06.DMP >> SYNBLAST.OUT',
+        'SYNBLAST.EXE /DUMP=channel-4op /MONO /OUT=D07.DMP >> SYNBLAST.OUT',
+        'SYNBLAST.EXE /DUMP=channel-2op /OUT=D08.DMP >> SYNBLAST.OUT',
+        'SYNBLAST.EXE /DUMP=channel-2op /MONO /OUT=D09.DMP >> SYNBLAST.OUT',
+        'SYNBLAST.EXE /DUMP=channel-help /OUT=D10.DMP >> SYNBLAST.OUT',
+        'SYNBLAST.EXE /DUMP=channel-help /MONO /OUT=D11.DMP >> SYNBLAST.OUT',
       ]);
       assert.equal(batch.at(-2), 'ECHO DONE> DONE.TXT');
       assert.doesNotMatch(launched().find((l) => l.name === 'screens').conf, /serial1=/);
-      assert.match(streams.out(), /ok: screens: 10 screens match their references/);
+      assert.match(streams.out(), /ok: screens: 12 screens match their references/);
     });
 
     test('a changed cell fails it, naming the cell with what was expected and what came', async () => {
@@ -297,7 +299,7 @@ describe('runDosSuite with a fake DOSBox-X', () => {
       const written = await screensCase({ writeScreens: true });
       assert.equal(written.ok, true);
       assert.deepEqual(refs(), SCREENS.flatMap((screen) => screen.views.map((view) => `${screen.name}.${view}.scr`)).sort());
-      assert.match(streams.out(), /ok: screens: wrote 10 references/);
+      assert.match(streams.out(), /ok: screens: wrote 12 references/);
       const text = fs.readFileSync(path.join(ctx.repo.screens, 'overview.mono.scr'), 'utf8');
       assert.match(text, /^# SynthBlaster reference screen: overview, mono\n# the overview with sample data/);
       assert.deepEqual(parseScr(text), dumpToCells(screenDump('overview', true)));

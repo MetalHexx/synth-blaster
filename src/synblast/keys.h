@@ -9,6 +9,7 @@
 #define K_HELP 2       /* the help overlay: F1 and Esc close it, as its frame says; it has no help rows of its own.
                           Left and Right turn the channel view's help from page to page and do nothing in the overview's. */
 #define K_CHANNEL 3    /* the channel view: one channel's sound */
+#define K_PROMPT 4     /* the quit prompt: its buttons are Quit and Stay; it has no help rows */
 
 /* Binding ids. */
 #define KID_UP 1          /* previous channel (overview) or row (channel view), stopping at the first */
@@ -29,6 +30,15 @@
 #define KID_OP4 16
 #define KID_OCT_UP 17     /* Ctrl+Up and Ctrl+Down: the sound's octave */
 #define KID_OCT_DOWN 18
+#define KID_UNDO 19       /* Ctrl+Z and Ctrl+Y: the channel's own history */
+#define KID_REDO 20
+#define KID_RANDOM 21     /* F12: a random voice for the current shape, played on the last piano key; F11 nudges it */
+#define KID_MUTATE 22
+#define KID_YES 23        /* the prompt: Y quits */
+#define KID_NO 24         /* the prompt: N stays */
+#define KID_PICK 25       /* the prompt: Enter takes the focused button */
+
+#define KEY_PIANO_KEYS 29 /* the computer keyboard's piano: key 0 is C3, key 28 is E5 */
 
 #define MOD_SHIFT 1
 #define MOD_CTRL 2
@@ -59,8 +69,13 @@ typedef struct {
 } HelpRow;
 
 /* The help rows of context `ctx` (K_OVERVIEW or K_CHANNEL); every binding of the context is in the ids of a KEYS row.
+   The piano keys are not bindings.
    NULL with *count 0 for any other. */
 const HelpRow *key_help(int ctx, int *count);
+
+/* The piano key (0 to KEY_PIANO_KEYS - 1) a kbd event is the make or break of, or -1. Z S X D C V G B H N J M give 0 to
+   11 and Q 2 W 3 E R 5 T 6 Y 7 U I 9 O 0 P give 12 to 28; an E0-prefixed key is never one. Modifiers are not looked at. */
+int key_piano(unsigned event);
 
 /* The Shift, Ctrl and Alt keys held now (MOD_* bits), from the kbd key-state table. */
 unsigned key_mods(void);

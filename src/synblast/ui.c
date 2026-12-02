@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: MIT */
 #include <stddef.h>
+#include <string.h>
 #include "ui.h"
 #include "../common/clock.h"
 #include "../common/isr.h"
@@ -35,6 +36,10 @@ static ovw_state_t shown;
 static int have_shown;
 static int help_open;
 static int help_shown;
+static int prompt_open;      /* the quit prompt is up, over the overview */
+static int prompt_btn;       /* its focused button: PROMPT_QUIT or PROMPT_STAY */
+static int prompt_shown;
+static int prompt_btn_shown;
 static unsigned long checked_at;
 static int have_mouse;
 static int button_was_down;
@@ -134,9 +139,18 @@ static void step_value(int dir)
     }
 }
 
-/* Opens channel `part` in the channel view, from its working sound. Nothing here touches a sounding note. */
+/* Moves the overview's selection. The piano's held keys are released first, on the channel they started on. */
+static void select_channel(int channel)
+{
+    if (channel >= 0 && channel < OVW_CHANNELS && channel != ovw_selected()) piano_release();
+    ovw_select(channel);
+}
+
+/* Opens channel `part` in the channel view, from its working sound. The piano's held keys are released first; no other
+   note is touched. */
 static void open_channel(int part)
 {
+    piano_release();
     editor_open(&ed, part, engine_sound(part));
     view = VIEW_CHANNEL;
     ed_have_shown = 0;
@@ -147,6 +161,7 @@ static void open_channel(int part)
 /* Back to the overview with the channel just viewed selected. */
 static void leave_channel(void)
 {
+    piano_release();
     ovw_select(ed.part);
     view = VIEW_OVERVIEW;
     have_shown = 0;
@@ -162,8 +177,52 @@ static void channel_action(int act)
         leave_channel();
     } else if (act == EA_PREV || act == EA_NEXT) {
         part = (ed.part + (act == EA_NEXT ? 1 : PARTS - 1)) % PARTS;
+        piano_release();
         editor_goto(&ed, part, engine_sound(part));
     }
+}
+
+/* Has any channel's working sound been edited from its built-in one? */
+static int edited(void)
+{
+    int part;
+
+    for (part = 0; part < PARTS; part++) {
+        if (memcmp(engine_sound(part), &sounds[part], sizeof sounds[part]) != 0) return 1;
+    }
+    return 0;
+}
+
+/* Is the help or the quit prompt up? The piano is off then: its keys go to the overlay only. */
+static int overlay_open(void)
+{
+    return prompt_open || (view == VIEW_CHANNEL ? ed.help : help_open);
+}
+
+/* The prompt's answer: Quit returns QUIT_ESC, Stay closes it. */
+static int prompt_choose(int button)
+{
+    if (button == PROMPT_QUIT) return QUIT_ESC;
+    prompt_open = 0;
+    return QUIT_NONE;
+}
+
+/* A key while the quit prompt is up: Y quits, N and Esc stay, Enter takes the focused button, and Left, Right, Tab and
+   Shift+Tab move between the two. Returns QUIT_ESC when it quits. */
+static int prompt_key(unsigned event)
+{
+    switch (key_lookup(K_PROMPT, event, key_mods())) {
+    case KID_YES: return prompt_choose(PROMPT_QUIT);
+    case KID_NO:
+    case KID_ESC: return prompt_choose(PROMPT_STAY);
+    case KID_PICK: return prompt_choose(prompt_btn);
+    case KID_LEFT:
+    case KID_RIGHT:
+    case KID_TAB:
+    case KID_BTAB: prompt_btn = !prompt_btn; break;
+    default: break;
+    }
+    return QUIT_NONE;
 }
 
 /* Runs one overview binding. Returns QUIT_ESC when it quits. */
@@ -176,18 +235,27 @@ static int run_binding(int id)
         return QUIT_NONE;
     }
     switch (id) {
-    case KID_UP: ovw_select(at - 1); break;
-    case KID_DOWN: ovw_select(at + 1); break;
-    case KID_CH_PREV: ovw_select((at + OVW_CHANNELS - 1) % OVW_CHANNELS); break;
-    case KID_CH_NEXT: ovw_select((at + 1) % OVW_CHANNELS); break;
+    case KID_UP: select_channel(at - 1); break;
+    case KID_DOWN: select_channel(at + 1); break;
+    case KID_CH_PREV: select_channel((at + OVW_CHANNELS - 1) % OVW_CHANNELS); break;
+    case KID_CH_NEXT: select_channel((at + 1) % OVW_CHANNELS); break;
     case KID_TAB:
     case KID_BTAB: ovw_set_focus(!ovw_focus()); break;
     case KID_LEFT: step_value(-1); break;
     case KID_RIGHT: step_value(1); break;
     case KID_OPEN:
     case KID_VIEW: open_channel(at); break;
-    case KID_HELP: help_open = 1; break;
-    case KID_ESC: return check_mode ? QUIT_NONE : QUIT_ESC;
+    case KID_HELP:
+        piano_release();
+        help_open = 1;
+        break;
+    case KID_ESC:
+        if (check_mode) return QUIT_NONE;
+        if (!edited()) return QUIT_ESC;
+        piano_release();
+        prompt_open = 1;
+        prompt_btn = PROMPT_STAY;
+        break;
     default: break;
     }
     return QUIT_NONE;
@@ -210,14 +278,18 @@ static int drain_keys(int *acted)
 
     while (kbd_next(&event)) {
         if (emergency(event)) return QUIT_INTERRUPTED;
+        *acted = 1;
+        if (piano_event(view == VIEW_CHANNEL ? ed.part : ovw_selected(), !overlay_open(), event)) continue;
+        if (prompt_open) {
+            if (prompt_key(event) == QUIT_ESC) quit = QUIT_ESC;
+            continue;
+        }
         if (view == VIEW_CHANNEL) {
-            *acted = 1;
             channel_action(editor_event(&ed, event));
             continue;
         }
         id = key_lookup(help_open ? K_HELP : K_OVERVIEW, event, key_mods());
         if (id == 0) continue;
-        *acted = 1;
         if (run_binding(id) == QUIT_ESC) quit = QUIT_ESC;
     }
     return quit;
@@ -236,22 +308,27 @@ static void press_channel(int x, int y)
     drag_x = x;
 }
 
-/* A press of the left button at cell (x, y) in the overview. */
-static void press_overview(int x, int y)
+/* A press of the left button at cell (x, y) in the overview. Returns QUIT_ESC when it picks Quit on the prompt. */
+static int press_overview(int x, int y)
 {
     ovw_hit_t hit;
+    int button;
 
+    if (prompt_open) {
+        button = prompt_hit(x, y);
+        return button == PROMPT_QUIT || button == PROMPT_STAY ? prompt_choose(button) : QUIT_NONE;
+    }
     if (help_open) {
         if (!help_hit(x, y)) help_open = 0;
-        return;
+        return QUIT_NONE;
     }
-    if (ovw_hit(x, y, &hit) == OVW_HIT_NONE) return;
-    ovw_select(hit.chan);
+    if (ovw_hit(x, y, &hit) == OVW_HIT_NONE) return QUIT_NONE;
+    select_channel(hit.chan);
     if (hit.kind != OVW_HIT_ROW) {
         click_chan = -1;
     } else if (hit.chan == click_chan && !clock_elapsed(click_tick, DOUBLE_CLICK_TICKS)) {
         open_channel(hit.chan);
-        return;
+        return QUIT_NONE;
     } else {
         click_chan = hit.chan;
         click_tick = clock_now();
@@ -265,6 +342,7 @@ static void press_overview(int x, int y)
         ovw_set_focus(FOCUS_POSITION);
         set_position(hit.chan, hit.value == 'L' ? PAN_LEFT : (hit.value == 'R' ? PAN_RIGHT : PAN_CENTRE));
     }
+    return QUIT_NONE;
 }
 
 /* The held button moves along a bar it was pressed on: only a new column sets the volume. */
@@ -279,8 +357,8 @@ static void drag_volume(int x)
     set_volume(drag_chan, value);
 }
 
-/* Reads the mouse once. Returns 1 when it did something. */
-static int mouse_pass(void)
+/* Reads the mouse once. Returns 1 when it did something; `*quit` is QUIT_ESC when it answered the prompt with Quit. */
+static int mouse_pass(int *quit)
 {
     int x;
     int y;
@@ -291,9 +369,9 @@ static int mouse_pass(void)
     down = mouse_read(&x, &y) & 1;
     if (down && !button_was_down) {
         if (view == VIEW_CHANNEL) press_channel(x, y);
-        else press_overview(x, y);
+        else *quit = press_overview(x, y);
         acted = 1;
-    } else if (down && view == VIEW_OVERVIEW && drag_chan >= 0 && !help_open) {
+    } else if (down && view == VIEW_OVERVIEW && drag_chan >= 0 && !help_open && !prompt_open) {
         drag_volume(x);
         acted = 1;
     } else if (down && view == VIEW_CHANNEL && drag_hit.kind == SH_BAR && !ed.help && x != drag_x) {
@@ -316,17 +394,25 @@ static void show_overview(void)
     int rows_count;
 
     ovw_fill(&now);
-    if (have_shown && help_open == help_shown && !ovw_differs(&now, &shown)) return;
-    if (help_open) {
+    if (have_shown && help_open == help_shown && prompt_open == prompt_shown && prompt_btn == prompt_btn_shown &&
+        !ovw_differs(&now, &shown)) {
+        return;
+    }
+    if (prompt_open) {
+        ovw_draw(&now, NULL, ui_yield);
+        prompt_draw(prompt_btn, ui_yield);
+    } else if (help_open) {
         rows = key_help(K_OVERVIEW, &rows_count);
         ovw_draw(&now, NULL, ui_yield);
         help_draw(OVW_HELP_TITLE, rows, rows_count, ui_yield);
     } else {
-        ovw_draw(&now, have_shown && !help_shown ? &shown : NULL, ui_yield);
+        ovw_draw(&now, have_shown && !help_shown && !prompt_shown ? &shown : NULL, ui_yield);
     }
     video_flush(ui_yield);
     shown = now;
     help_shown = help_open;
+    prompt_shown = prompt_open;
+    prompt_btn_shown = prompt_btn;
     have_shown = 1;
 }
 
@@ -334,6 +420,7 @@ static void show_overview(void)
    help is open). */
 static void show_channel(void)
 {
+    ed.piano = piano_held();
     if (ed_have_shown && chan_parts(&ed_shown, &ed) == 0) return;
     chan_draw(&ed, ed_have_shown ? &ed_shown : NULL, ui_yield);
     video_flush(ui_yield);
@@ -350,7 +437,8 @@ int ui_pass(void)
     if (isr_break_seen()) return QUIT_INTERRUPTED;
     quit = drain_keys(&acted);
     if (quit != QUIT_NONE) return quit;
-    if (mouse_pass()) acted = 1;
+    if (mouse_pass(&quit)) acted = 1;
+    if (quit != QUIT_NONE) return quit;
 
     tick = clock_now();
     if ((view == VIEW_CHANNEL ? ed_have_shown : have_shown) && !acted && tick == checked_at) return QUIT_NONE;

@@ -36,6 +36,9 @@ void sound_regs2(const Voice *v, unsigned char rec[11]);
 /* op[0]-op[3] of each of 20h..E0h (register-major), then C0h FB*2+CNT1, then CNT2. */
 void sound_regs4(const Voice *v, unsigned char rec[22]);
 
+/* Bit k set when op[k] of a voice of `ops` (2 or 4) operators is heard. */
+unsigned voice_carriers(const Voice *v, int ops);
+
 /* Bit k set when op[k] is heard. */
 unsigned sound_carriers(const sound_t *s);
 
