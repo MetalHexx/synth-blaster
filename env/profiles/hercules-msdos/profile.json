@@ -1,6 +1,7 @@
 {
   "name": "hercules-msdos",
   "description": "Rig copy with a Hercules mono card, MS-DOS 6.22",
+  "display": "mono",
   "dos": "msdos622",
   "card": {
     "name": "Sound Blaster Vibra 16S",

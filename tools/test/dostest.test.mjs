@@ -9,10 +9,12 @@ import { runDosSuite } from '../lib/dostest.mjs';
 import { engineSet } from '../lib/engineset.mjs';
 import { createLog } from '../lib/log.mjs';
 import { layout, repoLayout } from '../lib/paths.mjs';
+import { SCREENS, dumpToCells, formatScr, parseScr } from '../lib/screens.mjs';
+import { screenDump } from './fakeguest.mjs';
 import { captureStreams, makeTempDir, removeDir } from './helpers.mjs';
 
 const FAKE = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fakedosbox.mjs');
-const CASES = ['help', 'engine', 'keys-hook', 'refuse-opl2', 'refuse-mpu'];
+const CASES = ['help', 'engine', 'keys-hook', 'refuse-opl2', 'refuse-mpu', 'screens'];
 
 let tmp;
 let ctx;
@@ -24,7 +26,7 @@ beforeEach(() => {
   launches = path.join(tmp, 'launches.jsonl');
   streams = captureStreams();
   ctx = {
-    repo: { ...repoLayout(), build: path.join(tmp, 'build') },
+    repo: { ...repoLayout(), build: path.join(tmp, 'build'), screens: path.join(tmp, 'screens') },
     paths: layout(path.join(tmp, 'home')),
     env: {
       ...process.env,
@@ -37,7 +39,17 @@ beforeEach(() => {
   };
   fs.mkdirSync(ctx.repo.build, { recursive: true });
   fs.writeFileSync(path.join(ctx.repo.build, 'SYNBLAST.EXE'), 'program');
+  fs.mkdirSync(ctx.repo.screens);
+  for (const screen of SCREENS) {
+    for (const view of screen.views) writeReference(screen, view);
+  }
 });
+
+/** The reference the fake's dump of `screen` in `view` matches, in the repo's screens folder. */
+function writeReference(screen, view) {
+  const cells = dumpToCells(screenDump(screen.name, view === 'mono'));
+  fs.writeFileSync(path.join(ctx.repo.screens, `${screen.name}.${view}.scr`), formatScr(cells, { screen: screen.name, view, sample: 'a test state' }));
+}
 
 afterEach(() => removeDir(tmp));
 
@@ -85,13 +97,13 @@ describe('dosboxConf', () => {
 });
 
 describe('runDosSuite with a fake DOSBox-X', () => {
-  test('all five cases pass, in order, each in a DOSBox-X of its own that is gone afterwards', async () => {
+  test('all six cases pass, in order, each in a DOSBox-X of its own that is gone afterwards', async () => {
     const result = await runDosSuite(ctx);
     assert.deepEqual(
       result.cases.map((c) => [c.name, c.ok, c.problem]),
       CASES.map((name) => [name, true, null]),
     );
-    assert.deepEqual([result.suite, result.ok, result.problem, result.tests, result.pass, result.fail], ['dos', true, null, 5, 5, 0]);
+    assert.deepEqual([result.suite, result.ok, result.problem, result.tests, result.pass, result.fail], ['dos', true, null, 6, 6, 0]);
     assert.deepEqual(launched().map((l) => l.name), CASES);
     for (const { pid } of launched()) assert.equal(isAlive(pid), false, `pid ${pid} is still running`);
     assert.match(streams.out(), /ok: help: \/\? shows SYNTH-BLASTER \d+\.\d+\.\d+ \(/);
@@ -177,7 +189,7 @@ describe('runDosSuite with a fake DOSBox-X', () => {
       const result = await runDosSuite(ctx);
       assert.deepEqual(result.cases.filter((c) => !c.ok).map((c) => c.name), [name]);
       assert.match(byName(result)[name].problem, problem);
-      assert.deepEqual([result.ok, result.problem, result.pass, result.fail], [false, name, 4, 1]);
+      assert.deepEqual([result.ok, result.problem, result.pass, result.fail], [false, name, 5, 1]);
       for (const { pid } of launched()) assert.equal(isAlive(pid), false, `pid ${pid} is still running`);
       assert.match(streams.err(), new RegExp(`error: ${name}: `));
       assert.match(streams.out(), new RegExp(`run folder: .*${name}`));
@@ -209,11 +221,88 @@ describe('runDosSuite with a fake DOSBox-X', () => {
     });
   }
 
+  describe('the screens case', () => {
+    const refs = () => fs.readdirSync(ctx.repo.screens).sort();
+    const screensCase = async (options) => byName(await runDosSuite(ctx, options)).screens;
+
+    test('dumps every listed screen in each view from one batch file, colour first, and passes against the references', async () => {
+      const result = await screensCase();
+      assert.equal(result.ok, true);
+      const batch = launched().find((l) => l.name === 'screens').conf.split('\r\n');
+      const dumps = batch.filter((line) => line.startsWith('SYNBLAST.EXE /DUMP='));
+      assert.deepEqual(dumps, [
+        'SYNBLAST.EXE /DUMP=overview /OUT=D00.DMP >> SYNBLAST.OUT',
+        'SYNBLAST.EXE /DUMP=overview /MONO /OUT=D01.DMP >> SYNBLAST.OUT',
+        'SYNBLAST.EXE /DUMP=overview-help /OUT=D02.DMP >> SYNBLAST.OUT',
+        'SYNBLAST.EXE /DUMP=overview-help /MONO /OUT=D03.DMP >> SYNBLAST.OUT',
+      ]);
+      assert.equal(batch.at(-2), 'ECHO DONE> DONE.TXT');
+      assert.doesNotMatch(launched().find((l) => l.name === 'screens').conf, /serial1=/);
+      assert.match(streams.out(), /ok: screens: 4 screens match their references/);
+    });
+
+    test('a changed cell fails it, naming the cell with what was expected and what came', async () => {
+      ctx.env.FAKEDOSBOX_SCRIPT = 'baddump@screens';
+      const result = await screensCase();
+      assert.equal(result.ok, false);
+      assert.match(result.problem, /overview\.vga: 1 cells differ: 3,10: expected '.' fg B bg 0, got '.' fg C bg 0/);
+      assert.match(result.problem, /overview\.mono: 1 cells differ: 3,10: expected '.' fg 7 bg 0, got '.' fg C bg 0/);
+    });
+
+    test('a listed screen with no reference fails, and a reference no screen lists fails', async () => {
+      fs.rmSync(path.join(ctx.repo.screens, 'overview-help.mono.scr'));
+      let result = await screensCase();
+      assert.match(result.problem, /^overview-help\.mono: no reference overview-help\.mono\.scr \(--write-screens makes it\)$/);
+      fs.copyFileSync(path.join(ctx.repo.screens, 'overview.vga.scr'), path.join(ctx.repo.screens, 'overview-help.mono.scr'));
+      fs.copyFileSync(path.join(ctx.repo.screens, 'overview.vga.scr'), path.join(ctx.repo.screens, 'gone.vga.scr'));
+      result = await screensCase();
+      assert.match(result.problem, /gone\.vga\.scr: no screen and view in SCREENS makes it/);
+      assert.match(result.problem, /overview-help\.mono: \d+ cells differ/);
+    });
+
+    test('a reference that is not a good .scr fails with the format error', async () => {
+      fs.writeFileSync(path.join(ctx.repo.screens, 'overview.vga.scr'), 'not a screen\n');
+      assert.match((await screensCase()).problem, /^overview\.vga: expected 80 lines, found 1$/);
+    });
+
+    test('a screen SYNBLAST does not draw, or a dump it does not write, fails that screen and says what SYNBLAST said', async () => {
+      ctx.env.FAKEDOSBOX_SCRIPT = 'unknownscreen@screens';
+      assert.match((await screensCase()).problem, /overview-help\.vga: SYNBLAST wrote no dump \(it said: SYNBLAST: no screen 'overview-help'\); overview-help\.mono: SYNBLAST wrote no dump/);
+      ctx.env.FAKEDOSBOX_SCRIPT = 'nodump@screens';
+      assert.match((await screensCase()).problem, /^overview\.vga: SYNBLAST wrote no dump; /);
+    });
+
+    test('--write-screens writes each dump as its reference, which then pass; a stray reference still fails', async () => {
+      fs.rmSync(ctx.repo.screens, { recursive: true });
+      const written = await screensCase({ writeScreens: true });
+      assert.equal(written.ok, true);
+      assert.deepEqual(refs(), ['overview-help.mono.scr', 'overview-help.vga.scr', 'overview.mono.scr', 'overview.vga.scr']);
+      assert.match(streams.out(), /ok: screens: wrote 4 references/);
+      const text = fs.readFileSync(path.join(ctx.repo.screens, 'overview.mono.scr'), 'utf8');
+      assert.match(text, /^# SynthBlaster reference screen: overview, mono\n# the overview with sample data/);
+      assert.deepEqual(parseScr(text), dumpToCells(screenDump('overview', true)));
+      assert.equal((await screensCase()).ok, true);
+
+      fs.copyFileSync(path.join(ctx.repo.screens, 'overview.vga.scr'), path.join(ctx.repo.screens, 'stray.vga.scr'));
+      assert.match((await screensCase({ writeScreens: true })).problem, /^stray\.vga\.scr: no screen and view in SCREENS makes it$/);
+    });
+
+    test('--write-screens replaces a reference that differs, and writes none for a screen that was not dumped', async () => {
+      ctx.env.FAKEDOSBOX_SCRIPT = 'baddump@screens';
+      assert.equal((await screensCase({ writeScreens: true })).ok, true);
+      assert.equal(parseScr(fs.readFileSync(path.join(ctx.repo.screens, 'overview.vga.scr'), 'utf8')).fg[3][10], 12);
+      ctx.env.FAKEDOSBOX_SCRIPT = 'nodump@screens';
+      fs.rmSync(path.join(ctx.repo.screens, 'overview.vga.scr'));
+      assert.equal((await screensCase({ writeScreens: true })).ok, false);
+      assert.ok(!refs().includes('overview.vga.scr'));
+    });
+  });
+
   test('a DOSBox-X that cannot start fails every case with that', async () => {
     ctx.env.SYNBLAST_DOSBOX = path.join(tmp, 'no-such-dosbox');
     delete ctx.env.SYNBLAST_DOSBOX_PREFIX_ARGS;
     const result = await runDosSuite(ctx);
-    assert.equal(result.fail, 5);
+    assert.equal(result.fail, 6);
     for (const c of result.cases) assert.match(c.problem, /^could not start .*no-such-dosbox/);
   });
 

@@ -1,6 +1,7 @@
 import { CUT_CAUSE, KIND, MARK_CAUSE, ModelError, OFF_CAUSE, REASON, VOICES, createModel } from './enginemodel.mjs';
 import { EDIT_CC, FIRST_VOICES, KEY_ON, OP_BASES, QUIT_TAG, SNAP_CC, chReg, createRegisterModel, describeRegister, opReg } from './engineregs.mjs';
 import { parseMidi } from './midiparse.mjs';
+import { monoCardCells } from './screens.mjs';
 import { SOUNDS, applyEdit, cloneSound } from './sounds.mjs';
 
 /** Bytes in one event record. */
@@ -328,6 +329,45 @@ function checkScreen(screen, version, port, fail) {
   if (!rows.some((row) => row.includes('/CHECK'))) fail("screen: no row with '/CHECK'");
 }
 
+/** What a display must report in VIDEO: the soft-font block lines, and whether the card is a mono one. */
+const DISPLAYS = {
+  vga: { card: 0, blocks: 16 },
+  ega: { card: 0, blocks: 14 },
+  mono: { card: 1, mono: 1, blocks: 0 },
+};
+
+/** Where two cell buffers first differ, as text, or null when they are the same. */
+function firstCellDifference(got, want) {
+  if (got.length !== want.length) return `${got.length} bytes, expected ${want.length}`;
+  for (let at = 0; at < got.length; at += 2) {
+    if (got[at] !== want[at] || got[at + 1] !== want[at + 1]) {
+      const cell = (buf) => `${hexH(buf[at])} attr ${hexH(buf[at + 1])}`;
+      return `row ${Math.floor(at / 160)} col ${(at % 160) / 2}: card holds ${cell(got)}, expected ${cell(want)}`;
+    }
+  }
+  return null;
+}
+
+/**
+ * The screen read-back on `display`: VIDEO must be what that display gives, and the card's memory must hold the back
+ * buffer (a mono card its mono conversion).
+ */
+function checkVideo(report, display, fail) {
+  const want = DISPLAYS[display];
+  if (!want) return fail(`display: expected one of ${Object.keys(DISPLAYS).join(', ')}, got ${display}`);
+  const video = report.video;
+  if (!video) return fail('the report has no VIDEO line');
+  const text = (fields) => Object.entries(fields).map(([k, v]) => `${k}=${v}`).join(' ');
+  const wrong = Object.entries(want).filter(([name, value]) => video[name] !== value);
+  if (wrong.length) fail(`VIDEO is ${text(video)}, a ${display} display needs ${text(want)}`);
+  const { back, card } = report.cells ?? {};
+  if (back?.length !== 4000 || card?.length !== 4000) {
+    return fail(`CELLS: expected 4000 bytes each of back and card, got ${back?.length ?? 'none'} and ${card?.length ?? 'none'}`);
+  }
+  const difference = firstCellDifference(card, display === 'mono' ? monoCardCells(back) : back);
+  if (difference) fail(`CELLS: the card's screen differs from what was drawn: ${difference}`);
+}
+
 function checkCoverage(stats, fail) {
   const missing = [
     ...Object.entries(stats.on).filter(([, n]) => !n).map(([reason]) => `ON ${reason}`),
@@ -355,12 +395,14 @@ function checkCoverage(stats, fail) {
  * is a scripted edit: the log must hold its MARK, then the OFF edit events of a change of shape, and the register
  * model follows the edited sound. `engine.four` must be the mask of the parts the model ends with four-operator, and
  * `engine.wait` (the longest wait of MIDI for service) a count of microseconds. The screen must be the overview: see
- * `isChannelRow` for where a channel's row is.
+ * `isChannelRow` for where a channel's row is. With `display` (`vga`, `ega` or `mono`, the machine's), the report's VIDEO
+ * line must fit it and the card's screen memory must be the back buffer, as converted for a mono card; without one,
+ * those are not checked.
  *
- * @param {{ report: object, set: ReturnType<typeof import('./engineset.mjs').engineSet>, version: string, port: string | number, quit?: boolean }} args
+ * @param {{ report: object, set: ReturnType<typeof import('./engineset.mjs').engineSet>, version: string, port: string | number, quit?: boolean, display?: 'vga' | 'ega' | 'mono' }} args
  * @returns {{ ok: boolean, problems: string[], stats: ReturnType<typeof newStats> }}
  */
-export function verifyEngine({ report, set, version, port, quit = true }) {
+export function verifyEngine({ report, set, version, port, quit = true, display }) {
   const problems = [];
   const fail = (text) => {
     problems.push(text);
@@ -424,5 +466,6 @@ export function verifyEngine({ report, set, version, port, quit = true }) {
   }
 
   checkScreen(report.screen, version, port, fail);
+  if (display !== undefined) checkVideo(report, display, fail);
   return { ok: problems.length === 0, problems, stats };
 }

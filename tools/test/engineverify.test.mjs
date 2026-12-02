@@ -6,7 +6,7 @@ import { engineSet } from '../lib/engineset.mjs';
 import { decodeEvents, describeEvent, encodeEvents, isChannelRow, verifyEngine } from '../lib/engineverify.mjs';
 import { parseMidi } from '../lib/midiparse.mjs';
 import { simulate } from './enginesim.mjs';
-import { markFor, quitImage } from './fakeguest.mjs';
+import { markFor, quitImage, screenCells } from './fakeguest.mjs';
 
 const ev = (kind, cause, part, note, voice, four = false) => ({ kind, cause, part, note, voice, four });
 
@@ -470,5 +470,55 @@ describe('verifyEngine where the log cannot place a FREE', () => {
     assert.deepEqual(problemsOf(owned), []);
     const [problem] = problemsOf(owned, (snapshots) => snapshots.map((s) => (s.tag === 1 ? { ...s, regs: Object.assign(Buffer.from(s.regs), { [c0]: s.regs[c0] ^ 0x20 }) } : s)));
     assert.match(problem, /snapshot 1 differs from the register model: [0-9A-F]{3}h \(voice 6, C0h\) is /);
+  });
+});
+
+describe('verifyEngine, the screen read-back', () => {
+  const set = engineSet({ sensing: 'feed' });
+  const sim = simulate(set);
+  const withScreen = (display, change = () => {}) => {
+    const { video, back, card } = screenCells(sim.report.screen, display);
+    change({ video, back, card });
+    return { ...sim.report, video, cells: { back, card } };
+  };
+  const verdict = (report, display) => verifyEngine({ ...args(report, set), display }).problems;
+
+  test('is skipped without a display, and with no VIDEO or CELLS in the report', () => {
+    assert.deepEqual(verdict(sim.report, undefined), []);
+    assert.deepEqual(verdict(withScreen('vga'), undefined), []);
+  });
+
+  test('passes each display with what that display reads back', () => {
+    for (const display of ['vga', 'ega', 'mono']) assert.deepEqual(verdict(withScreen(display), display), [], display);
+  });
+
+  test('needs the block lines and card of the display: 16 on VGA, 14 on EGA, a mono card with none', () => {
+    assert.match(verdict(withScreen('ega'), 'vga')[0], /VIDEO is mode=3 mono=0 card=0 blocks=14, a vga display needs card=0 blocks=16/);
+    assert.match(verdict(withScreen('vga'), 'ega')[0], /a ega display needs card=0 blocks=14/);
+    assert.match(verdict(withScreen('vga'), 'mono')[0], /a mono display needs card=1 mono=1 blocks=0/);
+    assert.match(verdict(withScreen('mono'), 'vga')[0], /a vga display needs card=0 blocks=16/);
+    assert.match(verdict(withScreen('vga', ({ video }) => { video.blocks = 0; }), 'vga')[0], /blocks=0, a vga display needs/);
+  });
+
+  test('a colour card must hold the back buffer, and the first differing cell is named', () => {
+    const report = withScreen('vga', ({ card }) => { card[(5 * 80 + 7) * 2 + 1] = 0x4f; });
+    const problems = verdict(report, 'vga');
+    assert.equal(problems.length, 1);
+    assert.match(problems[0], /^CELLS: the card's screen differs from what was drawn: row 5 col 7: card holds [0-9A-F]{2}h attr 4Fh, expected [0-9A-F]{2}h attr 07h$/);
+  });
+
+  test('a mono card must hold the back buffer as converted for it, not as drawn', () => {
+    const report = withScreen('mono');
+    assert.notDeepEqual(report.cells.card, report.cells.back);
+    assert.deepEqual(verdict(report, 'mono'), []);
+    assert.match(verdict({ ...report, cells: { ...report.cells, card: report.cells.back } }, 'mono')[0], /^CELLS: the card's screen differs from what was drawn: row 0 col 0: /);
+  });
+
+  test('wants both buffers whole, and a VIDEO line', () => {
+    const report = withScreen('vga');
+    assert.match(verdict({ ...report, cells: { back: report.cells.back } }, 'vga')[0], /expected 4000 bytes each of back and card, got 4000 and none/);
+    assert.match(verdict({ ...report, cells: { ...report.cells, card: report.cells.card.subarray(0, 3998) } }, 'vga')[0], /got 4000 and 3998/);
+    assert.deepEqual(verdict({ ...report, video: null }, 'vga'), ['the report has no VIDEO line']);
+    assert.match(verdict(report, 'cga')[0], /display: expected one of vga, ega, mono, got cga/);
   });
 });

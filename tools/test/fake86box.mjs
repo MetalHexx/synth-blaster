@@ -20,7 +20,8 @@
 // through the reference model. The first `S` makes SYNBLAST report and MIDITEST start; the next `S`
 // makes MIDITEST report, with SYNBLAST.OUT as the batch file would have left it. Scripts, on the same
 // selector: pass, hang, wrongboot, plus badsteal (one CUT names another note), badregs (one register of a
-// snapshot differs), stuck (ENGINE keyon=1), refuse (refuses although the card is fine) and tailfail
+// snapshot differs), badvideo (VIDEO has the wrong block lines for the card), badcells (one cell of the card's
+// screen differs from the back buffer), stuck (ENGINE keyon=1), refuse (refuses although the card is fine) and tailfail
 // (MIDITEST drops a byte).
 import fs from 'node:fs';
 import net from 'node:net';
@@ -81,6 +82,12 @@ function scriptFor({ boot, route }) {
 }
 
 const SYNBLAST_OUT = 'SYNBLAST.OUT';
+
+/** The display the run folder's 86box.cfg gives: an EGA or a Hercules card, else a VGA. */
+function displayOf(dir) {
+  const card = /^gfxcard\s*=\s*(\S+)/m.exec(fs.readFileSync(path.join(dir, '86box.cfg'), 'utf8'))?.[1];
+  return card === 'ega' ? 'ega' : card === 'hercules' ? 'mono' : 'vga';
+}
 
 function playGuest({ dir, pipe }) {
   const state = bootedState(dir);
@@ -144,7 +151,7 @@ function playGuest({ dir, pipe }) {
     if (engine && !refusal && miditestAt === null) {
       const cable = received();
       miditestAt = logText().length;
-      for (const text of engineReport({ feed: engine.feed, cable, script, port: mpuPort, version })) line(text);
+      for (const text of engineReport({ feed: engine.feed, cable, script, port: mpuPort, version, display: displayOf(dir) })) line(text);
       sent = 0;
       line(miditestReady());
     } else {

@@ -1,0 +1,34 @@
+# tests
+
+> The reference screens: what SYNBLAST draws from fixed sample data, checked in and compared by the DOS suite.
+
+## What's here
+
+| Path | Role |
+|---|---|
+| `screens/<screen>.<view>.scr` | One screen's 80x25 cells in one view: its glyphs, then each cell's foreground and background. `vga` is the colour roles, `mono` the role table's mono column (`/MONO`) |
+
+## Rules
+
+- **A screen change edits its reference in the same change.** Run `synblast test run --suite dos --write-screens`, then review the `.scr` diff in the PR: it is the change's picture.
+- **The list of screens is `SCREENS` in `tools/lib/screens.mjs`,** and `src/synblast/sample.c` draws each by name. A listed screen with no `.scr` fails, and so does a `.scr` no entry lists. Only `--write-screens` makes a missing one.
+- **Format:** UTF-8, LF, 80 lines. Line 1 `# SynthBlaster reference screen: <screen>, <view>`, line 2 `# <the sample state in words>`, then `glyphs`, `fg` and `bg`, each with 25 rows of 80 cells (CP437 as Unicode; hex digits for colours).
+- **Two cells match** when the glyph and the background are equal, and the foreground too unless the glyph is a space. A failure names the first five cells as `row,col: expected ... got ...`.
+- **The sample never reads the engine and never shows a real version** (it shows `X.Y.Z`), so a version bump changes no reference.
+
+## Pitfalls
+
+- A `.scr` must stay LF (`.gitattributes` does that): a CR fails the parse.
+- The dump draws with the 16-line block path whatever the machine's font, so a reference is the same on any host that runs DOSBox-X.
+
+## Run / test
+
+```sh
+synblast build run
+synblast test run --suite dos                  # compares every screen with its reference
+synblast test run --suite dos --write-screens  # an intended change: rewrite the references, then review the diff
+```
+
+## Related
+
+- [tools/AGENTS.md](../tools/AGENTS.md): the compare and the DOS suite · [src/synblast/AGENTS.md](../src/synblast/AGENTS.md): the screens

@@ -3,6 +3,7 @@
 #include <dos.h>
 #include <i86.h>
 #include <malloc.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -332,6 +333,21 @@ int video_block_lines(void)
     return block_lines;
 }
 
+void video_set_block_lines(int lines)
+{
+    block_lines = lines;
+}
+
+int video_mode(void)
+{
+    return current_mode();
+}
+
+int video_mono_card(void)
+{
+    return mono_card;
+}
+
 void video_set_pointer_hide(void (*hide)(void), void (*show)(void))
 {
     pointer_hide = hide;
@@ -541,6 +557,30 @@ void video_row_text(unsigned row, char *out, unsigned max)
         while (len && out[len - 1] == ' ') len--;
     }
     out[len] = '\0';
+}
+
+void video_capture(unsigned char __far *back_bytes, unsigned char __far *card_bytes)
+{
+    if (pointer_hide) pointer_hide();
+    _fmemcpy(back_bytes, back, VIDEO_BYTES);
+    _fmemcpy(card_bytes, screen, VIDEO_BYTES);
+    if (pointer_show) pointer_show();
+}
+
+int video_dump(const char *path)
+{
+    unsigned char row[VIDEO_COLS * 2];
+    FILE *out = fopen(path, "wb");
+    unsigned y;
+    int ok = 1;
+
+    if (!out) return 0;
+    for (y = 0; y < VIDEO_ROWS && ok; y++) {
+        _fmemcpy(row, screen + y * VIDEO_COLS, sizeof row);
+        ok = fwrite(row, 1, sizeof row, out) == sizeof row;
+    }
+    if (fclose(out) != 0) ok = 0;
+    return ok;
 }
 
 void scr_put(int x, int y, const char *cp437, int fg, int bg)

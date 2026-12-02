@@ -93,6 +93,16 @@ describe('parseLine', () => {
     assert.deepEqual(parseLine('SBLAB REGS 00FF10'), { kind: 'REGS', fields: {}, hex: '00FF10' });
   });
 
+  test('reads VIDEO as numbers and CELLS as a tag word and hex', () => {
+    assert.deepEqual(parseLine('SBLAB VIDEO mode=7 mono=1 card=1 blocks=0'), { kind: 'VIDEO', fields: { mode: 7, mono: 1, card: 1, blocks: 0 } });
+    assert.equal(parseLine('SBLAB VIDEO mode=3 mono=0 card=0'), null);
+    assert.equal(parseLine('SBLAB VIDEO mode=3 mono=0 card=0 blocks=x'), null);
+    assert.deepEqual(parseLine('SBLAB CELLS back 0720FF\r\n'), { kind: 'CELLS', fields: { tag: 'back' }, hex: '0720FF' });
+    assert.deepEqual(parseLine('SBLAB CELLS card '), { kind: 'CELLS', fields: { tag: 'card' }, hex: '' });
+    assert.equal(parseLine('SBLAB CELLS back 072'), null);
+    assert.equal(parseLine('SBLAB CELLS 0720'), null);
+  });
+
   test('ignores other text and malformed lines', () => {
     for (const text of [
       '',
@@ -184,6 +194,19 @@ describe('decodeReport', () => {
     assert.deepEqual(report.screen, ['row', '']);
     assert.equal(decodeReport(first).engine.notes, 1);
     assert.equal(decodeReport([]).engine, null);
+  });
+
+  test('assembles the CELLS lines of each tag into one buffer, keeps the VIDEO line, and a new RESULT starts them afresh', () => {
+    const result = 'SBLAB RESULT bytes=0 overrun=0 lost=0 errors=0 polled=0';
+    const end = 'SBLAB END crc=00000000';
+    const video = 'SBLAB VIDEO mode=3 mono=0 card=0 blocks=16';
+    const report = decodeReport([result, 'SBLAB CELLS back 0102', video, 'SBLAB CELLS card AA', 'SBLAB CELLS back 03', 'SBLAB CELLS card BB', end]);
+    assert.deepEqual(report.cells, { back: Buffer.from([1, 2, 3]), card: Buffer.from([0xaa, 0xbb]) });
+    assert.deepEqual(report.video, { mode: 3, mono: 0, card: 0, blocks: 16 });
+    const again = decodeReport([result, 'SBLAB CELLS back 01', video, end, result, 'SBLAB CELLS back 04', end]);
+    assert.deepEqual(again.cells, { back: Buffer.from([4]) });
+    assert.equal(again.video, null);
+    assert.deepEqual(decodeReport([]).cells, {});
   });
 
   test('assembles each SNAP and the REGS lines after it into a 512-byte image, in order', () => {

@@ -247,7 +247,7 @@ int ui_pass(void)
     if (help_open) {
         rows = key_help(K_OVERVIEW, &rows_count);
         ovw_draw(&now, NULL, ui_yield);
-        help_draw("Help ú Overview", rows, rows_count, ui_yield);
+        help_draw(OVW_HELP_TITLE, rows, rows_count, ui_yield);
     } else {
         ovw_draw(&now, have_shown && !help_shown ? &shown : NULL, ui_yield);
     }

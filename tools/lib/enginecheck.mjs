@@ -301,7 +301,7 @@ export async function runEngineCombination(
     const problemsA = [];
     if (combo.expect === 'play') {
       const reportA = decodeReport(partA);
-      const verified = verifyEngine({ report: reportA, set, version: readVersion(ctx.repo), port: mpuPort(combo.profile) });
+      const verified = verifyEngine({ report: reportA, set, version: readVersion(ctx.repo), port: mpuPort(combo.profile), display: combo.profile.display });
       row.stats = verified.stats;
       problemsA.push(...verified.problems);
       if (reportA.bytes.length % 4 === 0) events = decodeEvents(reportA.bytes).map(describeEvent);

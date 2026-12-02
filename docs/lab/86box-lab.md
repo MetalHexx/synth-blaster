@@ -175,7 +175,9 @@ the card's MPU-401 route, or its first route when it has none, and what SYNBLAST
 To play, SYNBLAST replays the feed, `D:\ENV\FEED.BIN`, and reports READY. The host then sends the cable set
 through the lab port: notes on all 16 channels, voice stealing, sustain, controllers, register snapshots, a SysEx
 and active sensing. SYNBLAST reports its voice events, controllers and screen over COM1, and they must match the
-reference model. Once SYNBLAST quits, MIDITEST receives a short tail, which must arrive byte for byte. On the
+reference model. It also reads back the screen at the same moment: the BIOS mode, the soft-font block lines the machine's
+card gave (16 on VGA, 14 on the EGA, none on Hercules) and the back buffer beside the card's screen memory, which must be
+the same (on a mono card, as converted for it). Once SYNBLAST quits, MIDITEST receives a short tail, which must arrive byte for byte. On the
 MPU route MIDITEST may not poll: its bytes must come by interrupt. A refusal passes when SYNBLAST sends
 `REFUSE` with the expected reason, `SYNBLAST.OUT` holds that reason, and the tail arrives the same way.
 `/CHECK` and `/FEED=<file>` are SYNBLAST's lab-only options: they are not in `/?`, and `/CHECK` ignores Esc.

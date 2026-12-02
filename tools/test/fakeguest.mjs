@@ -4,6 +4,7 @@ import { KIND, MARK_CAUSE, VOICES, createModel, firstCandidate } from '../lib/en
 import { EDIT_CC, QUIT_TAG, SNAP_CC, chReg, createRegisterModel, opReg } from '../lib/engineregs.mjs';
 import { encodeEvents } from '../lib/engineverify.mjs';
 import { parseMidi } from '../lib/midiparse.mjs';
+import { monoCardCells } from '../lib/screens.mjs';
 import { SOUNDS, applyEdit, cloneSound } from '../lib/sounds.mjs';
 import { crc32 } from '../lib/zip.mjs';
 
@@ -79,6 +80,37 @@ export function overviewRows({ version, port, parts, sounds }) {
   return rows.map((cells) => cells.join('').trimEnd());
 }
 
+/** What VIDEO says on each kind of display. */
+const VIDEO = {
+  vga: { mode: 3, mono: 0, card: 0, blocks: 16 },
+  ega: { mode: 3, mono: 0, card: 0, blocks: 14 },
+  mono: { mode: 7, mono: 1, card: 1, blocks: 0 },
+};
+
+/**
+ * The VIDEO fields and the two 4,000-byte buffers (character, attribute) SYNBLAST reads back on `display`, for the
+ * screen `rows`: light grey on black, a bright first row, and the selected row in reverse video. The card holds the
+ * back buffer, or on a mono card its mono conversion.
+ */
+export function screenCells(rows, display = 'vga') {
+  const back = Buffer.alloc(4000);
+  for (let y = 0; y < 25; y++) {
+    for (let x = 0; x < 80; x++) {
+      back[(y * 80 + x) * 2] = (rows[y] ?? '').charCodeAt(x) || 0x20;
+      back[(y * 80 + x) * 2 + 1] = y === 0 ? 0x0b : y === 2 && x >= 1 && x < 20 ? 0x70 : 0x07;
+    }
+  }
+  return { video: { ...VIDEO[display] }, back, card: display === 'mono' ? monoCardCells(back) : Buffer.from(back) };
+}
+
+/** `video` and the buffers as the VIDEO line and the CELLS lines (64 bytes each). */
+export function videoLines({ video, back, card }) {
+  const cells = (tag, buf) =>
+    Array.from({ length: Math.ceil(buf.length / 64) }, (_, k) => `CELLS ${tag} ${hex(buf.subarray(k * 64, k * 64 + 64))}`);
+  const fields = Object.entries(video).map(([name, value]) => `${name}=${value}`).join(' ');
+  return [`VIDEO ${fields}`, ...cells('back', back), ...cells('card', card)];
+}
+
 /** The 16 working sounds a guest starts with: the built-in ones. */
 export const startSounds = () => SOUNDS.map(cloneSound);
 
@@ -110,9 +142,11 @@ const snapshotLines = (snapshots) =>
  * every released voice, as the RESULT, ENGINE, CHAN, SCREEN, DATA, SNAP, REGS and END lines, without their
  * `SBLAB ` prefix. The snapshots are the register model's, and the quit snapshot follows them. `script`
  * `badsteal` makes one CUT name another note; `stuck` reports a key still on; `badregs` changes one
- * register of the second snapshot.
+ * register of the second snapshot; `badvideo` reports the wrong block lines for the display; `badcells` has the card
+ * differ from the back buffer in one cell. `display` (`vga`, `ega` or `mono`) is the machine's; it adds the VIDEO and
+ * CELLS lines after the SCREEN rows.
  */
-export function engineReport({ feed, cable, script, port, version }) {
+export function engineReport({ feed, cable, script, port, version, display = 'vga' }) {
   const model = createModel();
   const regs = createRegisterModel();
   const working = startSounds();
@@ -148,14 +182,32 @@ export function engineReport({ feed, cable, script, port, version }) {
   const four = model.fourOpParts().reduce((mask, p) => mask | (1 << p), 0);
   const parts = model.parts();
   const rows = overviewRows({ version, port, parts, sounds: working });
+  const screen = screenCells(rows, display);
+  if (script === 'badvideo') screen.video.blocks = screen.video.blocks === 0 ? 16 : 0;
+  if (script === 'badcells') screen.card[2 * (3 * 80 + 10)] ^= 0x01;
 
   return [
     `RESULT bytes=${cable.length} overrun=0 lost=0 errors=${errors} polled=0`,
     `ENGINE notes=${notes} voices=0 held=0 keyon=${script === 'stuck' ? 1 : 0} sensing=1 feed=${feed.length} four=${four} wait=${WAIT_US}`,
     ...parts.map((p, i) => `CHAN ch=${i + 1} vol=${p.vol} expr=${p.expr} pan=${p.pan} bend=${p.bend} sus=${p.sus}`),
     ...rows.map((row) => `SCREEN ${row}`),
+    ...videoLines(screen),
     ...Array.from({ length: Math.ceil(log.length / 64) }, (_, k) => `DATA ${hex(log.subarray(k * 64, k * 64 + 64))}`),
     ...snapshotLines(snapshots),
     `END crc=${crc32(log).toString(16).toUpperCase().padStart(8, '0')}`,
   ];
+}
+
+/**
+ * The 4000 bytes of a `/DUMP=<screen>` run, in the colour or the mono view: they depend on the screen and the view
+ * alone. `bad` changes one cell's colour.
+ */
+export function screenDump(screen, mono, bad = false) {
+  const cells = Buffer.alloc(4000);
+  for (let i = 0; i < 2000; i++) {
+    cells[i * 2] = i === 0 ? screen.charCodeAt(0) : 0x20 + (i % 95);
+    cells[i * 2 + 1] = mono ? 0x07 : 0x0b;
+  }
+  if (bad) cells[(3 * 80 + 10) * 2 + 1] = 0x0c;
+  return cells;
 }

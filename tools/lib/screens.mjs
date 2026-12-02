@@ -1,0 +1,227 @@
+// The reference-screen check, from ReBeep's: parses the `.scr` files in tests/screens, reads a 4000-byte text-screen dump
+// (what `SYNBLAST /DUMP=<screen> /OUT=<file>` writes) into the same shape, and compares them cell by cell.
+//
+// A `.scr` file (UTF-8, LF): line 1 `# SynthBlaster reference screen: <screen>, <view>`, line 2 `# <sample state>`,
+// line 3 `glyphs`, 25 rows of 80 characters, `fg`, 25 rows of 80 upper-case hex digits, `bg`, 25 more.
+// Two cells match when they have the same glyph and background, and the same foreground unless the glyph is a space.
+
+export const COLS = 80;
+export const ROWS = 25;
+
+const OVERVIEW_SAMPLE =
+  'the overview with sample data: version X.Y.Z, MPU-401 at 330h, Dropped 0, Errors 0; 16 channels, some sounding with ' +
+  'lit activity and voices, two four-op, volumes from 0 to 127 with partial tip cells, all three positions; channel 3 ' +
+  'selected with focus on Volume; 11 of 18 voices in use';
+
+/**
+ * The reference screens, the one list: `name` is what `SYNBLAST /DUMP=` draws, `views` the views checked ('vga' is the
+ * colour roles, 'mono' the role table's mono column through `/MONO`), `sample` the state in words for the file's line 2.
+ */
+export const SCREENS = [
+  { name: 'overview', views: ['vga', 'mono'], sample: OVERVIEW_SAMPLE },
+  { name: 'overview-help', views: ['vga', 'mono'], sample: `${OVERVIEW_SAMPLE}; the help window open over it` },
+];
+
+/** The reference file's name for a screen in a view. */
+export const referenceFile = (screen, view) => `${screen}.${view}.scr`;
+
+// One CP437 byte to the character the IBM VGA font draws for it: bytes 0-31 are the smiley-and-arrows set, 127 is
+// the house, byte 0 is a space (the reference files write it as one).
+const CP437 = Array.from(
+  ' ☺☻♥♦♣♠•◘○◙♂♀♪♫☼' +
+    '►◄↕‼¶§▬↨↑↓→←∟↔▲▼' +
+    ' !"#$%&\'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~⌂' +
+    'ÇüéâäàåçêëèïîìÄÅ' +
+    'ÉæÆôöòûùÿÖÜ¢£¥₧ƒ' +
+    'áíóúñÑªº¿⌐¬½¼¡«»' +
+    '░▒▓│┤╡╢╖╕╣║╗╝╜╛┐' +
+    '└┴┬├─┼╞╟╚╔╩╦╠═╬╧' +
+    '╨╤╥╙╘╒╓╫╪┘┌█▄▌▐▀' +
+    'αßΓπΣσµτΦΘΩδ∞φε∩' +
+    '≡±≥≤⌠⌡÷≈°∙·√ⁿ²■ ',
+);
+const CP437_SET = new Set(CP437);
+
+const TITLE = '# SynthBlaster reference screen: ';
+const GLYPHS_AT = 3;
+const FG_AT = 29;
+const BG_AT = 55;
+const LINE_COUNT = 80;
+
+/** Parses the text of a `.scr` file into `{ glyphs: string[25], fg: number[25][80], bg: number[25][80] }`. Throws on a bad format. */
+export function parseScr(text) {
+  if (text.includes('\r')) throw new Error('a .scr file uses LF line ends, found CR');
+  if (!text.endsWith('\n')) throw new Error('the last line must end with a line feed');
+  const lines = text.slice(0, -1).split('\n');
+  if (lines.length !== LINE_COUNT) throw new Error(`expected ${LINE_COUNT} lines, found ${lines.length}`);
+  if (!lines[0].startsWith(TITLE)) throw new Error(`line 1 must start "${TITLE}"`);
+  if (!lines[1].startsWith('# ')) throw new Error('line 2 must start "# "');
+  for (const [at, name] of [[GLYPHS_AT - 1, 'glyphs'], [FG_AT - 1, 'fg'], [BG_AT - 1, 'bg']]) {
+    if (lines[at] !== name) throw new Error(`line ${at + 1} must be "${name}"`);
+  }
+
+  const glyphs = [];
+  const fg = [];
+  const bg = [];
+  for (let row = 0; row < ROWS; row++) {
+    const glyphLine = lines[GLYPHS_AT + row];
+    const cells = Array.from(glyphLine);
+    if (cells.length !== COLS) throw new Error(`line ${GLYPHS_AT + row + 1}: ${cells.length} glyphs, expected ${COLS}`);
+    const bad = cells.find((c) => !CP437_SET.has(c));
+    if (bad !== undefined) throw new Error(`line ${GLYPHS_AT + row + 1}: U+${bad.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')} is not a CP437 glyph`);
+    glyphs.push(glyphLine);
+    fg.push(parseHexRow(lines[FG_AT + row], FG_AT + row + 1));
+    bg.push(parseHexRow(lines[BG_AT + row], BG_AT + row + 1));
+  }
+  return { glyphs, fg, bg };
+}
+
+function parseHexRow(line, lineNo) {
+  if (!/^[0-9A-F]{80}$/.test(line)) throw new Error(`line ${lineNo}: expected 80 upper-case hex digits`);
+  return Array.from(line, (c) => parseInt(c, 16));
+}
+
+/** The text of a `.scr` file for `cells` (the shape `parseScr` returns): the inverse of `parseScr`. */
+export function formatScr({ glyphs, fg, bg }, { screen, view, sample }) {
+  const hexRows = (rows) => rows.map((row) => row.map((v) => v.toString(16).toUpperCase()).join(''));
+  return [
+    `${TITLE}${screen}, ${view}`,
+    `# ${sample}`,
+    'glyphs',
+    ...glyphs,
+    'fg',
+    ...hexRows(fg),
+    'bg',
+    ...hexRows(bg),
+    '',
+  ].join('\n');
+}
+
+/** Reads a 4000-byte text-screen dump (character, attribute for each cell, row by row; blink off) into the `.scr` shape. */
+export function dumpToCells(buf) {
+  if (buf.length !== COLS * ROWS * 2) throw new Error(`a screen dump is ${COLS * ROWS * 2} bytes, got ${buf.length}`);
+  const glyphs = [];
+  const fg = [];
+  const bg = [];
+  for (let row = 0; row < ROWS; row++) {
+    let glyphRow = '';
+    const fgRow = [];
+    const bgRow = [];
+    for (let col = 0; col < COLS; col++) {
+      const at = (row * COLS + col) * 2;
+      const attr = buf[at + 1];
+      glyphRow += CP437[buf[at]];
+      fgRow.push(attr & 0x0f);
+      bgRow.push(attr >> 4);
+    }
+    glyphs.push(glyphRow);
+    fg.push(fgRow);
+    bg.push(bgRow);
+  }
+  return { glyphs, fg, bg };
+}
+
+/**
+ * The cells where `got` differs from `want` by the compare rule, in row order, one entry per cell:
+ * `{ row, col, want: { ch, fg, bg }, got: { ch, fg, bg }, what }` with `what` the first of 'glyph', 'bg', 'fg' that differs.
+ */
+export function compareScreens(want, got) {
+  const cell = (screen, row, col) => ({
+    ch: Array.from(screen.glyphs[row])[col],
+    fg: screen.fg[row][col],
+    bg: screen.bg[row][col],
+  });
+  const differences = [];
+  for (let row = 0; row < ROWS; row++) {
+    for (let col = 0; col < COLS; col++) {
+      const w = cell(want, row, col);
+      const g = cell(got, row, col);
+      let what = null;
+      if (w.ch !== g.ch) what = 'glyph';
+      else if (w.bg !== g.bg) what = 'bg';
+      else if (w.ch !== ' ' && w.fg !== g.fg) what = 'fg';
+      if (what) differences.push({ row, col, want: w, got: g, what });
+    }
+  }
+  return differences;
+}
+
+const describeCell = (cell) => `'${cell.ch}' fg ${cell.fg.toString(16).toUpperCase()} bg ${cell.bg.toString(16).toUpperCase()}`;
+
+/** The first `limit` differences as `row,col: expected … got …`, with how many more there are. */
+export function describeDifferences(differences, limit = 5) {
+  const shown = differences.slice(0, limit).map((d) => `${d.row},${d.col}: expected ${describeCell(d.want)}, got ${describeCell(d.got)}`);
+  const more = differences.length > shown.length ? `; ${differences.length - shown.length} more` : '';
+  return `${differences.length} cells differ: ${shown.join('; ')}${more}`;
+}
+
+const A_NORMAL = 0x07;
+const A_BRIGHT = 0x0f;
+const A_INVERSE = 0x70;
+const BLANK = [0x20, A_NORMAL];
+const SOLID = 0xdb;
+
+/** What a mono card shows of a colour text attribute: inverse on a background other than 0 and 8, else bright, normal or nothing (0). */
+function monoText(attr) {
+  const fg = attr & 15;
+  const bg = attr >> 4;
+  if (bg !== 0 && bg !== 8) return A_INVERSE;
+  if (fg >= 9) return A_BRIGHT;
+  return fg !== 0 || bg === 8 ? A_NORMAL : 0;
+}
+
+const lit = (colour, ch) => [ch, colour >= 9 ? A_BRIGHT : A_NORMAL];
+
+/** A cell in two halves of colours `first` (upper or left) and `second`, the glyphs covering one half each. */
+function halves(first, second, firstHalf, secondHalf) {
+  if (first !== 0 && second !== 0) return lit(Math.min(first, second), SOLID);
+  if (first !== 0) return lit(first, firstHalf);
+  if (second !== 0) return lit(second, secondHalf);
+  return BLANK;
+}
+
+/** The [character, attribute] a mono card shows for a colour cell: SYNBLAST's `mono_cell`. */
+function monoCell(ch, attr) {
+  const fg = attr & 15;
+  const bg = attr >> 4;
+  switch (ch) {
+    case 0x00:
+    case 0x20:
+    case 0xff:
+      if (bg !== 0 && fg === bg) return lit(fg, SOLID);
+      return monoText(attr) === A_INVERSE ? [0x20, A_INVERSE] : BLANK;
+    case 0xdb:
+      return halves(fg, fg, 0xdb, 0xdb);
+    case 0xdf:
+      return halves(fg, bg, 0xdf, 0xdc);
+    case 0xdc:
+      return halves(bg, fg, 0xdf, 0xdc);
+    case 0xdd:
+      return halves(fg, bg, 0xdd, 0xde);
+    case 0xde:
+      return halves(bg, fg, 0xdd, 0xde);
+    case 0xb0:
+    case 0xb1:
+    case 0xb2:
+      if (fg !== 0 && bg !== 0) return lit(Math.min(fg, bg), SOLID);
+      if (fg !== 0) return lit(fg, ch);
+      return bg !== 0 ? [ch, A_INVERSE] : BLANK;
+    default:
+      return monoText(attr) !== 0 ? [ch, monoText(attr)] : BLANK;
+  }
+}
+
+/**
+ * What a mono card (mode 7) must hold for a colour back buffer of 4000 bytes (character, attribute): each cell as
+ * normal, bright or inverse; a space, block, half block or shade becomes the blocks that cover its parts that are not
+ * black. No cell gets attribute 00h.
+ */
+export function monoCardCells(back) {
+  const out = Buffer.alloc(back.length);
+  for (let at = 0; at < back.length; at += 2) {
+    const [ch, attr] = monoCell(back[at], back[at + 1]);
+    out[at] = ch;
+    out[at + 1] = attr;
+  }
+  return out;
+}

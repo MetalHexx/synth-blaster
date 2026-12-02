@@ -4,15 +4,29 @@ import path from 'node:path';
 import { describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { repoLayout } from '../lib/paths.mjs';
+import { SCREENS, dumpToCells, formatScr } from '../lib/screens.mjs';
+import { screenDump } from './fakeguest.mjs';
 import { makeTempDir, removeDir, runSynblast } from './helpers.mjs';
 
 const FAKE_DOSBOX = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fakedosbox.mjs');
 
-/** A repo root of its own: the real `package.json` and, unless `built` is false, a stand-in program. */
+/** The references the fake DOSBox-X's dumps match, in `root`'s tests/screens. */
+function writeReferences(root) {
+  fs.mkdirSync(path.join(root, 'tests', 'screens'), { recursive: true });
+  for (const screen of SCREENS) {
+    for (const view of screen.views) {
+      const cells = dumpToCells(screenDump(screen.name, view === 'mono'));
+      fs.writeFileSync(path.join(root, 'tests', 'screens', `${screen.name}.${view}.scr`), formatScr(cells, { screen: screen.name, view, sample: 's' }));
+    }
+  }
+}
+
+/** A repo root of its own: the real `package.json`, the references and, unless `built` is false, a stand-in program. */
 function withRepo(fn, { built = true } = {}) {
   const root = makeTempDir('synblast-testrun-');
   try {
     fs.copyFileSync(path.join(repoLayout().root, 'package.json'), path.join(root, 'package.json'));
+    writeReferences(root);
     if (built) {
       fs.mkdirSync(path.join(root, 'build'));
       fs.writeFileSync(path.join(root, 'build', 'SYNBLAST.EXE'), 'program');
@@ -48,7 +62,7 @@ describe('test list', () => {
     assert.ok(suites[0].files >= 1);
     assert.match(suites[0].runs, /node --test/);
     assert.equal(suites[1].files, null);
-    assert.match(suites[1].runs, /DOSBox-X, 5 cases \(Windows only\)/);
+    assert.match(suites[1].runs, /DOSBox-X, 6 cases \(Windows only\)/);
   });
 
   test('counts the test files under the repo root it is given', () => {
@@ -103,7 +117,7 @@ describe('test run --suite dos, with a fake DOSBox-X', () => {
     withRepo((root) => {
       const result = runDos(root);
       assert.equal(result.code, 0, result.stderr);
-      for (const name of ['help', 'engine', 'refuse-opl2', 'refuse-mpu']) assert.match(result.stdout, new RegExp(`ok: ${name}: `));
+      for (const name of ['help', 'engine', 'refuse-opl2', 'refuse-mpu', 'screens']) assert.match(result.stdout, new RegExp(`ok: ${name}: `));
       assert.match(result.stdout, /ok: dos tests passed/);
     });
   });
@@ -113,8 +127,8 @@ describe('test run --suite dos, with a fake DOSBox-X', () => {
       const result = runDos(root, {}, ['--json']);
       assert.equal(result.code, 0, result.stderr);
       const [suite] = JSON.parse(result.stdout).data.suites;
-      assert.deepEqual([suite.suite, suite.ok, suite.tests, suite.pass, suite.fail], ['dos', true, 5, 5, 0]);
-      assert.equal(suite.cases.length, 5);
+      assert.deepEqual([suite.suite, suite.ok, suite.tests, suite.pass, suite.fail], ['dos', true, 6, 6, 0]);
+      assert.equal(suite.cases.length, 6);
     });
   });
 
@@ -126,6 +140,32 @@ describe('test run --suite dos, with a fake DOSBox-X', () => {
       assert.match(result.stderr, /test suite failed: dos/);
       assert.match(result.stdout, /ok: refuse-mpu: /);
     });
+  });
+
+  test('a changed screen fails the run, naming the cell; --write-screens then rewrites the reference and the next run passes', () => {
+    withRepo((root) => {
+      const failed = runDos(root, { FAKEDOSBOX_SCRIPT: 'baddump@screens' });
+      assert.equal(failed.code, 1);
+      assert.match(failed.stderr, /error: screens: overview\.vga: 1 cells differ: 3,10: expected /);
+      const reference = path.join(root, 'tests', 'screens', 'overview.vga.scr');
+      const before = fs.readFileSync(reference, 'utf8');
+
+      const written = runDos(root, { FAKEDOSBOX_SCRIPT: 'baddump@screens' }, ['--write-screens']);
+      assert.equal(written.code, 0, written.stderr);
+      assert.match(written.stdout, /ok: screens: wrote 4 references/);
+      assert.notEqual(fs.readFileSync(reference, 'utf8'), before);
+      assert.equal(runDos(root, { FAKEDOSBOX_SCRIPT: 'baddump@screens' }).code, 0);
+      assert.equal(runDos(root).code, 1);
+    });
+  });
+
+  test('--write-screens is for the dos suite only, and the help says what it does', () => {
+    const tools = runSynblast(['test', 'run', '--write-screens']);
+    assert.equal(tools.code, 2);
+    assert.match(tools.stderr, /--write-screens is for the dos suite/);
+    const help = runSynblast(['test', 'run', '--help']);
+    assert.match(help.stdout, /--write-screens/);
+    assert.match(help.stdout, /tests\/screens/);
   });
 
   test('without a built program it says to build first', () => {

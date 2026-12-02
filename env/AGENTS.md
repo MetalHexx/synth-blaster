@@ -7,7 +7,7 @@
 | Path | Role |
 |---|---|
 | `manifest.json` | Every pinned tool: version, per-OS asset URL, SHA-256 and where the hash came from |
-| `profiles/<name>/` | One 86Box machine: `profile.json` (its `card`: `fm` `opl2` or `opl3`, `routes` `mpu` and/or `sb`, and its `boots`) and its `86box.cfg.tmpl` |
+| `profiles/<name>/` | One 86Box machine: `profile.json` (its `card`: `fm` `opl2` or `opl3`, `routes` `mpu` and/or `sb`; its `display`: `vga`, `ega` or `mono`, which the engine check's screen read-back expects; its `boots`) and its `86box.cfg.tmpl` |
 | `dos/` | DOS boot files: `msdos622/` (`CONFIG.SYS`, `AUTOEXEC.BAT` for C:), `freedos/` (`FDCONFIG.SYS`, `FDAUTO.BAT`, put on the scripted FreeDOS C:) and `common/` (`BOOT.BAT` and `README.TXT` for D:) |
 
 ## Rules

@@ -26,7 +26,9 @@ from the local `test/serve.mjs`, never the network. Quote the glob when you run 
 **The DOS test.** `dos` runs `build/SYNBLAST.EXE` (it does not build first), one headless DOSBox-X per
 case: `help` (`/?`), `engine` (`/CHECK /FEED=` with the `feed-only` engine set, judged by
 `lib/engineverify` as `engine check` is), `keys-hook` (AUTOTYPE types Esc through the emulated keyboard; the
-program must quit, which proves the INT 9 hook), `refuse-opl2` and `refuse-mpu`. A failure prints the guest's
+program must quit, which proves the INT 9 hook), `refuse-opl2`, `refuse-mpu` and `screens` (one run dumps each
+screen of `SCREENS` in `tools/lib/screens.mjs`, colour and `/MONO`, and compares it with `tests/screens/`; a screen change you
+meant is `test run --suite dos --write-screens`, then review the `.scr` diff). A failure prints the guest's
 lines, `SYNBLAST.OUT` and the end of DOSBox-X's log; `build/dostest/<case>/` keeps `dosbox.conf`,
 `dosbox.log`, `link.log` and `events.txt`. It sends no MIDI, so it proves nothing about MIDI input,
 the MIDI interrupt or sound. Tools tests never start DOSBox-X: they set `SYNBLAST_DOSBOX` to Node, with

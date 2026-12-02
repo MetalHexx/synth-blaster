@@ -6,7 +6,7 @@
 
 | Path | Role |
 |---|---|
-| `main.c` | Options (`/MONO`, `/CHECK`, `/FEED=`), startup and cleanup order, the loop |
+| `main.c` | Options (`/MONO`, `/CHECK`, `/FEED=`; lab-only `/DUMP=<screen> /OUT=<file>`, which draws a reference screen and writes its 4,000 bytes of screen memory), startup and cleanup order, the loop |
 | `video.c` `video.h` | The screen layer: far back buffer and shadow, row flush, mono conversion, soft-font blocks, restore |
 | `roles.c` `roles.h` | The one colour table: a role per use, each with a colour and a mono look |
 | `kbd.c` `kbd.h` | The INT 9 hook: a 32-slot ring of make and break events and the key-down table |
@@ -14,7 +14,7 @@
 | `keys.c` `keys.h` | The one key-binding table: bindings by context (`K_OVERVIEW`, `K_HELP`), each context's help rows, `key_lookup`, `key_mods` |
 | `mouse.c` `mouse.h` | The INT 33h mouse, used only when a driver answers: cells, the left button, the pointer's show and hide |
 | `ui.c` `ui.h` | The loop's interface pass: keys, the mouse, volume and position by hand, the help, a frame when something changed, `ui_yield` |
-| `screens.h` `scr_*.c` | One screen each: its state struct and its drawing (`scr_ovw.c`, the overview, with its selection, focus and hit-testing; `scr_help.c`, the help overlay) |
+| `screens.h` `scr_*.c` | One screen each: its state struct and its drawing (`scr_ovw.c`, the overview, with its selection, focus and hit-testing; `scr_help.c`, the help overlay; `sample.c`, the fixed sample state `/DUMP=` draws through them: a new screen is added there and to `SCREENS` in `tools/lib/screens.mjs`) |
 
 ## Rules
 
@@ -59,7 +59,7 @@
 ```sh
 synblast build run
 synblast test run --suite dos   # keys-hook: Esc typed through DOSBox-X reaches the INT 9 hook
-synblast engine check           # SCREEN rows and wait, on every machine
+synblast engine check           # SCREEN rows, the screen read-back and wait, on every machine
 ```
 
 By hand after a change here: Esc, then the font, cursor, blink and clock are back; Ctrl+C and Ctrl+Break leave at once.

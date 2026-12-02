@@ -1,6 +1,7 @@
 {
   "name": "ega-msdos",
   "description": "Rig copy with an IBM EGA card, MS-DOS 6.22",
+  "display": "ega",
   "dos": "msdos622",
   "card": {
     "name": "Sound Blaster Vibra 16S",

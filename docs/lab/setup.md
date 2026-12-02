@@ -82,6 +82,7 @@ synblast test run --suite dos            # about 15 seconds, no window and no so
 | `engine` | Play the engine test set from a file and report what the engine's reference model expects |
 | `refuse-opl2` | Refuse an OPL2 |
 | `refuse-mpu` | Refuse a `BLASTER` with no `P` field |
+| `screens` | Draw each reference screen from sample data, in colour and mono, as `tests/screens/` holds it (`--write-screens` rewrites those after a change you meant) |
 
 Each case prints `ok:`, or `error:` with the reason and what the program and DOSBox-X said. Its
 configuration, logs and DOS files stay in `build/dostest/<case>/` until the next run. No MIDI reaches

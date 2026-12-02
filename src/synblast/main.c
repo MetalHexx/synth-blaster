@@ -17,8 +17,12 @@
 #include "meter.h"
 #include "mouse.h"
 #include "roles.h"
+#include "screens.h"
 #include "ui.h"
 #include "video.h"
+
+#define EXIT_WRITE 3    /* /DUMP could not write its file */
+#define EXIT_SCREEN 4   /* /DUMP of a screen this program does not draw; the screen check relies on it */
 
 static const char banner[] = "SYNTH-BLASTER " SYNBLAST_VERSION;
 
@@ -26,7 +30,9 @@ static struct {
     int check;
     int mono;
     const char *feed;
-} opt = { 0, 0, NULL };
+    const char *dump;
+    const char *out;
+} opt = { 0, 0, NULL, NULL, NULL };
 
 static blaster_t card;
 static int hooked;
@@ -106,6 +112,8 @@ static void parse_args(int argc, char **argv)
 {
     int i;
     const char *feed_arg = NULL;
+    const char *dump_arg = NULL;
+    const char *out_arg = NULL;
 
     for (i = 1; i < argc; i++) {
         const char *arg = argv[i];
@@ -120,11 +128,44 @@ static void parse_args(int argc, char **argv)
         } else if (option_value(arg, "FEED")) {
             opt.feed = option_value(arg, "FEED");
             feed_arg = arg;
+        } else if (option_value(arg, "DUMP")) {
+            opt.dump = option_value(arg, "DUMP");
+            dump_arg = arg;
+        } else if (option_value(arg, "OUT")) {
+            opt.out = option_value(arg, "OUT");
+            out_arg = arg;
         } else {
             bad_option(arg);
         }
     }
     if (opt.feed && !opt.check) bad_option(feed_arg);
+    if (opt.dump && opt.check) bad_option(dump_arg);
+    if (opt.dump && !opt.out) bad_option(dump_arg);
+    if (opt.out && !opt.dump) bad_option(out_arg);
+}
+
+/* Lab only: draws the reference screen from its sample data and writes the card's 4,000 bytes of screen memory to the
+   file. Checks no card and hooks nothing. */
+static int run_dump(void)
+{
+    int written;
+
+    if (!sample_known(opt.dump)) {
+        printf("SYNBLAST: no screen '%s'\n", opt.dump);
+        return EXIT_SCREEN;
+    }
+    if (!video_init(opt.mono)) fail("not enough memory for the screen");
+    video_set_block_lines(16);
+    role_set_mono(opt.mono);
+    sample_draw(opt.dump);
+    video_flush(NULL);
+    written = video_dump(opt.out);
+    video_restore();
+    if (!written) {
+        printf("SYNBLAST: cannot write '%s'\n", opt.out);
+        return EXIT_WRITE;
+    }
+    return 0;
 }
 
 int main(int argc, char **argv)
@@ -139,6 +180,7 @@ int main(int argc, char **argv)
 
     parse_args(argc, argv);
     atexit(cleanup);
+    if (opt.dump) return run_dump();
     if (opt.check && !check_open()) {
         printf("SYNBLAST: not enough memory for /CHECK\n");
         exit(1);

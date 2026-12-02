@@ -6,7 +6,8 @@
  * the engine's event log against its model, then checks the counters, the channel state and the screen.
  */
 
-/* Opens COM1, allocates the 64,000-byte event log (16,000 records) and the store of 32 register snapshots, and hooks
+/* Opens COM1, allocates the 64,000-byte event log (16,000 records), the store of 32 register snapshots and the 8,000 bytes
+   for the screen read-back, and hooks
    the engine's events and the input's messages into them. A control change 102 on any channel, value n, logs a MARK
    record (`5 << 4`, the channel, n, 0) and stores the register copy as snapshot tag n; a 33rd marker still logs its
    MARK but stores nothing. Returns 0, after sending FAIL, when there is no memory. */
@@ -26,8 +27,10 @@ void check_ready(unsigned port, unsigned irq);
 int check_poll(void);
 
 /* Sends the first half of the report: RESULT, ENGINE (`wait` is the longest MIDI wait since the loop began, in
-   microseconds), CHAN for each part, SCREEN for each row as the card's text memory holds it, DATA (the event log), then
-   each stored snapshot as SNAP tag=<n> and 8 REGS lines of 64 bytes (registers 000h to 1FFh). */
+   microseconds), CHAN for each part, SCREEN for each row as the card's text memory holds it, VIDEO (`mode` the BIOS mode,
+   `mono` the mono view, `card` a mode-7 card, `blocks` the soft-font block lines 16, 14 or 0), CELLS back and CELLS card
+   (the back buffer and the card's screen memory, taken together at the start of the report, 4,000 bytes each in 64-byte
+   lines), DATA (the event log), then each stored snapshot as SNAP tag=<n> and 8 REGS lines of 64 bytes (registers 000h to 1FFh). */
 void check_report(void);
 
 /* Sends the second half, after the caller has silenced the chip: the register copy as it is now as SNAP tag=255 and

@@ -119,5 +119,6 @@ export function repoLayout(root = repoRoot()) {
     dos: path.join(env, 'dos'),
     manifest: path.join(env, 'manifest.json'),
     toolsTest: path.join(root, 'tools', 'test'),
+    screens: path.join(root, 'tests', 'screens'),
   };
 }

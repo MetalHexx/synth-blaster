@@ -71,4 +71,17 @@ void help_draw(const char *title, const HelpRow *rows, int count, void (*yield)(
 /* Is cell (x, y) inside the help window? */
 int help_hit(int x, int y);
 
+/* The overview help's title: "Help", the middle dot (CP437 FAh), "Overview". */
+#define OVW_HELP_TITLE "Help \xFA" " Overview"
+
+/* Lab only (/DUMP): the reference screens, drawn from fixed sample data. Each fills a state struct and calls the same
+   drawing the running program does; none reads the engine. The version shows as "X.Y.Z". */
+
+/* Is `screen` one sample_draw knows? Names compare without regard to case. */
+int sample_known(const char *screen);
+
+/* Draws `screen` into the back buffer, every row, and returns 1; returns 0 and draws nothing for an unknown name. The
+   caller flushes. */
+int sample_draw(const char *screen);
+
 #endif

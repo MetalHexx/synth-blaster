@@ -37,6 +37,7 @@ extern unsigned machine_status_word(void);
 #pragma aux machine_status_word = "smsw ax" value [ax];
 
 static unsigned char __far *event_log;
+static unsigned char __far *cells;       /* the back buffer, then the card's screen memory, VIDEO_BYTES each, taken together */
 static unsigned char __far *snapshots;   /* SNAP_MAX slots of a tag byte and the registers, then the quit snapshot's */
 static unsigned snap_count;
 static unsigned log_len;
@@ -129,6 +130,11 @@ int check_open(void)
     snapshots = (unsigned char __far *)_fmalloc((SNAP_MAX + 1u) * SNAP_BYTES);
     if (!snapshots) {
         link_line("FAIL not enough memory for the register snapshots");
+        return 0;
+    }
+    cells = (unsigned char __far *)_fmalloc(2u * VIDEO_BYTES);
+    if (!cells) {
+        link_line("FAIL not enough memory for the screen read-back");
         return 0;
     }
     engine_on_event = record_event;
@@ -225,6 +231,20 @@ static unsigned four_op_mask(void)
     return mask;
 }
 
+/* `label` and the VIDEO_BYTES at `from`, as 64-byte lines. */
+static void send_cells(const char *label, const unsigned char __far *from)
+{
+    unsigned char chunk[DATA_LINE];
+    unsigned at;
+    unsigned n;
+
+    for (at = 0; at < VIDEO_BYTES; at += n) {
+        n = VIDEO_BYTES - at < DATA_LINE ? VIDEO_BYTES - at : DATA_LINE;
+        _fmemcpy(chunk, from + at, n);
+        link_hex(label, chunk, n);
+    }
+}
+
 /* `slot` as SNAP and 8 REGS lines. */
 static void send_snapshot(unsigned slot)
 {
@@ -251,6 +271,8 @@ void check_report(void)
     unsigned slot;
     int p;
 
+    /* Taken first: the last frame has been flushed and nothing draws after it. */
+    video_capture(cells, cells + VIDEO_BYTES);
     sprintf(body, "RESULT bytes=%lu overrun=%lu lost=%lu errors=%lu polled=0", input_cable_bytes(), ring_overruns(), lost,
             parse_errors());
     link_line(body);
@@ -269,6 +291,11 @@ void check_report(void)
         sprintf(body, "SCREEN %s", text);
         link_line(body);
     }
+    sprintf(body, "VIDEO mode=%d mono=%d card=%d blocks=%d", video_mode(), video_mono() != 0, video_mono_card() != 0,
+            video_block_lines());
+    link_line(body);
+    send_cells("CELLS back", cells);
+    send_cells("CELLS card", cells + VIDEO_BYTES);
     for (at = 0; at < log_len; at += n) {
         n = log_len - at < DATA_LINE ? log_len - at : DATA_LINE;
         _fmemcpy(chunk, event_log + at, n);

@@ -6,6 +6,7 @@
 
 #define VIDEO_COLS 80
 #define VIDEO_ROWS 25
+#define VIDEO_BYTES (VIDEO_ROWS * VIDEO_COLS * 2)   /* the screen as character, attribute pairs */
 
 /* Sets 80x25 colour text unless the mode is 2 (BW80), 3 or 7 (a mono card: MDA, Hercules, or an EGA or VGA set up for a
    mono monitor), loads the blocks, turns blink off (bit 7 of an attribute then selects a bright background), hides the
@@ -28,6 +29,14 @@ extern const unsigned char VIDEO_BLOCK[15];   /* C7 CA CB CC CE CF D0 D1 D2 D3 D
    not: draw half blocks. A BIOS that ignores the load never shows its line-drawing glyphs under the reserved codes. */
 int video_block_lines(void);
 
+/* Lab only. Sets the drawing path whatever the font holds: 16 for the blocks, 14, or 0 for half blocks. The reference
+   screens draw with 16 so that they do not depend on the machine's font. */
+void video_set_block_lines(int lines);
+
+/* The BIOS video mode now (INT 10h AH=0Fh), and whether the card is a mono one (mode 7). */
+int video_mode(void);
+int video_mono_card(void);
+
 /* Back-buffer drawing. Coordinates are 0-based; anything off the screen is clipped. Each call (these and the scr_* ones
    below) clips once and writes its run straight into the buffer: draw a rectangle or a string in one call, not a cell at
    a time. */
@@ -49,6 +58,13 @@ void video_set_pointer_hide(void (*hide)(void), void (*show)(void));
 /* Row `row` as the card's memory holds it: 80 cells, each byte outside 20h-7Eh as '.', trailing spaces dropped, into
    `out` (at most `max` - 1 characters). */
 void video_row_text(unsigned row, char *out, unsigned max);
+
+/* Lab only. Copies the back buffer and what the card's screen memory holds, VIDEO_BYTES each, as character, attribute
+   pairs and in one go (the pointer hidden around it), so that the two are the same moment of the screen. */
+void video_capture(unsigned char __far *back_bytes, unsigned char __far *card_bytes);
+
+/* Lab only. Writes the card's screen memory, VIDEO_BYTES, to the file `path`. Returns 0 when it cannot. */
+int video_dump(const char *path);
 
 /* The screen layer the program draws through. Text is CP437 bytes, so a C literal writes a glyph above 7Fh as a hex
    escape in a literal of its own ("\xFB" "  text"). A colour of SCR_KEEP leaves that part of the cell as it is. */

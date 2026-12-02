@@ -15,11 +15,13 @@
 //                       card it must refuse), otherreason (refuses for the OPL2 whatever is wrong),
 //                       mute (never connects), hang (connects, never says READY), crash (the emulator
 //                       exits before the report), noreturn (DOS never gets back to the batch file), nohook
-//                       (the typed keys never reach SYNBLAST, which does not quit).
+//                       (the typed keys never reach SYNBLAST, which does not quit), baddump (one cell of every
+//                       screen dump has another colour), unknownscreen (SYNBLAST does not draw overview-help),
+//                       nodump (/DUMP writes nothing).
 import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
-import { MPU_REFUSAL, OPL2_REFUSAL, engineReport } from './fakeguest.mjs';
+import { MPU_REFUSAL, OPL2_REFUSAL, engineReport, screenDump } from './fakeguest.mjs';
 
 const argv = process.argv.slice(2);
 const conf = fs.readFileSync(argv[argv.indexOf('-conf') + 1], 'utf8');
@@ -87,6 +89,21 @@ async function interactive() {
   return { printed: '', code: script === 'errorexit' ? 1 : 0 };
 }
 
+/**
+ * The screen dump of `/DUMP=<screen> [/MONO] /OUT=<file>`: 4000 bytes that depend on the screen and the view alone, with
+ * one cell that `baddump` changes. `unknownscreen` is a SYNBLAST that does not draw `overview-help`, `nodump` one that
+ * writes nothing and says nothing.
+ */
+function dump(args) {
+  const screen = /\/DUMP=(\S+)/.exec(args)[1];
+  const mono = /\/MONO\b/.test(args);
+  if (script === 'unknownscreen' && screen === 'overview-help') return { printed: `SYNBLAST: no screen '${screen}'\r\n`, code: 4 };
+  if (script !== 'nodump') {
+    fs.writeFileSync(path.join(dir, /\/OUT=(\S+)/.exec(args)[1]), screenDump(screen, mono, script === 'baddump'));
+  }
+  return { printed: '', code: 0 };
+}
+
 function help() {
   const banner = `SYNTH-BLASTER ${script === 'badbanner' ? '9.9.9' : version}`;
   return { printed: `${banner}\r\nPlays the Sound Blaster's OPL3 as a synthesizer.\r\n\r\nSYNBLAST [/?]\r\n`, code: 0 };
@@ -95,7 +112,7 @@ function help() {
 let errorlevel = 0;
 for (const command of lines.slice(lines.indexOf('[autoexec]') + 1)) {
   const type = /^AUTOTYPE -w \S+ -p \S+ (.*)$/.exec(command);
-  const run = /^SYNBLAST\.EXE(?: (.*))? > (\S+)$/.exec(command);
+  const run = /^SYNBLAST\.EXE(?: (.*))? (>>?) (\S+)$/.exec(command);
   const append = /^IF ERRORLEVEL 1 ECHO (.*)>> (\S+)$/.exec(command);
   if (type) {
     typed = type[1].split(' ');
@@ -103,8 +120,8 @@ for (const command of lines.slice(lines.indexOf('[autoexec]') + 1)) {
     const args = run[1] ?? '';
     if (!fs.existsSync(path.join(dir, 'SYNBLAST.EXE'))) break;
     if (script === 'crash' && !args.startsWith('/CHECK')) process.exit(3);
-    const result = args.startsWith('/CHECK') ? await check() : args ? help() : await interactive();
-    fs.writeFileSync(path.join(dir, run[2]), result.printed);
+    const result = args.startsWith('/CHECK') ? await check() : args.startsWith('/DUMP=') ? dump(args) : args ? help() : await interactive();
+    (run[2] === '>>' ? fs.appendFileSync : fs.writeFileSync)(path.join(dir, run[3]), result.printed);
     errorlevel = result.code;
   } else if (append) {
     if (errorlevel >= 1) fs.appendFileSync(path.join(dir, append[2]), `${append[1]}\r\n`);

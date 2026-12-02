@@ -7,6 +7,8 @@ const CARD_ROUTES = ['mpu', 'sb'];
 const FM_CHIPS = ['opl2', 'opl3'];
 const BOOTS = ['none', 'emm386', 'jemm'];
 const DOS_KINDS = ['msdos622', 'freedos'];
+/** What the machine's video card gives SYNBLAST: VGA's 16-line font, EGA's 14-line font, or a mono card. */
+const DISPLAYS = ['vga', 'ega', 'mono'];
 const NVR_SOURCE = /^[a-z0-9][a-z0-9-]*$/;
 
 /** Profile names: every folder under `env/profiles/` that holds a `profile.json`, sorted. */
@@ -64,6 +66,7 @@ function validate(name, p) {
   if (p === null || typeof p !== 'object') throw bad(name, 'must be an object');
   if (p.name !== name) throw bad(name, `'name' is ${JSON.stringify(p.name)}, expected ${JSON.stringify(name)}`);
   if (typeof p.description !== 'string') throw bad(name, "missing 'description'");
+  if (!DISPLAYS.includes(p.display)) throw bad(name, `'display' must be one of: ${DISPLAYS.join(', ')}`);
   if (!DOS_KINDS.includes(p.dos)) throw bad(name, `'dos' must be one of: ${DOS_KINDS.join(', ')}`);
   checkCard(name, p.card);
 

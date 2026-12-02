@@ -55,7 +55,7 @@ beforeEach(async () => {
     path.join(ctx.repo.build, 'build.json'),
     JSON.stringify({ targets: ['SYNBLAST.EXE', 'MIDITEST.EXE'].map((name) => ({ name })) }),
   );
-  for (const name of ['mirror-msdos', 'sb15-msdos', 'sbpro2-msdos']) makeMachine(name);
+  for (const name of ['mirror-msdos', 'sb15-msdos', 'sbpro2-msdos', 'ega-msdos', 'hercules-msdos']) makeMachine(name);
   sender = await openSender(ctx, 'SYNBLAST');
 });
 
@@ -174,6 +174,27 @@ describe('runEngineCombination', () => {
     assert.equal(row.result, 'fail');
     assert.match(row.problem, /snapshot 2 differs from the register model: [0-9A-F]{3}h \(voice \d+, C0h\) is /);
     assert.equal(row.stage, 'reporting');
+  });
+
+  test("the screen read-back is checked against each machine's display: VGA, EGA and Hercules all pass", async () => {
+    for (const vm of ['mirror-msdos', 'ega-msdos', 'hercules-msdos']) {
+      const row = await run(vm, 'none');
+      assert.equal(row.result, 'pass', `${vm}: ${row.problem ?? ''}`);
+    }
+  });
+
+  test('block lines that do not fit the display fail, naming the VIDEO line and what the display needs', async () => {
+    process.env.FAKE86BOX_SCRIPT = 'badvideo';
+    const row = await run('ega-msdos', 'none');
+    assert.equal(row.result, 'fail');
+    assert.match(row.problem, /VIDEO is mode=3 mono=0 card=0 blocks=0, a ega display needs card=0 blocks=14/);
+  });
+
+  test('a card whose screen differs from the back buffer fails, naming the cell', async () => {
+    process.env.FAKE86BOX_SCRIPT = 'badcells';
+    const row = await run('hercules-msdos', 'none');
+    assert.equal(row.result, 'fail');
+    assert.match(row.problem, /CELLS: the card's screen differs from what was drawn: row 3 col 10: card holds /);
   });
 
   test('a key still on at the end fails, naming the counter', async () => {

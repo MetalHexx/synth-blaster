@@ -37,6 +37,7 @@ export function linkPaths(id) {
 const HEX = /^(?:[0-9A-Fa-f]{2})*$/;
 const COUNTS = ['bytes', 'overrun', 'lost', 'errors', 'polled'];
 const CHAN_NUMBERS = ['ch', 'vol', 'expr', 'bend', 'sus'];
+const VIDEO_NUMBERS = ['mode', 'mono', 'card', 'blocks'];
 
 function keyValues(text) {
   const out = {};
@@ -54,8 +55,8 @@ function keyValues(text) {
  * errors, polled }` as numbers; DATA `{}`, with `hex`; FILE `{ name }`, with `hex`; END `{ crc }`
  * as an unsigned number; FAIL `{ reason }`; REFUSE `{ reason }`; ENGINE the `key=value` pairs, all
  * digits, as numbers; CHAN `{ ch, vol, expr, pan, bend, sus }`, `pan` being L, C or R and `bend`
- * possibly negative; SCREEN `{ text }`, the text possibly empty; SNAP `{ tag }` as a number; REGS
- * `{}`, with `hex`.
+ * possibly negative; SCREEN `{ text }`, the text possibly empty; VIDEO `{ mode, mono, card, blocks }` as numbers;
+ * CELLS `{ tag }` (a word), with `hex`; SNAP `{ tag }` as a number; REGS `{}`, with `hex`.
  */
 export function parseLine(text) {
   const line = String(text).replace(/[\r\n]+$/, '');
@@ -105,6 +106,15 @@ export function parseLine(text) {
     }
     case 'SCREEN':
       return { kind, fields: { text: args } };
+    case 'VIDEO': {
+      const raw = keyValues(args);
+      if (!VIDEO_NUMBERS.every((name) => /^\d+$/.test(raw[name] ?? ''))) return null;
+      return { kind, fields: Object.fromEntries(VIDEO_NUMBERS.map((name) => [name, Number(raw[name])])) };
+    }
+    case 'CELLS': {
+      const match = /^(\w+) ((?:[0-9A-Fa-f]{2})*)$/.exec(args);
+      return match ? { kind, fields: { tag: match[1] }, hex: match[2] } : null;
+    }
     case 'SNAP': {
       const match = /^tag=(\d+)$/.exec(args);
       return match ? { kind, fields: { tag: Number(match[1]) } } : null;
@@ -122,7 +132,8 @@ export function parseLine(text) {
  * `crcOk` is whether the `END` line's CRC-32 matches `bytes`; `complete` is whether both `RESULT`
  * and `END` arrived. `result` is null when `RESULT` never did. `engine` (the last `ENGINE` line's
  * fields, null until one arrives), `channels` (the `CHAN` lines), `screen` (the `SCREEN` rows'
- * text) and `snapshots` restart with each `RESULT`. `snapshots` is `[{ tag, regs }]` in arrival order,
+ * text), `video` (the last `VIDEO` line's fields, null until one arrives), `cells` (`{ [tag]: Buffer }`, each `CELLS`
+ * tag's lines joined) and `snapshots` restart with each `RESULT`. `snapshots` is `[{ tag, regs }]` in arrival order,
  * each `SNAP` with the `REGS` lines after it joined as `regs` (512 bytes when the guest sent all 8).
  */
 export function decodeReport(lines) {
@@ -133,6 +144,8 @@ export function decodeReport(lines) {
   let engine = null;
   let channels = [];
   let screen = [];
+  let video = null;
+  let cells = new Map();
   let snapshots = [];
   let pending = null;
   for (const line of lines) {
@@ -146,6 +159,8 @@ export function decodeReport(lines) {
       engine = null;
       channels = [];
       screen = [];
+      video = null;
+      cells = new Map();
       snapshots = [];
       pending = null;
     } else if (entry.kind === 'ENGINE') {
@@ -154,6 +169,12 @@ export function decodeReport(lines) {
       channels.push(entry.fields);
     } else if (entry.kind === 'SCREEN') {
       screen.push(entry.fields.text);
+    } else if (entry.kind === 'VIDEO') {
+      video = entry.fields;
+    } else if (entry.kind === 'CELLS') {
+      const parts = cells.get(entry.fields.tag) ?? [];
+      parts.push(Buffer.from(entry.hex, 'hex'));
+      cells.set(entry.fields.tag, parts);
     } else if (entry.kind === 'SNAP') {
       pending = { tag: entry.fields.tag, parts: [] };
       snapshots.push(pending);
@@ -175,6 +196,8 @@ export function decodeReport(lines) {
     engine,
     channels,
     screen,
+    video,
+    cells: Object.fromEntries([...cells].map(([tag, parts]) => [tag, Buffer.concat(parts)])),
     bytes,
     snapshots: snapshots.map(({ tag, parts }) => ({ tag, regs: Buffer.concat(parts) })),
     files: Object.fromEntries([...files].map(([name, parts]) => [name, Buffer.concat(parts)])),
