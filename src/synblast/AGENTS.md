@@ -6,10 +6,10 @@
 
 | Path | Role |
 |---|---|
-| `main.c` | Options (`/MONO`, `/CHECK`, `/FEED=`; lab-only `/DUMP=<screen> /OUT=<file>`, which draws a reference screen and writes its 4,000 bytes of screen memory), startup and cleanup order, the loop |
+| `main.c` | Options (`/MONO`, `/CHECK`, `/FEED=`, `/KEYS=`; lab-only `/DUMP=<screen> /OUT=<file>`, which draws a reference screen and writes its 4,000 bytes of screen memory), startup and cleanup order, the loop |
 | `video.c` `video.h` | The screen layer: far back buffer and shadow, row flush, mono conversion, soft-font blocks, restore |
 | `roles.c` `roles.h` | The one colour table: a role per use, each with a colour and a mono look |
-| `kbd.c` `kbd.h` | The INT 9 hook: a 32-slot ring of make and break events and the key-down table |
+| `kbd.c` `kbd.h` | The INT 9 hook: a 32-slot ring of make and break events and the key-down table; `kbd_inject` puts an event in them (lab only) |
 | `meter.c` `meter.h` | The wait meter: timer channel 0 in mode 2, and the longest gap between two MIDI services |
 | `keys.c` `keys.h` | The one key-binding table: bindings by context (`K_OVERVIEW`, `K_CHANNEL`, `K_HELP`, `K_PROMPT`), the help rows of the first two, `key_lookup`, `key_mods`, `key_piano` (the piano's scan map) |
 | `mouse.c` `mouse.h` | The INT 33h mouse, used only when a driver answers: cells, the left button, the pointer's show and hide |
@@ -38,7 +38,7 @@
   say "Undo is unavailable: not enough memory".
 - **The quit prompt** shows when Esc quits from the overview and any channel's `engine_sound` differs from `sounds[part]` (the
   whole `sound_t`). Y quits; N, Esc and Enter on Stay stay; Left, Right and Tab move between the buttons, Stay first; a click on a
-  button picks it. Ctrl+C and Ctrl+Break never ask, and `/CHECK` Esc does nothing.
+  button picks it. Ctrl+C and Ctrl+Break never ask, and `/CHECK` Esc does nothing until a key script's phase B.
 - **The piano plays only through `engine_message`** (`{ PARSE_CHANNEL, 0x90 | part, 48 + key, 100 }`, and `0x80 | part` on the
   break), on the channel on screen or the overview's selected one. `ui.c` passes every key event to `piano_event` first. The held
   keys get their note-offs, on the channel they started on, before the view or the channel changes and before the help or the prompt
@@ -75,7 +75,7 @@
 - **Help is the view redrawn in full, dimmed, with the window over it,** on every change while it is open. The overview's help is one
   page; the channel view's has two (the key table, then what the controls mean).
 - **Emergency exit:** Ctrl+C (the `2Eh` make with Ctrl down) and Ctrl+Break (`isr_break_seen()` or `E0 46`) leave at once, silently,
-  in every mode. Esc quits from the overview (after the quit prompt when a sound was edited), except in `/CHECK` (and closes the help); in the channel view it goes back to the overview.
+  in every mode. Esc quits from the overview (after the quit prompt when a sound was edited), except in `/CHECK` before a key script's phase B (and closes the help); in the channel view it goes back to the overview.
 - **The meter owns timer channel 0** from `meter_init` to `meter_done`. In `/CHECK`, `meter_skip()` follows anything that is not the
   main loop (the feed), so `wait` is the longest gap since READY.
 

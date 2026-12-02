@@ -21,4 +21,8 @@ int kbd_next(unsigned *event);
 /* Is the key (a scan code, plus KBD_EXT for an E0 key) held right now? */
 int kbd_down(unsigned code);
 
+/* Lab only: puts one event (as kbd_next returns it) into the queue and the key-down table, as the handler does for a
+   key typed. Interrupts are off meanwhile. A full queue drops the event, as the handler does. */
+void kbd_inject(unsigned event);
+
 #endif

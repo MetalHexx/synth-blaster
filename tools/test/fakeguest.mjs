@@ -1,8 +1,9 @@
 // What the fake emulators (fake86box.mjs, fakedosbox.mjs) share when they play SYNBLAST in check
-// mode: its refusals and its report.
+// mode: its refusals, its report and, with a key script, the script's grammar and report B.
 import { KIND, MARK_CAUSE, VOICES, createModel, firstCandidate } from '../lib/enginemodel.mjs';
 import { EDIT_CC, QUIT_TAG, SNAP_CC, chReg, createRegisterModel, opReg } from '../lib/engineregs.mjs';
 import { encodeEvents } from '../lib/engineverify.mjs';
+import { interfaceScript } from '../lib/keyscript.mjs';
 import { parseMidi } from '../lib/midiparse.mjs';
 import { monoCardCells } from '../lib/screens.mjs';
 import { SOUNDS, applyEdit, cloneSound } from '../lib/sounds.mjs';
@@ -137,12 +138,14 @@ export function screenCells(rows, display = 'vga') {
   return { video: { ...VIDEO[display] }, back, card: display === 'mono' ? monoCardCells(back) : Buffer.from(back) };
 }
 
+/** `buf` as CELLS lines of 64 bytes, tagged `tag`. */
+const cellLines = (tag, buf) =>
+  Array.from({ length: Math.ceil(buf.length / 64) }, (_, k) => `CELLS ${tag} ${hex(buf.subarray(k * 64, k * 64 + 64))}`);
+
 /** `video` and the buffers as the VIDEO line and the CELLS lines (64 bytes each). */
 export function videoLines({ video, back, card }) {
-  const cells = (tag, buf) =>
-    Array.from({ length: Math.ceil(buf.length / 64) }, (_, k) => `CELLS ${tag} ${hex(buf.subarray(k * 64, k * 64 + 64))}`);
   const fields = Object.entries(video).map(([name, value]) => `${name}=${value}`).join(' ');
-  return [`VIDEO ${fields}`, ...cells('back', back), ...cells('card', card)];
+  return [`VIDEO ${fields}`, ...cellLines('back', back), ...cellLines('card', card)];
 }
 
 /** The 16 working sounds a guest starts with: the built-in ones. */
@@ -178,9 +181,9 @@ const snapshotLines = (snapshots) =>
  * `badsteal` makes one CUT name another note; `stuck` reports a key still on; `badregs` changes one
  * register of the second snapshot; `badvideo` reports the wrong block lines for the display; `badcells` has the card
  * differ from the back buffer in one cell. `display` (`vga`, `ega` or `mono`) is the machine's; it adds the VIDEO and
- * CELLS lines after the SCREEN rows.
+ * CELLS lines after the SCREEN rows. `quit` false leaves the quit snapshot out, as report A of a run with a key script does.
  */
-export function engineReport({ feed, cable, script, port, version, display = 'vga' }) {
+export function engineReport({ feed, cable, script, port, version, display = 'vga', quit = true }) {
   const model = createModel();
   const regs = createRegisterModel();
   const working = startSounds();
@@ -202,7 +205,7 @@ export function engineReport({ feed, cable, script, port, version, display = 'vg
       regs.step(null, timeout, model);
     }
   });
-  snapshots.push({ tag: QUIT_TAG, regs: quitImage(regs.image()) });
+  if (quit) snapshots.push({ tag: QUIT_TAG, regs: quitImage(regs.image()) });
   model.voices().forEach((v, i) => {
     if (v.state === 'released' && model.free(i) === null) events.push({ kind: KIND.FREE, cause: 0, part: v.part, note: v.note, voice: i, four: v.four });
   });
@@ -244,4 +247,157 @@ export function screenDump(screen, mono, bad = false) {
   }
   if (bad) cells[(3 * 80 + 10) * 2 + 1] = 0x0c;
   return cells;
+}
+
+const EXT = 0x100;
+const GREY = { UP: 0x48, DOWN: 0x50, LEFT: 0x4b, RIGHT: 0x4d, PGUP: 0x49, PGDN: 0x51, HOME: 0x47, END: 0x4f, INS: 0x52, DEL: 0x53 };
+const LETTER_ROWS = [['QWERTYUIOP', 0x10], ['ASDFGHJKL', 0x1e], ['ZXCVBNM', 0x2c]];
+/** The key names of a key script, as the set-1 scan codes `src/synblast/keyscr.c` sends (EXT for a grey key). */
+const KEY_CODES = {
+  ...Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`F${i + 1}`, 0x3b + i])),
+  F11: 0x57,
+  F12: 0x58,
+  ESC: 0x01,
+  ENTER: 0x1c,
+  TAB: 0x0f,
+  SPACE: 0x39,
+  BKSP: 0x0e,
+  ...Object.fromEntries(Object.entries(GREY).map(([name, code]) => [name, code | EXT])),
+  CTRL: 0x1d,
+  ALT: 0x38,
+  SHIFT: 0x2a,
+  ...Object.fromEntries([...'1234567890'].map((c, i) => [c, 0x02 + i])),
+  ...Object.fromEntries(LETTER_ROWS.flatMap(([row, first]) => [...row].map((c, i) => [c, first + i]))),
+};
+const MODIFIERS = new Set(['CTRL', 'ALT', 'SHIFT']);
+const MAX_STEPS = 1024;
+const MAX_LINE = 127;
+const MAX_SHOTS = 8;
+
+/**
+ * Reads a key script as `src/synblast/keyscr.c` does, with its messages. Returns `{ steps }`, each one of `{ kind: 'TAP',
+ * keys }` (scan codes, the modifiers first), `{ kind: 'DOWN' | 'UP', key }`, `{ kind: 'WAIT', ticks }`, `{ kind: 'SHOT',
+ * name }` or `{ kind: 'AWAIT' }`; or `{ error }`, what follows `FAIL ` for the first bad line.
+ */
+export function parseKeyScript(text) {
+  const steps = [];
+  const shots = [];
+  const lines = text.split('\n');
+  for (const [i, raw] of lines.entries()) {
+    const bad = (why) => ({ error: `key script line ${i + 1}: ${why}` });
+    if (raw.length >= MAX_LINE) return bad('the line is too long');
+    const [verbText = '', ...rest] = raw.split(';')[0].trim().split(/\s+/);
+    if (verbText === '') continue;
+    if (rest.length > 1) return bad('a step has one argument at most');
+    const verb = verbText.toUpperCase();
+    const arg = rest[0] ?? '';
+    const code = (name) => KEY_CODES[name.toUpperCase()];
+    let step;
+    if (verb === 'AWAIT') {
+      if (arg) return bad('AWAIT takes no argument');
+      step = { kind: 'AWAIT' };
+    } else if (verb === 'TAP') {
+      if (!arg) return bad('TAP needs a key');
+      const parts = arg.split('+');
+      const keys = [];
+      for (const [k, part] of parts.entries()) {
+        if (part === '') return bad('a key name is missing in the combination');
+        if (k < parts.length - 1 && !MODIFIERS.has(part.toUpperCase())) return bad(`'${part.slice(0, 20)}' is not a modifier`);
+        if (code(part) === undefined) return bad(`unknown key '${part.slice(0, 20)}'`);
+        if (keys.length === 4) return bad('at most 3 modifiers before the key');
+        keys.push(code(part));
+      }
+      step = { kind: 'TAP', keys };
+    } else if (verb === 'WAIT') {
+      if (!/^\d+$/.test(arg)) return bad('WAIT needs a number of ticks');
+      if (arg.length > 5 || Number(arg) > 65535) return bad('WAIT takes 0 to 65535 ticks');
+      step = { kind: 'WAIT', ticks: Number(arg) };
+    } else if (verb === 'SHOT') {
+      const name = arg.toLowerCase();
+      if (!arg) return bad('SHOT needs a name');
+      if (!/^[a-z0-9]{1,8}$/.test(name)) return bad('a shot name is 1 to 8 of a-z and 0-9');
+      if (shots.includes(name)) return bad('a shot name can be used once');
+      if (shots.length === MAX_SHOTS) return bad('at most 8 shots');
+      shots.push(name);
+      step = { kind: 'SHOT', name };
+    } else if (verb === 'DOWN' || verb === 'UP') {
+      if (!arg) return bad('DOWN and UP need a key');
+      if (code(arg) === undefined) return bad(`unknown key '${arg.slice(0, 20)}'`);
+      step = { kind: verb, key: code(arg) };
+    } else {
+      return bad(`unknown step '${verbText.slice(0, 20)}'`);
+    }
+    if (steps.length === MAX_STEPS) return bad('too many steps (at most 1024)');
+    steps.push(step);
+  }
+  return { steps };
+}
+
+/** A sound as the 52-byte SOUND record: ops, octave, conn, fb, then 12 values for each of 4 operators. */
+function soundRecord(sound) {
+  const record = Buffer.alloc(52);
+  record.writeUInt8(sound.ops, 0);
+  record.writeInt8(sound.octave, 1);
+  record.writeUInt8(sound.conn, 2);
+  record.writeUInt8(sound.fb, 3);
+  sound.op.forEach((o, k) => Object.values(o).forEach((value, i) => record.writeUInt8(value, 4 + k * 12 + i)));
+  return record;
+}
+
+/** A shot's screen: light grey on black, `rows` (`{ row, includes }`) written into their rows, one after another from column 1. */
+function shotScreen(rows, display) {
+  const back = Buffer.alloc(4000);
+  for (let at = 0; at < 4000; at += 2) {
+    back[at] = 0x20;
+    back[at + 1] = 0x07;
+  }
+  const next = new Map();
+  for (const { row, includes } of rows) {
+    const from = next.get(row) ?? 1;
+    [...includes].forEach((ch, k) => {
+      back[(row * 80 + from + k) * 2] = ch.charCodeAt(0);
+    });
+    next.set(row, from + includes.length + 2);
+  }
+  return { back, card: display === 'mono' ? monoCardCells(back) : Buffer.from(back) };
+}
+
+/**
+ * Report B of a run with a key script as a faithful SYNBLAST sends it, without the `SBLAB ` prefix: what
+ * `interfaceScript().expect` asks for, worked out from `before` (report A decoded) and the script's shots (`shotNames`, in
+ * order), ending with the quit snapshot of a silent chip and an empty log's CRC. `script`: `unrestored` leaves channel 2
+ * edited, `noshot` leaves the last shot out, `badcard` has a cell of the card differ from the back buffer, `keyheld`
+ * reports a held note and a key on, `loudquit` a quit snapshot with a key on.
+ */
+export function keysReport({ before, shotNames, script, display = 'vga' }) {
+  const { expect } = interfaceScript();
+  const channels = before.channels.map((c) => ({ ...c }));
+  for (const { ch, volDelta, pan } of expect.channels) {
+    if (volDelta !== undefined) channels[ch - 1].vol = Math.min(127, Math.max(0, channels[ch - 1].vol + volDelta));
+    if (pan !== undefined) channels[ch - 1].pan = pan;
+  }
+  const edited = new Set([...expect.sounds.filter((s) => s.is === 'edited').map((s) => s.ch), ...(script === 'unrestored' ? [2] : [])]);
+  const sounds = SOUNDS.map((built, i) => {
+    const sound = cloneSound(built);
+    if (edited.has(i + 1)) sound.fb = (sound.fb + 1) & 7;
+    return sound;
+  });
+  const shots = (script === 'noshot' ? shotNames.slice(0, -1) : shotNames).flatMap((name) => {
+    const { back, card } = shotScreen(expect.shots.find((s) => s.name === name)?.rows ?? [], display);
+    if (script === 'badcard') card[2 * (3 * 80 + 10)] ^= 0x01;
+    return [...cellLines(`${name}.back`, back), ...cellLines(`${name}.card`, card)];
+  });
+  const quit = quitImage(createRegisterModel().image());
+  if (script === 'loudquit') quit[chReg(0xb0, 0)] |= 0x20;
+  const { result, engine } = before;
+  const keyOn = script === 'keyheld' ? 1 : 0;
+  return [
+    `RESULT bytes=${result.bytes} overrun=0 lost=0 errors=${result.errors} polled=0`,
+    `ENGINE notes=${engine.notes} voices=0 held=${keyOn} keyon=${keyOn} sensing=${engine.sensing} feed=${engine.feed} four=${engine.four} wait=${WAIT_US}`,
+    ...channels.map((p, i) => `CHAN ch=${i + 1} vol=${p.vol} expr=${p.expr} pan=${p.pan} bend=${p.bend} sus=${p.sus}`),
+    ...sounds.map((sound, i) => `SOUND ${i + 1} ${hex(soundRecord(sound))}`),
+    ...shots,
+    ...snapshotLines([{ tag: QUIT_TAG, regs: quit }]),
+    'END crc=00000000',
+  ];
 }

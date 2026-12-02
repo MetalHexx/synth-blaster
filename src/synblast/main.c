@@ -16,6 +16,7 @@
 #include "fm.h"
 #include "input.h"
 #include "kbd.h"
+#include "keyscr.h"
 #include "meter.h"
 #include "mouse.h"
 #include "roles.h"
@@ -33,9 +34,10 @@ static struct {
     int check;
     int mono;
     const char *feed;
+    const char *keys;
     const char *dump;
     const char *out;
-} opt = { 0, 0, NULL, NULL, NULL };
+} opt = { 0, 0, NULL, NULL, NULL, NULL };
 
 static blaster_t card;
 static int hooked;
@@ -116,6 +118,7 @@ static void parse_args(int argc, char **argv)
 {
     int i;
     const char *feed_arg = NULL;
+    const char *keys_arg = NULL;
     const char *dump_arg = NULL;
     const char *out_arg = NULL;
 
@@ -132,6 +135,9 @@ static void parse_args(int argc, char **argv)
         } else if (option_value(arg, "FEED")) {
             opt.feed = option_value(arg, "FEED");
             feed_arg = arg;
+        } else if (option_value(arg, "KEYS")) {
+            opt.keys = option_value(arg, "KEYS");
+            keys_arg = arg;
         } else if (option_value(arg, "DUMP")) {
             opt.dump = option_value(arg, "DUMP");
             dump_arg = arg;
@@ -143,6 +149,7 @@ static void parse_args(int argc, char **argv)
         }
     }
     if (opt.feed && !opt.check) bad_option(feed_arg);
+    if (opt.keys && !opt.check) bad_option(keys_arg);
     if (opt.dump && opt.check) bad_option(dump_arg);
     if (opt.dump && !opt.out) bad_option(dump_arg);
     if (opt.out && !opt.dump) bad_option(out_arg);
@@ -172,6 +179,28 @@ static int run_dump(void)
     return 0;
 }
 
+/* Phase B of a /KEYS run, after report A: the key script drives the live interface, with MIDI still serviced, until the
+   interface quits. Returns why it quit. A script that runs out first ends the run. */
+static int run_keys(void)
+{
+    int quit = QUIT_NONE;
+
+    check_begin_keys();
+    ui_allow_quit(1);
+    meter_skip();
+    while (quit == QUIT_NONE) {
+        input_service();
+        meter_mark();
+        quit = ui_pass();
+        check_poll();
+        if (quit == QUIT_NONE && keyscr_step()) {
+            link_line("FAIL the key script ended without quitting");
+            exit(1);
+        }
+    }
+    return quit;
+}
+
 int main(int argc, char **argv)
 {
     const char *env;
@@ -189,6 +218,7 @@ int main(int argc, char **argv)
         printf("SYNBLAST: not enough memory for /CHECK\n");
         exit(1);
     }
+    if (opt.keys) keyscr_load(opt.keys);
 
     env = getenv("BLASTER");
     if (!env) fail("the BLASTER variable is not set");
@@ -238,6 +268,13 @@ int main(int argc, char **argv)
 
     if (report) {
         check_report();
+        if (opt.keys) {
+            check_end();
+            report = run_keys() == QUIT_ESC;
+            if (report) check_report_keys();
+        }
+    }
+    if (report) {
         engine_silence();
         fm_shutdown();
         fm_on = 0;

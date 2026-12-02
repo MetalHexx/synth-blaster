@@ -188,6 +188,20 @@ function quitDifferences(image) {
 }
 
 /**
+ * What is wrong with the quit snapshot (the last of `snapshots`, tag 255): missing, of the wrong size, or not a silent chip.
+ *
+ * @param {{ tag: number, regs: Uint8Array }[]} snapshots A report's, in arrival order.
+ * @returns {string[]}
+ */
+export function quitProblems(snapshots) {
+  const last = snapshots.at(-1);
+  if (last?.tag !== QUIT_TAG) return [`the report has no quit snapshot (tag ${QUIT_TAG})`];
+  if (last.regs.length !== IMAGE_BYTES) return [`the quit snapshot has ${last.regs.length} bytes, expected ${IMAGE_BYTES}`];
+  const diffs = quitDifferences(last.regs);
+  return diffs.length ? [`the quit snapshot is not a silent chip: ${someOf(diffs)}`] : [];
+}
+
+/**
  * Replays the expected messages against the model, in lockstep with the log and the register model.
  * `snapshots` are the report's, in order, for the markers. Returns the model, or null at the first mismatch.
  */
@@ -428,18 +442,8 @@ export function verifyEngine({ report, set, version, port, quit = true, display 
   if (!Number.isInteger(engine.wait) || engine.wait < 0) fail(`engine.wait: expected a count of microseconds, got ${engine.wait}`);
 
   const sent = report.snapshots ?? [];
-  const quitSnapshot = sent.at(-1)?.tag === QUIT_TAG ? sent.at(-1) : null;
-  const markerSnapshots = quitSnapshot ? sent.slice(0, -1) : sent;
-  if (quit) {
-    if (!quitSnapshot) {
-      fail(`the report has no quit snapshot (tag ${QUIT_TAG})`);
-    } else if (quitSnapshot.regs.length !== IMAGE_BYTES) {
-      fail(`the quit snapshot has ${quitSnapshot.regs.length} bytes, expected ${IMAGE_BYTES}`);
-    } else {
-      const diffs = quitDifferences(quitSnapshot.regs);
-      if (diffs.length) fail(`the quit snapshot is not a silent chip: ${someOf(diffs)}`);
-    }
-  }
+  const markerSnapshots = sent.at(-1)?.tag === QUIT_TAG ? sent.slice(0, -1) : sent;
+  if (quit) for (const problem of quitProblems(sent)) fail(problem);
 
   const logBytes = report.bytes ?? Buffer.alloc(0);
   if (logBytes.length % RECORD_BYTES) {

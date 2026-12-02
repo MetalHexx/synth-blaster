@@ -31,6 +31,7 @@
 enum { VIEW_OVERVIEW, VIEW_CHANNEL };
 
 static int check_mode;
+static int quit_allowed;     /* in check mode, Esc quits only while this is set */
 static ovw_state_t now;
 static ovw_state_t shown;
 static int have_shown;
@@ -84,6 +85,11 @@ void ui_open(unsigned port, int check, int mouse)
         video_set_pointer_hide(pointer_hide, pointer_show);
         mouse_show();
     }
+}
+
+void ui_allow_quit(int allowed)
+{
+    quit_allowed = allowed;
 }
 
 void ui_yield(void)
@@ -250,7 +256,7 @@ static int run_binding(int id)
         help_open = 1;
         break;
     case KID_ESC:
-        if (check_mode) return QUIT_NONE;
+        if (check_mode && !quit_allowed) return QUIT_NONE;
         if (!edited()) return QUIT_ESC;
         piano_release();
         prompt_open = 1;

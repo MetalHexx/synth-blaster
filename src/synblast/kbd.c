@@ -97,3 +97,17 @@ int kbd_down(unsigned code)
 {
     return state[(code & KBD_CODE) | ((code & KBD_EXT) ? EXT_STATE : 0)];
 }
+
+void kbd_inject(unsigned event)
+{
+    unsigned char next;
+
+    _disable();
+    state[(event & KBD_CODE) | ((event & KBD_EXT) ? EXT_STATE : 0)] = (event & KBD_BREAK) ? 0 : 1;
+    next = (unsigned char)((head + 1) & QUEUE_MASK);
+    if (next != tail) {
+        events[head] = event & (KBD_CODE | KBD_BREAK | KBD_EXT);
+        head = next;
+    }
+    _enable();
+}

@@ -4,7 +4,12 @@
 /*
  * /CHECK, lab only: SYNBLAST reports to the host over COM1 instead of waiting for Esc. The host replays
  * the engine's event log against its model, then checks the counters, the channel state and the screen.
+ * With a key script (/KEYS=) the run has two phases: report A as above (without the quit snapshot), then phase B, in which
+ * the script drives the interface until it quits and report B judges what it did.
  */
+
+/* The most shots a key script may take. */
+#define CHECK_MAX_SHOTS 8
 
 /* Opens COM1, allocates the 64,000-byte event log (16,000 records), the store of 32 register snapshots and the 8,000 bytes
    for the screen read-back, and hooks
@@ -23,7 +28,8 @@ void check_feed(const char *path);
 /* Sends READY: the program, route, chip, IRQ, MPU-401 port, SBBOOT, V86 state and version. */
 void check_ready(unsigned port, unsigned irq);
 
-/* Sends COUNT (the cable bytes so far) on MIDITEST's cadence. Returns 1 when the host has asked for the report. */
+/* Sends COUNT (the cable bytes so far) on MIDITEST's cadence. Returns 1 when the host has asked for the report. In phase
+   B an S only adds to the count check_take_stop uses, and this returns 0. */
 int check_poll(void);
 
 /* Sends the first half of the report: RESULT, ENGINE (`wait` is the longest MIDI wait since the loop began, in
@@ -36,5 +42,28 @@ void check_report(void);
 /* Sends the second half, after the caller has silenced the chip: the register copy as it is now as SNAP tag=255 and
    8 REGS lines, then END, whose CRC covers the event log. */
 void check_finish(void);
+
+/* Sends END alone, its CRC over the event log: the end of report A when a key script follows, with the chip still
+   playing and no quit snapshot. */
+void check_end(void);
+
+/* Starts phase B: unhooks the engine's events and the input's messages, so that nothing more is logged, marked or
+   edited by script, and empties the event log. From now on check_poll counts S instead of reporting. */
+void check_begin_keys(void);
+
+/* One S the host sent in phase B, if one is waiting: takes it off the count and returns 1. An S that came before
+   the script asked is not lost. */
+int check_take_stop(void);
+
+/* Captures the back buffer and the card's screen memory now as shot `name` (up to 8 of a-z and 0-9), for report B. Takes 8,000
+   bytes with _fmalloc; when there are none, sends FAIL not enough memory for shot <name> and returns 0. At most
+   CHECK_MAX_SHOTS. */
+int check_shot(const char *name);
+
+/* Sends report B's first half, before the caller silences the chip: RESULT and ENGINE (the counters since start; held,
+   voices and keyon as they are now), CHAN and then SOUND <ch> <hex> for each part (the working sound as 52 bytes: ops, octave,
+   conn, fb, then the 12 values of each of 4 operators in P_* order), and for each shot CELLS <name>.back and
+   CELLS <name>.card. check_finish then sends the quit snapshot and END with the CRC of an empty log. */
+void check_report_keys(void);
 
 #endif

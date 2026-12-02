@@ -32,6 +32,8 @@
 #define SNAP_REGS    0x200u
 #define SNAP_BYTES   (1u + SNAP_REGS)
 #define QUIT_TAG     255
+#define SHOT_NAME    8u
+#define SOUND_BYTES  (4u + 4u * P_COUNT)
 
 extern unsigned machine_status_word(void);
 #pragma aux machine_status_word = "smsw ax" value [ax];
@@ -45,6 +47,11 @@ static unsigned long lost;
 static unsigned long count_sent;
 static unsigned long count_at;
 static char body[200];
+static int keys_phase;      /* phase B of a key script: an S counts for an AWAIT */
+static unsigned stops;      /* the S's the host has sent in phase B and the script has not used */
+static unsigned shot_count;
+static char shot_name[CHECK_MAX_SHOTS][SHOT_NAME + 1u];
+static unsigned char __far *shot_cells[CHECK_MAX_SHOTS];   /* each shot's back buffer, then the card's memory */
 
 /* Appends one 4-byte record to the event log; counted as lost when the log is full. */
 static void put_record(unsigned char first, unsigned char second, unsigned char third, unsigned char fourth)
@@ -196,6 +203,7 @@ void check_ready(unsigned port, unsigned irq)
 int check_poll(void)
 {
     unsigned long bytes = input_cable_bytes();
+    int stop;
 
     if ((bytes != count_sent && clock_elapsed(count_at, COUNT_BUSY)) || clock_elapsed(count_at, COUNT_QUIET)) {
         sprintf(body, "COUNT %lu", bytes);
@@ -204,7 +212,12 @@ int check_poll(void)
         count_sent = bytes;
         count_at = clock_now();
     }
-    return link_stop_requested();
+    stop = link_stop_requested();
+    if (keys_phase) {
+        if (stop) stops++;
+        return 0;
+    }
+    return stop;
 }
 
 /* Voices whose B0h copy has the key-on bit. */
@@ -260,19 +273,12 @@ static void send_snapshot(unsigned slot)
     }
 }
 
-void check_report(void)
+/* RESULT, ENGINE and a CHAN for each part, as they are now. */
+static void send_counters(void)
 {
     engine_part_t state;
-    unsigned char chunk[DATA_LINE];
-    char text[81];
-    unsigned at;
-    unsigned n;
-    unsigned row;
-    unsigned slot;
     int p;
 
-    /* Taken first: the last frame has been flushed and nothing draws after it. */
-    video_capture(cells, cells + VIDEO_BYTES);
     sprintf(body, "RESULT bytes=%lu overrun=%lu lost=%lu errors=%lu polled=0", input_cable_bytes(), ring_overruns(), lost,
             parse_errors());
     link_line(body);
@@ -286,6 +292,20 @@ void check_report(void)
                 state.bend, state.sus);
         link_line(body);
     }
+}
+
+void check_report(void)
+{
+    unsigned char chunk[DATA_LINE];
+    char text[81];
+    unsigned at;
+    unsigned n;
+    unsigned row;
+    unsigned slot;
+
+    /* Taken first: the last frame has been flushed and nothing draws after it. */
+    video_capture(cells, cells + VIDEO_BYTES);
+    send_counters();
     for (row = 0; row < VIDEO_ROWS; row++) {
         video_row_text(row, text, sizeof text);
         sprintf(body, "SCREEN %s", text);
@@ -304,10 +324,78 @@ void check_report(void)
     for (slot = 0; slot < snap_count; slot++) send_snapshot(slot);
 }
 
+void check_begin_keys(void)
+{
+    engine_on_event = NULL;
+    input_on_message = NULL;
+    log_len = 0;
+    keys_phase = 1;
+}
+
+int check_take_stop(void)
+{
+    if (stops == 0) return 0;
+    stops--;
+    return 1;
+}
+
+int check_shot(const char *name)
+{
+    unsigned char __far *at = (unsigned char __far *)_fmalloc(2u * VIDEO_BYTES);
+
+    if (!at) {
+        sprintf(body, "FAIL not enough memory for shot %s", name);
+        link_line(body);
+        return 0;
+    }
+    video_capture(at, at + VIDEO_BYTES);
+    strcpy(shot_name[shot_count], name);
+    shot_cells[shot_count++] = at;
+    return 1;
+}
+
+/* The 52-byte record of `s`: ops, octave, conn, fb, then each operator's values in P_* order. */
+static void sound_record(const sound_t *s, unsigned char *out)
+{
+    unsigned k;
+
+    out[0] = s->ops;
+    out[1] = (unsigned char)s->octave;
+    out[2] = s->v.conn;
+    out[3] = s->v.fb;
+    for (k = 0; k < 4; k++) memcpy(out + 4 + k * P_COUNT, s->v.op[k].v, P_COUNT);
+}
+
+void check_report_keys(void)
+{
+    unsigned char record[SOUND_BYTES];
+    char label[24];
+    unsigned k;
+    int p;
+
+    send_counters();
+    for (p = 0; p < PARTS; p++) {
+        sound_record(engine_sound(p), record);
+        sprintf(label, "SOUND %d", p + 1);
+        link_hex(label, record, SOUND_BYTES);
+    }
+    for (k = 0; k < shot_count; k++) {
+        sprintf(label, "CELLS %s.back", shot_name[k]);
+        send_cells(label, shot_cells[k]);
+        sprintf(label, "CELLS %s.card", shot_name[k]);
+        send_cells(label, shot_cells[k] + VIDEO_BYTES);
+    }
+}
+
+void check_end(void)
+{
+    sprintf(body, "END crc=%08lX", crc32_far(event_log, log_len));
+    link_line(body);
+}
+
 void check_finish(void)
 {
     save_registers(SNAP_MAX, QUIT_TAG);
     send_snapshot(SNAP_MAX);
-    sprintf(body, "END crc=%08lX", crc32_far(event_log, log_len));
-    link_line(body);
+    check_end();
 }

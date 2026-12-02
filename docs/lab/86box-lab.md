@@ -177,10 +177,15 @@ through the lab port: notes on all 16 channels, voice stealing, sustain, control
 and active sensing. SYNBLAST reports its voice events, controllers and screen over COM1, and they must match the
 reference model. It also reads back the screen at the same moment: the BIOS mode, the soft-font block lines the machine's
 card gave (16 on VGA, 14 on the EGA, none on Hercules) and the back buffer beside the card's screen memory, which must be
-the same (on a mono card, as converted for it). Once SYNBLAST quits, MIDITEST receives a short tail, which must arrive byte for byte. On the
-MPU route MIDITEST may not poll: its bytes must come by interrupt. A refusal passes when SYNBLAST sends
-`REFUSE` with the expected reason, `SYNBLAST.OUT` holds that reason, and the tail arrives the same way.
-`/CHECK` and `/FEED=<file>` are SYNBLAST's lab-only options: they are not in `/?`, and `/CHECK` ignores Esc.
+the same (on a mono card, as converted for it). Then MIDITEST receives a short tail, byte for byte, and on the MPU route may
+not poll. A refusal passes when SYNBLAST sends `REFUSE` with the expected reason, `SYNBLAST.OUT` holds it, and the tail
+arrives the same way. `/CHECK`, `/FEED=<file>` and `/KEYS=<file>` are lab-only options, not in `/?`; `/CHECK` ignores Esc.
+
+With `/KEYS=<file>` (the DOS suite's `engine` case) SYNBLAST then keeps running, without quitting, and plays a key script into
+the live interface, MIDI still serviced: a step a line, `;` a comment; `TAP <combo>` (`F1`, `CTRL+Z`), `DOWN` or `UP <key>`,
+`WAIT <ticks>`, `SHOT <name>` (the screen's cells) and `AWAIT`, which waits for the host's `S`. The interface quitting ends it,
+and a second report (counters, each channel's `SOUND`, the shots, a silent chip) is judged by `verifyKeys` against
+`interfaceScript()` in `tools/lib/keyscript.mjs`: a walk of every view and command, over ten seconds of edits in the channel view.
 
 The cable set carries lab-only markers too, control changes the engine ignores. A 102 with a number `n` makes `/CHECK`
 store the chip's register copy as snapshot `n` (32 at most). The host runs a register model beside the voice model and
@@ -233,18 +238,12 @@ Known and accepted; the detail is in [env/AGENTS.md](../../env/AGENTS.md#pitfall
 - SysEx over 1,024 bytes does not reliably arrive: 86Box b11186 jams its MIDI input or drops bytes.
   The test set's long SysEx is 1,024 bytes, and nothing longer is checked.
 
-## `SYNBLAST.EXE` on all eight machines
-
-The check runs `SYNBLAST /?` before MIDITEST in every combination and fails one whose output does not
-start with the SYNTH-BLASTER banner, so it is proved to run on every machine, card and boot choice.
-
 ## Troubleshooting
 
 | Symptom | Fix |
 |---|---|
 | "CMOS checksum error" at boot | Press F1, then `vm snapshot` after the first good boot |
 | A machine has empty BIOS settings (`env setup` names it as needing a first boot) | Do its first boot and snapshot it: [first boots](86box-setup.md#7-first-boots) |
-| `midi check` never sees READY on a machine that has had no first boot | The machine is not ready: [first boots](86box-setup.md#7-first-boots) |
 | `not-ready` in an `engine check` or `midi check` report | The machine has had no first boot: [first boots](86box-setup.md#7-first-boots). The check does not run it and counts it as a failure |
 | No MIDI reaches the machine | Check that loopMIDI is running with a port named `SYNBLAST`, then that `midi list` shows its INDEX and `vm run` printed the same one. If the named port is missing 86Box quietly uses input 0, so `vm run` warns and starts with none instead |
 | An 86Box dialog opens at start | A config key is wrong: the templates must never carry `uuid` or `cpu_override` |

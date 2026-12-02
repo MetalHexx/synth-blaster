@@ -1,0 +1,235 @@
+import assert from 'node:assert/strict';
+import { describe, test } from 'node:test';
+import { engineSet } from '../lib/engineset.mjs';
+import { decodeReport } from '../lib/guestlink.mjs';
+import { interfaceScript, verifyKeys } from '../lib/keyscript.mjs';
+import { engineReport, keysReport, parseKeyScript } from './fakeguest.mjs';
+
+const prefixed = (lines) => lines.map((text) => `SBLAB ${text}`);
+const EXT = 0x100;
+
+describe('interfaceScript', () => {
+  const { text, expect } = interfaceScript();
+  const { steps } = parseKeyScript(text);
+  const kinds = (kind) => steps.filter((step) => step.kind === kind);
+  const index = (match) => steps.findIndex(match);
+
+  test('is a script the grammar accepts, with CRLF line ends', () => {
+    assert.equal(parseKeyScript(text).error, undefined);
+    assert.ok(text.endsWith('\r\n') && !/[^\r]\n/.test(text));
+  });
+
+  test('waits for the host at its start and again before it quits, and takes the three shots the expectations name', () => {
+    assert.equal(steps[0].kind, 'AWAIT');
+    assert.equal(kinds('AWAIT').length, 2);
+    assert.deepEqual(kinds('SHOT').map((step) => step.name), expect.shots.map((shot) => shot.name));
+    const last = index((step) => step.kind === 'AWAIT' && step !== steps[0]);
+    assert.deepEqual(steps.slice(last + 1).map((step) => step.kind), ['TAP', 'SHOT', 'TAP']);
+    assert.deepEqual(steps.at(-1).keys, [0x15]);
+  });
+
+  test('redraws the channel view for over ten seconds, and waits out the longest fade (55 ticks) after the last piano release', () => {
+    const open = index((step) => step.kind === 'TAP' && step.keys[0] === 0x1c);
+    const leave = index((step, i) => i > open && step.kind === 'TAP' && step.keys[0] === 0x3c);
+    const ticks = steps.slice(open, leave).filter((step) => step.kind === 'WAIT').reduce((sum, step) => sum + step.ticks, 0);
+    assert.ok(ticks >= 182, `${ticks} ticks of redraws`);
+
+    const lastRelease = steps.findLastIndex((step) => step.kind === 'TAP' && step.keys.at(-1) === 0x57);
+    const fade = index((step, i) => i > lastRelease && step.kind === 'WAIT' && step.ticks > 55);
+    assert.ok(fade > lastRelease && fade < steps.findLastIndex((step) => step.kind === 'AWAIT'));
+  });
+
+  test('every key it presses it releases, and it leaves no modifier down', () => {
+    const down = new Set();
+    for (const step of steps) {
+      if (step.kind === 'DOWN') down.add(step.key);
+      if (step.kind === 'UP') down.delete(step.key);
+    }
+    assert.deepEqual([...down], []);
+  });
+
+  test('expects channel 3 edited and the other fifteen on their built-in sounds, channel 5 at L and channel 6 five steps quieter', () => {
+    assert.deepEqual(expect.sounds.filter((s) => s.is === 'edited').map((s) => s.ch), [3]);
+    assert.equal(expect.sounds.length, 16);
+    assert.deepEqual(expect.channels, [{ ch: 5, pan: 'L' }, { ch: 6, volDelta: -5 }]);
+    const shot = index((step) => step.kind === 'SHOT' && step.name === 'overview');
+    const isLeft = (step) => step.kind === 'TAP' && step.keys.length === 1 && step.keys[0] === 0x4b + EXT;
+    let counted = 0;
+    while (isLeft(steps[shot - 1 - counted])) counted++;
+    assert.equal(counted, 5, 'the presses of Left right before the overview shot');
+  });
+});
+
+describe('the key script grammar, as the fake guest reads it', () => {
+  const parse = (...lines) => parseKeyScript(lines.join('\n'));
+  const error = (...lines) => parse(...lines).error;
+
+  test('reads each step, ignoring blank lines, comments and the case of names, CRLF or LF', () => {
+    const script = ['; a walk', '', 'await', '  tap F1   ; help', 'Down a', 'UP A', 'wait 12', 'shot Help1'];
+    const want = [
+      { kind: 'AWAIT' },
+      { kind: 'TAP', keys: [0x3b] },
+      { kind: 'DOWN', key: 0x1e },
+      { kind: 'UP', key: 0x1e },
+      { kind: 'WAIT', ticks: 12 },
+      { kind: 'SHOT', name: 'help1' },
+    ];
+    assert.deepEqual(parseKeyScript(script.join('\n')).steps, want);
+    assert.deepEqual(parseKeyScript(`${script.join('\r\n')}\r\n`).steps, want);
+  });
+
+  test('maps combinations to set-1 scan codes, modifiers first, the grey keys with the extended bit', () => {
+    const steps = parse('TAP CTRL+Z', 'TAP SHIFT+TAB', 'TAP ALT+2', 'TAP CTRL+RIGHT', 'TAP ctrl+alt+shift+F12', 'TAP 0', 'TAP SPACE', 'TAP DEL').steps;
+    assert.deepEqual(steps.map((step) => step.keys), [
+      [0x1d, 0x2c],
+      [0x2a, 0x0f],
+      [0x38, 0x03],
+      [0x1d, 0x4d + EXT],
+      [0x1d, 0x38, 0x2a, 0x58],
+      [0x0b],
+      [0x39],
+      [0x53 + EXT],
+    ]);
+  });
+
+  test('knows every key name of the grammar', () => {
+    const names = [...Array.from({ length: 12 }, (_, i) => `F${i + 1}`), 'ESC', 'ENTER', 'TAB', 'SPACE', 'BKSP', 'UP', 'DOWN', 'LEFT', 'RIGHT', 'PGUP', 'PGDN', 'HOME', 'END', 'INS', 'DEL', ...'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789', 'CTRL', 'ALT', 'SHIFT'];
+    assert.equal(parse(...names.map((name) => `TAP ${name}`)).error, undefined);
+  });
+
+  test('names the line and the reason for a bad step, counting blank and comment lines', () => {
+    assert.equal(error('AWAIT', '', '; note', 'JUMP 3'), "key script line 4: unknown step 'JUMP'");
+    assert.equal(error('TAP F13'), "key script line 1: unknown key 'F13'");
+    assert.equal(error('DOWN CTRL+Z'), "key script line 1: unknown key 'CTRL+Z'");
+    assert.equal(error('TAP'), 'key script line 1: TAP needs a key');
+    assert.equal(error('DOWN'), 'key script line 1: DOWN and UP need a key');
+    assert.equal(error('TAP A+Z'), "key script line 1: 'A' is not a modifier");
+    assert.equal(error('TAP CTRL+'), 'key script line 1: a key name is missing in the combination');
+    assert.equal(error('TAP CTRL+ALT+SHIFT+CTRL+Z'), 'key script line 1: at most 3 modifiers before the key');
+    assert.equal(error('AWAIT now'), 'key script line 1: AWAIT takes no argument');
+    assert.equal(error('TAP A B'), 'key script line 1: a step has one argument at most');
+  });
+
+  test('takes WAIT as 0 to 65535 ticks and nothing else', () => {
+    assert.deepEqual(parse('WAIT 0', 'WAIT 65535').steps.map((step) => step.ticks), [0, 65535]);
+    for (const bad of ['WAIT', 'WAIT x', 'WAIT -1', 'WAIT 1.5']) assert.match(error(bad), /^key script line 1: WAIT needs a number of ticks$/);
+    for (const bad of ['WAIT 65536', 'WAIT 000001']) assert.match(error(bad), /^key script line 1: WAIT takes 0 to 65535 ticks$/);
+  });
+
+  test('takes shot names of 1 to 8 of a-z and 0-9, each once, and at most eight shots', () => {
+    assert.equal(parse('SHOT a', 'SHOT abcdefg8').error, undefined);
+    assert.equal(error('SHOT'), 'key script line 1: SHOT needs a name');
+    for (const bad of ['SHOT abcdefghi', 'SHOT a-b', 'SHOT a_b']) assert.match(error(bad), /a shot name is 1 to 8 of a-z and 0-9$/);
+    assert.equal(error('SHOT one', 'SHOT ONE'), 'key script line 2: a shot name can be used once');
+    const nine = Array.from({ length: 9 }, (_, i) => `SHOT s${i}`);
+    assert.equal(parse(...nine.slice(0, 8)).error, undefined);
+    assert.equal(error(...nine), 'key script line 9: at most 8 shots');
+  });
+
+  test('takes 1,024 steps at most, counting steps and not lines, and lines of under 127 characters', () => {
+    assert.equal(parse(...Array(1024).fill('AWAIT'), '', '; end').error, undefined);
+    assert.equal(error(...Array(1025).fill('AWAIT')), 'key script line 1025: too many steps (at most 1024)');
+    assert.equal(parse(`; ${'x'.repeat(123)}`).error, undefined);
+    assert.equal(error(`; ${'x'.repeat(125)}`), 'key script line 1: the line is too long');
+  });
+});
+
+describe('verifyKeys', () => {
+  const set = engineSet({ sensing: 'feed-only' });
+  const before = decodeReport(prefixed(engineReport({ feed: set.feed, cable: Buffer.alloc(0), port: '330', version: '0.0.1', quit: false })));
+  const { text, expect } = interfaceScript();
+  const shotNames = parseKeyScript(text).steps.filter((step) => step.kind === 'SHOT').map((step) => step.name);
+  const report = (options = {}) => decodeReport(prefixed(keysReport({ before, shotNames, ...options })));
+  const verify = (given, options = {}) => verifyKeys({ report: given, before, expect, display: 'vga', ...options });
+
+  test('passes a faithful report B, on a colour display and on a mono one', () => {
+    assert.deepEqual(verify(report()), { ok: true, problems: [] });
+    assert.deepEqual(verify(report({ display: 'mono' }), { display: 'mono' }), { ok: true, problems: [] });
+  });
+
+  test('wants the card to hold the back buffer as that display shows it', () => {
+    const given = report();
+    for (const tag of ['help.back', 'help.card']) given.cells[tag][1] = 0x0b;
+    assert.deepEqual(verify(given).problems, []);
+    assert.match(verify(given, { display: 'mono' }).problems.join(), /shot help: the card's screen differs from what was drawn at row 0 col 0/);
+    assert.match(verify(report(), { display: 'amber' }).problems.join(), /display: expected one of vga, ega, mono, got amber/);
+  });
+
+  test('fails a sound that is not back on its built-in one, and names what differs', () => {
+    const { problems } = verify(report({ script: 'unrestored' }));
+    assert.deepEqual(problems, ['sound 2: expected its built-in sound (Finger Bass), but fb is 5, built-in 4']);
+  });
+
+  test('fails an edited channel that is still on its built-in sound', () => {
+    const given = report();
+    given.sounds[2] = { ...given.sounds[2], fb: 2 };
+    assert.deepEqual(verify(given).problems, ['sound 3: expected an edited sound, but it is its built-in Warm Strings']);
+  });
+
+  test('fails a missing shot, and a shot without its card or back cells', () => {
+    assert.deepEqual(verify(report({ script: 'noshot' })).problems, ['shot prompt: the report lacks prompt.back and prompt.card']);
+    const given = report();
+    delete given.cells['help.card'];
+    assert.deepEqual(verify(given).problems, ['shot help: the report lacks help.card']);
+    given.cells['help.card'] = Buffer.alloc(10);
+    assert.match(verify(given).problems.join(), /shot help: expected 4000 bytes each of back and card, got 4000 and 10/);
+  });
+
+  test('fails a card that differs from the back buffer, and a row without its text', () => {
+    assert.match(verify(report({ script: 'badcard' })).problems[0], /^shot help: the card's screen differs from what was drawn at row 3 col 10$/);
+    const given = report();
+    for (const tag of ['prompt.back', 'prompt.card']) given.cells[tag].fill(0x20, 0, 4000);
+    assert.match(verify(given).problems.join(), /shot prompt: row 10 lacks 'Quit\? Your edits will be lost\.': ''/);
+  });
+
+  test('fails a note held and a key on at the end', () => {
+    assert.deepEqual(verify(report({ script: 'keyheld' })).problems, [
+      'key script report: engine.held: expected 0, got 1',
+      'key script report: engine.keyon: expected 0, got 1',
+    ]);
+  });
+
+  test('fails a quit snapshot that is not a silent chip, or none', () => {
+    assert.match(verify(report({ script: 'loudquit' })).problems.join(), /the quit snapshot is not a silent chip: .*has the key on/);
+    const given = report();
+    given.snapshots = [];
+    assert.deepEqual(verify(given).problems, ['the report has no quit snapshot (tag 255)']);
+  });
+
+  test('fails an overrun, a parse error phase B added, an event log and a snapshot phase B took', () => {
+    const given = report();
+    given.result = { ...given.result, overrun: 2, errors: before.result.errors + 1 };
+    given.bytes = Buffer.from([1, 2, 3, 4]);
+    given.snapshots = [{ tag: 3, regs: Buffer.alloc(512) }, ...given.snapshots];
+    assert.deepEqual(verify(given).problems, [
+      'key script report: event log bytes: expected 0, got 4',
+      'key script report: result.overrun: expected 0, got 2',
+      `key script report: result.errors: expected ${before.result.errors}, got ${before.result.errors + 1}`,
+      'the key script report has 2 snapshots, expected only the quit snapshot',
+    ]);
+  });
+
+  test('fails a report that is incomplete', () => {
+    const given = report();
+    given.complete = false;
+    given.crcOk = false;
+    assert.deepEqual(verify(given).problems.slice(0, 2), ['the key script report is not complete', 'the key script report CRC does not match']);
+  });
+
+  test('judges the hand-set CHAN values: the position absolutely, the volume against report A, clamped to 0-127', () => {
+    const given = report();
+    const channel = (ch) => given.channels.find((c) => c.ch === ch);
+    channel(5).pan = 'C';
+    channel(6).vol += 1;
+    assert.deepEqual(verify(given).problems, ['CHAN 5: pan: expected L, got C', `CHAN 6: vol: expected ${channel(6).vol - 1}, got ${channel(6).vol}`]);
+
+    const quiet = { ...before, channels: before.channels.map((c) => (c.ch === 6 ? { ...c, vol: 3 } : c)) };
+    const clamped = decodeReport(prefixed(keysReport({ before: quiet, shotNames })));
+    assert.equal(clamped.channels[5].vol, 0);
+    assert.deepEqual(verifyKeys({ report: clamped, before: quiet, expect, display: 'vga' }), { ok: true, problems: [] });
+    const loud = { ...before, channels: before.channels.map((c) => (c.ch === 6 ? { ...c, vol: 126 } : c)) };
+    const raised = report();
+    raised.channels[5].vol = 127;
+    assert.deepEqual(verifyKeys({ report: raised, before: loud, expect: { ...expect, channels: [{ ch: 6, volDelta: 5 }] }, display: 'vga' }), { ok: true, problems: [] });
+  });
+});

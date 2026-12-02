@@ -56,7 +56,9 @@ function keyValues(text) {
  * as an unsigned number; FAIL `{ reason }`; REFUSE `{ reason }`; ENGINE the `key=value` pairs, all
  * digits, as numbers; CHAN `{ ch, vol, expr, pan, bend, sus }`, `pan` being L, C or R and `bend`
  * possibly negative; SCREEN `{ text }`, the text possibly empty; VIDEO `{ mode, mono, card, blocks }` as numbers;
- * CELLS `{ tag }` (a word), with `hex`; SNAP `{ tag }` as a number; REGS `{}`, with `hex`.
+ * CELLS `{ tag }` (a word, or `<shot>.back` or `<shot>.card`), with `hex`; SNAP `{ tag }` as a number; REGS `{}`, with `hex`;
+ * SOUND `{ ch, ops, octave, conn, fb, op }`, the sound record's 52 bytes read as numbers (`octave` signed, `op` four arrays of
+ * the 12 values in P_* order).
  */
 export function parseLine(text) {
   const line = String(text).replace(/[\r\n]+$/, '');
@@ -112,8 +114,15 @@ export function parseLine(text) {
       return { kind, fields: Object.fromEntries(VIDEO_NUMBERS.map((name) => [name, Number(raw[name])])) };
     }
     case 'CELLS': {
-      const match = /^(\w+) ((?:[0-9A-Fa-f]{2})*)$/.exec(args);
+      const match = /^([\w.]+) ((?:[0-9A-Fa-f]{2})*)$/.exec(args);
       return match ? { kind, fields: { tag: match[1] }, hex: match[2] } : null;
+    }
+    case 'SOUND': {
+      const match = /^(\d+) ((?:[0-9A-Fa-f]{2}){52})$/.exec(args);
+      if (!match) return null;
+      const record = Buffer.from(match[2], 'hex');
+      const op = [0, 1, 2, 3].map((k) => [...record.subarray(4 + k * 12, 16 + k * 12)]);
+      return { kind, fields: { ch: Number(match[1]), ops: record[0], octave: record.readInt8(1), conn: record[2], fb: record[3], op } };
     }
     case 'SNAP': {
       const match = /^tag=(\d+)$/.exec(args);
@@ -132,8 +141,9 @@ export function parseLine(text) {
  * `crcOk` is whether the `END` line's CRC-32 matches `bytes`; `complete` is whether both `RESULT`
  * and `END` arrived. `result` is null when `RESULT` never did. `engine` (the last `ENGINE` line's
  * fields, null until one arrives), `channels` (the `CHAN` lines), `screen` (the `SCREEN` rows'
- * text), `video` (the last `VIDEO` line's fields, null until one arrives), `cells` (`{ [tag]: Buffer }`, each `CELLS`
- * tag's lines joined) and `snapshots` restart with each `RESULT`. `snapshots` is `[{ tag, regs }]` in arrival order,
+ * text), `video` (the last `VIDEO` line's fields, null until one arrives), `sounds` (the `SOUND` lines' fields), `cells`
+ * (`{ [tag]: Buffer }`, each `CELLS` tag's lines joined) and `snapshots` restart with each `RESULT`. A transcript of two
+ * reports decodes as its last: `splitReports` tells them apart. `snapshots` is `[{ tag, regs }]` in arrival order,
  * each `SNAP` with the `REGS` lines after it joined as `regs` (512 bytes when the guest sent all 8).
  */
 export function decodeReport(lines) {
@@ -145,6 +155,7 @@ export function decodeReport(lines) {
   let channels = [];
   let screen = [];
   let video = null;
+  let sounds = [];
   let cells = new Map();
   let snapshots = [];
   let pending = null;
@@ -160,6 +171,7 @@ export function decodeReport(lines) {
       channels = [];
       screen = [];
       video = null;
+      sounds = [];
       cells = new Map();
       snapshots = [];
       pending = null;
@@ -171,6 +183,8 @@ export function decodeReport(lines) {
       screen.push(entry.fields.text);
     } else if (entry.kind === 'VIDEO') {
       video = entry.fields;
+    } else if (entry.kind === 'SOUND') {
+      sounds.push(entry.fields);
     } else if (entry.kind === 'CELLS') {
       const parts = cells.get(entry.fields.tag) ?? [];
       parts.push(Buffer.from(entry.hex, 'hex'));
@@ -197,6 +211,7 @@ export function decodeReport(lines) {
     channels,
     screen,
     video,
+    sounds,
     cells: Object.fromEntries([...cells].map(([tag, parts]) => [tag, Buffer.concat(parts)])),
     bytes,
     snapshots: snapshots.map(({ tag, parts }) => ({ tag, regs: Buffer.concat(parts) })),
@@ -204,6 +219,22 @@ export function decodeReport(lines) {
     crcOk: crc !== null && crc32(bytes) === crc,
     complete: result !== null && crc !== null,
   };
+}
+
+/**
+ * Splits a transcript into the reports it carries, each from its `RESULT` line to the next one (a run with a key script
+ * sends two). Lines before the first `RESULT` belong to no report.
+ *
+ * @param {string[]} lines
+ * @returns {string[][]}
+ */
+export function splitReports(lines) {
+  const reports = [];
+  for (const line of lines) {
+    if (parseLine(line)?.kind === 'RESULT') reports.push([]);
+    reports.at(-1)?.push(line);
+  }
+  return reports;
 }
 
 /**

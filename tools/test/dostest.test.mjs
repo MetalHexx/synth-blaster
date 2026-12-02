@@ -7,6 +7,7 @@ import { CliError } from '../lib/cli.mjs';
 import { dosboxConf } from '../lib/dosbox.mjs';
 import { runDosSuite } from '../lib/dostest.mjs';
 import { engineSet } from '../lib/engineset.mjs';
+import { interfaceScript } from '../lib/keyscript.mjs';
 import { createLog } from '../lib/log.mjs';
 import { layout, repoLayout } from '../lib/paths.mjs';
 import { SCREENS, dumpToCells, formatScr, parseScr } from '../lib/screens.mjs';
@@ -118,7 +119,7 @@ describe('runDosSuite with a fake DOSBox-X', () => {
       const { argv, name } = launch;
       assert.equal(argv[argv.indexOf('-conf') + 1], caseFile(name, 'dosbox.conf'));
       for (const flag of ['-fastlaunch', '-nogui', '-nomenu', '-nopromptfolder']) assert.ok(argv.includes(flag), flag);
-      assert.equal(argv[argv.indexOf('-time-limit') + 1], '120');
+      assert.equal(argv[argv.indexOf('-time-limit') + 1], '180');
       assert.ok(!argv.includes('-exit') && !argv.includes('-silent'));
       assert.deepEqual(launch.sdl, ['dummy', 'dummy']);
     }
@@ -137,6 +138,9 @@ describe('runDosSuite with a fake DOSBox-X', () => {
     assert.match(conf.help, /^SYNBLAST\.EXE \/\? > SYNBLAST\.OUT\r?$/m);
     for (const name of ['engine', 'refuse-opl2', 'refuse-mpu']) {
       assert.match(conf[name], /^serial1=nullmodem server:127\.0\.0\.1 port:\d+ sock:0 transparent:1\r?$/m);
+    }
+    assert.match(conf.engine, /^SYNBLAST\.EXE \/CHECK \/FEED=C:\\FEED\.BIN \/KEYS=C:\\KEYS\.TXT > SYNBLAST\.OUT\r?$/m);
+    for (const name of ['refuse-opl2', 'refuse-mpu']) {
       assert.match(conf[name], /^SYNBLAST\.EXE \/CHECK \/FEED=C:\\FEED\.BIN > SYNBLAST\.OUT\r?$/m);
     }
   });
@@ -162,13 +166,30 @@ describe('runDosSuite with a fake DOSBox-X', () => {
     assert.ok(log.match(/guest: SBLAB COUNT/g).length >= 8, 'the report is asked for after the keys have had time to land');
   });
 
-  test("the engine case's folder keeps the feed-only set, the link's log and the decoded events", async () => {
+  test("the engine case's folder keeps the feed-only set, the key script, the link's log and the decoded events", async () => {
     await runDosSuite(ctx);
     assert.deepEqual(fs.readFileSync(caseFile('engine', 'FEED.BIN')), engineSet({ sensing: 'feed-only' }).feed);
+    assert.equal(fs.readFileSync(caseFile('engine', 'KEYS.TXT'), 'latin1'), interfaceScript().text);
     const log = fs.readFileSync(caseFile('engine', 'link.log'), 'utf8');
     assert.equal(log.match(/guest: SBLAB COUNT/g).length >= 5, true);
     assert.ok(log.indexOf('guest: SBLAB COUNT') < log.indexOf('host: S'), 'the report is asked for after the COUNT lines');
     assert.match(fs.readFileSync(caseFile('engine', 'events.txt'), 'utf8'), /^ON free p0 /);
+    for (const name of ['help', 'keys-hook', 'hand-set', 'refuse-opl2', 'refuse-mpu', 'screens']) {
+      assert.ok(!fs.existsSync(caseFile(name, 'KEYS.TXT')), `${name} has no key script`);
+    }
+  });
+
+  test("the engine case sends S for the engine's report, then one for each of the key script's two AWAITs, and judges both reports", async () => {
+    await runDosSuite(ctx);
+    const log = fs.readFileSync(caseFile('engine', 'link.log'), 'utf8');
+    const at = (text, from = 0) => log.indexOf(text, from);
+    assert.equal(log.match(/host: S/g).length, 3);
+    const firstEnd = at('guest: SBLAB END');
+    assert.ok(firstEnd > at('host: S'), "the engine's report follows the first S");
+    assert.ok(at('host: S', firstEnd) > firstEnd, "the first AWAIT's S follows that report's END");
+    const second = at('host: S', at('host: S', firstEnd) + 1);
+    assert.ok(second > 0 && at('guest: SBLAB RESULT', second) > second, "the key script's report follows the last S");
+    assert.match(streams.out(), /ok: engine: \d+ events match the reference model, and the key script left what it should/);
   });
 
   test("a run starts from an empty build/dostest/", async () => {
@@ -185,6 +206,12 @@ describe('runDosSuite with a fake DOSBox-X', () => {
     ['badsteal@engine', /event \d+: message \d+ .*expected \[.*CUT.*\], got \[/],
     ['badregs@engine', /snapshot 2 differs from the register model: [0-9A-F]{3}h \(voice \d+, C0h\) is /],
     ['stuck@engine', /engine\.keyon: expected 0, got 1/],
+    ['unrestored@engine', /sound 2: expected its built-in sound \(Finger Bass\), but fb is 5, built-in 4/],
+    ['noshot@engine', /shot prompt: the report lacks prompt\.back and prompt\.card/],
+    ['badcard@engine', /shot help: the card's screen differs from what was drawn at row 3 col 10/],
+    ['keyheld@engine', /key script report: engine\.held: expected 0, got 1; key script report: engine\.keyon: expected 0, got 1/],
+    ['loudquit@engine', /the quit snapshot is not a silent chip: .*has the key on/],
+    ['noquit@engine', /the guest reported a failure: the key script ended without quitting/],
     ['wrongready@engine', /READY port=300, wanted 330/],
     ['refuse@engine', /SYNBLAST refused to start: .*needs an OPL3/],
     ['errorexit@engine', /SYNBLAST\.OUT holds SBEXIT ERROR/],
@@ -210,11 +237,11 @@ describe('runDosSuite with a fake DOSBox-X', () => {
     });
   }
 
-  test("a failed case's printout leaves out the bulk lines: DATA, SCREEN, CHAN, COUNT, SNAP and REGS", async () => {
+  test("a failed case's printout leaves out the bulk lines: DATA, SCREEN, CHAN, SOUND, COUNT, SNAP, REGS, CELLS and VIDEO", async () => {
     ctx.env.FAKEDOSBOX_SCRIPT = 'badsteal@engine';
     await runDosSuite(ctx);
     assert.match(streams.out(), /guest: SBLAB RESULT /);
-    assert.doesNotMatch(streams.out(), / SBLAB (DATA|SCREEN|CHAN|COUNT|SNAP|REGS) /);
+    assert.doesNotMatch(streams.out(), / SBLAB (DATA|SCREEN|CHAN|SOUND|COUNT|SNAP|REGS|CELLS|VIDEO) /);
   });
 
   const stalls = [
