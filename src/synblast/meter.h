@@ -3,8 +3,10 @@
 #define SYNBLAST_METER_H
 
 /*
- * The wait meter: how long MIDI waits for the program to look at it. Every MIDI service calls meter_mark(), and the
- * longest gap between two marks is the wait. It reads the timer chip's channel 0 for a clock finer than the BIOS tick.
+ * The wait meter: how long MIDI waits for the program to look at it. Every MIDI service is bracketed by meter_begin()
+ * and meter_end(), and the longest gap from one meter_end() to the next meter_begin() is the wait: the time the program
+ * spent away from MIDI, not the service's own run time. It reads the timer chip's channel 0 for a clock finer than the
+ * BIOS tick.
  */
 
 /* PIT channel 0 to mode 2 with the same 65536 divisor, so the BIOS tick rate is unchanged. Mode 3, the BIOS's, counts
@@ -18,8 +20,11 @@ void meter_done(void);
    the 32-bit value, so use only differences). */
 unsigned long meter_now(void);
 
-/* One MIDI service happened: records the gap since the last mark. */
-void meter_mark(void);
+/* A MIDI service is about to run: records the gap since the last meter_end(). */
+void meter_begin(void);
+
+/* The MIDI service has returned: the program is now away from MIDI until the next meter_begin(). */
+void meter_end(void);
 
 /* The next gap is not counted: the program has been somewhere that is not the main loop. */
 void meter_skip(void);

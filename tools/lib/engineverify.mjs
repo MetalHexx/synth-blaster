@@ -12,12 +12,12 @@ export const WAIT_LIMIT_US = 10000;
 
 /**
  * Machines whose wait the operator accepted over `WAIT_LIMIT_US`: `why`, and `maxUs`, the most the accepted wait may
- * reach. `slow-386sx`'s engine takes about as long per message as the cable takes to carry it, so MIDI saturates it and
- * the main loop is not reached for the whole cable set (about 12 s; report B's wait is report A's, being the longest
- * since READY). The ceiling holds the exception to about that figure: a wait over it fails. The engine check still
- * measures and prints its wait.
+ * reach. `slow-386sx` measures about 9.5 ms in report A and 15.3 ms in report B (the meter counts only the time the
+ * program is away from MIDI, not the service's own run time), so one drawing piece of the interface walk is slower than
+ * the limit on a 16 MHz 386SX. The ceiling holds the exception to about that figure: a wait over it fails. The engine
+ * check still measures and prints its wait.
  */
-export const WAIT_EXCEPTIONS = { 'slow-386sx': { why: 'MIDI saturates the 386SX engine', maxUs: 20_000_000 } };
+export const WAIT_EXCEPTIONS = { 'slow-386sx': { why: 'a drawing piece takes over 10 ms on the 386SX', maxUs: 20_000 } };
 
 /** `vm`'s accepted exception to the wait limit (an own entry of `WAIT_EXCEPTIONS`), or null. */
 export function waitExceptionFor(vm) {

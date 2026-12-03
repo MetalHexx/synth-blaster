@@ -15,7 +15,7 @@
 #define MAX_GAP 0x7FFFFFFFUL
 
 static int on;
-static int marked;
+static int ended;
 static int skipped;
 static unsigned long last;
 static unsigned long longest;
@@ -59,15 +59,19 @@ unsigned long meter_now(void)
     return (tick << 16) + (PERIOD - count);
 }
 
-void meter_mark(void)
+void meter_begin(void)
 {
     unsigned long now = meter_now();
     unsigned long gap = now - last;
 
-    if (marked && !skipped && gap <= MAX_GAP && gap > longest) longest = gap;
+    if (ended && !skipped && gap <= MAX_GAP && gap > longest) longest = gap;
     skipped = 0;
-    marked = 1;
-    last = now;
+}
+
+void meter_end(void)
+{
+    last = meter_now();
+    ended = 1;
 }
 
 void meter_skip(void)

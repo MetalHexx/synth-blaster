@@ -189,8 +189,9 @@ static int run_keys(void)
     ui_allow_quit(1);
     meter_skip();
     while (quit == QUIT_NONE) {
+        meter_begin();
         input_service();
-        meter_mark();
+        meter_end();
         quit = ui_pass();
         check_poll();
         if (quit == QUIT_NONE && keyscr_step()) {
@@ -260,8 +261,9 @@ int main(int argc, char **argv)
     }
     meter_skip();
     while (quit == QUIT_NONE && !report) {
+        meter_begin();
         input_service();
-        meter_mark();
+        meter_end();
         quit = ui_pass();
         if (opt.check) report = check_poll();
     }

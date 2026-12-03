@@ -98,12 +98,12 @@ when something it shows changed (MIDI at most once per BIOS tick; keys and the m
 that differ reach the card, and the drawing is cut into small pieces: every row, every grid row of the channel
 view and every row of an envelope calls back into the main loop, which serves MIDI before the next piece.
 
-A wait meter (timer channel 0) records the longest gap between two MIDI services. The limit is 10 ms, and the
+A wait meter (timer channel 0) records the longest time the program spends away from MIDI between two services. The limit is 10 ms, and the
 measured longest wait, with every channel busy and the interface being driven, is:
 
 | Machine | Longest wait |
 |---|---|
-| The 386SX (`slow-386sx`) | About 12 s. Not drawing: MIDI saturates its engine, which takes about as long per message as the cable takes to carry it, so the loop is not reached for the whole test. Accepted by hand: 7 channels at 999 bpm stayed responsive |
+| The 386SX (`slow-386sx`) | About 9.5 ms before the key script and about 15.3 ms during it, over the limit: an agreed exception (see the lab guide) |
 | `ega-msdos` | About 4.1 ms |
 | `mirror-msdos`, `mirror-freedos` | About 1.4 ms |
 | `hercules-msdos` | About 0.3 to 0.4 ms |

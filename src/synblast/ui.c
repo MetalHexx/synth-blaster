@@ -94,8 +94,9 @@ void ui_allow_quit(int allowed)
 
 void ui_yield(void)
 {
+    meter_begin();
     input_service();
-    meter_mark();
+    meter_end();
 }
 
 /* A hand change goes through the engine as the MIDI controller does, so the last change, hand or MIDI, wins. */

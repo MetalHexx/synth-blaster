@@ -179,18 +179,18 @@ pressure on all 16 channels (no volume or position on the channels the script se
 under load. When every load byte is counted a second `S` releases the last `AWAIT`, the interface quits and `verifyKeys` judges
 report B. The DOS suite plays the walk without the load.
 
-**The wait limit.** Both reports carry `wait`, the longest gap between two MIDI services since READY (report B's is never
+**The wait limit.** Both reports carry `wait`, the longest time the program was away from MIDI between two MIDI services since READY (report B's is never
 below report A's), and it must be under 10 ms (`WAIT_LIMIT_US`, `tools/lib/engineverify.mjs`). A machine that misses it gets
 smaller drawing pieces (more `ui_yield()` calls, smaller rows in the envelope, the grid and the overview's bars), never a
 higher limit. Longest wait, report B, in microseconds (report A's are 180 to 250 on the Pentium machines): `mirror-msdos`
 1,404, 1,412 and 1,449 (none, emm386, jemm); `mirror-freedos` 1,416 and 1,416 (none, jemm); `ega-msdos` 4,136, 4,124 and
 4,175; `hercules-msdos` 305, 316 and 381.
 
-**Agreed exception: `slow-386sx`.** Its longest wait is about 12 s (12,024,334, 12,946,619 and 12,700,136, the same in both reports):
-MIDI saturates the 386SX, whose engine takes about as long per message as the cable takes to carry it, so the main loop is not
-reached for the whole cable set. Drawing is not the cause. The operator accepted it (by hand: 7 channels at 999 bpm, random
-patches, stayed responsive; CC storms not tried). `WAIT_EXCEPTIONS` (`engineverify.mjs`) names it with a 20 s ceiling, over which
-it fails; the row reads `accepted exception to the 10000 us wait limit` and the closing line counts it. Every other machine keeps the limit.
+**Agreed exception: `slow-386sx`.** The meter marks the start and the end of every MIDI service, so a wait is only time the
+program spent away from MIDI. On the 386SX it reads 9,196 to 9,790 us in report A and 15,299 to 15,310 us in report B (three
+runs), so a drawing piece of the interface walk is slower than the limit on that machine. The operator accepted the exception
+earlier (by hand: 7 channels at 999 bpm, random patches, stayed responsive; CC storms not tried). `WAIT_EXCEPTIONS`
+(`engineverify.mjs`) names it with a 20 ms ceiling, over which it fails; the row reads `accepted exception to the 10000 us wait limit` and the closing line counts it. Every other machine keeps the limit.
 
 The cable set carries lab-only markers too, control changes the engine ignores. A 102 with a number `n` makes `/CHECK` store
 the chip's register copy as snapshot `n` (32 at most), which the host compares with a register model: a voice a note owns must

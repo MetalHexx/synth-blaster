@@ -370,7 +370,7 @@ for (const sensing of ['cable', 'feed']) {
 
     test('a machine with an accepted exception passes over the limit, but its wait must still be a count', () => {
       const waitException = waitExceptionFor('slow-386sx');
-      const over = { ...sim.report, engine: { ...sim.report.engine, wait: 12000000 } };
+      const over = { ...sim.report, engine: { ...sim.report.engine, wait: 15300 } };
       assert.deepEqual(verifyEngine({ ...args(over, set), waitException }).problems, []);
       const bad = { ...sim.report, engine: { ...sim.report.engine, wait: undefined } };
       assert.match(verifyEngine({ ...args(bad, set), waitException }).problems.join(), /expected a count of microseconds/);
