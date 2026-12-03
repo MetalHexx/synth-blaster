@@ -186,11 +186,11 @@ higher limit. Longest wait, report B, in microseconds (report A's are 180 to 250
 1,404, 1,412 and 1,449 (none, emm386, jemm); `mirror-freedos` 1,416 and 1,416 (none, jemm); `ega-msdos` 4,136, 4,124 and
 4,175; `hercules-msdos` 305, 316 and 381.
 
-**Agreed exception: `slow-386sx`.** Its longest wait is about 12 s (12,024,334, 12,946,619 and 12,700,136, the same in both reports): MIDI
-saturates the 386SX, whose engine takes about as long per message as the cable takes to carry it, so the main loop is not
+**Agreed exception: `slow-386sx`.** Its longest wait is about 12 s (12,024,334, 12,946,619 and 12,700,136, the same in both reports):
+MIDI saturates the 386SX, whose engine takes about as long per message as the cable takes to carry it, so the main loop is not
 reached for the whole cable set. Drawing is not the cause. The operator accepted it (by hand: 7 channels at 999 bpm, random
-patches, stayed responsive; CC storms not tried). `WAIT_EXCEPTIONS` (`engineverify.mjs`) names it; the check still measures and
-prints both waits, and the row reads `accepted exception to the 10000 us wait limit`. Every other machine keeps the limit.
+patches, stayed responsive; CC storms not tried). `WAIT_EXCEPTIONS` (`engineverify.mjs`) names it with a 20 s ceiling, over which
+it fails; the row reads `accepted exception to the 10000 us wait limit` and the closing line counts it. Every other machine keeps the limit.
 
 The cable set carries lab-only markers too, control changes the engine ignores. A 102 with a number `n` makes `/CHECK` store
 the chip's register copy as snapshot `n` (32 at most), which the host compares with a register model: a voice a note owns must

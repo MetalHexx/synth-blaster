@@ -3,7 +3,7 @@ import { describe, test } from 'node:test';
 import { CUT_CAUSE, KIND, MARK_CAUSE, OFF_CAUSE, REASON, createModel, firstCandidate } from '../lib/enginemodel.mjs';
 import { FIRST_VOICES, KEY_ON, QUIT_TAG, chReg, createRegisterModel, opReg } from '../lib/engineregs.mjs';
 import { engineSet } from '../lib/engineset.mjs';
-import { decodeEvents, describeEvent, encodeEvents, isChannelRow, verifyEngine, WAIT_LIMIT_US } from '../lib/engineverify.mjs';
+import { decodeEvents, describeEvent, encodeEvents, isChannelRow, verifyEngine, WAIT_EXCEPTIONS, WAIT_LIMIT_US, waitExceptionFor } from '../lib/engineverify.mjs';
 import { parseMidi } from '../lib/midiparse.mjs';
 import { simulate } from './enginesim.mjs';
 import { markFor, quitImage, screenCells } from './fakeguest.mjs';
@@ -369,10 +369,29 @@ for (const sensing of ['cable', 'feed']) {
     });
 
     test('a machine with an accepted exception passes over the limit, but its wait must still be a count', () => {
+      const waitException = waitExceptionFor('slow-386sx');
       const over = { ...sim.report, engine: { ...sim.report.engine, wait: 12000000 } };
-      assert.deepEqual(verifyEngine({ ...args(over, set), waitAccepted: true }).problems, []);
+      assert.deepEqual(verifyEngine({ ...args(over, set), waitException }).problems, []);
       const bad = { ...sim.report, engine: { ...sim.report.engine, wait: undefined } };
-      assert.match(verifyEngine({ ...args(bad, set), waitAccepted: true }).problems.join(), /expected a count of microseconds/);
+      assert.match(verifyEngine({ ...args(bad, set), waitException }).problems.join(), /expected a count of microseconds/);
+    });
+
+    test("an accepted exception has a ceiling: a wait at or over it fails, naming the wait and the ceiling", () => {
+      const waitException = waitExceptionFor('slow-386sx');
+      const { maxUs } = waitException;
+      for (const wait of [maxUs, maxUs + 1]) {
+        const over = { ...sim.report, engine: { ...sim.report.engine, wait } };
+        assert.deepEqual(verifyEngine({ ...args(over, set), waitException }).problems, [
+          `engine.wait: the longest wait of MIDI for service was ${wait} us, over the ${maxUs} us ceiling of this machine's accepted exception to the 10000 us limit`,
+        ]);
+      }
+      const under = { ...sim.report, engine: { ...sim.report.engine, wait: maxUs - 1 } };
+      assert.deepEqual(verifyEngine({ ...args(under, set), waitException }).problems, []);
+    });
+
+    test('only a machine named in WAIT_EXCEPTIONS has an exception, never an inherited name', () => {
+      assert.equal(waitExceptionFor('slow-386sx'), WAIT_EXCEPTIONS['slow-386sx']);
+      for (const vm of ['mirror-msdos', 'toString', 'constructor', '__proto__', 'hasOwnProperty']) assert.equal(waitExceptionFor(vm), null, vm);
     });
 
     test('checks the banner row against the version, the card and the port', () => {

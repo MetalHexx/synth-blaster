@@ -133,11 +133,11 @@ function shotProblems({ name, rows }, cells, display) {
  * `display` (`vga`, `ega` or `mono`) is the machine's. Each expected shot's card cells must equal its back cells (a mono
  * card's conversion of them) and hold its rows' text; each channel's sound is its built-in one or not as expected; the hand-set
  * CHAN values are what the keys give; held notes, voices in use and keys on are 0, with no overrun and no more
- * parse errors than report A; its longest MIDI wait is under `WAIT_LIMIT_US` (any count with `waitAccepted`); report B logs no events or snapshot of its own; and the quit snapshot is a silent chip.
+ * parse errors than report A; its longest MIDI wait is under `WAIT_LIMIT_US` (a machine with a `waitException` may reach its ceiling); report B logs no events or snapshot of its own; and the quit snapshot is a silent chip.
  *
  * @returns {{ ok: boolean, problems: string[] }}
  */
-export function verifyKeys({ report, before, expect, display, waitAccepted = false }) {
+export function verifyKeys({ report, before, expect, display, waitException = null }) {
   const problems = [];
   const fail = (text) => problems.push(text);
   const expectEqual = (label, got, want) => {
@@ -153,7 +153,7 @@ export function verifyKeys({ report, before, expect, display, waitAccepted = fal
   for (const field of ['held', 'voices', 'keyon']) expectEqual(`key script report: engine.${field}`, engine[field], 0);
   expectEqual('key script report: result.overrun', report.result?.overrun, 0);
   expectEqual('key script report: result.errors', report.result?.errors, before.result?.errors);
-  const waitFault = waitProblem(engine.wait, 'key script report: engine.wait', { accepted: waitAccepted });
+  const waitFault = waitProblem(engine.wait, 'key script report: engine.wait', { exception: waitException });
   if (waitFault) fail(waitFault);
 
   for (const shot of expect.shots) problems.push(...shotProblems(shot, report.cells, display));

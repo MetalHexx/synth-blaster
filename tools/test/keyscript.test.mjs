@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { engineSet } from '../lib/engineset.mjs';
+import { waitExceptionFor } from '../lib/engineverify.mjs';
 import { decodeReport } from '../lib/guestlink.mjs';
 import { interfaceScript, verifyKeys } from '../lib/keyscript.mjs';
 import { engineReport, keysReport, parseKeyScript } from './fakeguest.mjs';
@@ -216,8 +217,14 @@ describe('verifyKeys', () => {
     assert.deepEqual(verify(given).problems.slice(0, 2), ['the key script report is not complete', 'the key script report CRC does not match']);
   });
 
-  test("report B's wait over the limit passes for a machine with an accepted exception", () => {
-    assert.deepEqual(verify(report({ script: 'slowb' }), { waitAccepted: true }), { ok: true, problems: [] });
+  test("report B's wait over the limit passes for a machine with an accepted exception, up to its ceiling", () => {
+    const waitException = waitExceptionFor('slow-386sx');
+    assert.deepEqual(verify(report({ script: 'slowb' }), { waitException }), { ok: true, problems: [] });
+    const given = report();
+    given.engine.wait = waitException.maxUs;
+    assert.deepEqual(verify(given, { waitException }).problems, [
+      `key script report: engine.wait: the longest wait of MIDI for service was ${waitException.maxUs} us, over the ${waitException.maxUs} us ceiling of this machine's accepted exception to the 10000 us limit`,
+    ]);
   });
 
   test("fails report B's longest MIDI wait at or over the limit, or one that is no count", () => {

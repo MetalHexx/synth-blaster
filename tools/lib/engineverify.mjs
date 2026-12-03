@@ -11,20 +11,31 @@ const RECORD_BYTES = 4;
 export const WAIT_LIMIT_US = 10000;
 
 /**
- * Machines whose wait the operator accepted over `WAIT_LIMIT_US`, with why. `slow-386sx`'s engine takes about as long
- * per message as the cable takes to carry it, so MIDI saturates it and the main loop is not reached for the whole
- * cable set (about 12 s). The engine check still measures and prints its wait.
+ * Machines whose wait the operator accepted over `WAIT_LIMIT_US`: `why`, and `maxUs`, the most the accepted wait may
+ * reach. `slow-386sx`'s engine takes about as long per message as the cable takes to carry it, so MIDI saturates it and
+ * the main loop is not reached for the whole cable set (about 12 s; report B's wait is report A's, being the longest
+ * since READY). The ceiling holds the exception to about that figure: a wait over it fails. The engine check still
+ * measures and prints its wait.
  */
-export const WAIT_EXCEPTIONS = { 'slow-386sx': 'MIDI saturates the 386SX engine' };
+export const WAIT_EXCEPTIONS = { 'slow-386sx': { why: 'MIDI saturates the 386SX engine', maxUs: 20_000_000 } };
+
+/** `vm`'s accepted exception to the wait limit (an own entry of `WAIT_EXCEPTIONS`), or null. */
+export function waitExceptionFor(vm) {
+  return Object.hasOwn(WAIT_EXCEPTIONS, vm) ? WAIT_EXCEPTIONS[vm] : null;
+}
 
 /**
- * What is wrong with a report's `engine.wait` (microseconds), or null: it must be a count and, unless `accepted`
- * (the machine has an agreed exception), under `WAIT_LIMIT_US`. `label` starts the problem text.
+ * What is wrong with a report's `engine.wait` (microseconds), or null: it must be a count and under `WAIT_LIMIT_US`, or,
+ * for a machine with an agreed `exception` (see `waitExceptionFor`), under the exception's `maxUs`. `label` starts the
+ * problem text.
  */
-export function waitProblem(wait, label, { accepted = false } = {}) {
+export function waitProblem(wait, label, { exception = null } = {}) {
   if (!Number.isInteger(wait) || wait < 0) return `${label}: expected a count of microseconds, got ${wait}`;
-  if (!accepted && !(wait < WAIT_LIMIT_US)) return `${label}: the longest wait of MIDI for service was ${wait} us, not under the ${WAIT_LIMIT_US} us limit`;
-  return null;
+  if (!exception) {
+    return wait < WAIT_LIMIT_US ? null : `${label}: the longest wait of MIDI for service was ${wait} us, not under the ${WAIT_LIMIT_US} us limit`;
+  }
+  if (wait < exception.maxUs) return null;
+  return `${label}: the longest wait of MIDI for service was ${wait} us, over the ${exception.maxUs} us ceiling of this machine's accepted exception to the ${WAIT_LIMIT_US} us limit`;
 }
 
 const names = (table) => Object.fromEntries(Object.entries(table).map(([k, v]) => [v, k.toLowerCase().replaceAll('_', '-')]));
@@ -421,15 +432,15 @@ function checkCoverage(stats, fail) {
  * model, and, unless `quit` is false, the last must be the quit snapshot (tag 255) of a silent chip. A CC 103
  * is a scripted edit: the log must hold its MARK, then the OFF edit events of a change of shape, and the register
  * model follows the edited sound. `engine.four` must be the mask of the parts the model ends with four-operator, and
- * `engine.wait` (the longest wait of MIDI for service) a count of microseconds under `WAIT_LIMIT_US` (any count with `waitAccepted`, a machine in `WAIT_EXCEPTIONS`). The screen must be the overview: see
+ * `engine.wait` (the longest wait of MIDI for service) a count of microseconds under `WAIT_LIMIT_US` (a machine with a `waitException` may reach its ceiling). The screen must be the overview: see
  * `isChannelRow` for where a channel's row is. With `display` (`vga`, `ega` or `mono`, the machine's), the report's VIDEO
  * line must fit it and the card's screen memory must be the back buffer, as converted for a mono card; without one,
  * those are not checked.
  *
- * @param {{ report: object, set: ReturnType<typeof import('./engineset.mjs').engineSet>, version: string, port: string | number, quit?: boolean, display?: 'vga' | 'ega' | 'mono', waitAccepted?: boolean }} args
+ * @param {{ report: object, set: ReturnType<typeof import('./engineset.mjs').engineSet>, version: string, port: string | number, quit?: boolean, display?: 'vga' | 'ega' | 'mono', waitException?: { why: string, maxUs: number } | null }} args
  * @returns {{ ok: boolean, problems: string[], stats: ReturnType<typeof newStats> }}
  */
-export function verifyEngine({ report, set, version, port, quit = true, display, waitAccepted = false }) {
+export function verifyEngine({ report, set, version, port, quit = true, display, waitException = null }) {
   const problems = [];
   const fail = (text) => {
     problems.push(text);
@@ -459,7 +470,7 @@ export function verifyEngine({ report, set, version, port, quit = true, display,
   expect('engine.held', engine.held, 0);
   expect('engine.voices', engine.voices, 0);
   expect('engine.sensing', engine.sensing, 1);
-  const waitFault = waitProblem(engine.wait, 'engine.wait', { accepted: waitAccepted });
+  const waitFault = waitProblem(engine.wait, 'engine.wait', { exception: waitException });
   if (waitFault) fail(waitFault);
 
   const sent = report.snapshots ?? [];

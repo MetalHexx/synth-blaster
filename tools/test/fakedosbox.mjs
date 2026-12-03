@@ -24,7 +24,8 @@
 //                       held and a key on at the end), loudquit (the quit snapshot has a key on), noquit (the key
 //                       script ends without quitting), baddump (one cell of every
 //                       screen dump has another colour), unknownscreen (SYNBLAST does not draw overview-help),
-//                       nodump (/DUMP writes nothing).
+//                       nodump (/DUMP writes nothing). `flaky-<script>` is <script> on the first launch in the case's
+//                       folder and `pass` on the ones after it (it needs FAKEDOSBOX_OUT).
 import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
@@ -43,11 +44,16 @@ const version = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '..', 
 let typed = [];
 
 const [name, selector] = (process.env.FAKEDOSBOX_SCRIPT ?? 'pass').split('@');
-const script = !selector || selector === path.basename(dir) ? name : 'pass';
+let script = !selector || selector === path.basename(dir) ? name : 'pass';
 
 if (process.env.FAKEDOSBOX_OUT) {
   const sdl = [process.env.SDL_VIDEODRIVER, process.env.SDL_AUDIODRIVER];
   fs.appendFileSync(process.env.FAKEDOSBOX_OUT, `${JSON.stringify({ pid: process.pid, argv, cwd: process.cwd(), sdl, conf })}\n`);
+}
+const flaky = /^flaky-(.+)$/.exec(script);
+if (flaky) {
+  const launches = fs.readFileSync(process.env.FAKEDOSBOX_OUT, 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line));
+  script = launches.filter((launch) => launch.cwd === process.cwd()).length === 1 ? flaky[1] : 'pass';
 }
 setTimeout(() => process.exit(0), Number(argv[argv.indexOf('-time-limit') + 1]) * 1000);
 

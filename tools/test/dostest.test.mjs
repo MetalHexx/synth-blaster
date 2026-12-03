@@ -119,7 +119,7 @@ describe('runDosSuite with a fake DOSBox-X', () => {
       const { argv, name } = launch;
       assert.equal(argv[argv.indexOf('-conf') + 1], caseFile(name, 'dosbox.conf'));
       for (const flag of ['-fastlaunch', '-nogui', '-nomenu', '-nopromptfolder']) assert.ok(argv.includes(flag), flag);
-      assert.equal(argv[argv.indexOf('-time-limit') + 1], '180');
+      assert.equal(argv[argv.indexOf('-time-limit') + 1], name === 'keys-hook' || name === 'hand-set' ? '70' : '180', `${name}'s limit: a try of a typed case is 40 s, any other case 150 s, and 30 more for the emulator`);
       assert.ok(!argv.includes('-exit') && !argv.includes('-silent'));
       assert.deepEqual(launch.sdl, ['dummy', 'dummy']);
     }
@@ -261,6 +261,45 @@ describe('runDosSuite with a fake DOSBox-X', () => {
       for (const { pid } of launched()) assert.equal(isAlive(pid), false, `pid ${pid} is still running`);
     });
   }
+
+  describe("a case that types is tried again, for DOSBox-X's AUTOTYPE stops", () => {
+    const tries = (name) => launched().filter((l) => l.name === name).length;
+
+    for (const [script, name] of [
+      ['flaky-nohook@keys-hook', 'keys-hook'],
+      ['flaky-nohand@hand-set', 'hand-set'],
+    ]) {
+      test(`${script} passes on its second try, says so, and keeps the failed try's folder`, async () => {
+        ctx.env.FAKEDOSBOX_SCRIPT = script;
+        const result = await runDosSuite(ctx, { timeoutMs: 4000 });
+        assert.equal(result.ok, true, result.problem ?? '');
+        assert.deepEqual(result.cases.filter((c) => c.attempts > 1).map((c) => [c.name, c.attempts]), [[name, 2]]);
+        assert.equal(tries(name), 2);
+        assert.match(streams.err(), new RegExp(`warning: ${name}: .*attempt 1 of 3, trying again`));
+        assert.match(streams.out(), new RegExp(`ok: ${name}: .*attempt 2 of 3\\)`));
+        assert.doesNotMatch(streams.err(), /error:/);
+        assert.equal(fs.existsSync(caseFile(`${name}-attempt1`, 'dosbox.conf')), true);
+      });
+    }
+
+    test('a SYNBLAST that never takes its keys fails every try, each one stopped, and only then the case fails', async () => {
+      ctx.env.FAKEDOSBOX_SCRIPT = 'nohook@keys-hook';
+      const result = await runDosSuite(ctx, { timeoutMs: 2000 });
+      assert.equal(byName(result)['keys-hook'].ok, false);
+      assert.equal(byName(result)['keys-hook'].attempts, 3);
+      assert.equal(tries('keys-hook'), 3);
+      assert.equal(streams.err().match(/warning: keys-hook: /g).length, 2);
+      assert.equal(streams.err().match(/error: keys-hook: /g).length, 1);
+      for (const { pid } of launched()) assert.equal(isAlive(pid), false, `pid ${pid} is still running`);
+    });
+
+    test('a case that does not type is tried once', async () => {
+      ctx.env.FAKEDOSBOX_SCRIPT = 'noreturn@refuse-opl2';
+      const result = await runDosSuite(ctx, { timeoutMs: 2000 });
+      assert.equal(byName(result)['refuse-opl2'].attempts, 1);
+      assert.equal(tries('refuse-opl2'), 1);
+    });
+  });
 
   describe('the screens case', () => {
     const refs = () => fs.readdirSync(ctx.repo.screens).sort();

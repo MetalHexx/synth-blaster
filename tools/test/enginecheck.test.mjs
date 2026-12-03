@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, test } from 'node:test';
 import { CliError, UsageError } from '../lib/cli.mjs';
-import { enumerateEngineCombinations, runEngineCheck, runEngineCombination, sendAndWait } from '../lib/enginecheck.mjs';
+import { enumerateEngineCombinations, passedLine, runEngineCheck, runEngineCombination, sendAndWait } from '../lib/enginecheck.mjs';
 import { engineSet, loadSet } from '../lib/engineset.mjs';
 import { interfaceScript } from '../lib/keyscript.mjs';
 import { buildImage, readImage, toCrlf } from '../lib/fat.mjs';
@@ -244,6 +244,12 @@ describe('runEngineCombination', () => {
     assert.equal(quick.result, 'pass');
     assert.equal(quick.waitException, null);
     assert.ok(quick.wait.a < 10000 && quick.wait.b < 10000);
+  });
+
+  test('the closing line counts the rows that passed as accepted exceptions to the wait limit', () => {
+    assert.equal(passedLine([{ waitException: null }, { waitException: null }]), '2 combinations passed');
+    const excepted = { waitException: 'accepted exception to the 10000 us wait limit' };
+    assert.equal(passedLine([excepted, { waitException: null }, excepted]), '3 combinations passed, 2 as accepted exceptions to the wait limit');
   });
 
   test('a key still on at the end fails, naming the counter', async () => {

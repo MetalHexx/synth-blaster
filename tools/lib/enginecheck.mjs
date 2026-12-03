@@ -22,7 +22,7 @@ import {
 import { listProfiles, loadProfile } from './profiles.mjs';
 import { readVersion } from './version.mjs';
 import { engineSet, loadSet } from './engineset.mjs';
-import { WAIT_EXCEPTIONS, WAIT_LIMIT_US, decodeEvents, describeEvent, verifyEngine } from './engineverify.mjs';
+import { WAIT_LIMIT_US, decodeEvents, describeEvent, verifyEngine, waitExceptionFor } from './engineverify.mjs';
 import { interfaceScript, verifyKeys } from './keyscript.mjs';
 
 const DEFAULT_TIMEOUT_S = 300;
@@ -186,8 +186,8 @@ function checkMiditest(report, tail, { noPolling, allowance, outcome }) {
  * Runs one combination on a scratch copy of the machine and checks what SYNBLAST did (the engine
  * test set, then, for a card that plays, the key script's interface walk under `loadSet`'s load, or the refusal the
  * card calls for) and what MIDITEST received after it. Both of SYNBLAST's reports must keep the MIDI wait under
- * `WAIT_LIMIT_US`, except on a machine in `WAIT_EXCEPTIONS`: its waits are still measured, and a row that went over
- * the limit says so (`wait` and `waitException`). The machine's own files are only read. `timeoutMs` covers the whole run, boot included; `sender` is an open
+ * `WAIT_LIMIT_US`, except on a machine with an accepted exception (`waitExceptionFor`), which has a ceiling of its own: its
+ * waits are still measured, and a row that went over the limit says so (`wait` and `waitException`). The machine's own files are only read. `timeoutMs` covers the whole run, boot included; `sender` is an open
  * MIDI sender; `set` is `engineSet()`. Optional: `stamp`, `pauseMs`, `settleMs`, `tailSettleMs`,
  * `stallMs`, `closeGraceMs`. `ctx.opts.keep` keeps the run folder.
  *
@@ -318,10 +318,10 @@ export async function runEngineCombination(
     const problemsA = [];
     if (plays) {
       const [reportA = decodeReport([]), reportB = decodeReport([])] = reports;
-      const waitAccepted = combo.vm in WAIT_EXCEPTIONS;
+      const waitException = waitExceptionFor(combo.vm);
       row.wait = { a: reportA.engine?.wait ?? null, b: reportB.engine?.wait ?? null };
-      if (waitAccepted && Object.values(row.wait).some((w) => !(w < WAIT_LIMIT_US))) {
-        row.waitException = `accepted exception to the ${WAIT_LIMIT_US} us wait limit (${WAIT_EXCEPTIONS[combo.vm]})`;
+      if (waitException && Object.values(row.wait).some((w) => !(w < WAIT_LIMIT_US))) {
+        row.waitException = `accepted exception to the ${WAIT_LIMIT_US} us wait limit (${waitException.why}, ceiling ${waitException.maxUs} us)`;
       }
       const verified = verifyEngine({
         report: reportA,
@@ -330,11 +330,11 @@ export async function runEngineCombination(
         port: mpuPort(combo.profile),
         quit: false,
         display: combo.profile.display,
-        waitAccepted,
+        waitException,
       });
       row.stats = verified.stats;
       problemsA.push(...verified.problems);
-      problemsA.push(...verifyKeys({ report: reportB, before: reportA, expect: keyScript.expect, display: combo.profile.display, waitAccepted }).problems);
+      problemsA.push(...verifyKeys({ report: reportB, before: reportA, expect: keyScript.expect, display: combo.profile.display, waitException }).problems);
       const cableBytes = set.bytes.length + load.bytes.length;
       if (reportB.result?.bytes !== cableBytes) problemsA.push(`key script report: result.bytes: expected ${cableBytes}, got ${reportB.result?.bytes}`);
       if (reportA.bytes.length % 4 === 0) events = decodeEvents(reportA.bytes).map(describeEvent);
@@ -395,6 +395,12 @@ export function renderEngineReport(report, log) {
       { key: 'detail', label: 'DETAIL' },
     ],
   );
+}
+
+/** The closing line of a check that passed: a row that passed as an accepted exception to the wait limit is counted in it. */
+export function passedLine(combinations) {
+  const excepted = combinations.filter((c) => c.waitException).length;
+  return `${combinations.length} combinations passed${excepted ? `, ${excepted} as accepted exceptions to the wait limit` : ''}`;
 }
 
 function notReadyRow(combo, set, problem) {

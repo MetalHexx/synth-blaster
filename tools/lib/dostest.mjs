@@ -43,6 +43,14 @@ const KEYS_COUNTS = 4;
 const TYPE_WAIT_S = 3;
 const TYPE_PAUSE_S = 0.4;
 const CASE_TIMEOUT_MS = 150_000;
+/**
+ * On a loaded host DOSBox-X's AUTOTYPE sometimes stops typing, or the emulator stalls as it starts to, whatever program
+ * runs (a bare `getch` loop in DOS does it as often as SYNBLAST): the typed keys stop arriving and the case waits for ones
+ * that never come. A case that types gets `TYPED_ATTEMPTS` tries of at most `TYPED_TIMEOUT_MS` each (it ends in about
+ * 10 s), and says when it needed more than one. A SYNBLAST that really fails to take its keys fails every try.
+ */
+const TYPED_ATTEMPTS = 3;
+const TYPED_TIMEOUT_MS = 40_000;
 /** DOSBox-X's own time limit is the case's plus this many seconds, so the host gives up first. */
 const BACKSTOP_S = 30;
 /** How long a failed case waits to see whether DOSBox-X ended by itself. */
@@ -278,7 +286,7 @@ function showFailure(ctx, dir, lines) {
   for (const line of shown) ctx.log.info(`  ${line}`);
 }
 
-async function runCase(ctx, dosbox, spec, { dir, set, version, timeoutMs, writeScreens }) {
+async function runCase(ctx, dosbox, spec, { dir, set, version, timeoutMs, writeScreens, attempt = 1, attempts = 1 }) {
   const started = Date.now();
   const deadline = started + timeoutMs;
   const lines = [];
@@ -340,21 +348,38 @@ async function runCase(ctx, dosbox, spec, { dir, set, version, timeoutMs, writeS
   fs.writeFileSync(path.join(dir, 'link.log'), lines.map((line) => `${line}\n`).join(''));
   const ok = outcome.problems.length === 0;
   const seconds = Math.round((Date.now() - started) / 100) / 10;
+  const tried = attempts > 1 ? `, attempt ${attempt} of ${attempts}` : '';
   if (ok) {
-    ctx.log.ok(`${spec.name}: ${outcome.detail} (${seconds} s)`);
+    ctx.log.ok(`${spec.name}: ${outcome.detail} (${seconds} s${tried})`);
   } else {
-    ctx.log.error(`${spec.name}: ${summarize(outcome.problems)} (${seconds} s)`);
+    const again = attempt < attempts;
+    (again ? ctx.log.warn : ctx.log.error)(`${spec.name}: ${summarize(outcome.problems)} (${seconds} s${tried}${again ? ', trying again' : ''})`);
     showFailure(ctx, dir, lines);
   }
-  return { name: spec.name, ok, problem: ok ? null : summarize(outcome.problems), seconds };
+  return { name: spec.name, ok, problem: ok ? null : summarize(outcome.problems), seconds, attempts: attempt };
+}
+
+/**
+ * `runCase`, and again after a failure while attempts are left, for a case that types through AUTOTYPE (see
+ * `TYPED_ATTEMPTS`). A failed try's folder is kept beside the case's as `<case>-attempt<n>`.
+ */
+async function runWithAttempts(ctx, dosbox, spec, options) {
+  const attempts = spec.typed || spec.hand ? TYPED_ATTEMPTS : 1;
+  const timeoutMs = attempts > 1 ? Math.min(options.timeoutMs, TYPED_TIMEOUT_MS) : options.timeoutMs;
+  for (let attempt = 1; ; attempt++) {
+    const result = await runCase(ctx, dosbox, spec, { ...options, timeoutMs, attempt, attempts });
+    if (result.ok || attempt === attempts) return result;
+    fs.renameSync(options.dir, `${options.dir}-attempt${attempt}`);
+  }
 }
 
 /**
  * Runs each of `DOS_CASES` in a DOSBox-X of its own, one after another, with the program in `build/`.
  * Each case's folder (the configuration, the logs and the DOS files) stays in `build/dostest/<case>/`
- * until the next run. `timeoutMs` is the limit for one case. With `writeScreens`, the screens case writes each dump as
- * its reference in `tests/screens/` instead of comparing it. Resolves to the suite's result, where a
- * failed case is reported rather than thrown.
+ * until the next run (a case that types may leave `<case>-attempt<n>` folders beside it, see `TYPED_ATTEMPTS`).
+ * `timeoutMs` is the limit for one case, or for one try of a typed case when it is under `TYPED_TIMEOUT_MS`. With
+ * `writeScreens`, the screens case writes each dump as its reference in `tests/screens/` instead of comparing it.
+ * Resolves to the suite's result, where a failed case is reported rather than thrown.
  */
 export async function runDosSuite(ctx, { timeoutMs = CASE_TIMEOUT_MS, writeScreens = false } = {}) {
   if (process.platform !== 'win32' && !ctx.env.SYNBLAST_DOSBOX) {
@@ -370,7 +395,7 @@ export async function runDosSuite(ctx, { timeoutMs = CASE_TIMEOUT_MS, writeScree
   const cases = [];
   for (const spec of DOS_CASES) {
     ctx.log.step(`${spec.name}: SYNBLAST in DOSBox-X`);
-    cases.push(await runCase(ctx, dosbox, spec, { ...shared, dir: path.join(root, spec.name) }));
+    cases.push(await runWithAttempts(ctx, dosbox, spec, { ...shared, dir: path.join(root, spec.name) }));
   }
   const failed = cases.filter((c) => !c.ok).map((c) => c.name);
   return {
