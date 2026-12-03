@@ -14,10 +14,10 @@ glyphs
   │ F2              same                 Mouse           click or drag a bar │  
  1│ Mouse           click a row                          click L, C or R     │  
  1│                 double-click: edit                                       │  
- 1│                                                                          │  
- 1│ PROGRAM                                                                  │  
- 1│ F1              this help                                                │  
- 1│ Esc             quit                                                     │  
+ 1│                                      PLAYING                             │  
+ 1│ PROGRAM                              Z to M          lower white keys    │  
+ 1│ F1              this help            Q to P          upper white keys    │  
+ 1│ Esc             quit                 Black keys      S D G H J, digits   │  
  1└──────────────────────────── F1 or Esc closes ────────────────────────────┘  
                                                                                 
     Voices                  ███████████░░░░░░░ 11/18                            
@@ -40,7 +40,7 @@ fg
 88FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF87
 88FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF87
 88FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF87
-88FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF87
+88FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFBBBBBBBFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF87
 88FFBBBBBBBFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF87
 88FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF87
 88FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF87

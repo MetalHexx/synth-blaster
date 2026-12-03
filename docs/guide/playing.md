@@ -107,7 +107,7 @@ until both keys are up, so you hear the result. Each is one undo step. They do n
 
 ## Help
 
-F1 shows every key of the screen you are on, over that screen. In the channel view the help has two pages: the keys,
+F1 shows every key of the screen you are on, over that screen, with a PLAYING section for the piano's keys. In the channel view the help has two pages: the keys,
 then what each control means. Left and Right turn the page. F1 or Esc closes it.
 
 ## Quitting

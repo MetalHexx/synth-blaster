@@ -113,7 +113,12 @@ static const HelpRow HELP_OVERVIEW[] = {
     {1, HR_KEYS, "Shift+Tab", "Volume / Position", IDS_BTAB},
     {1, HR_KEYS, "Left Right", "less / more", IDS_LEFTRIGHT},
     {1, HR_INFO, "Mouse", "click or drag a bar", 0},
-    {1, HR_INFO, "", "click L, C or R", 0}
+    {1, HR_INFO, "", "click L, C or R", 0},
+    {1, HR_INFO, "", "", 0},
+    {1, HR_HEADING, "PLAYING", "", 0},
+    {1, HR_INFO, "Z to M", "lower white keys", 0},
+    {1, HR_INFO, "Q to P", "upper white keys", 0},
+    {1, HR_INFO, "Black keys", "S D G H J, digits", 0}
 };
 
 /* Both columns' text starts 16 cells in, so a description is at most 20 cells. */
@@ -129,6 +134,11 @@ static const HelpRow HELP_CHANNEL[] = {
     {0, HR_HEADING, "CHANNELS", "", 0},
     {0, HR_KEYS, "Ctrl+Left Right", "previous / next", IDS_WRAP},
     {0, HR_INFO, "Mouse", "click \x11 or \x10", 0},
+    {0, HR_INFO, "", "", 0},
+    {0, HR_HEADING, "PLAYING", "", 0},
+    {0, HR_INFO, "Z to M", "lower white keys", 0},
+    {0, HR_INFO, "Q to P", "upper white keys", 0},
+    {0, HR_INFO, "Black keys", "S D G H J, digits", 0},
     {1, HR_HEADING, "SOUND", "", 0},
     {1, HR_KEYS, "Ctrl+Up Down", "octave up / down", IDS_OCT},
     {1, HR_KEYS, "Ctrl+Z", "undo", IDS_UNDO},
