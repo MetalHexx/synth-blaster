@@ -216,6 +216,17 @@ describe('verifyKeys', () => {
     assert.deepEqual(verify(given).problems.slice(0, 2), ['the key script report is not complete', 'the key script report CRC does not match']);
   });
 
+  test("report B's wait over the limit passes for a machine with an accepted exception", () => {
+    assert.deepEqual(verify(report({ script: 'slowb' }), { waitAccepted: true }), { ok: true, problems: [] });
+  });
+
+  test("fails report B's longest MIDI wait at or over the limit, or one that is no count", () => {
+    assert.deepEqual(verify(report({ script: 'slowb' })).problems, ['key script report: engine.wait: the longest wait of MIDI for service was 10000 us, not under the 10000 us limit']);
+    const given = report();
+    given.engine.wait = undefined;
+    assert.match(verify(given).problems.join(), /key script report: engine\.wait: expected a count of microseconds/);
+  });
+
   test('judges the hand-set CHAN values: the position absolutely, the volume against report A, clamped to 0-127', () => {
     const given = report();
     const channel = (ch) => given.channels.find((c) => c.ch === ch);

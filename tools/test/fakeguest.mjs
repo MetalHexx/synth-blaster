@@ -2,7 +2,7 @@
 // mode: its refusals, its report and, with a key script, the script's grammar and report B.
 import { KIND, MARK_CAUSE, VOICES, createModel, firstCandidate } from '../lib/enginemodel.mjs';
 import { EDIT_CC, QUIT_TAG, SNAP_CC, chReg, createRegisterModel, opReg } from '../lib/engineregs.mjs';
-import { encodeEvents } from '../lib/engineverify.mjs';
+import { WAIT_LIMIT_US, encodeEvents } from '../lib/engineverify.mjs';
 import { interfaceScript } from '../lib/keyscript.mjs';
 import { parseMidi } from '../lib/midiparse.mjs';
 import { monoCardCells } from '../lib/screens.mjs';
@@ -180,7 +180,7 @@ const snapshotLines = (snapshots) =>
  * `SBLAB ` prefix. The snapshots are the register model's, and the quit snapshot follows them. `script`
  * `badsteal` makes one CUT name another note; `stuck` reports a key still on; `badregs` changes one
  * register of the second snapshot; `badvideo` reports the wrong block lines for the display; `badcells` has the card
- * differ from the back buffer in one cell. `display` (`vga`, `ega` or `mono`) is the machine's; it adds the VIDEO and
+ * differ from the back buffer in one cell; `slowa` reports a longest MIDI wait at the limit. `display` (`vga`, `ega` or `mono`) is the machine's; it adds the VIDEO and
  * CELLS lines after the SCREEN rows. `quit` false leaves the quit snapshot out, as report A of a run with a key script does.
  */
 export function engineReport({ feed, cable, script, port, version, display = 'vga', quit = true }) {
@@ -225,7 +225,7 @@ export function engineReport({ feed, cable, script, port, version, display = 'vg
 
   return [
     `RESULT bytes=${cable.length} overrun=0 lost=0 errors=${errors} polled=0`,
-    `ENGINE notes=${notes} voices=0 held=0 keyon=${script === 'stuck' ? 1 : 0} sensing=1 feed=${feed.length} four=${four} wait=${WAIT_US}`,
+    `ENGINE notes=${notes} voices=0 held=0 keyon=${script === 'stuck' ? 1 : 0} sensing=1 feed=${feed.length} four=${four} wait=${script === 'slowa' ? WAIT_LIMIT_US : WAIT_US}`,
     ...parts.map((p, i) => `CHAN ch=${i + 1} vol=${p.vol} expr=${p.expr} pan=${p.pan} bend=${p.bend} sus=${p.sus}`),
     ...rows.map((row) => `SCREEN ${row}`),
     ...videoLines(screen),
@@ -367,9 +367,10 @@ function shotScreen(rows, display) {
  * `interfaceScript().expect` asks for, worked out from `before` (report A decoded) and the script's shots (`shotNames`, in
  * order), ending with the quit snapshot of a silent chip and an empty log's CRC. `script`: `unrestored` leaves channel 2
  * edited, `noshot` leaves the last shot out, `badcard` has a cell of the card differ from the back buffer, `keyheld`
- * reports a held note and a key on, `loudquit` a quit snapshot with a key on.
+ * reports a held note and a key on, `loudquit` a quit snapshot with a key on, `slowb` a longest MIDI wait at the limit.
+ * `bytes` is the RESULT's cable bytes (default: report A's); a run that sends a load after report A has more.
  */
-export function keysReport({ before, shotNames, script, display = 'vga' }) {
+export function keysReport({ before, shotNames, script, display = 'vga', bytes = before.result.bytes }) {
   const { expect } = interfaceScript();
   const channels = before.channels.map((c) => ({ ...c }));
   for (const { ch, volDelta, pan } of expect.channels) {
@@ -392,8 +393,8 @@ export function keysReport({ before, shotNames, script, display = 'vga' }) {
   const { result, engine } = before;
   const keyOn = script === 'keyheld' ? 1 : 0;
   return [
-    `RESULT bytes=${result.bytes} overrun=0 lost=0 errors=${result.errors} polled=0`,
-    `ENGINE notes=${engine.notes} voices=0 held=${keyOn} keyon=${keyOn} sensing=${engine.sensing} feed=${engine.feed} four=${engine.four} wait=${WAIT_US}`,
+    `RESULT bytes=${bytes} overrun=0 lost=0 errors=${result.errors} polled=0`,
+    `ENGINE notes=${engine.notes} voices=0 held=${keyOn} keyon=${keyOn} sensing=${engine.sensing} feed=${engine.feed} four=${engine.four} wait=${script === 'slowb' ? WAIT_LIMIT_US : WAIT_US}`,
     ...channels.map((p, i) => `CHAN ch=${i + 1} vol=${p.vol} expr=${p.expr} pan=${p.pan} bend=${p.bend} sus=${p.sus}`),
     ...sounds.map((sound, i) => `SOUND ${i + 1} ${hex(soundRecord(sound))}`),
     ...shots,

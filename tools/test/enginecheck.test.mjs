@@ -3,8 +3,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, test } from 'node:test';
 import { CliError, UsageError } from '../lib/cli.mjs';
-import { enumerateEngineCombinations, runEngineCheck, runEngineCombination } from '../lib/enginecheck.mjs';
-import { engineSet } from '../lib/engineset.mjs';
+import { enumerateEngineCombinations, runEngineCheck, runEngineCombination, sendAndWait } from '../lib/enginecheck.mjs';
+import { engineSet, loadSet } from '../lib/engineset.mjs';
+import { interfaceScript } from '../lib/keyscript.mjs';
 import { buildImage, readImage, toCrlf } from '../lib/fat.mjs';
 import { createLog } from '../lib/log.mjs';
 import { openSender } from '../lib/midi.mjs';
@@ -21,6 +22,8 @@ let ctx;
 let midiLog;
 let sender;
 const set = engineSet();
+/** The phase-B load a run sends after the cable set: quiet on the channels the key script sets by hand. */
+const load = loadSet({ quiet: interfaceScript().expect.channels.map((c) => c.ch - 1) });
 
 /** Puts a created machine in the home: a C: with the real CONFIG.SYS, BIOS settings and a D: of its own. */
 function makeMachine(name, { nvr = true } = {}) {
@@ -108,7 +111,7 @@ describe('runEngineCombination', () => {
     assert.equal(row.stats.snapshots, set.snapshots);
     assert.ok(row.events.includes('MARK snapshot p1 n1'));
     assert.ok(row.events.length > 0);
-    assert.deepEqual(sentHex(), hexOf([...set.messages, ...set.tail.messages]));
+    assert.deepEqual(sentHex(), hexOf([...set.messages, ...load.messages, ...set.tail.messages]));
     assert.deepEqual(runFolders(), []);
   });
 
@@ -117,10 +120,10 @@ describe('runEngineCombination', () => {
     const row = await run('mirror-msdos', 'jemm', { set: feedSet });
     assert.equal(row.result, 'pass', row.problem ?? '');
     assert.equal(row.ready.v86, '1');
-    assert.deepEqual(sentHex(), hexOf([...feedSet.messages, ...feedSet.tail.messages]));
+    assert.deepEqual(sentHex(), hexOf([...feedSet.messages, ...load.messages, ...feedSet.tail.messages]));
   });
 
-  test("the run's D: holds the feed byte for byte and the batch file; the machine's own files are untouched", async () => {
+  test("the run's D: holds the feed byte for byte, the key script and the batch file; the machine's own files are untouched", async () => {
     const before = snapshotTree(lab.paths.vm('mirror-msdos').dir);
     ctx.opts.keep = true;
     const row = await run('mirror-msdos', 'emm386', { stamp: 'S1' });
@@ -129,11 +132,12 @@ describe('runEngineCombination', () => {
     const d = readImage(fs.readFileSync(path.join(lab.paths.runs, 'S1-mirror-msdos-emm386-mpu', 'd.img')));
     assert.ok(set.feed.includes(0x0a), 'the feed should hold a 0Ah, which CR LF conversion would break');
     assert.deepEqual(d.readFile('ENV/FEED.BIN'), set.feed);
+    assert.equal(d.readFile('ENV/KEYS.TXT').toString('latin1'), interfaceScript().text);
     assert.equal(
       d.readFile('ENV/RUN.BAT').toString('latin1'),
       [
         '@ECHO OFF',
-        'D:\\SYNBLAST\\SYNBLAST.EXE /CHECK /FEED=D:\\ENV\\FEED.BIN > D:\\SYNBLAST.OUT',
+        'D:\\SYNBLAST\\SYNBLAST.EXE /CHECK /FEED=D:\\ENV\\FEED.BIN /KEYS=D:\\ENV\\KEYS.TXT > D:\\SYNBLAST.OUT',
         'IF ERRORLEVEL 1 ECHO SBEXIT ERROR>> D:\\SYNBLAST.OUT',
         'D:\\LAB\\MIDITEST.EXE /CHECK /MPU /ATTACH=D:\\SYNBLAST.OUT',
         '',
@@ -151,6 +155,16 @@ describe('runEngineCombination', () => {
     assert.equal(row.ready.prog, undefined);
     assert.deepEqual(sentHex(), hexOf(set.tail.messages));
     assert.deepEqual(runFolders(), []);
+  });
+
+  test('a refusing combination gets no key script', async () => {
+    process.env.FAKE86BOX_DSP = '1.05';
+    ctx.opts.keep = true;
+    const row = await run('sb15-msdos', 'none');
+    assert.equal(row.result, 'pass', row.problem ?? '');
+    const d = readImage(fs.readFileSync(path.join(lab.paths.runs, runFolders()[0], 'd.img')));
+    assert.ok(!d.exists('ENV/KEYS.TXT'));
+    assert.ok(!d.readFile('ENV/RUN.BAT').toString('latin1').includes('/KEYS'));
   });
 
   test('a card with no MPU-401 is refused for that', async () => {
@@ -195,6 +209,41 @@ describe('runEngineCombination', () => {
     const row = await run('hercules-msdos', 'none');
     assert.equal(row.result, 'fail');
     assert.match(row.problem, /CELLS: the card's screen differs from what was drawn: row 3 col 10: card holds /);
+  });
+
+  test('the load is sent between the cable set and the tail, and the run is judged on both reports', async () => {
+    const row = await run('mirror-msdos', 'none');
+    assert.equal(row.result, 'pass', row.problem ?? '');
+    const sent = sentHex();
+    assert.deepEqual(sent.slice(set.messages.length, sent.length - set.tail.messages.length), hexOf(load.messages));
+  });
+
+  test('a longest MIDI wait at the limit in either report fails the run, naming the machine, the wait and the limit', async () => {
+    for (const script of ['slowa', 'slowb']) {
+      process.env.FAKE86BOX_SCRIPT = script;
+      const row = await run('mirror-msdos', 'jemm');
+      assert.equal(row.result, 'fail', script);
+      assert.equal(row.vm, 'mirror-msdos');
+      assert.equal(row.stage, 'reporting');
+      assert.match(row.problem, /engine\.wait: the longest wait of MIDI for service was 10000 us, not under the 10000 us limit/);
+    }
+  });
+
+  test("slow-386sx's wait over the limit is an accepted exception: it passes, and the row keeps both waits and says so", async () => {
+    makeMachine('slow-386sx');
+    for (const script of ['slowa', 'slowb']) {
+      process.env.FAKE86BOX_SCRIPT = script;
+      const row = await run('slow-386sx', 'none');
+      assert.equal(row.result, 'pass', row.problem ?? '');
+      assert.equal(row.problem, null);
+      assert.match(row.waitException, /accepted exception to the 10000 us wait limit/);
+      assert.equal(Math.max(row.wait.a, row.wait.b), 10000);
+    }
+    delete process.env.FAKE86BOX_SCRIPT;
+    const quick = await run('slow-386sx', 'none');
+    assert.equal(quick.result, 'pass');
+    assert.equal(quick.waitException, null);
+    assert.ok(quick.wait.a < 10000 && quick.wait.b < 10000);
   });
 
   test('a key still on at the end fails, naming the counter', async () => {
@@ -271,7 +320,7 @@ describe('runEngineCheck', () => {
       assert.match(err.data.combinations[0].problem, /^not ready: mirror-freedos still need a first boot/);
       return true;
     });
-    assert.deepEqual(sentHex(), hexOf([...set.messages, ...set.tail.messages, ...set.tail.messages]));
+    assert.deepEqual(sentHex(), hexOf([...set.messages, ...load.messages, ...set.tail.messages, ...set.tail.messages]));
 
     const [stamp] = fs.readdirSync(path.join(repo.build, 'enginecheck'));
     const dir = path.join(repo.build, 'enginecheck', stamp);
@@ -309,5 +358,47 @@ describe('synblast engine check', () => {
     assert.match(empty.stderr, /no combination matches/);
     const help = runSynblast(['engine', 'check', '--help'], { env: lab.env });
     for (const option of ['--boot', '--port', '--timeout', '--skip-build', '--keep']) assert.match(help.stdout, new RegExp(option));
+  });
+});
+
+describe('sendAndWait', () => {
+  /** A link that hears COUNT lines as the guest would send them, 200 ms apart once the send has started. */
+  function harness(counts) {
+    const emitted = [];
+    let hear = null;
+    const link = {
+      onLine(fn) {
+        hear = fn;
+        return () => {
+          hear = null;
+        };
+      },
+    };
+    const sender = {
+      async send(messages) {
+        counts.forEach((count, i) => {
+          setTimeout(() => {
+            emitted.push(count);
+            hear?.({ kind: 'COUNT', fields: { count } });
+          }, 200 * (i + 1));
+        });
+        return { bytes: messages.length, elapsedMs: 1 };
+      },
+    };
+    return { link, sender, emitted };
+  }
+  const options = { settleMs: 20, stallMs: 2000, guard: () => {}, note: () => {} };
+  const messages = [Buffer.alloc(10), Buffer.alloc(20)];
+
+  test("waits for the guest's cumulative COUNT to reach countBase plus the bytes sent", async () => {
+    const { link, sender, emitted } = harness([1000, 1010, 1030]);
+    await sendAndWait(link, sender, messages, { ...options, countBase: 1000 });
+    assert.deepEqual(emitted, [1000, 1010, 1030]);
+  });
+
+  test('without a countBase the same COUNTs satisfy it at once', async () => {
+    const { link, sender, emitted } = harness([1000, 1010, 1030]);
+    await sendAndWait(link, sender, messages, options);
+    assert.ok(emitted.length < 3, String(emitted));
   });
 });

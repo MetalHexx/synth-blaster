@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { CUT_CAUSE, FOUR_OP_PARTS, KIND, MARK_CAUSE, OFF_CAUSE, PAIRS, REASON, createModel, firstCandidate } from '../lib/enginemodel.mjs';
 import { EDIT_CC, KEY_ON, SNAP_CC, chReg, opReg } from '../lib/engineregs.mjs';
-import { engineSet } from '../lib/engineset.mjs';
+import { engineSet, loadSet } from '../lib/engineset.mjs';
 import { verifyEngine } from '../lib/engineverify.mjs';
 import { parseMidi } from '../lib/midiparse.mjs';
 import { CABLE_BYTES_PER_SECOND, testSet } from '../lib/midiset.mjs';
@@ -29,7 +29,7 @@ for (const sensing of ['cable', 'feed']) {
     });
 
     test('has its parts in the pinned order, and messages and bytes follow from them', () => {
-      const wanted = ['channels', 'steal', 'sustain', 'controllers', 'registers', 'edits', 'sysex'];
+      const wanted = ['channels', 'steal', 'sustain', 'controllers', 'registers', 'edits', 'load', 'sysex'];
       assert.deepEqual(names, sensing === 'cable' ? [...wanted, 'sensing'] : wanted);
       assert.deepEqual(set.messages, set.parts.flatMap((p) => p.messages));
       assert.deepEqual(set.bytes, Buffer.concat(set.messages));
@@ -48,9 +48,9 @@ for (const sensing of ['cable', 'feed']) {
       assert.equal(all.messages.length, set.messages.length);
     });
 
-    test('takes 6 to 10 s of cable time', () => {
+    test('takes 11 to 15 s of cable time', () => {
       const seconds = set.bytes.length / CABLE_BYTES_PER_SECOND;
-      assert.ok(seconds >= 6 && seconds <= 10, `${seconds} s`);
+      assert.ok(seconds >= 11 && seconds <= 15, `${seconds} s`);
     });
 
     test('a clock runs through it: FAh first, F8h about every 64 bytes, one FCh just before sensing', () => {
@@ -248,6 +248,57 @@ for (const sensing of ['cable', 'feed']) {
     });
   });
 }
+
+describe('the load', () => {
+  const channelsOf = (messages, number) => {
+    const found = new Set();
+    for (const m of parseMidi(Buffer.concat(messages)).messages) {
+      if (m.kind === 'channel' && (m.status & 0xf0) === 0xb0 && m.d0 === number) found.add(m.status & 0x0f);
+    }
+    return found;
+  };
+  const notesOn = (messages) => parseMidi(Buffer.concat(messages)).messages.filter((m) => m.kind === 'channel' && (m.status & 0xf0) === 0x90 && m.d1 > 0);
+
+  test("the cable set's load part: about 5 s, every channel sounding and sweeping CC 7, 10 and 11, ending with the clear", () => {
+    const part = engineSet().parts.find((p) => p.name === 'load');
+    const seconds = Buffer.concat(part.messages).length / CABLE_BYTES_PER_SECOND;
+    assert.ok(seconds >= 5 && seconds <= 6, `${seconds} s`);
+    for (const number of [7, 10, 11]) assert.equal(channelsOf(part.messages, number).size, 16, `CC ${number}`);
+    assert.equal(new Set(notesOn(part.messages).map((m) => m.status & 0x0f)).size, 16);
+    assert.deepEqual(part.messages.filter((m) => !isRealtime(m)).slice(-32).map((m) => [...m]), clearBlock);
+  });
+
+  test('on its own through the model it fills the pool, steals, and leaves nothing held', () => {
+    const model = createModel();
+    const events = parseMidi(loadSet().bytes).messages.flatMap((m) => model.message(m, firstCandidate));
+    assert.ok(events.some((e) => e.kind === KIND.CUT), 'steals');
+    assert.ok(model.voices().length === 18 && events.filter((e) => e.kind === KIND.ON).length > 1000);
+    assert.equal(model.heldNotes(), 0);
+  });
+
+  test('loadSet: about 20 s of cable time, in messages that make its bytes, ending with the clear', () => {
+    const load = loadSet();
+    assert.deepEqual(load.bytes, Buffer.concat(load.messages));
+    const seconds = load.bytes.length / CABLE_BYTES_PER_SECOND;
+    assert.ok(seconds >= 20 && seconds <= 21, `${seconds} s`);
+    assert.equal(parseMidi(load.bytes).errors, 0);
+    assert.deepEqual(load.messages.filter((m) => !isRealtime(m)).slice(-32).map((m) => [...m]), clearBlock);
+    assert.deepEqual(loadSet(), load);
+  });
+
+  test('loadSet({ quiet }) sends no CC 7 or CC 10 on a quiet channel, but still plays notes and CC 11 there', () => {
+    const quiet = [4, 5];
+    const load = loadSet({ quiet });
+    for (const number of [7, 10]) {
+      const sent = channelsOf(load.messages, number);
+      for (const ch of quiet) assert.ok(!sent.has(ch), `CC ${number} on channel ${ch}`);
+      assert.equal(sent.size, 14);
+    }
+    const played = new Set(notesOn(load.messages).map((m) => m.status & 0x0f));
+    const expression = channelsOf(load.messages, 11);
+    for (const ch of quiet) assert.ok(played.has(ch) && expression.has(ch), `channel ${ch}`);
+  });
+});
 
 describe('engineSet layouts', () => {
   const cable = engineSet();

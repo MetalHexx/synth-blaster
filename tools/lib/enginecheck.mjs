@@ -3,7 +3,7 @@ import path from 'node:path';
 import { CliError, UsageError } from './cli.mjs';
 import { buildTargets } from './buildrun.mjs';
 import { toCrlf } from './fat.mjs';
-import { decodeReport, linkPaths, newLinkId, openLink, parseLine } from './guestlink.mjs';
+import { decodeReport, linkPaths, newLinkId, openLink, parseLine, splitReports } from './guestlink.mjs';
 import { launch86Box } from './launch.mjs';
 import { inputIndex, labPortName, openSender } from './midi.mjs';
 import { compareBytes } from './midiset.mjs';
@@ -21,8 +21,9 @@ import {
 } from './midicheck.mjs';
 import { listProfiles, loadProfile } from './profiles.mjs';
 import { readVersion } from './version.mjs';
-import { engineSet } from './engineset.mjs';
-import { decodeEvents, describeEvent, verifyEngine } from './engineverify.mjs';
+import { engineSet, loadSet } from './engineset.mjs';
+import { WAIT_EXCEPTIONS, WAIT_LIMIT_US, decodeEvents, describeEvent, verifyEngine } from './engineverify.mjs';
+import { interfaceScript, verifyKeys } from './keyscript.mjs';
 
 const DEFAULT_TIMEOUT_S = 300;
 /** Quiet time after the full count before SYNBLAST is stopped: the sensing timeout and the longest fade fit in it. */
@@ -70,19 +71,24 @@ export function enumerateEngineCombinations(repo, { vm, boot } = {}) {
   return combos;
 }
 
-/** The run's D: entries: `ENV/FEED.BIN` (the feed, byte for byte) and `ENV/RUN.BAT` (SYNBLAST in check mode, then MIDITEST). */
-function runFiles(set, route) {
+/**
+ * The run's D: entries: `ENV/FEED.BIN` (the feed, byte for byte), `ENV/RUN.BAT` (SYNBLAST in check mode, then MIDITEST)
+ * and, for a run that plays (`keys`), `ENV/KEYS.TXT`, the interface walk SYNBLAST plays after its first report.
+ */
+function runFiles(set, route, { keys }) {
   const text = [
     '@ECHO OFF',
-    `D:\\SYNBLAST\\SYNBLAST.EXE /CHECK /FEED=D:\\ENV\\FEED.BIN > D:\\${SYNBLAST_OUT}`,
+    `D:\\SYNBLAST\\SYNBLAST.EXE /CHECK /FEED=D:\\ENV\\FEED.BIN${keys ? ' /KEYS=D:\\ENV\\KEYS.TXT' : ''} > D:\\${SYNBLAST_OUT}`,
     `IF ERRORLEVEL 1 ECHO ${EXIT_MARKER}>> D:\\${SYNBLAST_OUT}`,
     `D:\\LAB\\MIDITEST.EXE /CHECK /${route.toUpperCase()} /ATTACH=D:\\${SYNBLAST_OUT}`,
     '',
   ].join('\n');
   const batch = toCrlf(Buffer.from(text, 'latin1'));
+  const script = Buffer.from(interfaceScript().text, 'latin1');
   return [
     { path: 'ENV/FEED.BIN', bytes: set.feed, size: set.feed.length },
     { path: 'ENV/RUN.BAT', bytes: batch, size: batch.length },
+    ...(keys ? [{ path: 'ENV/KEYS.TXT', bytes: script, size: script.length }] : []),
   ];
 }
 
@@ -112,9 +118,10 @@ export function summarize(problems) {
 /**
  * Sends `messages` (after `pauseMs`) and waits for the guest's COUNT to reach their bytes and stay
  * quiet for `settleMs`, or to stall for `stallMs` after the send. `guard` throws when the run must stop.
+ * The guest's COUNT is cumulative: `countBase` is what it already holds when these messages start.
  */
-async function sendAndWait(link, sender, messages, { pauseMs = 0, settleMs, stallMs, guard, note }) {
-  const expected = messages.reduce((n, m) => n + m.length, 0);
+export async function sendAndWait(link, sender, messages, { pauseMs = 0, settleMs, stallMs, guard, note, countBase = 0 }) {
+  const expected = countBase + messages.reduce((n, m) => n + m.length, 0);
   let count = 0;
   let changedAt = Date.now();
   let sentAt = null;
@@ -154,12 +161,6 @@ async function sendAndWait(link, sender, messages, { pauseMs = 0, settleMs, stal
   }
 }
 
-/** The transcript's lines split after the first `END`: SYNBLAST's report, then MIDITEST's. */
-function splitTranscript(lines) {
-  const end = lines.findIndex((line) => parseLine(line)?.kind === 'END');
-  return end < 0 ? [lines, []] : [lines.slice(0, end + 1), lines.slice(end + 1)];
-}
-
 /** The problems with MIDITEST's report: its bytes against `tail`, its counters, CRC and `SYNBLAST.OUT` (judged as `outcome` expects). */
 function checkMiditest(report, tail, { noPolling, allowance, outcome }) {
   const problems = [];
@@ -183,13 +184,15 @@ function checkMiditest(report, tail, { noPolling, allowance, outcome }) {
 
 /**
  * Runs one combination on a scratch copy of the machine and checks what SYNBLAST did (the engine
- * test set, or the refusal the card calls for) and what MIDITEST received after it. The machine's
- * own files are only read. `timeoutMs` covers the whole run, boot included; `sender` is an open
+ * test set, then, for a card that plays, the key script's interface walk under `loadSet`'s load, or the refusal the
+ * card calls for) and what MIDITEST received after it. Both of SYNBLAST's reports must keep the MIDI wait under
+ * `WAIT_LIMIT_US`, except on a machine in `WAIT_EXCEPTIONS`: its waits are still measured, and a row that went over
+ * the limit says so (`wait` and `waitException`). The machine's own files are only read. `timeoutMs` covers the whole run, boot included; `sender` is an open
  * MIDI sender; `set` is `engineSet()`. Optional: `stamp`, `pauseMs`, `settleMs`, `tailSettleMs`,
  * `stallMs`, `closeGraceMs`. `ctx.opts.keep` keeps the run folder.
  *
- * Resolves to `{ vm, boot, route, expect, result, stage, ready, problem, stats, tail, seconds,
- * transcript, events }`. `result` is `pass` or `fail`; `stage` is the last stage entered (`booting`,
+ * Resolves to `{ vm, boot, route, expect, result, stage, ready, problem, stats, wait, waitException, tail, seconds,
+ * transcript, events }`. `wait` is `{ a, b }`, the longest MIDI wait of each report in microseconds (null when none came). `result` is `pass` or `fail`; `stage` is the last stage entered (`booting`,
  * `sending`, `reporting`, `tail`) or `done`, and a failure found in a report names the stage of
  * its part: `reporting` for SYNBLAST's, `tail` for MIDITEST's. `events` is the engine's decoded log
  * as text lines, or null when no report came.
@@ -224,6 +227,8 @@ export async function runEngineCombination(
     ready: null,
     problem: null,
     stats: null,
+    wait: null,
+    waitException: null,
     tail: { expected: set.tail.bytes.length, got: 0 },
     seconds: 0,
   };
@@ -234,7 +239,10 @@ export async function runEngineCombination(
   let link = null;
   let pid = null;
   try {
-    prepareRunFolder(ctx, combo, runDir, runFiles(set, combo.route));
+    const plays = combo.expect === 'play';
+    const keyScript = interfaceScript();
+    const load = loadSet({ quiet: keyScript.expect.channels.map((c) => c.ch - 1) });
+    prepareRunFolder(ctx, combo, runDir, runFiles(set, combo.route, { keys: plays }));
     const { listen, cfg } = linkPaths(newLinkId());
     link = await openLink(listen, { log: note });
     let gone = null;
@@ -261,7 +269,7 @@ export async function runEngineCombination(
     const synblastStarted = first.fields.prog === 'SYNBLAST';
     const reason = link.transcript().map(parseLine).find((e) => e?.kind === 'REFUSE')?.fields.reason;
 
-    if (combo.expect === 'play') {
+    if (plays) {
       if (!synblastStarted) {
         throw new CliError(reason ? `SYNBLAST refused to start: ${reason}` : 'MIDITEST started, but SYNBLAST said neither READY nor REFUSE');
       }
@@ -275,6 +283,15 @@ export async function runEngineCombination(
       row.stage = 'reporting';
       await link.stop();
       await link.waitFor('END', { timeoutMs: left() });
+
+      // Phase B: the first S releases the walk's first AWAIT, the load plays under the walk, and the second S, once every
+      // load byte is counted, releases its last.
+      row.stage = 'sending';
+      await link.stop();
+      await sendAndWait(link, sender, load.messages, { settleMs, stallMs, guard, note, countBase: set.bytes.length });
+      row.stage = 'reporting';
+      await link.stop();
+      await link.waitFor('END', { timeoutMs: left() });
     } else {
       if (synblastStarted) throw new CliError('SYNBLAST started on a card it must refuse');
       const phrase = REFUSALS[combo.expect];
@@ -284,7 +301,7 @@ export async function runEngineCombination(
 
     row.stage = 'tail';
     let miditest = first;
-    if (combo.expect === 'play') {
+    if (plays) {
       miditest = await link.waitFor('READY', { timeoutMs: left() });
       if (miditest.fields.prog !== undefined) throw new CliError(`expected MIDITEST's READY, got one from ${miditest.fields.prog}`);
     }
@@ -294,19 +311,35 @@ export async function runEngineCombination(
     await link.stop();
     await link.waitFor('END', { timeoutMs: left() });
 
-    const [partA, partB] = combo.expect === 'play' ? splitTranscript(link.transcript()) : [[], link.transcript()];
-    const reportB = decodeReport(partB);
-    row.tail.got = reportB.bytes.length;
+    const reports = splitReports(link.transcript()).map((lines) => decodeReport(lines));
+    const reportMidi = reports[plays ? 2 : 0] ?? decodeReport([]);
+    row.tail.got = reportMidi.bytes.length;
 
     const problemsA = [];
-    if (combo.expect === 'play') {
-      const reportA = decodeReport(partA);
-      const verified = verifyEngine({ report: reportA, set, version: readVersion(ctx.repo), port: mpuPort(combo.profile), display: combo.profile.display });
+    if (plays) {
+      const [reportA = decodeReport([]), reportB = decodeReport([])] = reports;
+      const waitAccepted = combo.vm in WAIT_EXCEPTIONS;
+      row.wait = { a: reportA.engine?.wait ?? null, b: reportB.engine?.wait ?? null };
+      if (waitAccepted && Object.values(row.wait).some((w) => !(w < WAIT_LIMIT_US))) {
+        row.waitException = `accepted exception to the ${WAIT_LIMIT_US} us wait limit (${WAIT_EXCEPTIONS[combo.vm]})`;
+      }
+      const verified = verifyEngine({
+        report: reportA,
+        set,
+        version: readVersion(ctx.repo),
+        port: mpuPort(combo.profile),
+        quit: false,
+        display: combo.profile.display,
+        waitAccepted,
+      });
       row.stats = verified.stats;
       problemsA.push(...verified.problems);
+      problemsA.push(...verifyKeys({ report: reportB, before: reportA, expect: keyScript.expect, display: combo.profile.display, waitAccepted }).problems);
+      const cableBytes = set.bytes.length + load.bytes.length;
+      if (reportB.result?.bytes !== cableBytes) problemsA.push(`key script report: result.bytes: expected ${cableBytes}, got ${reportB.result?.bytes}`);
       if (reportA.bytes.length % 4 === 0) events = decodeEvents(reportA.bytes).map(describeEvent);
     }
-    const problemsB = checkMiditest(reportB, set.tail.bytes, {
+    const problemsB = checkMiditest(reportMidi, set.tail.bytes, {
       noPolling: combo.expect === 'play' && combo.route === 'mpu',
       allowance: pollAllowance({ bytes: set.tail.bytes }),
       outcome: { expect: combo.expect, reason },
@@ -335,12 +368,17 @@ export async function runEngineCombination(
   return { ...row, transcript: lines, events };
 }
 
+/** A playing row's measured waits; an accepted exception says so. */
+function waitText(row) {
+  const waits = `longest MIDI wait ${row.wait.a} us (report A), ${row.wait.b} us (report B)`;
+  return row.waitException ? `${row.waitException}: ${waits}, limit ${WAIT_LIMIT_US} us` : waits;
+}
+
 /** The one-line account of a row for the table. */
 function detailOf(row) {
   if (row.result === 'pass') {
-    return row.expect === 'play'
-      ? `${row.stats.events} events, ${row.tail.got} tail bytes`
-      : `refused as expected, ${row.tail.got} tail bytes`;
+    if (row.expect !== 'play') return `refused as expected, ${row.tail.got} tail bytes`;
+    return `${row.stats.events} events, ${row.tail.got} tail bytes, ${waitText(row)}`;
   }
   return row.problem ?? 'failed';
 }
@@ -428,7 +466,8 @@ export async function runEngineCheck(ctx, { sensing, timeoutMs = DEFAULT_TIMEOUT
       const base = path.join(reportDir, `${combo.vm}-${combo.boot}`);
       fs.writeFileSync(`${base}.log`, `${transcript.join('\n')}\n`);
       if (events) fs.writeFileSync(`${base}.events.txt`, events.length ? `${events.join('\n')}\n` : '');
-      ctx.log.info(`  ${row.result}${row.problem ? `: ${row.problem}` : ''} (${row.seconds} s)`);
+      const said = row.problem ? `: ${row.problem}` : row.waitException ? `: ${waitText(row)}` : '';
+      ctx.log.info(`  ${row.result}${said} (${row.seconds} s)`);
     }
   } finally {
     await sender.close();

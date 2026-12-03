@@ -3,7 +3,7 @@ import { describe, test } from 'node:test';
 import { CUT_CAUSE, KIND, MARK_CAUSE, OFF_CAUSE, REASON, createModel, firstCandidate } from '../lib/enginemodel.mjs';
 import { FIRST_VOICES, KEY_ON, QUIT_TAG, chReg, createRegisterModel, opReg } from '../lib/engineregs.mjs';
 import { engineSet } from '../lib/engineset.mjs';
-import { decodeEvents, describeEvent, encodeEvents, isChannelRow, verifyEngine } from '../lib/engineverify.mjs';
+import { decodeEvents, describeEvent, encodeEvents, isChannelRow, verifyEngine, WAIT_LIMIT_US } from '../lib/engineverify.mjs';
 import { parseMidi } from '../lib/midiparse.mjs';
 import { simulate } from './enginesim.mjs';
 import { markFor, quitImage, screenCells } from './fakeguest.mjs';
@@ -320,9 +320,9 @@ for (const sensing of ['cable', 'feed']) {
     test('fails on a wrong CHAN line', () => {
       const channels = sim.report.channels.map((c) => ({ ...c }));
       channels[3].vol = 0;
-      channels[9].pan = 'R';
+      channels[9].pan = sim.report.channels[9].pan === 'R' ? 'L' : 'R';
       const r = verdict({ ...sim.report, channels });
-      assert.deepEqual(r.problems, ['CHAN 4: vol is 0, expected ' + sim.report.channels[3].vol, 'CHAN 10: pan is R, expected ' + sim.report.channels[9].pan]);
+      assert.deepEqual(r.problems, ['CHAN 4: vol is 0, expected ' + sim.report.channels[3].vol, `CHAN 10: pan is ${channels[9].pan}, expected ` + sim.report.channels[9].pan]);
     });
 
     test('fails on CHAN entries that are not the 16 channels in order', () => {
@@ -358,6 +358,21 @@ for (const sensing of ['cable', 'feed']) {
         assert.match(verdict(report).problems.join('\n'), /engine\.wait: expected a count of microseconds/);
       }
       assert.deepEqual(verdict({ ...sim.report, engine: { ...sim.report.engine, wait: 0 } }).problems, []);
+    });
+
+    test('fails a longest wait at or over the limit, naming the wait and the limit', () => {
+      for (const wait of [WAIT_LIMIT_US, WAIT_LIMIT_US + 1, 250000]) {
+        const report = { ...sim.report, engine: { ...sim.report.engine, wait } };
+        assert.deepEqual(verdict(report).problems, [`engine.wait: the longest wait of MIDI for service was ${wait} us, not under the 10000 us limit`]);
+      }
+      assert.deepEqual(verdict({ ...sim.report, engine: { ...sim.report.engine, wait: WAIT_LIMIT_US - 1 } }).problems, []);
+    });
+
+    test('a machine with an accepted exception passes over the limit, but its wait must still be a count', () => {
+      const over = { ...sim.report, engine: { ...sim.report.engine, wait: 12000000 } };
+      assert.deepEqual(verifyEngine({ ...args(over, set), waitAccepted: true }).problems, []);
+      const bad = { ...sim.report, engine: { ...sim.report.engine, wait: undefined } };
+      assert.match(verifyEngine({ ...args(bad, set), waitAccepted: true }).problems.join(), /expected a count of microseconds/);
     });
 
     test('checks the banner row against the version, the card and the port', () => {

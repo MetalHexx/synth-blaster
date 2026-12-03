@@ -1,7 +1,7 @@
 import { FOUR_OP_PARTS, VOICES } from './enginemodel.mjs';
 import { EDIT_CC, SNAP_CC } from './engineregs.mjs';
 import { parseMidi } from './midiparse.mjs';
-import { testSet } from './midiset.mjs';
+import { CABLE_BYTES_PER_SECOND, testSet } from './midiset.mjs';
 
 /** The cable carries one F8h about every this many bytes: about 120 BPM at cable speed. */
 const CLOCK_BYTES = 64;
@@ -234,6 +234,61 @@ function editsPart(b) {
   b.send(...clearAll());
 }
 
+/** The `load` part of the cable set: about 5 seconds of cable time. */
+const LOAD_BYTES = 5 * CABLE_BYTES_PER_SECOND;
+/** The phase-B load: about 20 seconds of cable time. */
+const PHASE_B_LOAD_BYTES = 20 * CABLE_BYTES_PER_SECOND;
+const LOAD_NOTE_BASE = 36;
+const LOAD_NOTE_SPAN = 48;
+
+/** Channel-pressure messages after each channel's note in a round of the load. */
+const LOAD_PRESSURE = 3;
+
+/**
+ * Rounds of one new note on every channel, the previous round's note on it released after, until the cable has carried
+ * `until` bytes: the pool sits near its 18 voices and steals. Each channel also gets one of volume (CC 7), position
+ * (CC 10) and expression (CC 11) in turn every round, so bars, markers and lights redraw constantly, and some channel
+ * pressure, as a keyboard sends: the slowest machine's engine takes about as long per message as the cable takes to
+ * carry it, and a stream of notes and controllers alone fills its input ring. A channel in `quiet` (from 0) gets no
+ * volume or position message, so a value set by hand on it stays. Ends with `clearAll()`.
+ */
+function playLoad(b, { until, quiet = [] }) {
+  const note = (ch, round) => LOAD_NOTE_BASE + ((round * 5 + ch * 3) % LOAD_NOTE_SPAN);
+  for (let round = 0; b.bytes() < until; round++) {
+    for (let ch = 0; ch < 16; ch++) {
+      b.send(noteOn(ch, note(ch, round), 60 + ((round + ch) % 60)));
+      const turn = (round + ch) % 3;
+      if (turn === 0 && !quiet.includes(ch)) b.send(control(ch, 7, 40 + ((round * 3 + ch * 5) % 88)));
+      else if (turn === 1 && !quiet.includes(ch)) b.send(control(ch, 10, (round * 9 + ch * 8) % 128));
+      else b.send(control(ch, 11, 60 + ((round * 5 + ch * 7) % 68)));
+      for (let k = 0; k < LOAD_PRESSURE; k++) b.send(msg(0xd0 | ch, (round * 7 + ch * 3 + k) & 0x7f));
+      if (round > 0) b.send(noteOff(ch, note(ch, round - 1)));
+    }
+  }
+  b.send(...clearAll());
+}
+
+function loadPart(b) {
+  b.part('load');
+  playLoad(b, { until: b.bytes() + LOAD_BYTES });
+}
+
+/**
+ * The load of phase B, played while the key script drives the interface: every channel busy for about 20 seconds of
+ * cable time, ending with `clearAll()`. `quiet` lists the channels (from 0) the script sets by hand: they get notes but no
+ * volume (CC 7) or position (CC 10) message, because the last change wins.
+ *
+ * @param {{ quiet?: number[] }} [options]
+ * @returns {{ messages: Buffer[], bytes: Buffer }}
+ */
+export function loadSet({ quiet = [] } = {}) {
+  const b = cableBuilder();
+  b.part('load');
+  playLoad(b, { until: PHASE_B_LOAD_BYTES, quiet });
+  const messages = b.parts[0].messages;
+  return { messages, bytes: Buffer.concat(messages) };
+}
+
 function sysexPart(b) {
   b.part('sysex');
   b.send(noteOn(0, 60), noteOn(1, 64), sysexShort(), noteOff(0, 60), noteOff(1, 64));
@@ -306,7 +361,8 @@ const LAYOUTS = ['cable', 'feed', 'feed-only'];
  *   running status, real-time bytes inside messages, one 4,096-byte SysEx, and an end that leaves
  *   nothing held.
  * - `parts`, `messages`, `bytes`: the cable set, back to back, in the order `channels`, `steal`,
- *   `sustain`, `controllers`, `registers`, `edits`, `sysex` and, in the default layout, `sensing`. Each message is one
+ *   `sustain`, `controllers`, `registers`, `edits`, `load` (every
+ *   channel busy for about 5 seconds of cable time), `sysex` and, in the default layout, `sensing`. Each message is one
  *   full-status message of at most 3 bytes or a SysEx; a clock runs through all of it.
  * - `allChannelsAt`: the index, into `parseMidi(feed ++ bytes).messages`, of the message just after
  *   the 16th note-on of `channels`. Sixteen notes are held, one per part, before that message.
@@ -335,6 +391,7 @@ export function engineSet({ sensing = 'cable' } = {}) {
   controllersPart(b);
   registersPart(b);
   editsPart(b);
+  loadPart(b);
   sysexPart(b);
   if (sensing === 'cable') sensingPart(b);
 

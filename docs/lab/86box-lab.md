@@ -3,9 +3,8 @@
 Eight emulated DOS machines to run `SYNBLAST.EXE` and `MIDITEST.EXE` on, and a check that sends MIDI
 into each one. For contributors; players never need it.
 
-Windows 11 is the host this was built and tried on. Linux and macOS are untested here: the machines
-start the same way, but the MIDI helper (`midi list`, `midi run`, `midi check`, `vm run --midi`) is
-Windows only.
+Windows 11 is the host this was built and tried on. Linux and macOS are untested: the machines start the
+same way, but the MIDI helper (`midi list`, `midi run`, `midi check`, `vm run --midi`) is Windows only.
 
 ## Where things live
 
@@ -42,10 +41,9 @@ Windows only.
 
 - The two `mirror-*` machines stand in for the real rig. The Vibra 16S has two MIDI routes, `mpu`
   (the MPU-401 at `330h`) and `sb` (Sound Blaster MIDI); the three older cards have `sb` only.
-- 86Box has no board of the rig's own, so the PA-2012 stands in. The 386SX's speed is indicative only.
-- Each `profile.json` holds the card, boot choices, disk geometry and ROMs; `86box.cfg.tmpl` is
-  rendered into `vms/<vm>/86box.cfg` on every `vm run`. Edit the template, never the 86Box
-  settings dialog: dialog changes are overwritten.
+- 86Box has no board of the rig's own, so the PA-2012 stands in. The 386SX's speed is indicative only. Each `profile.json` holds
+  the card, boots, disk geometry and ROMs; `86box.cfg.tmpl` is rendered into `vms/<vm>/86box.cfg` on every `vm run`: edit the
+  template, never the 86Box dialog.
 - `vm list` shows the machines and their state; `vm show <vm>` one machine's profile, disks and baseline.
 
 ## Disks and the D: layout
@@ -56,18 +54,17 @@ Windows only.
 | **D:** | 64 MB (128 MB on `slow-386sx`) | `disk deploy`, `build run --deploy` | **Rewritten on every deploy.** Keep nothing on it |
 
 `slow-386sx`'s BIOS has one user-defined disk type, shared by both drives, so its D: uses C:'s geometry.
-
 ```
 D:\README.TXT
 D:\ENV\BOOT.BAT    run by AUTOEXEC on every boot: sets BLASTER, adds D:\SYNBLAST and D:\LAB to PATH
 D:\ENV\RUN.BAT     written only by midi check and engine check
 D:\ENV\FEED.BIN    written only by engine check: the bytes SYNBLAST replays before READY
+D:\ENV\KEYS.TXT    written only by engine check, for a card that plays: the key script
 D:\SYNBLAST\       SYNBLAST.EXE
 D:\LAB\            MIDITEST.EXE and any other program the build makes
 ```
 
-D: is written by the CLI's own FAT16 writer, straight from `build/`. To move files while the machine
-is stopped:
+D: is written by the CLI's own FAT16 writer, straight from `build/`. To move files while the machine is stopped:
 
 | Goal | Command |
 |---|---|
@@ -78,21 +75,16 @@ is stopped:
 
 ## One-time setup
 
-[Setting up the lab](86box-setup.md) goes from a fresh clone to a passing check: fetch the tools,
-import your own MS-DOS 6.22 floppies (`synblast media add msdos622 <folder>`), install on
-`mirror-msdos` (`synblast vm run mirror-msdos --install`), then `synblast env setup` makes the master
-disk and the other machines, and each machine gets its first boot.
+[Setting up the lab](86box-setup.md) goes from a fresh clone to a passing check: tools, your own MS-DOS 6.22 floppies, the
+install on `mirror-msdos`, `synblast env setup`, and each machine's first boot.
 
 ## Boot choices
 
 Each machine boots to a menu of the choices its profile lists. The default is **none** (no memory
 manager), chosen after 5 seconds, so an unattended boot is the plainest one.
 
-| Choice | Loads |
-|---|---|
-| `none` | No memory manager |
-| `emm386` | MS-DOS `HIMEM.SYS` and `EMM386.EXE NOEMS` (MS-DOS machines only) |
-| `jemm` | `C:\JEMM\JEMMEX.EXE NOEMS` |
+`none` loads no memory manager, `emm386` MS-DOS `HIMEM.SYS` and `EMM386.EXE NOEMS` (MS-DOS machines only), `jemm`
+`C:\JEMM\JEMMEX.EXE NOEMS`.
 
 `AUTOEXEC.BAT` (MS-DOS) or `FDAUTO.BAT` (FreeDOS) turns the choice into `SBBOOT=NONE`, `EMM386` or
 `JEMM`; MIDITEST shows it as `Boot:`. FreeDOS's `CONFIG` is the menu number, not the block name.
@@ -103,11 +95,10 @@ MIDI reaches a machine through one virtual cable.
 
 1. Install [loopMIDI](https://www.tobias-erichsen.de/software/loopmidi.html) and add a port named
    `SYNBLAST` (`--port <name>` or `SYNBLAST_MIDI_PORT` for another name).
-2. `synblast midi list` shows the PC's inputs and outputs. An **INDEX** is the port's number, which
-   is the `midi_input` 86Box takes. It moves when a device is plugged in, so `vm run` looks it up
-   each time.
-3. `synblast vm run <vm>` gives 86Box the `SYNBLAST` port. With no such port it warns and starts with
-   no MIDI input. `--midi "<input name>"` picks another input and refuses a missing one.
+2. `synblast midi list` shows the PC's inputs and outputs; an **INDEX** is the `midi_input` 86Box takes. It moves when a
+   device is plugged in, so `vm run` looks it up each time.
+3. `synblast vm run <vm>` gives 86Box the `SYNBLAST` port (no such port: it warns and starts with no MIDI input).
+   `--midi "<input name>"` picks another input and refuses a missing one.
 4. To play by hand, start a machine with your keyboard's own input, such as an Arturia:
    `synblast vm run mirror-msdos --midi "<the name midi list shows>"`. To play a known test set instead,
    run `synblast midi run [--part short|sysex-short|sysex-long|burst|all] [--burst <s>]` while MIDITEST is running.
@@ -173,41 +164,49 @@ the card's MPU-401 route, or its first route when it has none, and what SYNBLAST
 | OPL3 with no MPU-401 (`sbpro2-msdos`) | 3 | refuse, with a reason that says it needs an MPU-401 |
 
 To play, SYNBLAST replays the feed, `D:\ENV\FEED.BIN`, and reports READY. The host then sends the cable set
-through the lab port: notes on all 16 channels, voice stealing, sustain, controllers, register snapshots, a SysEx
-and active sensing. SYNBLAST reports its voice events, controllers and screen over COM1, and they must match the
-reference model. It also reads back the screen at the same moment: the BIOS mode, the soft-font block lines the machine's
-card gave (16 on VGA, 14 on the EGA, none on Hercules) and the back buffer beside the card's screen memory, which must be
-the same (on a mono card, as converted for it). Then MIDITEST receives a short tail, byte for byte, and on the MPU route may
-not poll. A refusal passes when SYNBLAST sends `REFUSE` with the expected reason, `SYNBLAST.OUT` holds it, and the tail
+through the lab port: notes on all 16 channels, voice stealing, sustain, controllers, register snapshots, scripted edits,
+a load (every channel busy for about 5 s, the pool near its 18 voices and stealing), a SysEx and active sensing. SYNBLAST reports its voice events, controllers and screen over COM1 (report A), and
+they must match the reference model. It also reads back the screen: the BIOS mode, the soft-font block lines the card gave
+(16 on VGA, 14 on the EGA, none on Hercules) and the back buffer beside the card's screen memory, which must be the same
+(on a mono card, as converted for it). Then MIDITEST receives a short tail, byte for byte, with no polling on the MPU route. A refusal passes when SYNBLAST sends `REFUSE` with the expected reason, `SYNBLAST.OUT` holds it, and the tail
 arrives the same way. `/CHECK`, `/FEED=<file>` and `/KEYS=<file>` are lab-only options, not in `/?`; `/CHECK` ignores Esc.
 
-With `/KEYS=<file>` (the DOS suite's `engine` case) SYNBLAST then keeps running, without quitting, and plays a key script into
-the live interface, MIDI still serviced: a step a line, `;` a comment; `TAP <combo>` (`F1`, `CTRL+Z`), `DOWN` or `UP <key>`,
-`WAIT <ticks>`, `SHOT <name>` (the screen's cells) and `AWAIT`, which waits for the host's `S`. The interface quitting ends it,
-and a second report (counters, each channel's `SOUND`, the shots, a silent chip) is judged by `verifyKeys` against
-`interfaceScript()` in `tools/lib/keyscript.mjs`: a walk of every view and command, over ten seconds of edits in the channel view.
+**Phase B.** With `/KEYS=<file>` (`D:\ENV\KEYS.TXT` here) SYNBLAST keeps running after report A, MIDI still serviced, and plays a
+key script into the live interface: a step a line, `;` a comment; `TAP <combo>`, `DOWN` or `UP <key>`, `WAIT <ticks>`, `SHOT <name>`
+(the screen's cells) and `AWAIT`, which waits for the host's `S`. The walk is `interfaceScript()` in `tools/lib/keyscript.mjs`.
+The host's `S` after report A releases the first `AWAIT` and `loadSet()` starts at once: about 20 s of notes, controllers and
+pressure on all 16 channels (no volume or position on the channels the script sets by hand), so the channel view redraws
+under load. When every load byte is counted a second `S` releases the last `AWAIT`, the interface quits and `verifyKeys` judges
+report B. The DOS suite plays the walk without the load.
 
-The cable set carries lab-only markers too, control changes the engine ignores. A 102 with a number `n` makes `/CHECK`
-store the chip's register copy as snapshot `n` (32 at most). The host runs a register model beside the voice model and
-compares each snapshot. For every voice a note owns it must hold the operator registers, pitch, stereo bits and, for
-four-op notes, the pair bit `104h`; a free voice is judged by its key bit alone, because the log cannot place a fade's
-end between controller messages. SYNBLAST then silences the chip and sends a last snapshot (tag 255): every key off,
-every level at its floor. The report's `stats` count the snapshots compared.
+**The wait limit.** Both reports carry `wait`, the longest gap between two MIDI services since READY (report B's is never
+below report A's), and it must be under 10 ms (`WAIT_LIMIT_US`, `tools/lib/engineverify.mjs`). A machine that misses it gets
+smaller drawing pieces (more `ui_yield()` calls, smaller rows in the envelope, the grid and the overview's bars), never a
+higher limit. Longest wait, report B, in microseconds (report A's are 180 to 250 on the Pentium machines): `mirror-msdos`
+1,404, 1,412 and 1,449 (none, emm386, jemm); `mirror-freedos` 1,416 and 1,416 (none, jemm); `ega-msdos` 4,136, 4,124 and
+4,175; `hercules-msdos` 305, 316 and 381.
 
-A 103 with a number `k` applies scripted edit `k` (0-11) to that channel's working sound after logging a MARK: an operator
-value, FB, CONN, the octave, a two/four-operator switch or the built-in sound again (`SCRIPTED_EDITS`, `tools/lib/sounds.mjs`).
-The engine rewrites the channel's voices, or on a switch releases its held notes (OFF edit).
+**Agreed exception: `slow-386sx`.** Its longest wait is about 12 s (12,024,334, 12,946,619 and 12,700,136, the same in both reports): MIDI
+saturates the 386SX, whose engine takes about as long per message as the cable takes to carry it, so the main loop is not
+reached for the whole cable set. Drawing is not the cause. The operator accepted it (by hand: 7 channels at 999 bpm, random
+patches, stayed responsive; CC storms not tried). `WAIT_EXCEPTIONS` (`engineverify.mjs`) names it; the check still measures and
+prints both waits, and the row reads `accepted exception to the 10000 us wait limit`. Every other machine keeps the limit.
+
+The cable set carries lab-only markers too, control changes the engine ignores. A 102 with a number `n` makes `/CHECK` store
+the chip's register copy as snapshot `n` (32 at most), which the host compares with a register model: a voice a note owns must
+hold its operator registers, pitch, stereo bits and, for four-op notes, the pair bit `104h`; a free voice its key bit alone.
+SYNBLAST then silences the chip and sends a last snapshot (tag 255): every key off, every level at its floor. A 103 with a
+number `k` applies scripted edit `k` (0-11) to that channel's working sound after logging a MARK (`SCRIPTED_EDITS`,
+`tools/lib/sounds.mjs`): the engine rewrites its voices, or on a switch of shape releases its held notes (OFF edit).
 
 The feed carries what the lab cable cannot send: running status, real-time bytes inside a message, malformed
 fragments and a 4,096-byte SysEx. The cable sends whole messages (`midiOutShortMsg` in `winmidi.ps1`), and its
 SysEx is limited as in [accepted limits](#accepted-limits).
 
-A full run takes about 11 minutes on the lab host (about 36 s per combination). A machine that still
-needs its first boot is `not-ready`: it is not run, counts as a failure, and the check exits 1. A combination
-that never sees READY waits the whole `--timeout` (300 s by default).
-
-The report is `build/enginecheck/<stamp>/report.json`, with a `.log` per combination and an `.events.txt` of the
-decoded events when a report came. `--keep` keeps each run folder under `runs/`.
+A full run takes about 30 minutes on the lab host (about 100 s per combination that plays, 20 s per refusal). A machine that
+still needs its first boot is `not-ready`: it is not run, counts as a failure, and the check exits 1. A combination that never
+sees READY waits the whole `--timeout` (300 s by default). The report is `build/enginecheck/<stamp>/report.json`, with a `.log`
+per combination and an `.events.txt` of the decoded events when a report came. `--keep` keeps each run folder under `runs/`.
 
 ## Snapshot, reset and clean
 
