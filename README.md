@@ -23,8 +23,10 @@ controller or DAW, and **stream mode**, driven by ASID-style register streams. S
 ## Status
 
 **Early days, and it plays.** `SYNBLAST.EXE` turns an OPL3 Sound Blaster into a synthesizer: 16
-channels with a built-in test sound each, sharing the chip's 18 voices. It has been tested in the
-86Box emulator, not yet on real hardware. There are no patches and no OPL2 support yet.
+channels with a built-in test sound each, sharing the chip's 18 voices, and a screen to set each
+channel's volume and position and edit its sound while it plays. It has been tested in the 86Box
+emulator, not yet on real hardware. Edits are lost when it quits: there are no patches and no OPL2
+support yet.
 
 ## Get it
 
@@ -52,8 +54,9 @@ Download the zip or the floppy image from [Releases](https://github.com/MetalHex
 
 | Doc | What it covers |
 |---|---|
-| [Getting started](docs/guide/getting-started.md) | What you need, downloading it, running it, the overview |
-| [How it works](docs/architecture/how-it-works.md) | The path of a note, the 18 voices, stealing and controllers |
+| [Getting started](docs/guide/getting-started.md) | What you need, downloading it, running it, the screen |
+| [Playing it](docs/guide/playing.md) | The overview, the channel view, every key, the piano, the mouse |
+| [How it works](docs/architecture/how-it-works.md) | The path of a note, the 18 voices, stealing, controllers and drawing |
 
 **The lab and contributing**
 

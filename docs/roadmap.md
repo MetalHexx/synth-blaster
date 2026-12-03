@@ -6,24 +6,25 @@ Where SynthBlaster is headed. Nothing here is a promise or a date: ideas are tal
 
 ## Now
 
-**Synth mode's engine.** `SYNBLAST.EXE` plays an OPL3 Sound Blaster from MIDI on its MPU-401: 16
-channels with a built-in test sound each, sharing 18 voices, with an overview screen where you set each one's volume and position
-([getting started](guide/getting-started.md), [how it works](architecture/how-it-works.md)). It
-comes as a zip and as a floppy image, built and published by the project's own tools.
+**Synth mode.** `SYNBLAST.EXE` plays an OPL3 Sound Blaster from MIDI on its MPU-401: 16
+channels with a built-in test sound each, sharing 18 voices. Its text-mode interface shows every channel, sets each
+one's volume and position, and lets you edit any channel's sound while it plays, with undo, a piano on the computer
+keyboard, Random and Mutate, and the mouse. It runs on colour, EGA and Hercules displays
+([playing it](guide/playing.md), [how it works](architecture/how-it-works.md)). Edits last until the program
+quits. It comes as a zip and as a floppy image, built and published by the project's own tools.
 
 **A project website**, on GitHub Pages at <https://metalhexx.github.io/synth-blaster/>: what
 SynthBlaster is, and how to get the latest release. It shows the newest release on its own.
 
 **A dev lab** for contributors: eight emulated DOS machines the dev CLI can start, deploy to and reset,
-and an automated check that MIDI sent from the PC reaches each one
-([the 86Box lab](lab/86box-lab.md)).
+and automated checks that MIDI sent from the PC reaches each one, and that the engine and the interface
+hold up ([the 86Box lab](lab/86box-lab.md)).
 
 ## Next
 
 | Step | What it would bring |
 |---|---|
-| The text-mode interface | A full-screen way to shape and play voices from the DOS prompt |
-| Patches | Your own sounds, edited, saved and loaded, in place of the built-in sixteen |
+| Patches | Your own sounds, saved and loaded, in place of the built-in sixteen: edits are lost at quit today |
 | Stream mode | ASID-style register streams played straight on the FM chip (OPL2 or OPL3) |
 | More cards | OPL2 Sound Blasters, and MIDI input on cards without an MPU-401 |
 
