@@ -101,6 +101,22 @@ describe('the real templates', () => {
     test(`${name}: a floppy is attached from floppy/ when given`, () => {
       assert.match(cfgOf(name, { floppy: 'TEST.img' }), /^fdd_01_fn = floppy\/TEST\.img$/m);
     });
+
+    test(`${name}: opens in a resizable window`, () => {
+      assert.match(cfgOf(name), /^vid_resize = 1$/m);
+    });
+
+    test(`${name}: a hand run has a mouse (PS/2, or serial where the board has no PS/2 port), a check has none`, () => {
+      const type = name === 'slow-386sx' ? 'msserial' : 'ps2';
+      const hand = cfgOf(name);
+      assert.match(hand, new RegExp(`^mouse_type = ${type}$`, 'm'));
+      assert.equal(hand.match(/^mouse_type = /gm).length, 1);
+      for (const check of [{ pipePath: '\\\\.\\pipe\\sb-check' }, { pipePath: '\\\\.\\pipe\\sb-check', midiIn: 2 }]) {
+        const cfg = cfgOf(name, check);
+        assert.match(cfg, /^mouse_type = none$/m);
+        assert.equal(cfg.match(/^mouse_type = /gm).length, 1);
+      }
+    });
   }
 
   test('each machine renders the sound card the profile describes', () => {

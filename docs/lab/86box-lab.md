@@ -5,6 +5,7 @@ into each one. For contributors; players never need it.
 
 Windows 11 is the host this was built and tried on. Linux and macOS are untested: the machines start the
 same way, but the MIDI helper (`midi list`, `midi run`, `midi check`, `vm run --midi`) is Windows only.
+To set it up from a fresh clone, follow [Setting up the lab](86box-setup.md).
 
 ## Where things live
 
@@ -44,6 +45,9 @@ same way, but the MIDI helper (`midi list`, `midi run`, `midi check`, `vm run --
 - 86Box has no board of the rig's own, so the PA-2012 stands in. The 386SX's speed is indicative only. Each `profile.json` holds
   the card, boots, disk geometry and ROMs; `86box.cfg.tmpl` is rendered into `vms/<vm>/86box.cfg` on every `vm run`: edit the
   template, never the 86Box dialog.
+- Every window is resizable. A hand run (`vm run`) also has a mouse: PS/2, or serial on `slow-386sx`, whose board has no PS/2
+  port. Click in the window to give it your mouse; `Ctrl+End` or a middle click takes it back. A check run has no mouse and
+  loads no driver: it owns COM1, and its waits were measured without one.
 - `vm list` shows the machines and their state; `vm show <vm>` one machine's profile, disks and baseline.
 
 ## Disks and the D: layout
@@ -56,7 +60,8 @@ same way, but the MIDI helper (`midi list`, `midi run`, `midi check`, `vm run --
 `slow-386sx`'s BIOS has one user-defined disk type, shared by both drives, so its D: uses C:'s geometry.
 ```
 D:\README.TXT
-D:\ENV\BOOT.BAT    run by AUTOEXEC on every boot: sets BLASTER, adds D:\SYNBLAST and D:\LAB to PATH
+D:\ENV\BOOT.BAT    run by AUTOEXEC on every boot: sets BLASTER, adds D:\SYNBLAST and D:\LAB to PATH, loads the mouse unless RUN.BAT is there
+D:\ENV\CTMOUSE.EXE the mouse driver: CuteMouse (GPL-2), read from the FreeDOS image at each deploy
 D:\ENV\RUN.BAT     written only by midi check and engine check
 D:\ENV\FEED.BIN    written only by engine check: the bytes SYNBLAST replays before READY
 D:\ENV\KEYS.TXT    written only by engine check, for a card that plays: the key script
@@ -72,11 +77,6 @@ D: is written by the CLI's own FAT16 writer, straight from `build/`. To move fil
 | See what D: holds, including what DOS wrote | `synblast disk show <vm> [path]` |
 | Copy a file or folder off D: | `synblast disk fetch <vm> <path> [--out <dir>]` (default `build/disk/<vm>/`) |
 | Put a host file on D: | `synblast disk add <vm> <file> [--to <dir>]` (an 8.3 name) |
-
-## One-time setup
-
-[Setting up the lab](86box-setup.md) goes from a fresh clone to a passing check: tools, your own MS-DOS 6.22 floppies, the
-install on `mirror-msdos`, `synblast env setup`, and each machine's first boot.
 
 ## Boot choices
 
@@ -221,11 +221,10 @@ All of them refuse while a machine runs, and take `--preview` (change nothing) a
 
 ## Pinned tools
 
-`env/manifest.json` pins each download by version, URL and SHA-256. The lab uses a **development
-build of 86Box** (b11186) because release 6.0 does not deliver SysEx over Sound Blaster MIDI or pace
-MIDI input at cable speed. Such builds are not kept on the build server forever, so 86Box and its ROM
-set are copied to `~/.synblast/kept/` and used from there when the download is gone. Re-pin by the
-procedure in [env/AGENTS.md](../../env/AGENTS.md).
+`env/manifest.json` pins each download by version, URL and SHA-256. The lab uses a **development build of 86Box**
+(b11186) because release 6.0 does not deliver SysEx over Sound Blaster MIDI or pace MIDI input at cable speed. Such builds
+are not kept on the build server forever, so 86Box and its ROM set are copied to `~/.synblast/kept/` and used from there
+when the download is gone. Re-pin by the procedure in [env/AGENTS.md](../../env/AGENTS.md).
 
 ## Accepted limits
 
@@ -246,5 +245,6 @@ Known and accepted; the detail is in [env/AGENTS.md](../../env/AGENTS.md#pitfall
 | `not-ready` in an `engine check` or `midi check` report | The machine has had no first boot: [first boots](86box-setup.md#7-first-boots). The check does not run it and counts it as a failure |
 | No MIDI reaches the machine | Check that loopMIDI is running with a port named `SYNBLAST`, then that `midi list` shows its INDEX and `vm run` printed the same one. If the named port is missing 86Box quietly uses input 0, so `vm run` warns and starts with none instead |
 | An 86Box dialog opens at start | A config key is wrong: the templates must never carry `uuid` or `cpu_override` |
+| No mouse in DOS, and a deploy warned `the mouse driver is left out` | Fetch what the warning names (`synblast tool fetch freedos`), then deploy again |
 | `... is running` | Close that machine's 86Box window, then retry |
 | `midi check` never sees READY | The host listens on a named pipe (`\\.\pipe\synblast-<id>`) and 86Box connects to it as COM1. A dialog, a hung boot or a lost link all look the same: run one combination with `--keep --timeout 60` and watch the window |

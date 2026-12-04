@@ -5,6 +5,7 @@
 
 [General]
 vid_renderer = qt_software
+vid_resize = 1
 window_remember = 0
 
 [Machine]
@@ -20,7 +21,13 @@ time_sync = local
 gfxcard = et4000ax
 
 [Input devices]
+# A hand run has a mouse, a serial one: this board has no PS/2 port. A check owns COM1 and has none.
+{{#MOUSE_ON}}
+mouse_type = msserial
+{{/MOUSE_ON}}
+{{#PIPE_PATH}}
 mouse_type = none
+{{/PIPE_PATH}}
 
 [Sound]
 sndcard = sb_vibra16s

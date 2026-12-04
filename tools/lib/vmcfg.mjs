@@ -47,6 +47,8 @@ const FORBIDDEN_KEYS = ['uuid', 'cpu_override'];
  * C: is always attached, and D: unless `attachD` is false (the install boot, where D: is not deployed), plus the floppy named by `floppy` as A: when given. A MIDI input
  * (`midiIn`, a host port index; 0 counts) turns on the template's MIDI input block, and `pipePath`
  * turns on its named-pipe serial port block. Without them neither block is written.
+ * The mouse is for a hand run: `MOUSE_ON` is set unless `pipePath` is, so a check (which owns COM1 and
+ * boots without the driver) runs on the hardware it was measured on.
  */
 export function renderVmCfg(profile, templateText, { floppy, midiIn, pipePath, attachD = true } = {}) {
   const vars = {
@@ -62,6 +64,7 @@ export function renderVmCfg(profile, templateText, { floppy, midiIn, pipePath, a
     vars.MIDI_IN = midiIn;
   }
   if (pipePath) vars.PIPE_PATH = pipePath;
+  else vars.MOUSE_ON = true;
   const text = renderTemplate(templateText, vars);
   for (const line of text.split(/\r?\n/)) {
     const key = /^\s*([A-Za-z0-9_]+)\s*=/.exec(line)?.[1];

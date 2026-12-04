@@ -4,12 +4,14 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, test } from 'node:test';
 import { CliError } from '../lib/cli.mjs';
 import { buildDeliveryImage, composeDelivery, deployDisk } from '../lib/delivery.mjs';
-import { readImage } from '../lib/fat.mjs';
+import { buildImage, readImage } from '../lib/fat.mjs';
+import { toolRecordPath } from '../lib/manifest.mjs';
 import { layout, repoLayout } from '../lib/paths.mjs';
 import { loadProfile } from '../lib/profiles.mjs';
 import { launchDetached } from '../lib/proc.mjs';
 import { makeTempDir } from './helpers.mjs';
 import { FAKE_86BOX, alive, removeWhenFree, waitFor } from './vmenv.mjs';
+import { makeZip } from './zipfixture.mjs';
 
 let tmp;
 let ctx;
@@ -34,6 +36,9 @@ afterEach(async () => {
 const profile = (name) => loadProfile(ctx.repo, name);
 const paths = (composition) => composition.files.map((f) => f.path).sort();
 const fileOf = (composition, p) => composition.files.find((f) => f.path === p);
+/** A composition's warnings but the mouse driver's: its tests are `the mouse driver`'s. */
+const otherWarnings = (composition) => composition.warnings.filter((w) => !/mouse driver/.test(w));
+const mouseWarnings = (composition) => composition.warnings.filter((w) => /mouse driver/.test(w));
 
 function fakeBuild(targets) {
   fs.mkdirSync(ctx.repo.build, { recursive: true });
@@ -49,15 +54,15 @@ describe('composeDelivery', () => {
     const composition = composeDelivery(ctx, profile('mirror-msdos'));
     assert.deepEqual(paths(composition), ['ENV/BOOT.BAT', 'README.TXT']);
     assert.deepEqual(composition.dirs, ['ENV', 'SYNBLAST', 'LAB']);
-    assert.equal(composition.warnings.length, 1);
-    assert.match(composition.warnings[0], /run synblast build run/);
+    assert.equal(otherWarnings(composition).length, 1);
+    assert.match(otherWarnings(composition)[0], /run synblast build run/);
   });
 
   test('the build lands under SYNBLAST/ (the program) and LAB/ (every other target)', () => {
     fakeBuild(['SYNBLAST.EXE', 'MIDITEST.EXE']);
     const composition = composeDelivery(ctx, profile('mirror-msdos'));
     assert.deepEqual(paths(composition), ['ENV/BOOT.BAT', 'LAB/MIDITEST.EXE', 'README.TXT', 'SYNBLAST/SYNBLAST.EXE']);
-    assert.deepEqual(composition.warnings, []);
+    assert.deepEqual(otherWarnings(composition), []);
     assert.equal(fileOf(composition, 'SYNBLAST/SYNBLAST.EXE').read().toString(), 'built SYNBLAST.EXE');
   });
 
@@ -69,7 +74,7 @@ describe('composeDelivery', () => {
     fs.writeFileSync(manifest, JSON.stringify(data));
     const composition = composeDelivery(ctx, profile('mirror-msdos'));
     assert.deepEqual(paths(composition), ['ENV/BOOT.BAT', 'README.TXT', 'SYNBLAST/SYNBLAST.EXE']);
-    assert.equal(composition.warnings.length, 2);
+    assert.equal(otherWarnings(composition).length, 2);
     assert.deepEqual(composition.skipped, ['LAB/WAYTOOLONGNAME.EXE']);
   });
 
@@ -91,6 +96,57 @@ describe('composeDelivery', () => {
   test('README.TXT is converted to CRLF', () => {
     const readme = fileOf(composeDelivery(ctx, profile('mirror-msdos')), 'README.TXT').bytes.toString('latin1');
     assert.doesNotMatch(readme, /(^|[^\r])\n/);
+  });
+});
+
+/** The fetched `freedos` tool: its record, and `FD14LITE.img` when `image` is given. */
+function seedFreedos(image) {
+  const dir = ctx.paths.tool('freedos', '1.4');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(toolRecordPath(ctx.paths, 'freedos', '1.4'), '{}');
+  if (image) fs.writeFileSync(path.join(dir, 'FD14LITE.img'), image);
+}
+
+/** A small stand-in for `FD14LITE.img`, holding one BASE package. */
+function liveImage(pkg, entries) {
+  return buildImage({
+    geometry: { cylinders: 20, heads: 16, sectorsPerTrack: 63 },
+    clusterSize: 2048,
+    files: [{ path: `PACKAGES/BASE/${pkg}`, bytes: makeZip(entries) }],
+  }).image;
+}
+
+describe('the mouse driver', () => {
+  test('comes from the FreeDOS image to ENV/CTMOUSE.EXE, and BOOT.BAT loads it only when no check runs', () => {
+    seedFreedos(liveImage('CTMOUSE.ZIP', [{ name: 'BIN/CTMOUSE.EXE', data: 'MZ ctmouse' }]));
+    const p = profile('mirror-msdos');
+    const composition = composeDelivery(ctx, p);
+    assert.deepEqual(mouseWarnings(composition), []);
+
+    const disk = readImage(buildDeliveryImage(p, composition));
+    assert.equal(disk.readFile('ENV/CTMOUSE.EXE').toString(), 'MZ ctmouse');
+    const boot = disk.readFile('ENV/BOOT.BAT').toString('latin1');
+    const load = boot.indexOf('IF NOT EXIST D:\\ENV\\RUN.BAT IF EXIST D:\\ENV\\CTMOUSE.EXE LH D:\\ENV\\CTMOUSE.EXE\r\n');
+    assert.ok(load > 0, 'BOOT.BAT loads the driver, unless RUN.BAT is there');
+    assert.ok(load < boot.indexOf('IF EXIST D:\\ENV\\RUN.BAT CALL'), 'before the check runs, so a check never reaches it');
+  });
+
+  test('is left out with a warning that says why, and the deploy still works', () => {
+    const left = (pattern) => {
+      const composition = composeDelivery(ctx, profile('mirror-msdos'));
+      const [warning, ...more] = mouseWarnings(composition);
+      assert.match(warning, pattern);
+      assert.deepEqual(more, []);
+      assert.equal(fileOf(composition, 'ENV/CTMOUSE.EXE'), undefined);
+    };
+    left(/freedos 1\.4 is not fetched.*synblast tool fetch freedos/);
+    seedFreedos();
+    left(/FD14LITE\.img was not found.*synblast tool fetch freedos --force/);
+    seedFreedos(liveImage('MEM.ZIP', [{ name: 'BIN/MEM.EXE', data: 'mem' }]));
+    left(/cannot read PACKAGES\/BASE\/CTMOUSE\.ZIP/);
+    seedFreedos(liveImage('CTMOUSE.ZIP', [{ name: 'BIN/OTHER.EXE', data: 'x' }]));
+    left(/has no BIN\/CTMOUSE\.EXE/);
+    assert.doesNotThrow(() => deployDisk(ctx, 'mirror-msdos'));
   });
 });
 
