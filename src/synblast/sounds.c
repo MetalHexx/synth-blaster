@@ -4,8 +4,8 @@
 
 #define FADE_MAX 55
 
-/* Per RR 0-15: half of 39.3 s / 2^(RR-1), in 55 ms ticks rounded up, at most 55. RR 0 never releases. */
-static const unsigned char fade_table[16] = {55, 55, 55, 55, 45, 23, 12, 6, 3, 2, 1, 1, 1, 1, 1, 1};
+/* Per RR 0-15: a quarter of 39.3 s / 2^(RR-1), in 55 ms ticks rounded up, at most 55. RR 0 never releases. */
+static const unsigned char fade_table[16] = {55, 55, 55, 45, 23, 12, 6, 3, 2, 1, 1, 1, 1, 1, 1, 1};
 
 static const unsigned char ksl_bits[4] = {0, 2, 1, 3};
 
