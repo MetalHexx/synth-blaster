@@ -54,10 +54,13 @@ Channel 10 is an ordinary channel: there is no drum kit.
 The 16 built-in sounds above are each channel's start. The engine copies them into 16 working sounds, which every
 note and sounding voice reads, and the channel view replaces a channel's with `engine_set_sound`.
 
-- **An edit reaches every voice the channel owns:** held notes, notes the sustain pedal holds and fading notes
-  get the new operator values, pitch and stereo bits at once. They keep their key state and their loudness.
+- **An edit reaches every voice the channel owns in its current shape:** held notes, notes the sustain pedal holds
+  and fading notes get the new operator values, pitch and stereo bits at once. They keep their key state and their
+  loudness.
 - **A switch between two and four operators** releases the channel's held notes (sustained ones too), as a key-off
-  would; they fade in the old shape. Nothing is cut, and the next note takes the new shape.
+  would; they fade in the old shape. Nothing is cut, and the next note takes the new shape. A note still fading in
+  the old shape is left alone by later edits until a switch back makes its shape match again, and then it follows
+  the channel's sound.
 - **Opening, leaving and moving between channels** touches no note. Edits live in memory: they last until the
   program quits, and the built-ins come back at the next start.
 
@@ -115,9 +118,12 @@ measured longest wait, with every channel busy and the interface being driven, i
 Before it touches anything, the program reads `BLASTER`, looks for an OPL3 and for the MPU-401, and
 stops with one line saying what is missing.
 
-<kbd>Esc</kbd>, <kbd>Ctrl</kbd>+<kbd>C</kbd> and <kbd>Ctrl</kbd>+<kbd>Break</kbd> all quit the same way:
-every voice is silenced, the OPL3 goes back to its resting mode, the MPU-401 leaves UART mode, and
-the interrupt gets its old vector and mask back.
+<kbd>Ctrl</kbd>+<kbd>C</kbd> and <kbd>Ctrl</kbd>+<kbd>Break</kbd> quit at once, from any screen. <kbd>Esc</kbd>
+quits from the overview, after [a prompt](../guide/playing.md#quitting) if any channel's sound differs from its
+built-in one. All three clean up the same way: every voice is silenced, the OPL3 goes back to its resting mode,
+the MPU-401 leaves UART mode, the MIDI interrupt gets its old vector and mask back, the keyboard and
+<kbd>Ctrl</kbd>+<kbd>Break</kbd> vectors get their old ones, timer channel 0 goes back to its usual mode, the mouse
+pointer is hidden, and the screen gets its font, cursor, blink and video mode back.
 
 ## Where it has run
 

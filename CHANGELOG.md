@@ -19,7 +19,7 @@ Changes to SynthBlaster that players notice, in [Keep a Changelog](https://keepa
 - **Random and Mutate:** F12 rolls a new voice for the sound's shape and F11 nudges the current one
   ([playing it](https://github.com/MetalHexx/synth-blaster/blob/main/docs/guide/playing.md#random-and-mutate)).
 - **Colour, EGA and Hercules displays,** and `SYNBLAST /MONO` for a monochrome look on any display
-  ([playing it](https://github.com/MetalHexx/synth-blaster/blob/main/docs/guide/playing.md#mono)).
+  ([playing it](https://github.com/MetalHexx/synth-blaster/blob/main/docs/guide/playing.md#limits)).
 - **A prompt before quitting** with edited sounds, so a slip of Esc does not lose them
   ([playing it](https://github.com/MetalHexx/synth-blaster/blob/main/docs/guide/playing.md#quitting)).
 

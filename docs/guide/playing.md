@@ -3,7 +3,7 @@
 How to use SynthBlaster's screen: see all 16 channels, set a channel's volume and position, and shape
 its sound while it plays. You need `SYNBLAST` running: see [getting started](getting-started.md).
 
-Every key is also listed on the screen: press `F1`.
+Press `F1` on either screen to see its keys.
 
 ## The overview
 
@@ -29,7 +29,7 @@ hand. Left and Right change the focused one of the two, shown highlighted.
 | Left and Right | Lower or raise the focused volume by one, or move the position toward `L` or `R` (it has three places: `L`, `C`, `R`) |
 | Enter or F2 | Open the channel's sound in [the channel view](#the-channel-view) |
 | F1 | Show every key over the overview. F1 or Esc closes it |
-| Esc | Stop the program, after [the quit prompt](#quitting) when you have edited a sound |
+| Esc | Stop the program, after [the quit prompt](#quitting) when a sound differs from its built-in one |
 | Mouse | See [the mouse](#the-mouse) |
 
 Your MIDI keyboard's volume and pan messages set the same two values: the last change, from your hand or from
@@ -55,6 +55,7 @@ sustain pedal, and notes fading out. Opening the view, leaving it, and moving be
 
 **Two or four operators.** Move to Variant and press Left or Right: the sound switches between `2-OP` and
 `4-OP`. The channel's held notes are let go and fade as they were; the next note you play takes the new shape.
+A note still fading as it was ignores edits; switch back while it fades and it follows the channel's sound again.
 
 **Octave** raises or lowers what you hear for the channel, as it does for MIDI. Each channel starts as the built-in
 sound it had, and **edits last until the program quits**: nothing is saved ([limits](#limits)).
@@ -107,8 +108,9 @@ until both keys are up, so you hear the result. Each is one undo step. They do n
 
 ## Help
 
-F1 shows every key of the screen you are on, over that screen, with a PLAYING section for the piano's keys. In the channel view the help has two pages: the keys,
-then what each control means. Left and Right turn the page. F1 or Esc closes it.
+F1 shows the keys of the screen you are on, over that screen, with a PLAYING section for the piano's keys. In the
+channel view the help has two pages: the keys, then what each control means. Left and Right turn the page. F1 or Esc
+closes it.
 
 ## Quitting
 
@@ -117,7 +119,7 @@ then what each control means. Left and Right turn the page. F1 or Esc closes it.
 | Esc in the overview | Stop the program. Every note is silenced and the card is given back |
 | Ctrl+C or Ctrl+Break | Stop at once, from any screen, without asking |
 
-When you have edited any channel's sound since it started, Esc first asks `Quit? Your edits will be lost.`
+When any channel's sound differs from its built-in one, Esc first asks `Quit? Your edits will be lost.`
 The two buttons are Quit and Stay; Stay is focused when it opens.
 
 | Key | Does |
@@ -138,9 +140,13 @@ The mouse works only when a mouse driver is loaded before `SYNBLAST` starts. Wit
 | The overview | `L`, `C` or `R` | Set the position |
 | The channel view | A row | Focus it |
 | The channel view | A bar | Set the value there; drag along it to follow the pointer |
-| The channel view | A focused switch, Variant or Octave | Step it |
+| The channel view | A focused switch, Waveform, Variant or Octave | Step it |
 | The channel view | The connection graphic | Cycle the connection |
+| The channel view | An operator's `CARRIER` or `MODULATOR` header | Pick that operator |
 | The channel view | `◄` or `►` | The previous or next channel |
+| The channel view | `F1 Help` | Open the help |
+| The help | Inside its window, in the channel view | Turn the page |
+| The help | Outside its window | Close it |
 | The quit prompt | A button | Take it |
 
 ## `/MONO`
@@ -156,5 +162,4 @@ and the activity light are marked another way too. `SYNBLAST /?` prints the usag
   has the measured cost.
 - **Edits last until the program quits.** Nothing is saved: there are no patches yet, so a sound you shape is
   gone when you leave. Write down the values you want.
-- **PgUp, PgDn, Ctrl+PgUp, Ctrl+PgDn and Ctrl+S** do nothing now: they are kept for patches and saving, which
-  are not here yet ([roadmap](../roadmap.md)).
+- **PgUp, PgDn, Ctrl+PgUp, Ctrl+PgDn and Ctrl+S** do nothing now.
