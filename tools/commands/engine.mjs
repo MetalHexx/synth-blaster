@@ -1,5 +1,5 @@
 import { UsageError } from '../lib/cli.mjs';
-import { renderEngineReport, runEngineCheck } from '../lib/enginecheck.mjs';
+import { passedLine, renderEngineReport, runEngineCheck } from '../lib/enginecheck.mjs';
 
 async function checkVerb(ctx) {
   const raw = ctx.opts.timeout;
@@ -34,7 +34,7 @@ export default {
       run: checkVerb,
       render: (data, log) => {
         renderEngineReport(data, log);
-        log.ok(`${data.combinations.length} combinations passed`);
+        log.ok(passedLine(data.combinations));
       },
     },
   ],

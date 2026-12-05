@@ -90,7 +90,7 @@ step 4.
 Watch it with `gh run list --workflow release.yml --limit 1`, then `gh run watch <id>`.
 
 - Compare the release's `SHA256SUMS.txt` with `build/release/SHA256SUMS.txt`: a match is the tested bytes.
-- Have the user run the download: `SYNBLAST` shows the status screen with the version. Once the
+- Have the user run the download: `SYNBLAST` shows the overview with the version. Once the
   `pages` workflow finishes, open the live site and confirm it shows the new version.
 - Draft the [Discord post](references/changelog.md#discord-announcement) for the user to post.
 - Half done? Re-run the workflow on `main` (`gh workflow run release.yml --ref main`); it never

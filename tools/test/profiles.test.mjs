@@ -12,6 +12,7 @@ const real = repoLayout();
 const VALID = {
   name: 'test-box',
   description: 'a test machine',
+  display: 'vga',
   dos: 'msdos622',
   card: { name: 'Test Card', blaster: 'A220 I5 D1 H5 P330 T6', fm: 'opl3', routes: ['mpu', 'sb'] },
   boots: ['none', 'emm386', 'jemm'],
@@ -69,6 +70,13 @@ describe('the real profiles', () => {
     assert.equal(loadProfile(real, 'sb15-msdos').card.dsp, '1.05');
   });
 
+  test('the display is the EGA for ega-msdos, mono for hercules-msdos and VGA for every other machine', () => {
+    for (const name of listProfiles(real)) {
+      const want = { 'ega-msdos': 'ega', 'hercules-msdos': 'mono' }[name] ?? 'vga';
+      assert.equal(loadProfile(real, name).display, want, name);
+    }
+  });
+
   test('only the Sound Blaster 1.5 and 2.0 have an OPL2', () => {
     for (const name of listProfiles(real)) {
       assert.equal(loadProfile(real, name).card.fm, ['sb15-msdos', 'sb20-msdos'].includes(name) ? 'opl2' : 'opl3', name);
@@ -107,6 +115,14 @@ describe('loadProfile', () => {
         (err) => err instanceof UsageError && /Valid VMs: test-box/.test(err.hint),
       );
     }
+  });
+
+  test('display is required and is vga, ega or mono', () => {
+    const { display, ...noDisplay } = VALID;
+    rejects(noDisplay, /'display' must be one of: vga, ega, mono/);
+    rejects({ ...VALID, display: 'cga' }, /'display'/);
+    write({ ...VALID, display: 'mono' });
+    assert.equal(loadProfile(repo, 'test-box').display, 'mono');
   });
 
   test('card routes: only mpu and sb, and mpu needs a P in BLASTER', () => {

@@ -1,0 +1,198 @@
+/* SPDX-License-Identifier: MIT */
+#include <stddef.h>
+#include "kbd.h"
+#include "keys.h"
+
+#define SCAN_ESC 0x01
+#define SCAN_1 0x02
+#define SCAN_TAB 0x0F
+#define SCAN_ENTER 0x1C
+#define SCAN_Y 0x15
+#define SCAN_N 0x31
+#define SCAN_Z 0x2C
+#define SCAN_F1 0x3B
+#define SCAN_F2 0x3C
+#define SCAN_F11 0x57
+#define SCAN_F12 0x58
+#define SCAN_UP 0x48
+#define SCAN_LEFT 0x4B
+#define SCAN_RIGHT 0x4D
+#define SCAN_DOWN 0x50
+
+const KeyBinding key_table[] = {
+    {KID_UP, K_OVERVIEW, SCAN_UP, 0},
+    {KID_DOWN, K_OVERVIEW, SCAN_DOWN, 0},
+    {KID_CH_PREV, K_OVERVIEW, SCAN_LEFT, MOD_CTRL},
+    {KID_CH_NEXT, K_OVERVIEW, SCAN_RIGHT, MOD_CTRL},
+    {KID_TAB, K_OVERVIEW, SCAN_TAB, 0},
+    {KID_BTAB, K_OVERVIEW, SCAN_TAB, MOD_SHIFT},
+    {KID_LEFT, K_OVERVIEW, SCAN_LEFT, 0},
+    {KID_RIGHT, K_OVERVIEW, SCAN_RIGHT, 0},
+    {KID_OPEN, K_OVERVIEW, SCAN_ENTER, 0},
+    {KID_VIEW, K_OVERVIEW, SCAN_F2, 0},
+    {KID_HELP, K_OVERVIEW, SCAN_F1, 0},
+    {KID_ESC, K_OVERVIEW, SCAN_ESC, 0},
+    {KID_HELP, K_HELP, SCAN_F1, 0},
+    {KID_ESC, K_HELP, SCAN_ESC, 0},
+    {KID_LEFT, K_HELP, SCAN_LEFT, 0},
+    {KID_RIGHT, K_HELP, SCAN_RIGHT, 0},
+    {KID_UP, K_CHANNEL, SCAN_UP, 0},
+    {KID_DOWN, K_CHANNEL, SCAN_DOWN, 0},
+    {KID_LEFT, K_CHANNEL, SCAN_LEFT, 0},
+    {KID_RIGHT, K_CHANNEL, SCAN_RIGHT, 0},
+    {KID_OP1, K_CHANNEL, SCAN_1, MOD_ALT},
+    {KID_OP2, K_CHANNEL, SCAN_1 + 1, MOD_ALT},
+    {KID_OP3, K_CHANNEL, SCAN_1 + 2, MOD_ALT},
+    {KID_OP4, K_CHANNEL, SCAN_1 + 3, MOD_ALT},
+    {KID_TAB, K_CHANNEL, SCAN_TAB, 0},
+    {KID_BTAB, K_CHANNEL, SCAN_TAB, MOD_SHIFT},
+    {KID_CH_PREV, K_CHANNEL, SCAN_LEFT, MOD_CTRL},
+    {KID_CH_NEXT, K_CHANNEL, SCAN_RIGHT, MOD_CTRL},
+    {KID_OCT_UP, K_CHANNEL, SCAN_UP, MOD_CTRL},
+    {KID_OCT_DOWN, K_CHANNEL, SCAN_DOWN, MOD_CTRL},
+    {KID_UNDO, K_CHANNEL, SCAN_Z, MOD_CTRL},
+    {KID_REDO, K_CHANNEL, SCAN_Y, MOD_CTRL},
+    {KID_RANDOM, K_CHANNEL, SCAN_F12, 0},
+    {KID_MUTATE, K_CHANNEL, SCAN_F11, 0},   /* not Ctrl+F12: 86Box sends Ctrl+Alt+Del on it, DOSBox changes speed */
+    {KID_HELP, K_CHANNEL, SCAN_F1, 0},
+    {KID_VIEW, K_CHANNEL, SCAN_F2, 0},
+    {KID_ESC, K_CHANNEL, SCAN_ESC, 0},
+    {KID_YES, K_PROMPT, SCAN_Y, 0},
+    {KID_NO, K_PROMPT, SCAN_N, 0},
+    {KID_ESC, K_PROMPT, SCAN_ESC, 0},
+    {KID_PICK, K_PROMPT, SCAN_ENTER, 0},
+    {KID_LEFT, K_PROMPT, SCAN_LEFT, 0},
+    {KID_RIGHT, K_PROMPT, SCAN_RIGHT, 0},
+    {KID_TAB, K_PROMPT, SCAN_TAB, 0},
+    {KID_BTAB, K_PROMPT, SCAN_TAB, MOD_SHIFT}
+};
+
+/* The piano's scan codes, key 0 up: Z S X D C V G B H N J M, then Q 2 W 3 E R 5 T 6 Y 7 U I 9 O 0 P. */
+static const unsigned char PIANO_SCAN[KEY_PIANO_KEYS] = {
+    0x2C, 0x1F, 0x2D, 0x20, 0x2E, 0x2F, 0x22, 0x30, 0x23, 0x31, 0x24, 0x32,
+    0x10, 0x03, 0x11, 0x04, 0x12, 0x13, 0x06, 0x14, 0x07, 0x15, 0x08, 0x16, 0x17, 0x0A, 0x18, 0x0B, 0x19
+};
+
+const int key_count = sizeof key_table / sizeof key_table[0];
+
+static const unsigned char IDS_UPDOWN[] = {KID_UP, KID_DOWN, 0};
+static const unsigned char IDS_WRAP[] = {KID_CH_PREV, KID_CH_NEXT, 0};
+static const unsigned char IDS_TAB[] = {KID_TAB, 0};
+static const unsigned char IDS_BTAB[] = {KID_BTAB, 0};
+static const unsigned char IDS_LEFTRIGHT[] = {KID_LEFT, KID_RIGHT, 0};
+static const unsigned char IDS_HELP[] = {KID_HELP, 0};
+static const unsigned char IDS_ESC[] = {KID_ESC, 0};
+static const unsigned char IDS_OPEN[] = {KID_OPEN, 0};
+static const unsigned char IDS_VIEW[] = {KID_VIEW, 0};
+static const unsigned char IDS_OPS[] = {KID_OP1, KID_OP2, KID_OP3, KID_OP4, 0};
+static const unsigned char IDS_OCT[] = {KID_OCT_UP, KID_OCT_DOWN, 0};
+static const unsigned char IDS_UNDO[] = {KID_UNDO, 0};
+static const unsigned char IDS_REDO[] = {KID_REDO, 0};
+static const unsigned char IDS_RANDOM[] = {KID_RANDOM, 0};
+static const unsigned char IDS_MUTATE[] = {KID_MUTATE, 0};
+
+/* The right column's text starts 16 cells in, after the longest key text, "Ctrl+Left Right". */
+static const HelpRow HELP_OVERVIEW[] = {
+    {0, HR_HEADING, "CHANNELS", "", 0},
+    {0, HR_KEYS, "Up Down", "previous / next", IDS_UPDOWN},
+    {0, HR_KEYS, "Ctrl+Left Right", "same, wrapping", IDS_WRAP},
+    {0, HR_KEYS, "Enter", "edit the sound", IDS_OPEN},
+    {0, HR_KEYS, "F2", "same", IDS_VIEW},
+    {0, HR_INFO, "Mouse", "click a row", 0},
+    {0, HR_INFO, "", "double-click: edit", 0},
+    {0, HR_INFO, "", "", 0},
+    {0, HR_HEADING, "PROGRAM", "", 0},
+    {0, HR_KEYS, "F1", "this help", IDS_HELP},
+    {0, HR_KEYS, "Esc", "quit", IDS_ESC},
+    {1, HR_HEADING, "VALUES", "", 0},
+    {1, HR_KEYS, "Tab", "Volume / Position", IDS_TAB},
+    {1, HR_KEYS, "Shift+Tab", "Volume / Position", IDS_BTAB},
+    {1, HR_KEYS, "Left Right", "less / more", IDS_LEFTRIGHT},
+    {1, HR_INFO, "Mouse", "click or drag a bar", 0},
+    {1, HR_INFO, "", "click L, C or R", 0},
+    {1, HR_INFO, "", "", 0},
+    {1, HR_HEADING, "PLAYING", "", 0},
+    {1, HR_INFO, "Z to M", "lower white keys", 0},
+    {1, HR_INFO, "Q to P", "upper white keys", 0},
+    {1, HR_INFO, "Black keys", "S D G H J, digits", 0}
+};
+
+/* Both columns' text starts 16 cells in, so a description is at most 20 cells. */
+static const HelpRow HELP_CHANNEL[] = {
+    {0, HR_HEADING, "MOVING AND EDITING", "", 0},
+    {0, HR_KEYS, "Up Down", "previous / next row", IDS_UPDOWN},
+    {0, HR_KEYS, "Left Right", "value down / up", IDS_LEFTRIGHT},
+    {0, HR_KEYS, "Alt+1 to 4", "operator 1 to 4", IDS_OPS},
+    {0, HR_KEYS, "Tab", "next operator", IDS_TAB},
+    {0, HR_KEYS, "Shift+Tab", "previous operator", IDS_BTAB},
+    {0, HR_INFO, "Mouse", "click to focus, set", 0},
+    {0, HR_INFO, "", "", 0},
+    {0, HR_HEADING, "CHANNELS", "", 0},
+    {0, HR_KEYS, "Ctrl+Left Right", "previous / next", IDS_WRAP},
+    {0, HR_INFO, "Mouse", "click \x11 or \x10", 0},
+    {0, HR_INFO, "", "", 0},
+    {0, HR_HEADING, "PLAYING", "", 0},
+    {0, HR_INFO, "Z to M", "lower white keys", 0},
+    {0, HR_INFO, "Q to P", "upper white keys", 0},
+    {0, HR_INFO, "Black keys", "S D G H J, digits", 0},
+    {1, HR_HEADING, "SOUND", "", 0},
+    {1, HR_KEYS, "Ctrl+Up Down", "octave up / down", IDS_OCT},
+    {1, HR_KEYS, "Ctrl+Z", "undo", IDS_UNDO},
+    {1, HR_KEYS, "Ctrl+Y", "redo", IDS_REDO},
+    {1, HR_KEYS, "F12", "random voice", IDS_RANDOM},
+    {1, HR_KEYS, "F11", "nudge the voice", IDS_MUTATE},
+    {1, HR_INFO, "", "", 0},
+    {1, HR_HEADING, "PROGRAM", "", 0},
+    {1, HR_KEYS, "F2", "the overview", IDS_VIEW},
+    {1, HR_KEYS, "Esc", "back to the overview", IDS_ESC},
+    {1, HR_KEYS, "F1", "this help", IDS_HELP}
+};
+
+const HelpRow *key_help(int ctx, int *count)
+{
+    if (ctx == K_OVERVIEW) {
+        *count = sizeof HELP_OVERVIEW / sizeof HELP_OVERVIEW[0];
+        return HELP_OVERVIEW;
+    }
+    if (ctx == K_CHANNEL) {
+        *count = sizeof HELP_CHANNEL / sizeof HELP_CHANNEL[0];
+        return HELP_CHANNEL;
+    }
+    *count = 0;
+    return NULL;
+}
+
+unsigned key_mods(void)
+{
+    unsigned held = kbd_mods();
+    unsigned mods = 0;
+
+    if (held & KBD_SHIFT) mods |= MOD_SHIFT;
+    if (held & KBD_CTRL) mods |= MOD_CTRL;
+    if (held & KBD_ALT) mods |= MOD_ALT;
+    return mods;
+}
+
+int key_piano(unsigned event)
+{
+    int i;
+
+    if (event & KBD_EXT) return -1;
+    for (i = 0; i < KEY_PIANO_KEYS; i++) {
+        if (PIANO_SCAN[i] == (event & KBD_CODE)) return i;
+    }
+    return -1;
+}
+
+int key_lookup(int ctx, unsigned event, unsigned mods)
+{
+    int i;
+
+    if (event & KBD_BREAK) return 0;
+    for (i = 0; i < key_count; i++) {
+        const KeyBinding *b = &key_table[i];
+
+        if ((b->ctx == ctx || b->ctx == K_GLOBAL) && b->scan == (event & KBD_CODE) && b->mods == mods) return b->id;
+    }
+    return 0;
+}

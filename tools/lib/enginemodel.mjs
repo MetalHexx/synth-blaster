@@ -4,16 +4,18 @@ export const VOICES = 18;
 export const PAIRS = [[0, 3], [1, 4], [2, 5], [9, 12], [10, 13], [11, 14]];
 /** Voices that never join a pair. */
 export const LONE = [6, 7, 8, 15, 16, 17];
-/** Parts (MIDI channels, from 0) whose notes are four-operator: channels 3 and 4. */
+/** Parts (MIDI channels, from 0) whose notes are four-operator at the start: channels 3 and 4. */
 export const FOUR_OP_PARTS = [2, 3];
-/** An event's kind: the high nibble of byte 0 of its record. */
-export const KIND = { ON: 1, OFF: 2, FREE: 3, CUT: 4 };
+/** An event's kind: the high nibble of byte 0 of its record. MARK is the lab's own record, never made by the model. */
+export const KIND = { ON: 1, OFF: 2, FREE: 3, CUT: 4, MARK: 5 };
 /** An ON's cause: how its voice was found. */
 export const REASON = { REUSE: 0, FREE: 1, RELEASED: 2, HELD: 3 };
 /** An OFF's cause. */
-export const OFF_CAUSE = { KEY: 0, PEDAL: 1, ALL_NOTES_OFF: 2, SENSING: 3 };
+export const OFF_CAUSE = { KEY: 0, PEDAL: 1, ALL_NOTES_OFF: 2, SENSING: 3, EDIT: 4 };
 /** A CUT's cause. */
 export const CUT_CAUSE = { STOLEN: 0, ALL_SOUND_OFF: 1 };
+/** A MARK's cause: a register snapshot (the value is its tag) or an edit (the value is the edit number). */
+export const MARK_CAUSE = { SNAPSHOT: 0, EDIT: 1 };
 
 /**
  * @typedef {object} EngineEvent
@@ -63,12 +65,18 @@ const oldest = (list, key) => list.reduce((a, b) => (key(b) < key(a) ? b : a));
  *   free voice; a four-op note's single class is the first voices of the free pairs.
  * - `free(voice)` applies a FREE and returns `null`, or why it cannot be applied.
  * - `sensingTimeout()` is what the active-sensing timeout does now; `[]` when sensing is not on.
- * - `parts()`, `voices()` and `heldNotes()` read the state.
+ * - `edit(part, ops)` is a sound edit of the part: when `ops` (2 or 4) changes the part's shape it releases the part's
+ *   held notes, sustained ones included, as OFF edit events in voice order, and the part's next notes take the new
+ *   shape; otherwise it returns `[]`. A note still fading in the old shape is left alone: `find` skips it, so a note-on
+ *   for its key starts a new note, and a note-off finds only the new one.
+ * - `parts()`, `voices()`, `heldNotes()` and `fourOpParts()` read the state. `voices()` gives each voice
+ *   `{ state, part, note, four, vel }`; `vel` is the velocity the note last sounded with, -1 on a free voice.
  *
  * @param {{ fourOpParts?: number[] }} [options]
  */
 export function createModel({ fourOpParts = FOUR_OP_PARTS } = {}) {
-  const fourOp = new Set(fourOpParts);
+  /** Whether each part's notes are four-operator now; a sound edit can switch it. */
+  const fourOp = Array.from({ length: 16 }, (_, part) => fourOpParts.includes(part));
   /** The note occupying each voice; a four-operator note occupies both voices of its pair. */
   const owner = new Array(VOICES).fill(null);
   const controls = Array.from({ length: 16 }, () => ({ vol: 100, expr: 127, pan: 'C', bend: 0, sus: 0 }));
@@ -80,7 +88,7 @@ export function createModel({ fourOpParts = FOUR_OP_PARTS } = {}) {
   /** Every note once, by its first voice. */
   const notes = () => owner.filter((n, v) => n !== null && n.voice === v);
   const notesOf = (part) => notes().filter((n) => n.part === part);
-  const find = (part, note) => notes().find((n) => n.part === part && n.note === note);
+  const find = (part, note) => notes().find((n) => n.part === part && n.note === note && n.four === fourOp[part]);
 
   const event = (kind, cause, n) => ({ kind, cause, part: n.part, note: n.note, voice: n.voice, four: n.four });
 
@@ -89,8 +97,8 @@ export function createModel({ fourOpParts = FOUR_OP_PARTS } = {}) {
     if (n.four) owner[PARTNER[n.voice]] = null;
   };
 
-  const start = (part, note, four, voice) => {
-    const n = { part, note, four, voice, state: 'held', down: true, started: ++seq, released: 0 };
+  const start = (part, note, vel, four, voice) => {
+    const n = { part, note, vel, four, voice, state: 'held', down: true, started: ++seq, released: 0 };
     owner[voice] = n;
     if (four) owner[PARTNER[voice]] = n;
     return n;
@@ -119,24 +127,24 @@ export function createModel({ fourOpParts = FOUR_OP_PARTS } = {}) {
   };
 
   /** Cuts `victims` (in voice order), then starts the new note on `voice`. */
-  const steal = (victims, part, note, four, voice, reason) => {
+  const steal = (victims, part, note, vel, four, voice, reason) => {
     const events = victims.map((n) => cut(n, CUT_CAUSE.STOLEN));
-    events.push(event(KIND.ON, reason, start(part, note, four, voice)));
+    events.push(event(KIND.ON, reason, start(part, note, vel, four, voice)));
     return events;
   };
 
-  const stealTwoOp = (part, note) => {
+  const stealTwoOp = (part, note, vel) => {
     const all = notes();
     const released = all.filter((n) => n.state === 'released');
     if (released.length) {
       const victim = oldest(released, (n) => n.released);
-      return steal([victim], part, note, false, victim.voice, REASON.RELEASED);
+      return steal([victim], part, note, vel, false, victim.voice, REASON.RELEASED);
     }
     const victim = oldest(all, (n) => n.started);
-    return steal([victim], part, note, false, victim.voice, REASON.HELD);
+    return steal([victim], part, note, vel, false, victim.voice, REASON.HELD);
   };
 
-  const stealFourOp = (part, note) => {
+  const stealFourOp = (part, note, vel) => {
     const pairs = PAIRS.map(([a, b]) => ({ first: a, notes: [...new Set([owner[a], owner[b]])].filter(Boolean) }));
     const heldIn = (pair) => pair.notes.filter((n) => n.state === 'held');
     const releasedIn = (pair) => pair.notes.filter((n) => n.state === 'released');
@@ -144,30 +152,31 @@ export function createModel({ fourOpParts = FOUR_OP_PARTS } = {}) {
     const quiet = pairs.filter((pair) => heldIn(pair).length === 0 && releasedIn(pair).length > 0);
     if (quiet.length) {
       const pair = oldest(quiet, (p) => Math.max(...releasedIn(p).map((n) => n.released)));
-      return steal(pair.notes, part, note, true, pair.first, REASON.RELEASED);
+      return steal(pair.notes, part, note, vel, true, pair.first, REASON.RELEASED);
     }
     const pair = oldest(pairs, (p) => Math.max(...heldIn(p).map((n) => n.started)));
-    return steal(pair.notes, part, note, true, pair.first, REASON.HELD);
+    return steal(pair.notes, part, note, vel, true, pair.first, REASON.HELD);
   };
 
-  const noteOn = (part, note, pick) => {
+  const noteOn = (part, note, vel, pick) => {
     const existing = find(part, note);
     if (existing) {
       existing.state = 'held';
+      existing.vel = vel;
       existing.down = true;
       existing.started = ++seq;
       return [event(KIND.ON, REASON.REUSE, existing)];
     }
-    const four = fourOp.has(part);
+    const four = fourOp[part];
     const classes = freeClasses(four);
     const first = classes.find((c) => c.length);
-    if (!first) return four ? stealFourOp(part, note) : stealTwoOp(part, note);
+    if (!first) return four ? stealFourOp(part, note, vel) : stealTwoOp(part, note, vel);
 
     const voice = pick(classes);
     if (!first.includes(voice)) {
       throw new ModelError(`voice ${voice} is not in the first non-empty class [${first.join(',')}] of ${JSON.stringify(classes)}`);
     }
-    return [event(KIND.ON, REASON.FREE, start(part, note, four, voice))];
+    return [event(KIND.ON, REASON.FREE, start(part, note, vel, four, voice))];
   };
 
   const noteOff = (part, note) => {
@@ -234,7 +243,7 @@ export function createModel({ fourOpParts = FOUR_OP_PARTS } = {}) {
         case 0x80:
           return noteOff(part, msg.d0);
         case 0x90:
-          return msg.d1 > 0 ? noteOn(part, msg.d0, pick) : noteOff(part, msg.d0);
+          return msg.d1 > 0 ? noteOn(part, msg.d0, msg.d1, pick) : noteOff(part, msg.d0);
         case 0xb0:
           return controller(part, msg.d0, msg.d1);
         case 0xe0:
@@ -265,9 +274,19 @@ export function createModel({ fourOpParts = FOUR_OP_PARTS } = {}) {
     parts: () => controls.map((c) => ({ ...c })),
 
     voices: () => owner.map((n) => (n
-      ? { state: n.state, part: n.part, note: n.note, four: n.four }
-      : { state: 'free', part: -1, note: -1, four: false })),
+      ? { state: n.state, part: n.part, note: n.note, four: n.four, vel: n.vel }
+      : { state: 'free', part: -1, note: -1, four: false, vel: -1 })),
 
     heldNotes: () => notes().filter((n) => n.state === 'held').length,
+
+    edit(part, ops) {
+      const four = ops === 4;
+      if (four === fourOp[part]) return [];
+      const events = notesOf(part).filter((n) => n.state === 'held').map((n) => release(n, OFF_CAUSE.EDIT));
+      fourOp[part] = four;
+      return events;
+    },
+
+    fourOpParts: () => fourOp.flatMap((four, part) => (four ? [part] : [])),
   };
 }

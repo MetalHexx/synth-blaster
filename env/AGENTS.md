@@ -7,8 +7,8 @@
 | Path | Role |
 |---|---|
 | `manifest.json` | Every pinned tool: version, per-OS asset URL, SHA-256 and where the hash came from |
-| `profiles/<name>/` | One 86Box machine: `profile.json` (its `card`: `fm` `opl2` or `opl3`, `routes` `mpu` and/or `sb`, and its `boots`) and its `86box.cfg.tmpl` |
-| `dos/` | DOS boot files: `msdos622/` (`CONFIG.SYS`, `AUTOEXEC.BAT` for C:), `freedos/` (`FDCONFIG.SYS`, `FDAUTO.BAT`, put on the scripted FreeDOS C:) and `common/` (`BOOT.BAT` and `README.TXT` for D:) |
+| `profiles/<name>/` | One 86Box machine: `profile.json` (its `card`: `fm` `opl2` or `opl3`, `routes` `mpu` and/or `sb`; its `display`: `vga`, `ega` or `mono`, which the engine check's screen read-back expects; its `boots`) and its `86box.cfg.tmpl` |
+| `dos/` | DOS boot files: `msdos622/` (`CONFIG.SYS`, `AUTOEXEC.BAT` for C:), `freedos/` (`FDCONFIG.SYS`, `FDAUTO.BAT`, put on the scripted FreeDOS C:) and `common/` (`BOOT.BAT`, which on a hand run loads the mouse driver and starts SYNBLAST, and `README.TXT` for D:) |
 
 ## Rules
 
@@ -22,8 +22,6 @@
 
 - When a publisher re-issues an archive under the same URL, the pin fails on purpose. Do not use
   the new file: re-pin it by the procedure above.
-- Open Watcom's `tar.xz` is unpacked with the host's `tar`; on Windows, `%SystemRoot%\System32\tar.exe`
-  by absolute path (Git Bash's GNU `tar` reads `C:\...` as `host:file`).
 - **`slow-386sx`'s COM1 is a 16450, with no FIFO.** 86Box takes an FCR write only on a 16550
   (`serial_ns8250.c`, `case 2` of the register write), so a 16-byte burst keeps one byte and drops
   the rest. MIDITEST's link sends a byte at a time when `IIR & 0xC0` is not `0xC0`. A run that never
@@ -44,7 +42,9 @@
 - **86Box falls back to MIDI input 0** when the named port is missing, so `vm run` looks the index up each time.
 - **Boot files.** One `MENUDEFAULT=` line per menu: `setBootDefault` refuses any other count. `C:\JEMM` comes
   first on FreeDOS's `PATH`, because FreeDOS also ships an older Jemm in its `BIN`.
-- **`slow-386sx` has one disk type for both drives**, so its D: uses C:'s geometry.
+- **The mouse is two halves, and only a hand run has it.** The template's `mouse_type` (`ps2`; `msserial` on `awardsx`, which has
+  no PS/2 port) and `D:\ENV\CTMOUSE.EXE`, read from the `freedos` tool's image at each deploy. A check run (`pipePath`) renders
+  `none` and its `RUN.BAT` stops `BOOT.BAT` loading the driver: the check owns COM1, and its waits were measured without one.
 
 ## Run / test
 

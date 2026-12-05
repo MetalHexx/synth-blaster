@@ -19,6 +19,7 @@ people read writes **SynthBlaster**; the program's output, the repo and file nam
 |---|---|---|
 | `tools/` | The `synblast` CLI, its libraries and its unit tests | [tools/AGENTS.md](tools/AGENTS.md) |
 | `src/` | The DOS program's C source and `targets.json` | [src/AGENTS.md](src/AGENTS.md) |
+| `tests/` | The reference screens SYNBLAST draws from sample data, checked by the DOS suite | [tests/AGENTS.md](tests/AGENTS.md) |
 | `env/` | The pinned tool manifest, the eight 86Box machine profiles and the DOS boot files: the definition of the dev environment | [env/AGENTS.md](env/AGENTS.md) |
 | `release/` | The package's hand-made files (`README.TXT`) | [release/AGENTS.md](release/AGENTS.md) |
 | `site/` | The product page: plain HTML, CSS and JS, built into `build/site/` | [site/AGENTS.md](site/AGENTS.md) |
@@ -108,7 +109,7 @@ build rules and [tools/AGENTS.md](tools/AGENTS.md) covers how the CLI is put tog
 ## 7. Testing
 
 - `synblast test run --suite tools` runs the CLI's `node --test` suites in `tools/test/`.
-- `synblast test run --suite dos` checks `SYNBLAST.EXE`'s help, its engine fed from a file, and both refusals, in DOSBox-X. It sends no MIDI and plays no sound.
+- `synblast test run --suite dos` checks `SYNBLAST.EXE`'s help, its engine fed from a file and then driven through every view and command by a key script, Esc and the volume and position keys typed through DOSBox-X's keyboard, both refusals and every screen against `tests/screens/` (`--write-screens` rewrites them), in DOSBox-X. It sends no MIDI and plays no sound.
 - Tests build their own fixtures in a temp folder; no binary fixtures are committed.
 - CI runs on every PR as `tools (windows-latest)`, `tools (ubuntu-latest)` and `tools (macos-latest)`, the three checks the `main` ruleset requires. Each runs `env check`, `version check`, the tools suite, `tool fetch open-watcom`, `build run`, `release create --skip-build`, `site create --offline` with `site check`, and `repo check --strict`. Ubuntu also runs `fsck.fat` on the floppy image; Windows also runs `tool fetch dosbox-x` and the `dos` suite.
 

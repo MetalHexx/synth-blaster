@@ -1,6 +1,7 @@
 {
   "name": "sbpro2-msdos",
   "description": "Rig copy with a Sound Blaster Pro 2 (OPL3), MS-DOS 6.22",
+  "display": "vga",
   "dos": "msdos622",
   "card": {
     "name": "Sound Blaster Pro 2",

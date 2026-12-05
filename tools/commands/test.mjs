@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { CliError } from '../lib/cli.mjs';
+import { CliError, UsageError } from '../lib/cli.mjs';
 import { DOS_CASES, runDosSuite } from '../lib/dostest.mjs';
 import { runProcess } from '../lib/run.mjs';
 
@@ -53,7 +53,7 @@ async function runTools(ctx, repo) {
 }
 
 async function runSuite(ctx, repo, suite) {
-  const result = suite === 'dos' ? await runDosSuite(ctx) : await runTools(ctx, repo);
+  const result = suite === 'dos' ? await runDosSuite(ctx, { writeScreens: ctx.opts['write-screens'] }) : await runTools(ctx, repo);
   if (result.ok) ctx.log.ok(`${suite} tests passed`);
   else ctx.log.error(`${suite} tests failed${result.problem ? `: ${result.problem}` : ''}`);
   return result;
@@ -98,7 +98,7 @@ export default {
       name: 'run',
       summary: 'Run a test suite',
       description:
-        'The tools suite is the CLI unit tests. The dos suite (Windows only) runs build/SYNBLAST.EXE in headless DOSBox-X: its help, a check-mode run of the engine test set from a file, judged against the reference model, and the refusals of an OPL2 and of a BLASTER with no P field. It does not build first, needs the fetched dosbox-x, sends no MIDI and plays no sound. Each case keeps its folder and logs in build/dostest/.',
+        'The tools suite is the CLI unit tests. The dos suite (Windows only) runs build/SYNBLAST.EXE in headless DOSBox-X: its help, a check-mode run of the engine test set from a file, judged against the reference model, the refusals of an OPL2 and of a BLASTER with no P field, and the screens: every reference screen drawn from sample data (`SYNBLAST /DUMP=<screen> /OUT=<file>`), in colour and mono, and compared cell by cell with tests/screens/<screen>.<view>.scr. A screen in tools/lib/screens.mjs without a .scr fails, as does a .scr no screen lists. It does not build first, needs the fetched dosbox-x, sends no MIDI and plays no sound. Each case keeps its folder and logs in build/dostest/. With --write-screens the screens case writes each dump as its reference instead of comparing it, for a change to a screen that you meant: review the .scr diff.',
       args: [],
       options: [
         {
@@ -109,10 +109,18 @@ export default {
           default: 'tools',
           description: 'Which suite to run: tools (the CLI unit tests) or dos (SYNBLAST.EXE in DOSBox-X)',
         },
+        {
+          name: 'write-screens',
+          type: 'boolean',
+          description: 'dos suite: write each screen dump as its tests/screens reference instead of comparing it',
+        },
       ],
       destructive: false,
-      examples: ['synblast test run', 'synblast test run --suite tools', 'synblast test run --suite dos'],
+      examples: ['synblast test run', 'synblast test run --suite tools', 'synblast test run --suite dos', 'synblast test run --suite dos --write-screens'],
       run: async (ctx) => {
+        if (ctx.opts['write-screens'] && ctx.opts.suite !== 'dos') {
+          throw new UsageError('--write-screens is for the dos suite', { hint: 'synblast test run --suite dos --write-screens' });
+        }
         const suites = [ctx.opts.suite];
         if (ctx.env.NODE_TEST_CONTEXT && suites.includes('tools')) {
           throw new CliError('the tools suite cannot run inside a node test (recursion guard)', {

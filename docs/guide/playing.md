@@ -1,0 +1,165 @@
+# Playing it
+
+How to use SynthBlaster's screen: see all 16 channels, set a channel's volume and position, and shape
+its sound while it plays. You need `SYNBLAST` running: see [getting started](getting-started.md).
+
+Press `F1` on either screen to see its keys.
+
+## The overview
+
+`SYNBLAST` opens on the overview, the 16 channels on one screen. A channel is one MIDI channel: one part
+of the synthesizer, with its own sound, volume and position.
+
+| Where | Shows |
+|---|---|
+| Top row | The program and its version (`SYNTH-BLASTER X.Y.Z`), the chip, the MPU-401's port from `BLASTER`, `Dropped` (MIDI bytes lost to a full buffer) and `Errors` (malformed MIDI bytes). Both should stay at 0 |
+| `CH  SOUND  VOICES  VOLUME  POSITION` | The header of the channel table |
+| One row per channel, 1 to 16 | Its sound (`4-OP` marks a four-operator sound), a light that is lit while it sounds, a block for each FM voice it holds and their number, its volume as a bar and a number from 0 to 127, and its position in brackets: `L`, `C` or `R` (left, centre, right) |
+| `Voices` | The chip's voices in use out of 18, as a bar and `n/18` |
+| Bottom two rows | The main keys of this screen, then the piano strip ([the piano](#the-computer-keyboard-as-a-piano)) |
+
+A `►` marker and a highlighted row show the selected channel. Select one, then set its volume or position by
+hand. Left and Right change the focused one of the two, shown highlighted.
+
+| Key | Does |
+|---|---|
+| Up and Down | Select the previous or next channel. They stop at channel 1 and channel 16 |
+| Ctrl+Left and Ctrl+Right | The same, going round: 16 follows 1 |
+| Tab or Shift+Tab | Focus Volume or Position |
+| Left and Right | Lower or raise the focused volume by one, or move the position toward `L` or `R` (it has three places: `L`, `C`, `R`) |
+| Enter or F2 | Open the channel's sound in [the channel view](#the-channel-view) |
+| F1 | Show every key over the overview. F1 or Esc closes it |
+| Esc | Stop the program, after [the quit prompt](#quitting) when a sound differs from its built-in one |
+| Mouse | See [the mouse](#the-mouse) |
+
+Your MIDI keyboard's volume and pan messages set the same two values: the last change, from your hand or from
+MIDI, wins. When MIDI sends a new value for a channel you set by hand, it takes over from there. The letter
+and number keys play the selected channel, as [a piano](#the-computer-keyboard-as-a-piano).
+
+## The channel view
+
+Select a channel and press Enter. You see one channel's sound, which is made of operators: the small
+oscillators (tone makers) the OPL3 chip combines into a voice. A two-operator sound has 2, a four-operator
+sound has 4.
+
+| Where | Shows |
+|---|---|
+| Top row | `Channel ◄ n ►`, the sound's name, its **Variant** (`2-OP` or `4-OP`) and its **Octave**, shown as 4 plus the sound's own shift |
+| Connection and Feedback | How the operators feed each other, and how much operator 1 feeds back into itself (0 is a pure tone, 7 is buzzy) |
+| A column for each operator | `CARRIER` operators are heard; `MODULATOR` ones shape a carrier's tone. Each has twelve values: Attack Rate, Decay Rate, Sustain Level and Release Rate (the envelope: how the note rises, falls, holds and fades), Output Level, Key Scale Level, Frequency Multiplier, Waveform, Tremolo, Vibrato, Sustained and Key Scale Rate |
+| Waveform and Envelope | The wave shape and the envelope of the operator in focus, drawn |
+| Bottom row | The piano strip, a message when there is one, and `F1 Help` |
+
+Change any value and you hear it at once on the notes already sounding: held notes, notes kept by the
+sustain pedal, and notes fading out. Opening the view, leaving it, and moving between channels never cut a note.
+
+**Two or four operators.** Move to Variant and press Left or Right: the sound switches between `2-OP` and
+`4-OP`. The channel's held notes are let go and fade as they were; the next note you play takes the new shape.
+A note still fading as it was ignores edits; switch back while it fades and it follows the channel's sound again.
+
+**Octave** raises or lowers what you hear for the channel, as it does for MIDI. Each channel starts as the built-in
+sound it had, and **edits last until the program quits**: nothing is saved ([limits](#limits)).
+
+| Key | Does |
+|---|---|
+| Up and Down | Move between rows: Variant, Octave, Connection, Feedback, then the operator's values |
+| Left and Right | Lower or raise the focused value. Hold the key to repeat. A switch (Tremolo, Vibrato, Sustained, Key Scale Rate) goes off with Left and on with Right |
+| Alt+1, Alt+2, Alt+3, Alt+4 | Pick operator 1 to 4 |
+| Tab or Shift+Tab | The next or previous operator |
+| Ctrl+Up and Ctrl+Down | Raise or lower the octave |
+| Ctrl+Left and Ctrl+Right | The previous or next channel, going round: 16 follows 1. The focused row stays |
+| Ctrl+Z and Ctrl+Y | [Undo and redo](#undo-and-redo) |
+| F12 | [Random](#random-and-mutate): a new voice for the sound's shape |
+| F11 | [Mutate](#random-and-mutate): a small nudge of the current voice |
+| F1 | Show every key; then Left and Right turn to what each control means. F1 or Esc closes it |
+| F2 or Esc | Back to the overview, with this channel selected |
+| Mouse | See [the mouse](#the-mouse) |
+
+The letter and number keys play this channel, as [a piano](#the-computer-keyboard-as-a-piano).
+
+## Undo and redo
+
+In the channel view, Ctrl+Z steps back through the changes to that channel's sound, and Ctrl+Y steps forward
+again. Each channel keeps its last 10 changes, and keeps them when you leave it and come back. A key you hold,
+or a drag along a bar, counts as one change. A new change after an undo drops the steps you had undone.
+
+If the computer has too little memory for the history, the message `Undo is unavailable: not enough memory` shows,
+and everything else works.
+
+## The computer keyboard as a piano
+
+In the overview and the channel view, these keys play the channel on screen (in the overview, the selected one).
+A note sounds while you hold the key. The piano strip on the bottom row lights the keys and names the notes you hold.
+
+| Keys | Play |
+|---|---|
+| `Z S X D C V G B H N J M` | C3 to B3 |
+| `Q 2 W 3 E R 5 T 6 Y 7 U I 9 O 0 P` | C4 to E5 |
+
+The channel's Octave shifts what you hear. The piano is off while Ctrl or Alt is held, and while the help or the
+quit prompt is open. Notes you hold are let go before the view or the channel changes. A piano note and a MIDI note on the
+same channel and key are one note.
+
+## Random and Mutate
+
+In the channel view, **F12** (Random) makes a new voice for the sound's shape (2-OP or 4-OP), and **F11** (Mutate)
+nudges the current one a little. Each plays the last piano key you pressed (C4 until you press one) and holds it
+until both keys are up, so you hear the result. Each is one undo step. They do nothing in the overview.
+
+## Help
+
+F1 shows the keys of the screen you are on, over that screen, with a PLAYING section for the piano's keys. In the
+channel view the help has two pages: the keys, then what each control means. Left and Right turn the page. F1 or Esc
+closes it.
+
+## Quitting
+
+| Key | Does |
+|---|---|
+| Esc in the overview | Stop the program. Every note is silenced and the card is given back |
+| Ctrl+C or Ctrl+Break | Stop at once, from any screen, without asking |
+
+When any channel's sound differs from its built-in one, Esc first asks `Quit? Your edits will be lost.`
+The two buttons are Quit and Stay; Stay is focused when it opens.
+
+| Key | Does |
+|---|---|
+| Y | Quit |
+| N or Esc | Stay |
+| Enter | Take the focused button |
+| Left, Right, Tab or Shift+Tab | Move between the buttons |
+
+## The mouse
+
+The mouse works only when a mouse driver is loaded before `SYNBLAST` starts. Without one, the keys do it all.
+
+| In | Click | Does |
+|---|---|---|
+| The overview | A channel row | Select it. Twice, quickly: open its sound |
+| The overview | A volume bar | Set the volume there; drag along it to follow the pointer |
+| The overview | `L`, `C` or `R` | Set the position |
+| The channel view | A row | Focus it |
+| The channel view | A bar | Set the value there; drag along it to follow the pointer |
+| The channel view | A focused switch, Waveform, Variant or Octave | Step it |
+| The channel view | The connection graphic | Cycle the connection |
+| The channel view | An operator's `CARRIER` or `MODULATOR` header | Pick that operator |
+| The channel view | `◄` or `►` | The previous or next channel |
+| The channel view | `F1 Help` | Open the help |
+| The help | Inside its window, in the channel view | Turn the page |
+| The help | Outside its window | Close it |
+| The quit prompt | A button | Take it |
+
+## `/MONO`
+
+`SYNBLAST /MONO` draws the screen as a monochrome display does, whatever your display: shades of grey, with the
+selection and the focused value in reverse video. Nothing relies on colour alone: the selection, the focused value
+and the activity light are marked another way too. `SYNBLAST /?` prints the usage.
+
+## Limits
+
+- **Older displays.** A Hercules or other monochrome card shows no colour, and draws envelopes and bars in
+  plainer steps (half blocks, where a VGA or an EGA draws finer ones). [How it works](../architecture/how-it-works.md#drawing)
+  has the measured cost.
+- **Edits last until the program quits.** Nothing is saved: there are no patches yet, so a sound you shape is
+  gone when you leave. Write down the values you want.
+- **PgUp, PgDn, Ctrl+PgUp, Ctrl+PgDn and Ctrl+S** do nothing now.

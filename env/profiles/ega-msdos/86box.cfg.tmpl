@@ -5,6 +5,7 @@
 
 [General]
 vid_renderer = qt_software
+vid_resize = 1
 window_remember = 0
 
 [Machine]
@@ -24,7 +25,13 @@ gfxcard = ega
 monitor_type = 9
 
 [Input devices]
+# A hand run has a mouse. A check owns COM1 and boots without the driver, so it has none.
+{{#MOUSE_ON}}
+mouse_type = ps2
+{{/MOUSE_ON}}
+{{#PIPE_PATH}}
 mouse_type = none
+{{/PIPE_PATH}}
 
 [Sound]
 sndcard = sb_vibra16s

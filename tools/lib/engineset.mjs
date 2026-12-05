@@ -1,6 +1,7 @@
 import { FOUR_OP_PARTS, VOICES } from './enginemodel.mjs';
+import { EDIT_CC, SNAP_CC } from './engineregs.mjs';
 import { parseMidi } from './midiparse.mjs';
-import { testSet } from './midiset.mjs';
+import { CABLE_BYTES_PER_SECOND, testSet } from './midiset.mjs';
 
 /** The cable carries one F8h about every this many bytes: about 120 BPM at cable speed. */
 const CLOCK_BYTES = 64;
@@ -48,10 +49,17 @@ function cableBuilder() {
   let count = 0;
   let bytes = 0;
   let sinceClock = 0;
+  let tags = 0;
   const builder = {
     parts,
     count: () => count,
     bytes: () => bytes,
+    /** The marker that makes SYNBLAST store its registers, tagged 1, 2, 3 and on; its channel moves along with the tag. */
+    snapshot() {
+      tags++;
+      builder.send(control(tags % 16, SNAP_CC, tags));
+    },
+    snapshots: () => tags,
     part(name) {
       current = [];
       parts.push({ name, messages: current });
@@ -102,6 +110,7 @@ function stealPart(b) {
   b.send(noteOn(four1, 48), noteOn(four2, 52));
   for (let i = CHURN_STRIKES - VOICES; i < CHURN_STRIKES; i++) b.send(noteOff(SLOW, CHURN_BASE + (i % CHURN_NOTES)));
   b.send(noteOn(four1, 50), noteOn(four2, 55));
+  b.snapshot();
   b.send(noteOff(four1, 48), noteOff(four2, 52), noteOff(four1, 50), noteOff(four2, 55));
   for (let k = 0; k < 20; k++) b.send(noteOn(SLOW, FINAL_BASE + k));
   b.send(...clearAll());
@@ -153,7 +162,131 @@ function controllersPart(b) {
   for (const [ch, vol, expr, pan, value] of ends) {
     b.send(control(ch, 7, vol), control(ch, 11, expr), control(ch, 10, pan), bend(ch, value));
   }
+  b.snapshot();
   b.send(...clearAll());
+}
+
+/** The note the `registers` part holds on each channel: low enough on channel 11 (a sound an octave down) and high enough on 15 to reach both ends of the block range. */
+const registerNote = (ch) => ({ 11: 30, 15: 120 })[ch] ?? 36 + 4 * ch;
+const registerVelocity = (ch) => 20 + Math.round((ch * 107) / 15);
+
+/** One note on every channel with its controllers set first, then three register snapshots: as struck, retuned while held, and changed while half of them fade. */
+function registersPart(b) {
+  b.part('registers');
+  const pans = [0, 64, 127];
+  for (let ch = 0; ch < 16; ch++) b.send(control(ch, 10, pans[ch % 3]));
+  for (const [ch, vol, expr] of [[1, 80, 127], [2, 90, 100], [4, 100, 90], [7, 60, 110], [10, 127, 50], [13, 30, 127]]) {
+    b.send(control(ch, 7, vol), control(ch, 11, expr));
+  }
+  for (const [ch, value] of [[0, 4096], [2, 2048], [3, -2000], [6, 8191], [9, -8192], [12, 1000], [14, -4096]]) b.send(bend(ch, value));
+
+  // The four-op notes first: with nothing held, every pair is free or fading, so neither can take a held note's voice.
+  const others = Array.from({ length: 16 }, (_, ch) => ch).filter((ch) => !FOUR_OP_PARTS.includes(ch));
+  for (const ch of [...FOUR_OP_PARTS, ...others]) b.send(noteOn(ch, registerNote(ch), registerVelocity(ch)));
+  b.snapshot();
+
+  const retune = [[0, -8192, 127, 90, 127], [2, 8191, 0, 70, 100], [3, 3000, 64, 127, 60], [5, 0, 0, 100, 127], [8, -1500, 127, 127, 80], [11, 8191, 64, 45, 127], [15, -3000, 0, 100, 40]];
+  for (const [ch, value, pan, vol, expr] of retune) b.send(bend(ch, value), control(ch, 10, pan), control(ch, 7, vol), control(ch, 11, expr));
+  b.snapshot();
+
+  const released = [0, 2, 4, 6, 8, 10, 12, 14];
+  for (const ch of released) b.send(noteOff(ch, registerNote(ch)));
+  for (const [ch, value, pan, vol, expr] of [[0, 2048, 127, 60, 127], [2, -6000, 0, 110, 90], [6, 5000, 64, 127, 30], [12, -100, 0, 20, 127]]) {
+    b.send(bend(ch, value), control(ch, 10, pan), control(ch, 7, vol), control(ch, 11, expr));
+  }
+  b.send(control(4, 121, 0));
+  b.snapshot();
+  b.send(...clearAll());
+}
+
+/** Scripted edits 0-7 and 10 with the channel each runs on: [edit, channel]. Each sets a value its channel's sound does not hold yet. */
+const FIRST_EDITS = [[0, 0], [1, 1], [2, 2], [3, 3], [4, 4], [5, 5], [6, 8], [7, 11], [10, 3]];
+/** The channel the shape-switch edits (8 and 9) work on: a held two-op sound with a slow fade, so a note fading in the old shape outlasts the part's few messages. */
+const SWITCHED = SLOW;
+/** The channels the `edits` part edits: each ends on its built-in sound again (edit 11). */
+const EDITED = [...new Set([...FIRST_EDITS.map(([, ch]) => ch), SWITCHED])];
+
+/**
+ * Scripted edits (CC 103), with a snapshot after each. Notes sound first: held ones on several channels, both four-op
+ * channels among them, and on channel 0 also a sustained one and a fading one. Each of edits 0-7 and 10 then changes a
+ * value its channel's sound does not already hold. Edit 8 switches a held two-op channel to four operators (its notes
+ * release), a new note takes a pair, and a note-on for a key fading in the old shape starts another new note; edit 9
+ * switches it back. Edit 11 puts every edited channel back on its built-in sound.
+ */
+function editsPart(b) {
+  b.part('edits');
+  b.send(noteOn(0, 67), noteOff(0, 67));
+  b.send(control(0, 64, 64), noteOn(0, 64), noteOff(0, 64), noteOn(0, 60));
+  for (const ch of [1, 2, 3, 4, 5, 8, 11]) b.send(noteOn(ch, 48 + ch));
+  b.send(noteOn(SWITCHED, 60), noteOn(SWITCHED, 64));
+
+  for (const [edit, ch] of FIRST_EDITS) {
+    b.send(control(ch, EDIT_CC, edit));
+    b.snapshot();
+  }
+
+  b.send(control(SWITCHED, EDIT_CC, 8), noteOn(SWITCHED, 67), noteOn(SWITCHED, 60));
+  b.snapshot();
+  b.send(control(SWITCHED, EDIT_CC, 9), noteOn(SWITCHED, 72));
+  b.snapshot();
+
+  for (const ch of EDITED) b.send(control(ch, EDIT_CC, 11));
+  b.send(...clearAll());
+}
+
+/** The `load` part of the cable set: about 5 seconds of cable time. */
+const LOAD_BYTES = 5 * CABLE_BYTES_PER_SECOND;
+/** The phase-B load: about 20 seconds of cable time. */
+const PHASE_B_LOAD_BYTES = 20 * CABLE_BYTES_PER_SECOND;
+const LOAD_NOTE_BASE = 36;
+const LOAD_NOTE_SPAN = 48;
+
+/** Channel-pressure messages after each channel's note in a round of the load. */
+const LOAD_PRESSURE = 3;
+
+/**
+ * Rounds of one new note on every channel, the previous round's note on it released after, until the cable has carried
+ * `until` bytes: the pool sits near its 18 voices and steals. Each channel also gets one of volume (CC 7), position
+ * (CC 10) and expression (CC 11) in turn every round, so bars, markers and lights redraw constantly, and some channel
+ * pressure, as a keyboard sends: the slowest machine's engine takes about as long per message as the cable takes to
+ * carry it, and a stream of notes and controllers alone fills its input ring. A channel in `quiet` (from 0) gets no
+ * volume or position message, so a value set by hand on it stays. Ends with `clearAll()`.
+ */
+function playLoad(b, { until, quiet = [] }) {
+  const note = (ch, round) => LOAD_NOTE_BASE + ((round * 5 + ch * 3) % LOAD_NOTE_SPAN);
+  for (let round = 0; b.bytes() < until; round++) {
+    for (let ch = 0; ch < 16; ch++) {
+      b.send(noteOn(ch, note(ch, round), 60 + ((round + ch) % 60)));
+      const turn = (round + ch) % 3;
+      if (turn === 0 && !quiet.includes(ch)) b.send(control(ch, 7, 40 + ((round * 3 + ch * 5) % 88)));
+      else if (turn === 1 && !quiet.includes(ch)) b.send(control(ch, 10, (round * 9 + ch * 8) % 128));
+      else b.send(control(ch, 11, 60 + ((round * 5 + ch * 7) % 68)));
+      for (let k = 0; k < LOAD_PRESSURE; k++) b.send(msg(0xd0 | ch, (round * 7 + ch * 3 + k) & 0x7f));
+      if (round > 0) b.send(noteOff(ch, note(ch, round - 1)));
+    }
+  }
+  b.send(...clearAll());
+}
+
+function loadPart(b) {
+  b.part('load');
+  playLoad(b, { until: b.bytes() + LOAD_BYTES });
+}
+
+/**
+ * The load of phase B, played while the key script drives the interface: every channel busy for about 20 seconds of
+ * cable time, ending with `clearAll()`. `quiet` lists the channels (from 0) the script sets by hand: they get notes but no
+ * volume (CC 7) or position (CC 10) message, because the last change wins.
+ *
+ * @param {{ quiet?: number[] }} [options]
+ * @returns {{ messages: Buffer[], bytes: Buffer }}
+ */
+export function loadSet({ quiet = [] } = {}) {
+  const b = cableBuilder();
+  b.part('load');
+  playLoad(b, { until: PHASE_B_LOAD_BYTES, quiet });
+  const messages = b.parts[0].messages;
+  return { messages, bytes: Buffer.concat(messages) };
 }
 
 function sysexPart(b) {
@@ -228,11 +361,13 @@ const LAYOUTS = ['cable', 'feed', 'feed-only'];
  *   running status, real-time bytes inside messages, one 4,096-byte SysEx, and an end that leaves
  *   nothing held.
  * - `parts`, `messages`, `bytes`: the cable set, back to back, in the order `channels`, `steal`,
- *   `sustain`, `controllers`, `sysex` and, in the default layout, `sensing`. Each message is one
+ *   `sustain`, `controllers`, `registers`, `edits`, `load` (every
+ *   channel busy for about 5 seconds of cable time), `sysex` and, in the default layout, `sensing`. Each message is one
  *   full-status message of at most 3 bytes or a SysEx; a clock runs through all of it.
  * - `allChannelsAt`: the index, into `parseMidi(feed ++ bytes).messages`, of the message just after
  *   the 16th note-on of `channels`. Sixteen notes are held, one per part, before that message.
  * - `sensingAt`: the index of the message after which the sensing timeout comes.
+ * - `snapshots`: how many register-snapshot markers (CC 102, tagged 1 up) the cable set holds, wherever the layout puts them.
  * - `tail`: MIDITEST's `short` part, sent after SYNBLAST quits.
  *
  * `sensing: 'cable'` ends the cable with the `sensing` part. `sensing: 'feed'` moves it to the end
@@ -254,6 +389,9 @@ export function engineSet({ sensing = 'cable' } = {}) {
   stealPart(b);
   sustainPart(b);
   controllersPart(b);
+  registersPart(b);
+  editsPart(b);
+  loadPart(b);
   sysexPart(b);
   if (sensing === 'cable') sensingPart(b);
 
@@ -272,6 +410,7 @@ export function engineSet({ sensing = 'cable' } = {}) {
     bytes: Buffer.concat(messages),
     allChannelsAt: ahead + allChannelsAt,
     sensingAt: sensing === 'cable' ? feedMessages + messages.length - 1 : feedMessages - 1,
+    snapshots: b.snapshots(),
     tail: { messages: short.messages, bytes: Buffer.concat(short.messages) },
   };
 }
