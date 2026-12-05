@@ -9,7 +9,9 @@
 // line is `FAIL key script line <n>: <why>`), sends report A without the quit snapshot at the first `S`, and report B once
 // it has heard an `S` for each AWAIT of the script. A SYNBLAST run with no options quits when an AUTOTYPE line before it
 // typed `esc`.
-//   FAKEDOSBOX_OUT      a file each launch appends one JSON line to: { pid, argv, cwd, sdl, conf }
+//   FAKEDOSBOX_OUT      a file each launch appends one JSON line to: { pid, alive, argv, cwd, sdl, conf }. `alive` is a
+//                       port this process listens on until it ends: a test asks it whether the emulator still runs, as
+//                       the pid of an ended one may be another process's already (Windows hands pids out again at once)
 //   FAKEDOSBOX_SCRIPT   `<script>` or `<script>@<case>` (the case's folder name); other cases get
 //                       `pass`. Scripts: pass, badbanner (/? names another version), badsteal (one CUT
 //                       names another note), badregs (one register of a snapshot differs), stuck
@@ -46,9 +48,12 @@ let typed = [];
 const [name, selector] = (process.env.FAKEDOSBOX_SCRIPT ?? 'pass').split('@');
 let script = !selector || selector === path.basename(dir) ? name : 'pass';
 
+const alive = net.createServer((socket) => socket.destroy());
+await new Promise((resolve) => alive.listen(0, '127.0.0.1', resolve));
 if (process.env.FAKEDOSBOX_OUT) {
   const sdl = [process.env.SDL_VIDEODRIVER, process.env.SDL_AUDIODRIVER];
-  fs.appendFileSync(process.env.FAKEDOSBOX_OUT, `${JSON.stringify({ pid: process.pid, argv, cwd: process.cwd(), sdl, conf })}\n`);
+  const launch = { pid: process.pid, alive: alive.address().port, argv, cwd: process.cwd(), sdl, conf };
+  fs.appendFileSync(process.env.FAKEDOSBOX_OUT, `${JSON.stringify(launch)}\n`);
 }
 const flaky = /^flaky-(.+)$/.exec(script);
 if (flaky) {

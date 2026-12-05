@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import net from 'node:net';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -63,14 +64,29 @@ const launched = () =>
       })
     : [];
 
-const isAlive = (pid) => {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
+/**
+ * Whether the fake emulator of `launch` still runs: the port it listens on (`alive`) still answers. Its pid would say
+ * nothing once the OS gave it to another process, which Windows does at once.
+ */
+const isRunning = ({ alive }) =>
+  new Promise((resolve) => {
+    const socket = net.connect({ host: '127.0.0.1', port: alive });
+    socket.once('connect', () => {
+      socket.destroy();
+      resolve(true);
+    });
+    socket.once('error', () => resolve(false));
+  });
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** Every emulator launched has ended: one just stopped may take a moment to go. */
+async function assertAllGone() {
+  for (const launch of launched()) {
+    for (let wait = 0; wait < 40 && (await isRunning(launch)); wait++) await sleep(50);
+    assert.equal(await isRunning(launch), false, `pid ${launch.pid} is still running`);
   }
-};
+}
 
 const caseFile = (name, file) => path.join(ctx.repo.build, 'dostest', name, file);
 const byName = (result) => Object.fromEntries(result.cases.map((c) => [c.name, c]));
@@ -106,7 +122,7 @@ describe('runDosSuite with a fake DOSBox-X', () => {
     );
     assert.deepEqual([result.suite, result.ok, result.problem, result.tests, result.pass, result.fail], ['dos', true, null, 7, 7, 0]);
     assert.deepEqual(launched().map((l) => l.name), CASES);
-    for (const { pid } of launched()) assert.equal(isAlive(pid), false, `pid ${pid} is still running`);
+    await assertAllGone();
     assert.match(streams.out(), /ok: help: \/\? shows SYNTH-BLASTER \d+\.\d+\.\d+ \(/);
     assert.match(streams.out(), /ok: engine: \d+ events match the reference model/);
     assert.match(streams.out(), /ok: refuse-opl2: refused: .*needs an OPL3/);
@@ -231,7 +247,7 @@ describe('runDosSuite with a fake DOSBox-X', () => {
       assert.deepEqual(result.cases.filter((c) => !c.ok).map((c) => c.name), [name]);
       assert.match(byName(result)[name].problem, problem);
       assert.deepEqual([result.ok, result.problem, result.pass, result.fail], [false, name, 6, 1]);
-      for (const { pid } of launched()) assert.equal(isAlive(pid), false, `pid ${pid} is still running`);
+      await assertAllGone();
       assert.match(streams.err(), new RegExp(`error: ${name}: `));
       assert.match(streams.out(), new RegExp(`run folder: .*${name}`));
     });
@@ -258,7 +274,7 @@ describe('runDosSuite with a fake DOSBox-X', () => {
       assert.equal(byName(result)[name].ok, false);
       assert.match(byName(result)[name].problem, problem);
       assert.equal(launched().find((l) => l.name === name).argv.at(-1), '34');
-      for (const { pid } of launched()) assert.equal(isAlive(pid), false, `pid ${pid} is still running`);
+      await assertAllGone();
     });
   }
 
@@ -290,7 +306,7 @@ describe('runDosSuite with a fake DOSBox-X', () => {
       assert.equal(tries('keys-hook'), 3);
       assert.equal(streams.err().match(/warning: keys-hook: /g).length, 2);
       assert.equal(streams.err().match(/error: keys-hook: /g).length, 1);
-      for (const { pid } of launched()) assert.equal(isAlive(pid), false, `pid ${pid} is still running`);
+      await assertAllGone();
     });
 
     test('a case that does not type is tried once', async () => {
