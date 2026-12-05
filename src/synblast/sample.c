@@ -41,7 +41,8 @@ static const sound_t two_op = {"Bell", 2, 1, {1, 5, {
     {{15, 4, 5, 8, 53, 1, 6, 3, 0, 0, 0, 0}},
     {{13, 2, 11, 5, 51, 2, 1, 6, 1, 0, 0, 1}}}}};
 
-static const char *const screens[] = {"overview", "overview-help", "quit-prompt", "channel-4op", "channel-2op", "channel-help"};
+static const char *const screens[] = {"overview", "overview-help", "quit-prompt", "channel-4op", "channel-2op", "channel-help",
+                                        "channel-help-2"};
 
 /* The overview as `ovw_draw` takes it: channel 3 selected with Volume focused, 11 of 18 voices in use. */
 static void sample_state(ovw_state_t *st)
@@ -78,7 +79,7 @@ int sample_known(const char *screen)
 
 /* The channel view as chan_draw takes it: the four-op sound on channel 3 with the focus on operator 2's Attack Rate and
    the piano's C4 and G4 held, the two-op sound on channel 12 with the focus on Connection, the piano's C, E and G held
-   and "Undo" said, or the four-op one with the help's first page over it. */
+   and "Undo" said, or the four-op one with the help's first or second page over it. */
 static void sample_channel(Editor *e, const char *screen)
 {
     if (stricmp(screen, "channel-2op") == 0) {
@@ -92,6 +93,7 @@ static void sample_channel(Editor *e, const char *screen)
     editor_op(e, 1);
     e->piano = KEY(12) | KEY(19);
     if (stricmp(screen, "channel-help") == 0) editor_help(e, 1);
+    if (stricmp(screen, "channel-help-2") == 0) editor_help(e, 2);
 }
 
 int sample_draw(const char *screen)

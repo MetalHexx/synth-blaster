@@ -43,6 +43,7 @@ export const SCREENS = [
   { name: 'channel-4op', views: ['vga', 'mono'], sample: CHANNEL_4OP_SAMPLE },
   { name: 'channel-2op', views: ['vga', 'mono'], sample: CHANNEL_2OP_SAMPLE },
   { name: 'channel-help', views: ['vga', 'mono'], sample: `${CHANNEL_4OP_SAMPLE}; the help window open over it, on its first page` },
+  { name: 'channel-help-2', views: ['vga', 'mono'], sample: `${CHANNEL_4OP_SAMPLE}; the help window open over it, on its second page` },
 ];
 
 /** The reference file's name for a screen in a view. */

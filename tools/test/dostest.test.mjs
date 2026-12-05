@@ -339,10 +339,12 @@ describe('runDosSuite with a fake DOSBox-X', () => {
         'SYNBLAST.EXE /DUMP=channel-2op /MONO /OUT=D09.DMP >> SYNBLAST.OUT',
         'SYNBLAST.EXE /DUMP=channel-help /OUT=D10.DMP >> SYNBLAST.OUT',
         'SYNBLAST.EXE /DUMP=channel-help /MONO /OUT=D11.DMP >> SYNBLAST.OUT',
+        'SYNBLAST.EXE /DUMP=channel-help-2 /OUT=D12.DMP >> SYNBLAST.OUT',
+        'SYNBLAST.EXE /DUMP=channel-help-2 /MONO /OUT=D13.DMP >> SYNBLAST.OUT',
       ]);
       assert.equal(batch.at(-2), 'ECHO DONE> DONE.TXT');
       assert.doesNotMatch(launched().find((l) => l.name === 'screens').conf, /serial1=/);
-      assert.match(streams.out(), /ok: screens: 12 screens match their references/);
+      assert.match(streams.out(), /ok: screens: 14 screens match their references/);
     });
 
     test('a changed cell fails it, naming the cell with what was expected and what came', async () => {
@@ -381,7 +383,7 @@ describe('runDosSuite with a fake DOSBox-X', () => {
       const written = await screensCase({ writeScreens: true });
       assert.equal(written.ok, true);
       assert.deepEqual(refs(), SCREENS.flatMap((screen) => screen.views.map((view) => `${screen.name}.${view}.scr`)).sort());
-      assert.match(streams.out(), /ok: screens: wrote 12 references/);
+      assert.match(streams.out(), /ok: screens: wrote 14 references/);
       const text = fs.readFileSync(path.join(ctx.repo.screens, 'overview.mono.scr'), 'utf8');
       assert.match(text, /^# SynthBlaster reference screen: overview, mono\n# the overview with sample data/);
       assert.deepEqual(parseScr(text), dumpToCells(screenDump('overview', true)));

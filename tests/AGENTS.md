@@ -6,7 +6,7 @@
 
 | Path | Role |
 |---|---|
-| `screens/<screen>.<view>.scr` | One screen's 80x25 cells in one view: its glyphs, then each cell's foreground and background. `vga` is the colour roles, `mono` the role table's mono column (`/MONO`). The screens: the overview, its help, the quit prompt, the channel view of a two- and a four-operator sound, and its help |
+| `screens/<screen>.<view>.scr` | One screen's 80x25 cells in one view: its glyphs, then each cell's foreground and background. `vga` is the colour roles, `mono` the role table's mono column (`/MONO`). The screens: the overview, its help, the quit prompt, the channel view of a two- and a four-operator sound, and its two help pages |
 
 ## Rules
 
