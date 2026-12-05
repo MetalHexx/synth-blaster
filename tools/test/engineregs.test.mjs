@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import { describe, test } from 'node:test';
 import { createModel, firstCandidate } from '../lib/enginemodel.mjs';
-import { KEY_ON, OP_BASES, chReg, createRegisterModel, describeRegister, opReg } from '../lib/engineregs.mjs';
+import { ATT, BEND, FNUM, KEY_ON, OP_BASES, chReg, createRegisterModel, describeRegister, opReg } from '../lib/engineregs.mjs';
 import { SOUNDS, cloneSound, setOps } from '../lib/sounds.mjs';
 
 const channel = (status, d0, d1 = 0) => ({ kind: 'channel', status, d0, d1 });
@@ -35,6 +37,35 @@ function rig() {
 function fill(r, count, base = 30) {
   for (let i = 0; i < count; i++) r.send(on(GRAND_PIANO, base + i, 100));
 }
+
+describe('the lookup tables', () => {
+  // The formulas the comments of `engine.c` give. A model that shares its tables with the code under test cannot catch a
+  // wrong entry in them, so both are held to the formulas here.
+  const formulas = {
+    att: Array.from({ length: 128 }, (_, x) => (x === 0 ? 63 : Math.min(63, Math.round((40 * Math.log10(127 / x)) / 0.75)))),
+    bend: Array.from({ length: 32 }, (_, i) => Math.round(2 ** (i / 384) * 32768)),
+    // C to B of MIDI octave 4 from A = 440 Hz, as F-numbers inside 512-1023: block 3 for C to F#, block 4 for G to B.
+    fnum: Array.from({ length: 12 }, (_, k) => Math.round((440 * 2 ** ((k - 9) / 12) * 2 ** (20 - (k < 7 ? 3 : 4))) / 49716)),
+  };
+  const source = fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'src', 'synblast', 'engine.c'), 'utf8');
+  /** The numbers of the C table `name` in engine.c. */
+  const cTable = (name) => {
+    const body = new RegExp(`${name}\\[[^\\]]*\\]\\s*=\\s*\\{([^}]*)\\}`).exec(source)?.[1] ?? '';
+    return body.match(/\d+/g)?.map(Number) ?? [];
+  };
+
+  test("the register model's are what the formulas give", () => {
+    assert.deepEqual(ATT, formulas.att);
+    assert.deepEqual(BEND, formulas.bend);
+    assert.deepEqual(FNUM, formulas.fnum);
+  });
+
+  test("engine.c's are what the formulas give", () => {
+    assert.deepEqual(cTable('att_tab'), formulas.att);
+    assert.deepEqual(cTable('bend_tab'), formulas.bend);
+    assert.deepEqual(cTable('fnum_tab'), formulas.fnum);
+  });
+});
 
 describe('the start image', () => {
   const image = createRegisterModel().image();
@@ -512,5 +543,28 @@ describe('a sound edit', () => {
     r.send(cc(GRAND_PIANO, 7, 20));
     assert.equal(r.reg(opReg(0x40, 8, 1)), 0x80 | (3 + 43), 'voice 8 again: velocity 110 costs 3, volume 20 costs 43');
     assert.deepEqual(voiceRegs(r, 0).slice(0, 8), four.slice(0, 8), 'the four-op note, now in the old shape, is left alone');
+  });
+
+  test('a switch back to a different two-op sound rewrites the notes still fading, so a note-on for one of their keys sounds the new sound', () => {
+    const { r, sound } = switched();
+    sound.op[0].OL = 10;
+    edit(r, GRAND_PIANO, sound);
+    const back = edited(GRAND_PIANO, (s) => { s.op[0].OL = 20; s.op[1].RR = 3; s.fb = 6; s.op[1].WAVE = 4; });
+    r.regs.step(cc(GRAND_PIANO, 103, 9), r.model.edit(GRAND_PIANO, 2), r.model);
+    r.regs.edit(GRAND_PIANO, back, r.model);
+    const check = (label) => {
+      for (const v of [6, 7, 8]) {
+        assert.equal(r.reg(opReg(0x40, v, 0)), 0x80 | (63 - 20), `${label}, voice ${v}: operator 1 level`);
+        assert.equal(r.reg(opReg(0x80, v, 1)) & 0x0f, 3, `${label}, voice ${v}: operator 2 release`);
+        assert.equal(r.reg(opReg(0xe0, v, 1)), 4, `${label}, voice ${v}: operator 2 wave`);
+        assert.equal(r.reg(chReg(0xc0, v)), 0x10 | (6 * 2), `${label}, voice ${v}: C0h with the part's pan`);
+      }
+    };
+    check('after the switch back');
+    assert.deepEqual([6, 7, 8].map((v) => r.reg(chReg(0xb0, v)) & KEY_ON), [0, 0, 0], 'the keys stay off');
+    const events = r.send(on(GRAND_PIANO, 64, 80));
+    assert.equal(events[0].cause, 0, 'key 64 was still fading: the same voice sounds again');
+    assert.equal(r.reg(chReg(0xb0, 7)) & KEY_ON, KEY_ON);
+    check('after the note-on');
   });
 });

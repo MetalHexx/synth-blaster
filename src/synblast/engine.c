@@ -246,7 +246,8 @@ static int is_free(int v)
 }
 
 /* True when the note has the shape its part's sound has now. After a two/four-operator switch a fading note may not:
-   it keeps the old shape, and nothing rewrites it or finds it until a switch back makes the shapes match again. */
+   it keeps the old shape, and nothing rewrites it or finds it until a switch back makes the shapes match again, when
+   `engine_set_sound` rewrites it as it does any note of the part. */
 static int in_shape(const note_t *n)
 {
     return n->four == (working[n->part].ops == 4);
@@ -579,16 +580,16 @@ const sound_t *engine_sound(int part)
 
 void engine_set_sound(int part, const sound_t *s)
 {
-    int switched = working[part].ops != s->ops;
     int v;
 
-    if (switched) {   /* released before the swap: each fades by the old sound */
+    if (working[part].ops != s->ops) {   /* released before the swap: each fades by the old sound */
         for (v = 0; v < FM_VOICES; v++) {
             if (owner[v] == v && notes[v].part == part && notes[v].state == V_HELD) release_note(v, OFF_EDIT);
         }
     }
     working[part] = *s;
-    if (switched) return;
+    /* After a switch the notes just released are out of shape and skipped; a note that has faded since an earlier switch
+       and matches again is brought to the new sound, or a note-on for its key would find it with the old one. */
     for (v = 0; v < FM_VOICES; v++) {
         if (owner[v] != v || notes[v].part != part || !in_shape(&notes[v])) continue;
         put_ops(v, &notes[v], 1);

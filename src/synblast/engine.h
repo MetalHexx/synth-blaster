@@ -27,12 +27,15 @@ void engine_init(void);
 const sound_t *engine_sound(int part);
 
 /* Replaces a part's working sound and makes the chip follow at once.
+   The sound must be valid, as sounds.h says (ops 2 or 4, octave -4 to +3): the engine does not check it, and the
+   editor keeps it so.
    Same shape (ops unchanged): every voice the part owns, held, sustained or fading, gets every operator register,
    C0h (FB/CNT and its pan bits) and its pitch, keeping its key-on bit and its loudness (velocity, volume, expression);
    a fading note's fade time is worked out again from the new sound, still counted from its key-off.
    New shape (2 <-> 4 ops): the part's held notes, sustained ones included, are released as a key-off would
    (OFF, cause 4) and fade with the old shape; the next note takes the new one. Cuts nothing; no other part is touched.
-   A note still fading in the old shape is left alone until a later switch makes its shape match again. */
+   A note still fading in the old shape is left alone until a later switch makes its shape match again; that switch
+   then rewrites it, as an edit with the shape unchanged does. */
 void engine_set_sound(int part, const sound_t *s);
 
 /* A completed message from the parser. */

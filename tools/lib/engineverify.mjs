@@ -178,7 +178,8 @@ function someOf(diffs) {
 
 /**
  * The registers of `got` that differ from `want` where the model has a say: for a voice a note owns, its
- * operator registers, C0h, A0h and B0h (a four-op note's second voice keeps the A0h and B0h nothing rewrites);
+ * operator registers, C0h, A0h and B0h (not A0h and B0h of a four-op note's second voice: the engine writes the pitch
+ * of the first voice only, so the second keeps what an earlier note on it left, which the replay cannot always place);
  * for a voice the model holds free, only B0h's key bit, which must be clear; and the chip-wide registers.
  * A free voice may still hold what the engine refreshed while it faded, which the log cannot place.
  */

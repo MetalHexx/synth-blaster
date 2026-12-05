@@ -114,6 +114,22 @@ for (const sensing of ['cable', 'feed']) {
       assert.ok(Math.min(...velocities) >= 20 && Math.max(...velocities) === 127);
     });
 
+    test('its first snapshot follows a stolen four-op note, and its fifth comes with notes fading after a release', () => {
+      const { messages } = parseMidi(Buffer.concat([set.feed, set.bytes]));
+      const feedCount = parseMidi(set.feed).messages.length;
+      const model = createModel();
+      let events = [];
+      const at = {};
+      messages.forEach((m, i) => {
+        const made = model.message(m, firstCandidate);
+        if (i >= feedCount) events = events.concat(made);
+        const [marker] = markersOf([m]);
+        if (marker) at[marker.d1] = { events, fading: model.voices().some((v) => v.state === 'released') };
+      });
+      assert.ok(at[1].events.some((e) => e.kind === KIND.CUT && e.cause === CUT_CAUSE.STOLEN && e.four), 'a four-op note is stolen before snapshot 1');
+      assert.ok(at[5].fading, 'a note is fading, released, at snapshot 5');
+    });
+
     test('the edits part sends each scripted edit, 0 to 11, and a snapshot follows each of edits 0-7 and 10 and closes each of the two switches', () => {
       const order = set.parts.find((p) => p.name === 'edits').messages.map((m) => parseMidi(m).messages[0]).flatMap((m) => {
         if (controlsOf([m], EDIT_CC).length) return ['E' + m.d1];

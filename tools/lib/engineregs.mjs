@@ -28,7 +28,7 @@ const LEVEL = 2;
 const PAN = 4;
 
 /** Attenuation, in TL steps, of a velocity or a volume or expression value: att[0] = 63, att[127] = 0. */
-const ATT = [
+export const ATT = [
   63, 63, 63, 63, 63, 63, 63, 63, 63, 61, 59, 57, 55, 53, 51, 49,
   48, 47, 45, 44, 43, 42, 41, 40, 39, 38, 37, 36, 35, 34, 33, 33,
   32, 31, 31, 30, 29, 29, 28, 27, 27, 26, 26, 25, 25, 24, 24, 23,
@@ -39,9 +39,9 @@ const ATT = [
   3, 3, 3, 2, 2, 2, 2, 2, 1, 1, 1, 1, 1, 0, 0, 0,
 ];
 /** The F-number of C to B of MIDI octave 4. */
-const FNUM = [690, 731, 774, 820, 869, 921, 975, 517, 547, 580, 615, 651];
+export const FNUM = [690, 731, 774, 820, 869, 921, 975, 517, 547, 580, 615, 651];
 /** The F-number's growth over i/32 of a semitone, in 1/32768ths. */
-const BEND = [
+export const BEND = [
   32768, 32827, 32887, 32946, 33005, 33065, 33125, 33185, 33245, 33305, 33365, 33425, 33486, 33546, 33607, 33667,
   33728, 33789, 33850, 33911, 33973, 34034, 34095, 34157, 34219, 34281, 34343, 34405, 34467, 34529, 34591, 34654,
 ];
@@ -148,9 +148,10 @@ function startImage() {
  * timeout's batch), the events the event model made for it, and the event model as it stands after them.
  * FREE and MARK events write nothing. The model keeps a working sound for each part, starting from `sounds`;
  * `edit(part, sound, model)` makes `sound` the part's, after the event model has made the edit's own events (and
- * `step` has applied their key-offs): with the shape unchanged it rewrites every sounding note of the part, and with a
- * new shape it writes nothing, as the notes released by the switch only had their keys turned off.
- * A note still fading in the old shape is left alone, by `step`'s refreshes and by `edit`.
+ * `step` has applied their key-offs): it rewrites every sounding note of the part that has the new sound's shape, so
+ * a switch writes nothing for the notes it released (they keep the old shape), but brings back a note that has been
+ * fading since an earlier switch and matches again.
+ * A note fading in the other shape is left alone, by `step`'s refreshes and by `edit`.
  *
  * @param {{ sounds?: typeof SOUNDS }} [options]
  */
@@ -257,9 +258,7 @@ export function createRegisterModel({ sounds = SOUNDS } = {}) {
     },
 
     edit(part, sound, model) {
-      const switched = working[part].ops !== sound.ops;
       working[part] = cloneSound(sound);
-      if (switched) return;
       const voices = model.voices();
       const ctl = model.parts()[part];
       voices.forEach((voice, v) => {
