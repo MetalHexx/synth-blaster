@@ -16,6 +16,10 @@
 #define QUEUE_SIZE 32
 #define QUEUE_MASK (QUEUE_SIZE - 1)
 #define EXT_STATE 0x80
+#define SCAN_CTRL 0x1D
+#define SCAN_LSHIFT 0x2A
+#define SCAN_RSHIFT 0x36
+#define SCAN_ALT 0x38
 
 /* The BIOS keyboard buffer's head and tail, in its data segment; it is empty when they match. A macro, so the handler
    calls nothing but the old one. */
@@ -27,12 +31,25 @@ typedef void (__interrupt __far *vector_t)();
 
 static volatile unsigned char state[256];
 static volatile unsigned events[QUEUE_SIZE];
+static volatile unsigned char event_mods[QUEUE_SIZE];   /* the modifiers held as each event was made */
 static volatile unsigned char head;
 static volatile unsigned char tail;
+static unsigned char taken_mods;                         /* those of the event kbd_next took last */
 static unsigned char e0_seen;
 static unsigned char pause_left;
 static vector_t old_int09;
 static int hooked;
+
+/* The KBD_SHIFT, KBD_CTRL and KBD_ALT bits of the modifier keys the table has down, either side of each. */
+static unsigned char held_mods(void)
+{
+    unsigned char mods = 0;
+
+    if (state[SCAN_LSHIFT] || state[SCAN_RSHIFT]) mods |= KBD_SHIFT;
+    if (state[SCAN_CTRL] || state[SCAN_CTRL | EXT_STATE]) mods |= KBD_CTRL;
+    if (state[SCAN_ALT] || state[SCAN_ALT | EXT_STATE]) mods |= KBD_ALT;
+    return mods;
+}
 
 /* It calls the old handler last, so the BIOS still handles every key (shift state, lock lights, Ctrl+Alt+Del and the
    INT 1Bh of Ctrl+Break), then empties the BIOS buffer: DOS must never find a key there, because it takes Ctrl+S as
@@ -59,6 +76,7 @@ static void __interrupt __far on_key(void)
             next = (unsigned char)((head + 1) & QUEUE_MASK);
             if (next != tail) {
                 events[head] = code | (raw & KBD_BREAK) | ext;
+                event_mods[head] = held_mods();
                 head = next;
             }
         }
@@ -89,13 +107,14 @@ int kbd_next(unsigned *event)
 {
     if (tail == head) return 0;
     *event = events[tail];
+    taken_mods = event_mods[tail];
     tail = (unsigned char)((tail + 1) & QUEUE_MASK);
     return 1;
 }
 
-int kbd_down(unsigned code)
+unsigned kbd_mods(void)
 {
-    return state[(code & KBD_CODE) | ((code & KBD_EXT) ? EXT_STATE : 0)];
+    return taken_mods;
 }
 
 void kbd_inject(unsigned event)
@@ -107,6 +126,7 @@ void kbd_inject(unsigned event)
     next = (unsigned char)((head + 1) & QUEUE_MASK);
     if (next != tail) {
         events[head] = event & (KBD_CODE | KBD_BREAK | KBD_EXT);
+        event_mods[head] = held_mods();
         head = next;
     }
     _enable();

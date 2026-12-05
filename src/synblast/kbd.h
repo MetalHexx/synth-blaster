@@ -14,12 +14,18 @@
 void kbd_init(void);
 void kbd_done(void);
 
+/* The modifier keys held as an event was made, either side of each. */
+#define KBD_SHIFT 0x01
+#define KBD_CTRL 0x02
+#define KBD_ALT 0x04
+
 /* Takes the oldest event off the queue. Returns 0 when it is empty. The queue holds 31 events; when it is full the
-   newest are dropped. */
+   newest are dropped. Each event keeps the modifiers held when it was made, which kbd_mods gives. */
 int kbd_next(unsigned *event);
 
-/* Is the key (a scan code, plus KBD_EXT for an E0 key) held right now? */
-int kbd_down(unsigned code);
+/* The KBD_SHIFT, KBD_CTRL and KBD_ALT bits held when the event kbd_next took last was made, not now: a whole shortcut
+   (Ctrl down, Z down, Z up, Ctrl up) can be queued before the loop looks, and its Z still has Ctrl. */
+unsigned kbd_mods(void);
 
 /* Lab only: puts one event (as kbd_next returns it) into the queue and the key-down table, as the handler does for a
    key typed. Interrupts are off meanwhile. A full queue drops the event, as the handler does. */

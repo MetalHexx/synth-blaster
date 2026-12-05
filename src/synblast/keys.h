@@ -77,7 +77,8 @@ const HelpRow *key_help(int ctx, int *count);
    11 and Q 2 W 3 E R 5 T 6 Y 7 U I 9 O 0 P give 12 to 28; an E0-prefixed key is never one. Modifiers are not looked at. */
 int key_piano(unsigned event);
 
-/* The Shift, Ctrl and Alt keys held now (MOD_* bits), from the kbd key-state table. */
+/* The Shift, Ctrl and Alt keys held when the event kbd_next took last was made (MOD_* bits), so call it while handling
+   that event, not later. */
 unsigned key_mods(void);
 
 /* The id of the binding that a kbd event (a make, not a break) triggers in `ctx` or K_GLOBAL with exactly `mods` held, or

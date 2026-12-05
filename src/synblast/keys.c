@@ -7,10 +7,6 @@
 #define SCAN_1 0x02
 #define SCAN_TAB 0x0F
 #define SCAN_ENTER 0x1C
-#define SCAN_CTRL 0x1D
-#define SCAN_LSHIFT 0x2A
-#define SCAN_RSHIFT 0x36
-#define SCAN_ALT 0x38
 #define SCAN_Y 0x15
 #define SCAN_N 0x31
 #define SCAN_Z 0x2C
@@ -168,11 +164,12 @@ const HelpRow *key_help(int ctx, int *count)
 
 unsigned key_mods(void)
 {
+    unsigned held = kbd_mods();
     unsigned mods = 0;
 
-    if (kbd_down(SCAN_LSHIFT) || kbd_down(SCAN_RSHIFT)) mods |= MOD_SHIFT;
-    if (kbd_down(SCAN_CTRL) || kbd_down(SCAN_CTRL | KBD_EXT)) mods |= MOD_CTRL;
-    if (kbd_down(SCAN_ALT) || kbd_down(SCAN_ALT | KBD_EXT)) mods |= MOD_ALT;
+    if (held & KBD_SHIFT) mods |= MOD_SHIFT;
+    if (held & KBD_CTRL) mods |= MOD_CTRL;
+    if (held & KBD_ALT) mods |= MOD_ALT;
     return mods;
 }
 

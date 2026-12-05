@@ -16,10 +16,10 @@
 #define SHOT_NAME_MAX 8
 #define MAX_TICKS 65535UL
 
-enum { STEP_TAP, STEP_DOWN, STEP_UP, STEP_WAIT, STEP_SHOT, STEP_AWAIT };
+enum { STEP_TAP, STEP_CHORD, STEP_DOWN, STEP_UP, STEP_WAIT, STEP_SHOT, STEP_AWAIT };
 
-/* TAP: `count` events in `ev`, the modifiers then the key. DOWN and UP: one event. WAIT: ev[0] is the ticks. SHOT: ev[0]
-   is the shot's place in `names`. */
+/* TAP and CHORD: `count` events in `ev`, the modifiers then the key. DOWN and UP: one event. WAIT: ev[0] is the ticks.
+   SHOT: ev[0] is the shot's place in `names`. */
 typedef struct {
     unsigned char kind;
     unsigned char count;
@@ -112,15 +112,18 @@ static int is_modifier(const char *name)
     return stricmp(name, "CTRL") == 0 || stricmp(name, "ALT") == 0 || stricmp(name, "SHIFT") == 0;
 }
 
-/* TAP's `combo`: modifiers, each followed by +, then the key. */
-static int parse_tap(char *combo, step_t *s)
+/* The `combo` of TAP or CHORD (`kind`, named `verb`): modifiers, each followed by +, then the key. */
+static int parse_tap(char *combo, step_t *s, unsigned char kind, const char *verb)
 {
     char *part = combo;
     char *next;
     unsigned code;
 
-    if (*combo == '\0') return bad("TAP needs a key");
-    s->kind = STEP_TAP;
+    if (*combo == '\0') {
+        sprintf(why, "%s needs a key", verb);
+        return -1;
+    }
+    s->kind = kind;
     s->count = 0;
     while (part) {
         next = strchr(part, '+');
@@ -204,7 +207,8 @@ static int parse_line(char *line, step_t *s)
         s->count = 0;
         return 1;
     }
-    if (stricmp(verb, "TAP") == 0) return parse_tap(arg, s);
+    if (stricmp(verb, "TAP") == 0) return parse_tap(arg, s, STEP_TAP, "TAP");
+    if (stricmp(verb, "CHORD") == 0) return parse_tap(arg, s, STEP_CHORD, "CHORD");
     if (stricmp(verb, "WAIT") == 0) return parse_wait(arg, s);
     if (stricmp(verb, "SHOT") == 0) return parse_shot(arg, s);
     if (stricmp(verb, "DOWN") == 0 || stricmp(verb, "UP") == 0) {
@@ -280,6 +284,18 @@ static int tap(const step_t *s)
     return at == (mods ? 3u : 2u);
 }
 
+/* CHORD: every event of the combination in one pass, so all of them are queued before the interface looks at the first. */
+static void chord(const step_t *s)
+{
+    unsigned mods = s->count - 1u;
+    unsigned i;
+
+    for (i = 0; i < mods; i++) kbd_inject(s->ev[i]);
+    kbd_inject(s->ev[mods]);
+    kbd_inject(s->ev[mods] | KBD_BREAK);
+    for (i = mods; i-- > 0;) kbd_inject(s->ev[i] | KBD_BREAK);
+}
+
 int keyscr_step(void)
 {
     step_t s;
@@ -290,6 +306,10 @@ int keyscr_step(void)
     switch (s.kind) {
     case STEP_TAP:
         done = tap(&s);
+        break;
+    case STEP_CHORD:
+        chord(&s);
+        done = 1;
         break;
     case STEP_DOWN:
         kbd_inject(s.ev[0]);

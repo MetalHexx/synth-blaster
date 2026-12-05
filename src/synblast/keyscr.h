@@ -7,6 +7,7 @@
  * LF; `;` starts a comment; names are not case-sensitive):
  *
  *   TAP <combo>          press then release: a key, or modifiers joined by + and then a key (CTRL+Z, SHIFT+TAB, ALT+2)
+ *   CHORD <combo>        the same in one pass: every event is queued before the interface looks at the first (a quick Ctrl+Z)
  *   DOWN <key>, UP <key> press or release one key
  *   WAIT <ticks>         wait at least that many BIOS ticks (0 to 65535)
  *   SHOT <name>          capture the screen as shot <name> (1 to 8 of a-z and 0-9, at most 8 shots, each name once)
@@ -22,7 +23,7 @@ void keyscr_load(const char *path);
 
 /* Runs one pass of the script, from the main loop after the interface's pass: the next key event or the next part of a
    WAIT, SHOT or AWAIT. A TAP takes a pass to press (modifiers a pass ahead of the key, when it has any) and a pass to release
-   (modifiers a pass behind). An AWAIT blocks only the script. Returns 1 when no step is left to run, which the caller meets
+   (modifiers a pass behind); a CHORD takes one. An AWAIT blocks only the script. Returns 1 when no step is left to run, which the caller meets
    one pass after the last step's last pass, so that the key it sent has been seen, and 0 otherwise. */
 int keyscr_step(void);
 

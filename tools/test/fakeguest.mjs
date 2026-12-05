@@ -275,8 +275,8 @@ const MAX_LINE = 127;
 const MAX_SHOTS = 8;
 
 /**
- * Reads a key script as `src/synblast/keyscr.c` does, with its messages. Returns `{ steps }`, each one of `{ kind: 'TAP',
- * keys }` (scan codes, the modifiers first), `{ kind: 'DOWN' | 'UP', key }`, `{ kind: 'WAIT', ticks }`, `{ kind: 'SHOT',
+ * Reads a key script as `src/synblast/keyscr.c` does, with its messages. Returns `{ steps }`, each one of `{ kind: 'TAP' |
+ * 'CHORD', keys }` (scan codes, the modifiers first), `{ kind: 'DOWN' | 'UP', key }`, `{ kind: 'WAIT', ticks }`, `{ kind: 'SHOT',
  * name }` or `{ kind: 'AWAIT' }`; or `{ error }`, what follows `FAIL ` for the first bad line.
  */
 export function parseKeyScript(text) {
@@ -296,8 +296,8 @@ export function parseKeyScript(text) {
     if (verb === 'AWAIT') {
       if (arg) return bad('AWAIT takes no argument');
       step = { kind: 'AWAIT' };
-    } else if (verb === 'TAP') {
-      if (!arg) return bad('TAP needs a key');
+    } else if (verb === 'TAP' || verb === 'CHORD') {
+      if (!arg) return bad(`${verb} needs a key`);
       const parts = arg.split('+');
       const keys = [];
       for (const [k, part] of parts.entries()) {
@@ -307,7 +307,7 @@ export function parseKeyScript(text) {
         if (keys.length === 4) return bad('at most 3 modifiers before the key');
         keys.push(code(part));
       }
-      step = { kind: 'TAP', keys };
+      step = { kind: verb, keys };
     } else if (verb === 'WAIT') {
       if (!/^\d+$/.test(arg)) return bad('WAIT needs a number of ticks');
       if (arg.length > 5 || Number(arg) > 65535) return bad('WAIT takes 0 to 65535 ticks');

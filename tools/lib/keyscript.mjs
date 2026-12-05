@@ -27,7 +27,7 @@ const WALK = { bass: 2, mutated: 3, variant: 4, panned: 5, quieter: 6 };
  * built-in sound with the overview showing:
  * after the first AWAIT, in the channel view of channel 1 (the heaviest screen) ten seconds of Left and Right on both
  * operators' envelope rows, then undo and redo, F2 to the overview and back, and Ctrl+Right to channel 2, where a held
- * piano key, Random and an undo leave its built-in sound; Mutate on channel 3, left edited; channel 4's Variant switched
+ * piano key, Random and an undo (a CHORD of Ctrl+Z, its four events queued at once) leave its built-in sound; Mutate on channel 3, left edited; channel 4's Variant switched
  * and undone; the help (SHOT `help`); then in the overview channel 5 set to L, channel 6's volume lowered five steps
  * (SHOT `overview`), the fades waited out, the second AWAIT, and Esc (SHOT `prompt`) and Y to quit.
  *
@@ -54,7 +54,7 @@ export function interfaceScript() {
   }
   add('TAP CTRL+Z', 'TAP CTRL+Y', 'TAP F2', 'TAP F2');
 
-  add('; Channel 2: a held piano key, Random, release, undo.', 'TAP CTRL+RIGHT', 'DOWN Z', 'WAIT 2', 'TAP F12', 'WAIT 2', 'UP Z', 'TAP CTRL+Z');
+  add('; Channel 2: a held piano key, Random, release, and an undo whose events all arrive before the interface looks.', 'TAP CTRL+RIGHT', 'DOWN Z', 'WAIT 2', 'TAP F12', 'WAIT 2', 'UP Z', 'CHORD CTRL+Z');
   add('; Channel 3: Mutate, left edited. Channel 4: Variant switched and undone.', 'TAP CTRL+RIGHT', 'TAP F11', 'TAP CTRL+RIGHT');
   times(4, 'TAP UP');
   add('TAP RIGHT', 'TAP CTRL+Z', '; The channel help, then back to the overview.', 'TAP F1', 'SHOT help', 'TAP ESC', 'TAP ESC');

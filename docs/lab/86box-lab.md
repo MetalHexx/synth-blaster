@@ -172,8 +172,8 @@ they must match the reference model. It also reads back the screen: the BIOS mod
 arrives the same way. `/CHECK`, `/FEED=<file>` and `/KEYS=<file>` are lab-only options, not in `/?`; `/CHECK` ignores Esc.
 
 **Phase B.** With `/KEYS=<file>` (`D:\ENV\KEYS.TXT` here) SYNBLAST keeps running after report A, MIDI still serviced, and plays a
-key script into the live interface: a step a line, `;` a comment; `TAP <combo>`, `DOWN` or `UP <key>`, `WAIT <ticks>`, `SHOT <name>`
-(the screen's cells) and `AWAIT`, which waits for the host's `S`. The walk is `interfaceScript()` in `tools/lib/keyscript.mjs`.
+key script into the live interface: a step a line, `;` a comment; `TAP <combo>`, `CHORD <combo>` (a `TAP` in one pass, so every key event is queued before the interface looks), `DOWN` or
+`UP <key>`, `WAIT <ticks>`, `SHOT <name>` (the screen's cells) and `AWAIT`, which waits for the host's `S`. The walk is `interfaceScript()` in `tools/lib/keyscript.mjs`.
 The host's `S` after report A releases the first `AWAIT` and `loadSet()` starts at once: about 20 s of notes, controllers and
 pressure on all 16 channels (no volume or position on the channels the script sets by hand), so the channel view redraws
 under load. When every load byte is counted a second `S` releases the last `AWAIT`, the interface quits and `verifyKeys` judges
@@ -194,7 +194,8 @@ earlier (by hand: 7 channels at 999 bpm, random patches, stayed responsive; CC s
 
 The cable set carries lab-only markers too, control changes the engine ignores. A 102 with a number `n` makes `/CHECK` store
 the chip's register copy as snapshot `n` (32 at most), which the host compares with a register model: a voice a note owns must
-hold its operator registers, pitch, stereo bits and, for four-op notes, the pair bit `104h`; a free voice its key bit alone.
+hold its operator registers, pitch, stereo bits and, for four-op notes, the pair bit `104h` (the pitch of a four-op note's second voice is not
+compared: the engine writes it on the first voice only, so the second keeps what an earlier note left); a free voice its key bit alone.
 SYNBLAST then silences the chip and sends a last snapshot (tag 255): every key off, every level at its floor. A 103 with a
 number `k` applies scripted edit `k` (0-11) to that channel's working sound after logging a MARK (`SCRIPTED_EDITS`,
 `tools/lib/sounds.mjs`): the engine rewrites its voices, or on a switch of shape releases its held notes (OFF edit).

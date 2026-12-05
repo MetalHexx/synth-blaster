@@ -15,7 +15,6 @@
 #include "screens.h"
 #include "video.h"
 
-#define SCAN_CTRL 0x1D
 #define SCAN_C 0x2E
 #define SCAN_BREAK 0x46   /* with E0: Ctrl+Break */
 
@@ -268,12 +267,12 @@ static int run_binding(int id)
     return QUIT_NONE;
 }
 
-/* Ctrl+C is the C key made while Ctrl is down, and Ctrl+Break the E0-prefixed Break key: the BIOS buffer is always
+/* Ctrl+C is the C key made while Ctrl was down, and Ctrl+Break the E0-prefixed Break key: the BIOS buffer is always
    empty, so neither reaches DOS as a character. */
 static int emergency(unsigned event)
 {
     if (event == SCAN_BREAK + KBD_EXT) return 1;
-    return event == SCAN_C && (kbd_down(SCAN_CTRL) || kbd_down(SCAN_CTRL | KBD_EXT));
+    return event == SCAN_C && (key_mods() & MOD_CTRL);
 }
 
 /* Takes every queued key event, so a repeating key coalesces into one draw. `*acted` is set when one was a binding. */

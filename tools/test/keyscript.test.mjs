@@ -40,6 +40,14 @@ describe('interfaceScript', () => {
     assert.ok(fade > lastRelease && fade < steps.findLastIndex((step) => step.kind === 'AWAIT'));
   });
 
+  test('undoes the Random of channel 2 with a CHORD of Ctrl+Z, so every event of it is queued before the interface sees the first', () => {
+    const chords = steps.filter((step) => step.kind === 'CHORD');
+    assert.deepEqual(chords.map((step) => step.keys), [[0x1d, 0x2c]]);
+    const at = index((step) => step.kind === 'CHORD');
+    assert.deepEqual(steps.slice(at - 6, at).map((step) => step.kind), ['TAP', 'DOWN', 'WAIT', 'TAP', 'WAIT', 'UP'], 'right after the piano key is released');
+    assert.deepEqual(expect.sounds.find((s) => s.ch === 2), { ch: 2, is: 'built-in' });
+  });
+
   test('every key it presses it releases, and it leaves no modifier down', () => {
     const down = new Set();
     for (const step of steps) {
@@ -91,6 +99,13 @@ describe('the key script grammar, as the fake guest reads it', () => {
       [0x39],
       [0x53 + EXT],
     ]);
+  });
+
+  test('reads CHORD as TAP does, with the verb in its own messages', () => {
+    assert.deepEqual(parse('CHORD CTRL+Z', 'chord F1').steps, [{ kind: 'CHORD', keys: [0x1d, 0x2c] }, { kind: 'CHORD', keys: [0x3b] }]);
+    assert.equal(error('CHORD'), 'key script line 1: CHORD needs a key');
+    assert.equal(error('CHORD A+Z'), "key script line 1: 'A' is not a modifier");
+    assert.equal(error('CHORD CTRL+ALT+SHIFT+CTRL+Z'), 'key script line 1: at most 3 modifiers before the key');
   });
 
   test('knows every key name of the grammar', () => {

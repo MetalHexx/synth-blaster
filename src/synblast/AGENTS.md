@@ -31,7 +31,7 @@
   piano (`key_piano`) has PLAYING help rows. Key lists: `keys.c` and [the player guide](../../docs/guide/playing.md).
 - **Quit:** Ctrl+C and Ctrl+Break leave at once, silently, in every mode; Esc in the overview asks first after an edit.
 - **Interrupt files** (`kbd.c`, like `common/isr.c`): `#pragma off (check_stack)`, only globals, no library call, ports through
-  `#pragma intrinsic`. `on_key` far-calls the old INT 9 handler, then empties the BIOS buffer.
+  `#pragma intrinsic`. `on_key` queues each key with the modifiers held then (`kbd_mods`: never ask later), then far-calls INT 9.
 - **The meter owns timer channel 0** from `meter_init` to `meter_done`. `meter_begin` and `meter_end` bracket each
   `input_service`, so a wait never includes its run time. In `/CHECK`, `meter_skip()` follows anything but the main loop.
 - **Roles, not colours:** colour never carries a meaning alone; focus and selection also have a symbol or reverse video.
@@ -49,7 +49,7 @@
 
 ```sh
 synblast build run
-synblast test run --suite dos   # keys-hook, hand-set and the 12 reference screens (--write-screens rewrites them)
+synblast test run --suite dos   # keys-hook, hand-set and the 14 reference screens (--write-screens rewrites them)
 synblast engine check           # SCREEN rows, the screen read-back and wait, on every machine
 ```
 
