@@ -45,9 +45,9 @@ To set it up from a fresh clone, follow [Setting up the lab](86box-setup.md).
 - 86Box has no board of the rig's own, so the PA-2012 stands in. The 386SX's speed is indicative only. Each `profile.json` holds
   the card, boots, disk geometry and ROMs; `86box.cfg.tmpl` is rendered into `vms/<vm>/86box.cfg` on every `vm run`: edit the
   template, never the 86Box dialog.
-- Every window is resizable. A hand run (`vm run`) also has a mouse: PS/2, or serial on `slow-386sx`, whose board has no PS/2
-  port. Click in the window to give it your mouse; `Ctrl+End` or a middle click takes it back. A check run has no mouse and
-  loads no driver: it owns COM1, and its waits were measured without one.
+- Every window is resizable. A hand run (`vm run`) opens SYNBLAST (quit it for the DOS prompt) and has a mouse: PS/2, or
+  serial on `slow-386sx`, whose board has no PS/2 port. Click in the window to give it your mouse; `Ctrl+End` or a middle
+  click takes it back. A check run has no mouse and runs RUN.BAT instead: it owns COM1, and its waits were measured without one.
 - `vm list` shows the machines and their state; `vm show <vm>` one machine's profile, disks and baseline.
 
 ## Disks and the D: layout
@@ -60,7 +60,7 @@ To set it up from a fresh clone, follow [Setting up the lab](86box-setup.md).
 `slow-386sx`'s BIOS has one user-defined disk type, shared by both drives, so its D: uses C:'s geometry.
 ```
 D:\README.TXT
-D:\ENV\BOOT.BAT    run by AUTOEXEC on every boot: sets BLASTER, adds D:\SYNBLAST and D:\LAB to PATH, loads the mouse unless RUN.BAT is there
+D:\ENV\BOOT.BAT    run by AUTOEXEC on every boot: sets BLASTER and the PATH; with no RUN.BAT, loads the mouse and starts SYNBLAST
 D:\ENV\CTMOUSE.EXE the mouse driver: CuteMouse (GPL-2), read from the FreeDOS image at each deploy
 D:\ENV\RUN.BAT     written only by midi check and engine check
 D:\ENV\FEED.BIN    written only by engine check: the bytes SYNBLAST replays before READY

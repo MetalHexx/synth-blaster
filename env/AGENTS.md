@@ -8,7 +8,7 @@
 |---|---|
 | `manifest.json` | Every pinned tool: version, per-OS asset URL, SHA-256 and where the hash came from |
 | `profiles/<name>/` | One 86Box machine: `profile.json` (its `card`: `fm` `opl2` or `opl3`, `routes` `mpu` and/or `sb`; its `display`: `vga`, `ega` or `mono`, which the engine check's screen read-back expects; its `boots`) and its `86box.cfg.tmpl` |
-| `dos/` | DOS boot files: `msdos622/` (`CONFIG.SYS`, `AUTOEXEC.BAT` for C:), `freedos/` (`FDCONFIG.SYS`, `FDAUTO.BAT`, put on the scripted FreeDOS C:) and `common/` (`BOOT.BAT`, which loads the mouse driver, and `README.TXT` for D:) |
+| `dos/` | DOS boot files: `msdos622/` (`CONFIG.SYS`, `AUTOEXEC.BAT` for C:), `freedos/` (`FDCONFIG.SYS`, `FDAUTO.BAT`, put on the scripted FreeDOS C:) and `common/` (`BOOT.BAT`, which on a hand run loads the mouse driver and starts SYNBLAST, and `README.TXT` for D:) |
 
 ## Rules
 

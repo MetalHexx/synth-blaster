@@ -93,6 +93,14 @@ describe('composeDelivery', () => {
     assert.notEqual(vibra, sb15);
   });
 
+  test('BOOT.BAT ends by starting SYNBLAST on a hand run, so a check, which calls RUN.BAT, never reaches it', () => {
+    const boot = fileOf(composeDelivery(ctx, profile('mirror-msdos')), 'ENV/BOOT.BAT').bytes.toString('latin1');
+    const start = 'IF NOT EXIST D:\\ENV\\RUN.BAT IF EXIST D:\\SYNBLAST\\SYNBLAST.EXE D:\\SYNBLAST\\SYNBLAST.EXE\r\n';
+    assert.ok(boot.endsWith(start), 'the last line starts SYNBLAST, unless RUN.BAT is there');
+    assert.ok(boot.indexOf('IF EXIST D:\\ENV\\RUN.BAT CALL') < boot.indexOf(start));
+    assert.ok(boot.indexOf('LH D:\\ENV\\CTMOUSE.EXE') < boot.indexOf(start), 'after the mouse driver, so SYNBLAST finds it');
+  });
+
   test('README.TXT is converted to CRLF', () => {
     const readme = fileOf(composeDelivery(ctx, profile('mirror-msdos')), 'README.TXT').bytes.toString('latin1');
     assert.doesNotMatch(readme, /(^|[^\r])\n/);
