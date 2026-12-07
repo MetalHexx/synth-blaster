@@ -5,6 +5,7 @@
 | `overview.png` (the overview, notes sounding) | The README and the changelog |
 | `channel-2op.png`, `channel-4op.png` (a rolled sound each) | Ready for the guide and the site |
 | `random.gif` (8 rolls, 2-OP and 4-OP in turn) | The README and the changelog |
+| `site/img/interface/overview.webp`, `rolls.webp` (lossless; the first rolls, each frame padded with 8 black rows) | The page's TV |
 
 **Bump the version first** (`synblast version bump`, then `build run --deploy`): the overview's header shows it, and the
 picture must read the version being released. Retake the set whenever a screen changes, too.
@@ -46,8 +47,14 @@ A map of paths (absolute, or relative to it), then `shots.mjs` (Node and ffmpeg)
 
 ```json
 { "stills": { "overview": "raw/overview.png", "channel-2op": "raw/two-14.png", "channel-4op": "raw/four-13.png" },
-  "rolls": ["raw/two-21.png", "raw/four-13.png", "raw/two-23.png", "raw/four-30.png"] }
+  "rolls": ["raw/two-21.png", "raw/four-13.png", "raw/two-23.png", "raw/four-30.png"],
+  "site": ["overview"], "siteRolls": 2 }
 ```
 
 It refuses a shot that is not 720x400, 640x350 or 720x348. Every output is 4:3, 960x720: 4x nearest neighbour, then
 box-filtered, so text stays sharp. Each GIF frame holds 1.4 s. In Git Bash write the paths as `C:/...`.
+
+For the site it also writes lossless WebPs in `site/img/interface/`: `<name>.webp` for each still named in `"site"`, and
+`rolls.webp`, the first `"siteRolls"` rolls (all, if missing) stacked in one picture with 8 black rows after each frame.
+The script prints the frame count and height for `index.html` (`data-frames`, the sprite `<img>`'s `height`); the build
+budget decides how many frames fit ([update-site](../../update-site/SKILL.md)).

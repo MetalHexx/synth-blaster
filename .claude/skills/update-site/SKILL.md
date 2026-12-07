@@ -40,16 +40,18 @@ A release checks and republishes this page too: [docs/lab/releasing.md](../../..
 5. **Check behaviour:**
    - the console has no errors (`read_console_messages`, pattern `error|warn`);
    - the network shows nothing third-party until play is pressed on the video;
-   - either pause button stops the diagram, the scan line, the cursor and the blinking dot (both `aria-pressed`
-     flip), and hover or keyboard focus on the diagram or the monitor holds that one;
-   - reduced motion: nothing moves on its own, the pause buttons are gone and the diagram shows every voice playing
-     (`record.mjs --reduced-motion`);
+   - either pause button stops the diagram, the TV's channels, the scan line, the cursor and the blinking dot (both
+     `aria-pressed` flip), and hover or keyboard focus on the diagram or the monitor holds that one;
+   - the TV: it switches on, then steps overview, channel view (the roll steps frame by frame) and video, with the CRT
+     shrink between; the buttons in its chin go to the previous or next channel; Play on the video stops the TV there;
+   - reduced motion: nothing moves on its own, the pause buttons are gone, the TV's previous and next buttons still
+     change channel (at once) and the diagram shows every voice playing (`record.mjs --reduced-motion`);
    - the keyboard: Tab reaches every control, with a visible focus ring.
 6. **Build and check:**
 
    ```sh
    synblast site create --offline
-   synblast site check              # 500 KB budget, links, alt text, one h1, CSP, markers
+   synblast site check              # 560 KB budget, links, alt text, one h1, CSP, markers
    ```
 
 7. **Run the tools suite** if `tools/` changed: `synblast test run --suite tools`.
@@ -66,10 +68,15 @@ Change the script and run it, never the output, then look at what it made. All l
 | The engine diagram in `index.html`, and `css/flow.css` | `engineflow.mjs`: runs a phrase through the engine's reference model. Rerun it when the model changes |
 | `site/img/mascot.webp` | `mascot.mjs`: cuts the black from `docs/images/synthblaster-art.webp` (`ffmpeg`) |
 | `favicon-32.png`, `apple-touch-icon.png`, `og-card.png`, `docs/images/synth-blaster-logo.png` | `wordmark.mjs`: headless Chrome or Edge, then `ffmpeg` for the card. Run it after `mascot.mjs` |
+| `site/img/interface/overview.webp`, `rolls.webp` | drive-synblast's `shots.mjs` from raw 86Box shots ([how](../drive-synblast/references/pictures.md)), not a script here |
 
 ```sh
 node .claude/skills/update-site/scripts/engineflow.mjs
 ```
+
+The TV's channels are the overview, the channel view's roll (`rolls.webp`, its frames stacked, stepped by `site.js`) and
+the video. The sprite's frame count is in `index.html` (`data-frames`, the `height`): change it with the picture. Frames
+cost bytes the 560 KB budget has little of; measure with `site check` before adding one.
 
 The video poster, `site/img/demo-poster.webp`, is one frame of the screen recording cropped to the program's screen
 and scaled by a whole factor with `flags=neighbor`, so its text stays sharp. The video's id is `data-video-id` in
