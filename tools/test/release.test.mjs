@@ -76,6 +76,18 @@ describe('changesText', () => {
     assert.ok(!/[^\x00-\x7f]/.test(text));
   });
 
+  test('leaves pictures out of the text, and keeps the bullets around them', () => {
+    const picture = '<p align="center"><img src="https://example.test/shot.png" alt="A shot" width="400"></p>';
+    const md = CHANGELOG.replace(
+      '### Added\n\n- A [linked]',
+      `${picture}\n![The overview](https://example.test/overview.png)\n\n### Added\n\n${picture}\n- A [linked]`,
+    );
+    const text = changesText(md, { version: '1.1.0' });
+    assert.ok(!text.includes('<') && !text.includes('!['), 'no markup is left');
+    assert.ok(!text.includes('example.test'));
+    assert.equal(text, changesText(CHANGELOG, { version: '1.1.0' }), 'the text is what it was without the pictures');
+  });
+
   test('rejects any other non-ASCII character', () => {
     const md = CHANGELOG.replace('The first release.', 'The first release\u2026');
     assert.throws(() => changesText(md, { version: '1.1.0' }), /not ASCII \(U\+2026\)/);
