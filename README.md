@@ -28,6 +28,15 @@ channel's volume and position and edit its sound while it plays. It has been tes
 emulator, not yet on real hardware. Edits are lost when it quits: there are no patches and no OPL2
 support yet.
 
+## See it
+
+The overview shows all 16 channels at once. Press Enter on one to edit its sound while it plays: press
+F12 for a random one, in two or four operators, and watch its envelope change. **[Play it →](docs/guide/playing.md)**
+
+<table align="center"><tr>
+<td><a href="docs/images/interface/overview.png"><img src="docs/images/interface/overview.png" width="300" alt="The overview: 16 channels with their sounds, the voices each is using, their volume bars and their positions, nine of them playing"></a></td>
+<td><a href="docs/images/interface/random.gif"><img src="docs/images/interface/random.gif" width="300" alt="The channel view rolling new random sounds with F12, two-operator and four-operator in turn: the connection, the waveforms, the bars and the envelope drawing all change"></a></td></tr></table>
+
 ## Get it
 
 Download the zip or the floppy image from [Releases](https://github.com/MetalHexx/synth-blaster/releases).

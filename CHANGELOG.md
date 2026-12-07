@@ -4,6 +4,11 @@ Changes to SynthBlaster that players notice, in [Keep a Changelog](https://keepa
 
 ## [Unreleased]
 
+<p align="center">
+<a href="https://github.com/MetalHexx/synth-blaster/blob/main/docs/images/interface/overview.png"><img src="https://raw.githubusercontent.com/MetalHexx/synth-blaster/main/docs/images/interface/overview.png" width="360" alt="The overview: 16 channels with their sounds, voices, volume bars and positions, nine of them playing"></a>
+<a href="https://github.com/MetalHexx/synth-blaster/blob/main/docs/images/interface/random.gif"><img src="https://raw.githubusercontent.com/MetalHexx/synth-blaster/main/docs/images/interface/random.gif" width="360" alt="The channel view rolling new random sounds with F12, two-operator and four-operator in turn, each with its own envelope"></a>
+</p>
+
 ### Added
 
 - **An overview of all 16 channels** replaces the status screen: each channel's sound, voices, volume and position.
@@ -27,6 +32,8 @@ Changes to SynthBlaster that players notice, in [Keep a Changelog](https://keepa
 
 - **Edits are lost when the program quits:** there are no patches yet, so nothing is saved
   ([playing it](https://github.com/MetalHexx/synth-blaster/blob/main/docs/guide/playing.md#limits)).
+- **It needs an OPL3 and an MPU-401:** OPL2 cards, and cards without an MPU-401, are refused for now
+  ([getting started](https://github.com/MetalHexx/synth-blaster/blob/main/docs/guide/getting-started.md#when-the-hardware-is-wrong)).
 - **Not yet tested on real hardware**, only in the 86Box emulator: please report what you find
   ([where it has run](https://github.com/MetalHexx/synth-blaster/blob/main/docs/architecture/how-it-works.md#where-it-has-run)).
 
