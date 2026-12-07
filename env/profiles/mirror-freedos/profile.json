@@ -1,6 +1,7 @@
 {
   "name": "mirror-freedos",
   "description": "Pentium MMX 233 mirror of the real rig, FreeDOS 1.4",
+  "display": "vga",
   "dos": "freedos",
   "card": {
     "name": "Sound Blaster Vibra 16S",

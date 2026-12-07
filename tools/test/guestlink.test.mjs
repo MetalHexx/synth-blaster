@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import net from 'node:net';
 import { afterEach, describe, test } from 'node:test';
-import { decodeReport, linkPaths, newLinkId, openLink, parseLine } from '../lib/guestlink.mjs';
+import { decodeReport, linkPaths, newLinkId, openLink, parseLine, splitReports } from '../lib/guestlink.mjs';
 import { crc32 } from '../lib/zip.mjs';
 
 const hex = (buf) => buf.toString('hex').toUpperCase();
@@ -73,9 +73,9 @@ describe('parseLine', () => {
   });
 
   test('reads ENGINE as numbers, CHAN with a signed bend and a pan letter, and SCREEN and REFUSE as text', () => {
-    assert.deepEqual(parseLine('SBLAB ENGINE notes=9 voices=0 held=0 keyon=0 sensing=1 feed=4300 four=12'), {
+    assert.deepEqual(parseLine('SBLAB ENGINE notes=9 voices=0 held=0 keyon=0 sensing=1 feed=4300 four=12 wait=1840'), {
       kind: 'ENGINE',
-      fields: { notes: 9, voices: 0, held: 0, keyon: 0, sensing: 1, feed: 4300, four: 12 },
+      fields: { notes: 9, voices: 0, held: 0, keyon: 0, sensing: 1, feed: 4300, four: 12, wait: 1840 },
     });
     assert.deepEqual(parseLine('SBLAB CHAN ch=3 vol=100 expr=127 pan=L bend=-4096 sus=1'), {
       kind: 'CHAN',
@@ -85,6 +85,42 @@ describe('parseLine', () => {
     assert.deepEqual(parseLine('SBLAB SCREEN'), { kind: 'SCREEN', fields: { text: '' } });
     assert.deepEqual(parseLine('SBLAB SCREEN \r\n'),{ kind: 'SCREEN', fields: { text: '' } });
     assert.deepEqual(parseLine('SBLAB REFUSE needs an OPL3'), { kind: 'REFUSE', fields: { reason: 'needs an OPL3' } });
+  });
+
+  test('reads SNAP as a numeric tag and REGS as hex', () => {
+    assert.deepEqual(parseLine('SBLAB SNAP tag=255'), { kind: 'SNAP', fields: { tag: 255 } });
+    assert.deepEqual(parseLine('SBLAB SNAP tag=0\r\n'), { kind: 'SNAP', fields: { tag: 0 } });
+    assert.deepEqual(parseLine('SBLAB REGS 00FF10'), { kind: 'REGS', fields: {}, hex: '00FF10' });
+  });
+
+  test('reads VIDEO as numbers and CELLS as a tag word and hex', () => {
+    assert.deepEqual(parseLine('SBLAB VIDEO mode=7 mono=1 card=1 blocks=0'), { kind: 'VIDEO', fields: { mode: 7, mono: 1, card: 1, blocks: 0 } });
+    assert.equal(parseLine('SBLAB VIDEO mode=3 mono=0 card=0'), null);
+    assert.equal(parseLine('SBLAB VIDEO mode=3 mono=0 card=0 blocks=x'), null);
+    assert.deepEqual(parseLine('SBLAB CELLS back 0720FF\r\n'), { kind: 'CELLS', fields: { tag: 'back' }, hex: '0720FF' });
+    assert.deepEqual(parseLine('SBLAB CELLS card '), { kind: 'CELLS', fields: { tag: 'card' }, hex: '' });
+    assert.equal(parseLine('SBLAB CELLS back 072'), null);
+    assert.equal(parseLine('SBLAB CELLS 0720'), null);
+    assert.deepEqual(parseLine('SBLAB CELLS help.back 01'), { kind: 'CELLS', fields: { tag: 'help.back' }, hex: '01' });
+  });
+
+  test('reads SOUND as its channel and the 52 bytes of the sound record: ops, a signed octave, conn, fb, then 4 operators of 12 values', () => {
+    const record = Buffer.from([4, 0xff, 2, 5, ...Array.from({ length: 48 }, (_, i) => i)]);
+    assert.deepEqual(parseLine(`SBLAB SOUND 12 ${hex(record)}`), {
+      kind: 'SOUND',
+      fields: {
+        ch: 12,
+        ops: 4,
+        octave: -1,
+        conn: 2,
+        fb: 5,
+        op: [0, 1, 2, 3].map((k) => Array.from({ length: 12 }, (_, i) => k * 12 + i)),
+      },
+    });
+    assert.equal(parseLine('SBLAB SOUND 1 '), null);
+    assert.equal(parseLine(`SBLAB SOUND ${hex(record)}`), null);
+    assert.equal(parseLine(`SBLAB SOUND 1 ${hex(record.subarray(1))}`), null);
+    assert.equal(parseLine(`SBLAB SOUND 1 ${hex(Buffer.concat([record, Buffer.from([0])]))}`), null);
   });
 
   test('ignores other text and malformed lines', () => {
@@ -107,6 +143,13 @@ describe('parseLine', () => {
       'SBLAB CHAN ch=1 vol=1 expr=1 pan=X bend=0 sus=0',
       'SBLAB CHAN ch=1 vol=1 expr=1 pan=C bend=0',
       'SBLAB CHAN ch=1 vol=1 expr=1 pan=C bend=up sus=0',
+      'SBLAB SNAP',
+      'SBLAB SNAP 3',
+      'SBLAB SNAP tag=',
+      'SBLAB SNAP tag=x',
+      'SBLAB SNAP tag=3 extra',
+      'SBLAB REGS 0',
+      'SBLAB REGS ZZ',
     ]) {
       assert.equal(parseLine(text), null, text);
     }
@@ -173,11 +216,88 @@ describe('decodeReport', () => {
     assert.equal(decodeReport([]).engine, null);
   });
 
+  test('assembles the CELLS lines of each tag into one buffer, keeps the VIDEO line, and a new RESULT starts them afresh', () => {
+    const result = 'SBLAB RESULT bytes=0 overrun=0 lost=0 errors=0 polled=0';
+    const end = 'SBLAB END crc=00000000';
+    const video = 'SBLAB VIDEO mode=3 mono=0 card=0 blocks=16';
+    const report = decodeReport([result, 'SBLAB CELLS back 0102', video, 'SBLAB CELLS card AA', 'SBLAB CELLS back 03', 'SBLAB CELLS card BB', end]);
+    assert.deepEqual(report.cells, { back: Buffer.from([1, 2, 3]), card: Buffer.from([0xaa, 0xbb]) });
+    assert.deepEqual(report.video, { mode: 3, mono: 0, card: 0, blocks: 16 });
+    const again = decodeReport([result, 'SBLAB CELLS back 01', video, end, result, 'SBLAB CELLS back 04', end]);
+    assert.deepEqual(again.cells, { back: Buffer.from([4]) });
+    assert.equal(again.video, null);
+    assert.deepEqual(decodeReport([]).cells, {});
+  });
+
+  test('assembles each SNAP and the REGS lines after it into a 512-byte image, in order', () => {
+    const image = (seed) => Buffer.from(Array.from({ length: 512 }, (_, i) => (i * 3 + seed) & 0xff));
+    const snap = (tag, regs) => [
+      `SBLAB SNAP tag=${tag}`,
+      ...Array.from({ length: 8 }, (_, k) => `SBLAB REGS ${hex(regs.subarray(k * 64, k * 64 + 64))}`),
+    ];
+    const a = image(1);
+    const b = image(2);
+    const report = decodeReport([
+      'SBLAB REGS 0102',
+      'SBLAB RESULT bytes=0 overrun=0 lost=0 errors=0 polled=0',
+      ...snap(3, a),
+      'SBLAB COUNT 7',
+      ...snap(255, b),
+      'SBLAB END crc=00000000',
+    ]);
+    assert.deepEqual(report.snapshots.map((s) => s.tag), [3, 255]);
+    assert.deepEqual(report.snapshots[0].regs, a);
+    assert.deepEqual(report.snapshots[1].regs, b);
+    assert.equal(report.snapshots[0].regs.length, 512);
+  });
+
+  test('a snapshot keeps whatever REGS lines arrived, and a new RESULT starts the snapshots afresh', () => {
+    const result = 'SBLAB RESULT bytes=0 overrun=0 lost=0 errors=0 polled=0';
+    const report = decodeReport([result, 'SBLAB SNAP tag=1', 'SBLAB REGS 0A0B', 'SBLAB SNAP tag=2', result, 'SBLAB SNAP tag=9', 'SBLAB REGS 0C', 'SBLAB END crc=00000000']);
+    assert.deepEqual(report.snapshots, [{ tag: 9, regs: Buffer.from([0x0c]) }]);
+    assert.deepEqual(decodeReport([result, 'SBLAB SNAP tag=1', 'SBLAB REGS 0A0B', 'SBLAB SNAP tag=2']).snapshots, [
+      { tag: 1, regs: Buffer.from([0x0a, 0x0b]) },
+      { tag: 2, regs: Buffer.alloc(0) },
+    ]);
+    assert.deepEqual(decodeReport([]).snapshots, []);
+  });
+
+  test("collects the SOUND lines and each shot's CELLS, and a new RESULT starts them afresh", () => {
+    const result = 'SBLAB RESULT bytes=0 overrun=0 lost=0 errors=0 polled=0';
+    const sound = (ch) => `SBLAB SOUND ${ch} ${hex(Buffer.alloc(52, ch))}`;
+    const report = decodeReport([result, sound(1), sound(2), 'SBLAB CELLS help.back 0102', 'SBLAB CELLS help.card 03', 'SBLAB CELLS help.back 04', 'SBLAB END crc=00000000']);
+    assert.deepEqual(report.sounds.map((entry) => [entry.ch, entry.ops, entry.fb]), [[1, 1, 1], [2, 2, 2]]);
+    assert.deepEqual(report.cells, { 'help.back': Buffer.from([1, 2, 4]), 'help.card': Buffer.from([3]) });
+    assert.deepEqual(decodeReport([result, sound(1), result, sound(5), 'SBLAB END crc=00000000']).sounds.map((entry) => entry.ch), [5]);
+    assert.deepEqual(decodeReport([]).sounds, []);
+  });
+
   test('an empty record is a valid report', () => {
     const report = decodeReport(reportLines(Buffer.alloc(0)));
     assert.equal(report.bytes.length, 0);
     assert.equal(report.crcOk, true);
     assert.equal(report.complete, true);
+  });
+});
+
+describe('splitReports', () => {
+  const result = (n) => `SBLAB RESULT bytes=${n} overrun=0 lost=0 errors=0 polled=0`;
+  const end = 'SBLAB END crc=00000000';
+
+  test('cuts a transcript into one run of lines for each RESULT, which decodes as its own report', () => {
+    const transcript = ['SBLAB READY route=MPU', 'SBLAB COUNT 0', result(1), 'SBLAB CHAN ch=1 vol=9 expr=1 pan=C bend=0 sus=0', end, 'SBLAB COUNT 0', result(2), end];
+    const reports = splitReports(transcript);
+    assert.equal(reports.length, 2);
+    assert.deepEqual(reports.map((lines) => decodeReport(lines).result.bytes), [1, 2]);
+    assert.deepEqual(decodeReport(reports[0]).channels.map((c) => c.vol), [9]);
+    assert.deepEqual(decodeReport(reports[1]).channels, []);
+    assert.deepEqual(reports[0].slice(-2), [end, 'SBLAB COUNT 0']);
+  });
+
+  test('has no report before a RESULT, none for a transcript without one, and takes a malformed RESULT for none', () => {
+    assert.deepEqual(splitReports([]), []);
+    assert.deepEqual(splitReports(['SBLAB READY route=MPU', 'SBLAB COUNT 0']), []);
+    assert.deepEqual(splitReports([result(1), 'SBLAB RESULT bytes=1', end]).map((lines) => lines.length), [3]);
   });
 });
 

@@ -44,6 +44,9 @@ import { listFiles, readZip } from './zip.mjs';
 
 const LIVE_IMAGE = 'FD14LITE.IMG';
 const BASE_PACKAGE = /^PACKAGES\/BASE\/[^/]+\.ZIP$/i;
+/** CuteMouse, the package of the live image that holds the mouse driver, and the driver in it. */
+const MOUSE_PACKAGE = 'PACKAGES/BASE/CTMOUSE.ZIP';
+const MOUSE_DRIVER = 'BIN/CTMOUSE.EXE';
 const INSTALLED_FOLDERS = new Set(['APPINFO', 'BIN', 'CPI', 'DOC', 'HELP', 'NLS']);
 const JEMM_FILES = ['JEMMEX.EXE', 'JEMM386.EXE'];
 const MAX_EXAMPLES = 10;
@@ -203,6 +206,33 @@ function findFile(dir, wanted) {
   return hit ? path.join(dir, ...hit.split('/')) : null;
 }
 
+/** The live image in the fetched `freedos` tool, as a path. */
+function liveImageFile(ctx) {
+  const freedos = resolveTool(ctx, 'freedos');
+  const file = freedos.dir && findFile(freedos.dir, LIVE_IMAGE);
+  if (!file) {
+    throw new CliError(`FD14LITE.img was not found in ${freedos.dir}`, { hint: 'synblast tool fetch freedos --force' });
+  }
+  return file;
+}
+
+/**
+ * CuteMouse's `CTMOUSE.EXE` (GPL-2), read in memory from the pinned live image's mouse package, for
+ * the lab's D:. Throws a `CliError` when the tool is not fetched or the image can't give it.
+ */
+export function readMouseDriver(ctx) {
+  const file = liveImageFile(ctx);
+  let bytes;
+  try {
+    const { entries } = readZip(readImage(fs.readFileSync(file)).readFile(MOUSE_PACKAGE));
+    bytes = entries.find((entry) => upper(entry.name) === MOUSE_DRIVER)?.read();
+  } catch (err) {
+    throw new CliError(`cannot read ${MOUSE_PACKAGE} from FD14LITE.img: ${err.message}`);
+  }
+  if (!bytes?.length) throw new CliError(`${MOUSE_PACKAGE} in FD14LITE.img has no ${MOUSE_DRIVER}`);
+  return bytes;
+}
+
 /**
  * Builds the bootable FreeDOS C: image for a profile (`profile.c`: geometry, clusterSize, label)
  * from the fetched `freedos` and `jemm` tools and the repo's `env/dos/freedos` boot files,
@@ -218,11 +248,7 @@ export async function buildFreedosC(ctx, profile) {
   const { geometry, clusterSize, label } = profile?.c ?? {};
   if (!geometry || !clusterSize) throw new CliError('the profile has no c.geometry and c.clusterSize to build a C: from');
 
-  const freedos = resolveTool(ctx, 'freedos');
-  const liveFile = freedos.dir && findFile(freedos.dir, LIVE_IMAGE);
-  if (!liveFile) {
-    throw new CliError(`FD14LITE.img was not found in ${freedos.dir}`, { hint: 'synblast tool fetch freedos --force' });
-  }
+  const liveFile = liveImageFile(ctx);
   const jemm = resolveTool(ctx, 'jemm');
   const jemmFiles = {};
   for (const name of JEMM_FILES) {

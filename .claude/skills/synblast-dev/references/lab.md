@@ -10,7 +10,7 @@ config rules are in [env/AGENTS.md](../../../../env/AGENTS.md). Read `--help` be
 | Make the master disk and the machines from that install | `synblast env setup --preview`, then `env setup` |
 | List the machines · show one | `synblast vm list` · `vm show <vm>` |
 | Build and put it on every D: | `synblast build run --deploy` (or `disk deploy [vm]`) |
-| Start a machine | `synblast vm run <vm>` (`--midi "<input>"`) |
+| Start a machine: it boots into SYNBLAST (quit it for DOS) on any machine whose D: is deployed | `synblast vm run <vm>` (`--midi "<input>"`) |
 | Save or restore C: | `synblast vm snapshot <vm>` · `vm reset <vm>` (`--preview`, `--yes`) |
 | Look at D: · copy off · copy on | `disk show <vm> [path]` · `disk fetch <vm> <path>` · `disk add <vm> <file> [--to <dir>]` |
 | Ports · send the test set | `synblast midi list` · `midi run [--part <p>] [--burst <s>]` |

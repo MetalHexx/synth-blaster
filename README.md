@@ -23,8 +23,19 @@ controller or DAW, and **stream mode**, driven by ASID-style register streams. S
 ## Status
 
 **Early days, and it plays.** `SYNBLAST.EXE` turns an OPL3 Sound Blaster into a synthesizer: 16
-channels with a built-in test sound each, sharing the chip's 18 voices. It has been tested in the
-86Box emulator, not yet on real hardware. There are no patches and no OPL2 support yet.
+channels with a built-in test sound each, sharing the chip's 18 voices, and a screen to set each
+channel's volume and position and edit its sound while it plays. It has been tested in the 86Box
+emulator, not yet on real hardware. Edits are lost when it quits: there are no patches and no OPL2
+support yet.
+
+## See it
+
+The overview shows all 16 channels at once. Press Enter on one to edit its sound while it plays: press
+F12 for a random one, in two or four operators, and watch its envelope change. **[Play it →](docs/guide/playing.md)**
+
+<table align="center"><tr>
+<td><a href="docs/images/interface/overview.png"><img src="docs/images/interface/overview.png" width="300" alt="The overview: 16 channels with their sounds, the voices each is using, their volume bars and their positions, nine of them playing"></a></td>
+<td><a href="docs/images/interface/random.gif"><img src="docs/images/interface/random.gif" width="300" alt="The channel view rolling new random sounds with F12, two-operator and four-operator in turn: the connection, the waveforms, the bars and the envelope drawing all change"></a></td></tr></table>
 
 ## Get it
 
@@ -52,8 +63,9 @@ Download the zip or the floppy image from [Releases](https://github.com/MetalHex
 
 | Doc | What it covers |
 |---|---|
-| [Getting started](docs/guide/getting-started.md) | What you need, downloading it, running it, the status screen |
-| [How it works](docs/architecture/how-it-works.md) | The path of a note, the 18 voices, stealing and controllers |
+| [Getting started](docs/guide/getting-started.md) | What you need, downloading it, running it, the screen |
+| [Playing it](docs/guide/playing.md) | The overview, the channel view, every key, the piano, the mouse |
+| [How it works](docs/architecture/how-it-works.md) | The path of a note, the 18 voices, stealing, controllers and drawing |
 
 **The lab and contributing**
 

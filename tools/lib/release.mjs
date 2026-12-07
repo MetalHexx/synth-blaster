@@ -56,6 +56,9 @@ function wrap(text, first, rest) {
   return lines;
 }
 
+/** A line of markup that shows a picture: an `![]()` image, or HTML such as `<img>` or `<table>`. */
+const PICTURE = /^\s*(!\[|<)/;
+
 /** One entry's body as indented, wrapped plain text. */
 function entryText(lines) {
   const out = [];
@@ -78,6 +81,8 @@ function entryText(lines) {
       item = nested
         ? { first: '    - ', rest: '      ', text: plain(bullet[2]) }
         : { first: '  * ', rest: '    ', text: plain(bullet[2]) };
+    } else if (PICTURE.test(line)) {
+      flush(); // a picture is for the page and the release notes: a text file has no use for it
     } else if (line.trim() === '') {
       flush();
     } else if (item) {

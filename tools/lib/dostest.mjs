@@ -3,17 +3,23 @@ import path from 'node:path';
 import { CliError } from './cli.mjs';
 import { DOSBOX_LOG, dosboxConf, startDosbox } from './dosbox.mjs';
 import { EXIT_MARKER, REFUSALS, SYNBLAST_OUT, outProblems, summarize } from './enginecheck.mjs';
+import { createModel } from './enginemodel.mjs';
 import { engineSet } from './engineset.mjs';
 import { decodeEvents, describeEvent, verifyEngine } from './engineverify.mjs';
-import { decodeReport, openLink } from './guestlink.mjs';
+import { decodeReport, openLink, splitReports } from './guestlink.mjs';
+import { interfaceScript, verifyKeys } from './keyscript.mjs';
 import { resolveBinary } from './run.mjs';
+import { SCREENS, compareScreens, describeDifferences, dumpToCells, formatScr, parseScr, referenceFile } from './screens.mjs';
 import { readVersion } from './version.mjs';
 
 // `test run --suite dos`: the built SYNBLAST.EXE in headless DOSBox-X. Nothing sends it MIDI and
-// nothing plays its sound: it covers the start, the card checks, and the engine fed from a file.
+// nothing plays its sound: it covers the start, the card checks, the engine fed from a file and then driven through the
+// interface by a key script, the keyboard hook, volume and position set by typed keys, and every reference screen drawn
+// from its sample data and compared with the `.scr` file checked in.
 
 const PROGRAM = 'SYNBLAST.EXE';
 const FEED_FILE = 'FEED.BIN';
+const KEYS_FILE = 'KEYS.TXT';
 /** The batch file's last line writes it: DOS is back and `SYNBLAST.OUT` is complete. */
 const DONE_FILE = 'DONE.TXT';
 const MPU_PORT = '330';
@@ -27,7 +33,24 @@ const READY = { prog: 'SYNBLAST', route: 'MPU', chip: '3', irq: '7', port: MPU_P
  * (330 to 385 ms) and the longest fade (3 s) are over, however fast the host is.
  */
 const QUIET_COUNTS = 5;
-const CASE_TIMEOUT_MS = 90_000;
+/**
+ * The COUNT lines to see between the two S that release the key script's AWAITs: SYNBLAST reads an S in one of its passes
+ * and the next must not arrive in the same read. Four COUNTs leave at least one sent after that read, even with a stale
+ * one queued from before the first S.
+ */
+const KEYS_COUNTS = 4;
+/** AUTOTYPE, DOSBox-X's own typist, waits this many seconds before the first key and this many between keys. */
+const TYPE_WAIT_S = 3;
+const TYPE_PAUSE_S = 0.4;
+const CASE_TIMEOUT_MS = 150_000;
+/**
+ * On a loaded host DOSBox-X's AUTOTYPE sometimes stops typing, or the emulator stalls as it starts to, whatever program
+ * runs (a bare `getch` loop in DOS does it as often as SYNBLAST): the typed keys stop arriving and the case waits for ones
+ * that never come. A case that types gets `TYPED_ATTEMPTS` tries of at most `TYPED_TIMEOUT_MS` each (it ends in about
+ * 10 s), and says when it needed more than one. A SYNBLAST that really fails to take its keys fails every try.
+ */
+const TYPED_ATTEMPTS = 3;
+const TYPED_TIMEOUT_MS = 40_000;
 /** DOSBox-X's own time limit is the case's plus this many seconds, so the host gives up first. */
 const BACKSTOP_S = 30;
 /** How long a failed case waits to see whether DOSBox-X ended by itself. */
@@ -35,12 +58,29 @@ const ENDED_WAIT_MS = 500;
 const POLL_MS = 50;
 const SHOWN_LINES = 20;
 
-/** The cases, in the order they run. `expect` is what SYNBLAST must do on that card; without it, it is only asked for its help. */
+/**
+ * The keys of the hand-set case, typed at the overview: channel 1's volume up two, its position to the right, then channel
+ * 2's volume down one. Left and Right act on the focused field and Tab changes it, so what each key does depends on the
+ * ones before it.
+ */
+const HAND_KEYS = ['right', 'right', 'tab', 'right', 'down', 'tab', 'left'];
+
+/**
+ * The cases, in the order they run. `expect` is what SYNBLAST must do on that card; without it, it is only asked for its
+ * help, unless `typed`: the key names (AUTOTYPE's) typed through the emulated keyboard at a SYNBLAST run with no
+ * options, which must take them and quit, giving DOS back; or `hand`: keys typed at a `/CHECK` run with no feed, whose
+ * CHAN lines must show the volume and position they set; or `screens`: one run that dumps every screen of `SCREENS` in
+ * each of its views, for the host to compare with the references. With `keyScript`, a case that plays also runs the
+ * interface walk of `lib/keyscript` after the engine's report, which `verifyKeys` judges.
+ */
 export const DOS_CASES = [
   { name: 'help' },
-  { name: 'engine', expect: 'play' },
+  { name: 'engine', expect: 'play', keyScript: true },
+  { name: 'keys-hook', typed: ['enter', 'left', 'esc', 'esc', 'y'] },
+  { name: 'hand-set', expect: 'play', hand: HAND_KEYS },
   { name: 'refuse-opl2', expect: 'refuse-opl2', oplmode: 'opl2' },
   { name: 'refuse-mpu', expect: 'refuse-mpu', blaster: NO_MPU_BLASTER },
+  { name: 'screens', screens: true },
 ];
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -54,17 +94,45 @@ function readText(file) {
   }
 }
 
-function commandsFor({ expect }) {
-  const args = expect ? `/CHECK /FEED=C:\\${FEED_FILE}` : '/?';
-  return [`${PROGRAM} ${args} > ${SYNBLAST_OUT}`, `IF ERRORLEVEL 1 ECHO ${EXIT_MARKER}>> ${SYNBLAST_OUT}`, `ECHO DONE> ${DONE_FILE}`];
+/** Every screen and view the suite dumps, in order. `dump` is the file SYNBLAST writes: `D00.DMP`, `D01.DMP`, ... */
+function screenDumps() {
+  const pairs = SCREENS.flatMap((screen) => screen.views.map((view) => ({ screen, view })));
+  return pairs.map(({ screen, view }, i) => ({
+    screen,
+    view,
+    label: `${screen.name}.${view}`,
+    file: referenceFile(screen.name, view),
+    dump: `D${String(i).padStart(2, '0')}.DMP`,
+  }));
+}
+
+function commandsFor({ expect, typed, hand, keyScript, screens }) {
+  if (screens) {
+    return [
+      ...screenDumps().map((d) => `${PROGRAM} /DUMP=${d.screen.name}${d.view === 'mono' ? ' /MONO' : ''} /OUT=${d.dump} >> ${SYNBLAST_OUT}`),
+      `ECHO DONE> ${DONE_FILE}`,
+    ];
+  }
+  let run = `${PROGRAM} /?`;
+  if (hand) run = `${PROGRAM} /CHECK`;
+  else if (expect) run = `${PROGRAM} /CHECK /FEED=C:\\${FEED_FILE}${keyScript ? ` /KEYS=C:\\${KEYS_FILE}` : ''}`;
+  else if (typed) run = PROGRAM;
+  const keys = hand ?? typed;
+  return [
+    ...(keys ? [`AUTOTYPE -w ${TYPE_WAIT_S} -p ${TYPE_PAUSE_S} ${keys.join(' ')}`] : []),
+    `${run} > ${SYNBLAST_OUT}`,
+    `IF ERRORLEVEL 1 ECHO ${EXIT_MARKER}>> ${SYNBLAST_OUT}`,
+    `ECHO DONE> ${DONE_FILE}`,
+  ];
 }
 
 /**
  * Talks to SYNBLAST until its report, or its refusal, is in. `wait(kind, what)` is the next line of
- * that kind, and `what` names it in a timeout. Returns the refusal's reason, or null for a run that
- * played.
+ * that kind, and `what` names it in a timeout. With a key script, the report is two: after the engine's, one S releases
+ * the script's first AWAIT, and once a few COUNTs show the loop running, a second its last, which is what ends the
+ * script's walk. Returns the refusal's reason, or null for a run that played.
  */
-async function converse(link, wait, { expect }, version) {
+async function converse(link, wait, { expect, hand, keyScript }, version) {
   const first = await Promise.race(['READY', 'REFUSE'].map((kind) => wait(kind, 'READY or REFUSE')));
   if (expect !== 'play') {
     if (first.kind === 'READY') throw new CliError('SYNBLAST started on a card it must refuse');
@@ -79,9 +147,17 @@ async function converse(link, wait, { expect }, version) {
     .filter(([name, value]) => first.fields[name] !== value)
     .map(([name, value]) => `READY ${name}=${first.fields[name]}, wanted ${value}`);
   if (wrong.length) throw new CliError(wrong.join('; '));
-  for (let i = 0; i < QUIET_COUNTS; i++) await wait('COUNT');
+  // A COUNT comes about every second: a typed run waits until its keys are all in, and two more.
+  const counts = hand ? Math.max(QUIET_COUNTS, Math.ceil(TYPE_WAIT_S + TYPE_PAUSE_S * hand.length) + 2) : QUIET_COUNTS;
+  for (let i = 0; i < counts; i++) await wait('COUNT');
   await link.stop();
-  await wait('END');
+  await wait('END', 'the engine report');
+  if (keyScript) {
+    await link.stop();
+    for (let i = 0; i < KEYS_COUNTS; i++) await wait('COUNT');
+    await link.stop();
+    await wait('END', 'the key script report');
+  }
   return null;
 }
 
@@ -106,9 +182,75 @@ async function waitForDone(dir, deadline, emulator) {
   }
 }
 
+/**
+ * The screens case's verdict: each dump against its reference in `refs`, and each reference against the list. With
+ * `writeScreens`, each dump is written as its reference instead (a reference that no screen lists still fails).
+ */
+function judgeScreens({ dir, refs, writeScreens }) {
+  const said = readText(path.join(dir, SYNBLAST_OUT)).trim().split(/\r?\n/).at(-1);
+  const problems = [];
+  const dumps = screenDumps();
+  let wrote = 0;
+  for (const d of dumps) {
+    const dumpFile = path.join(dir, d.dump);
+    if (!fs.existsSync(dumpFile)) {
+      problems.push(`${d.label}: SYNBLAST wrote no dump${said ? ` (it said: ${said})` : ''}`);
+      continue;
+    }
+    const refFile = path.join(refs, d.file);
+    try {
+      const got = dumpToCells(fs.readFileSync(dumpFile));
+      if (writeScreens) {
+        fs.mkdirSync(refs, { recursive: true });
+        fs.writeFileSync(refFile, formatScr(got, { screen: d.screen.name, view: d.view, sample: d.screen.sample }));
+        wrote++;
+      } else if (!fs.existsSync(refFile)) {
+        problems.push(`${d.label}: no reference ${d.file} (--write-screens makes it)`);
+      } else {
+        const differences = compareScreens(parseScr(fs.readFileSync(refFile, 'utf8')), got);
+        if (differences.length) problems.push(`${d.label}: ${describeDifferences(differences)}`);
+      }
+    } catch (err) {
+      problems.push(`${d.label}: ${err.message}`);
+    }
+  }
+  const listed = new Set(dumps.map((d) => d.file));
+  const files = fs.existsSync(refs) ? fs.readdirSync(refs).filter((name) => name.endsWith('.scr')) : [];
+  for (const name of files.filter((n) => !listed.has(n))) problems.push(`${name}: no screen and view in SCREENS makes it`);
+  return { problems, detail: writeScreens ? `wrote ${wrote} references` : `${dumps.length} screens match their references` };
+}
+
+/**
+ * The hand-set case's verdict: the CHAN lines of the report must hold the engine's start with the volume and position the
+ * typed `keys` set (see `HAND_KEYS`), which is what the same changes as MIDI controllers 7 and 10 would give.
+ */
+function judgeHand(keys, report) {
+  const want = createModel().parts().map(({ vol, pan }) => ({ vol, pan }));
+  want[0] = { vol: want[0].vol + 2, pan: 'R' };
+  want[1].vol -= 1;
+  const problems = [];
+  if (report.channels.length !== want.length) problems.push(`the report has ${report.channels.length} CHAN lines, wanted ${want.length}`);
+  want.forEach((expected, i) => {
+    const got = report.channels[i];
+    if (!got) return;
+    if (got.vol !== expected.vol) problems.push(`channel ${i + 1}: volume ${got.vol}, wanted ${expected.vol}`);
+    if (got.pan !== expected.pan) problems.push(`channel ${i + 1}: position ${got.pan}, wanted ${expected.pan}`);
+  });
+  const detail = `${keys.join(' ')} typed set channel 1 to volume ${want[0].vol} and position ${want[0].pan}, channel 2 to volume ${want[1].vol}`;
+  return { problems, detail };
+}
+
 /** What a finished run got wrong, and the line that says what it showed. */
-function judge(spec, { dir, link, set, version, reason }) {
+function judge(spec, { dir, link, set, version, reason, refs, writeScreens }) {
+  if (spec.screens) return judgeScreens({ dir, refs, writeScreens });
   const out = readText(path.join(dir, SYNBLAST_OUT));
+  if (spec.hand) {
+    const { problems, detail } = judgeHand(spec.hand, decodeReport(link.transcript()));
+    return { problems: [...problems, ...outProblems(out, { expect: 'play' })], detail };
+  }
+  if (spec.typed) {
+    return { problems: outProblems(out, { expect: 'play' }), detail: `${spec.typed.join(' ')} typed on the keyboard quit it` };
+  }
   if (!spec.expect) {
     const first = out.split(/\r?\n/)[0];
     const banner = `SYNTH-BLASTER ${version}`;
@@ -118,14 +260,16 @@ function judge(spec, { dir, link, set, version, reason }) {
   if (spec.expect !== 'play') {
     return { problems: outProblems(out, { expect: spec.expect, reason }), detail: `refused: ${reason}` };
   }
-  const report = decodeReport(link.transcript());
-  const verified = verifyEngine({ report, set, version, port: MPU_PORT });
-  if (report.bytes.length % 4 === 0) {
-    fs.writeFileSync(path.join(dir, 'events.txt'), `${decodeEvents(report.bytes).map(describeEvent).join('\n')}\n`);
+  const reports = splitReports(link.transcript());
+  const [reportA, reportB] = [reports[0] ?? [], reports[1] ?? []].map((lines) => decodeReport(lines));
+  const verified = verifyEngine({ report: reportA, set, version, port: MPU_PORT, quit: !spec.keyScript });
+  if (reportA.bytes.length % 4 === 0) {
+    fs.writeFileSync(path.join(dir, 'events.txt'), `${decodeEvents(reportA.bytes).map(describeEvent).join('\n')}\n`);
   }
+  const keys = spec.keyScript ? verifyKeys({ report: reportB, before: reportA, expect: interfaceScript().expect, display: 'vga' }) : null;
   return {
-    problems: [...verified.problems, ...outProblems(out, { expect: 'play' })],
-    detail: `${verified.stats.events} events match the reference model`,
+    problems: [...verified.problems, ...(keys?.problems ?? []), ...outProblems(out, { expect: 'play' })],
+    detail: `${verified.stats.events} events match the reference model${keys ? ', and the key script left what it should' : ''}`,
   };
 }
 
@@ -134,7 +278,7 @@ function showFailure(ctx, dir, lines) {
   const section = (title, list) => (list.length ? [`${title}:`, ...list.slice(-SHOWN_LINES).map((line) => `  ${line}`)] : []);
   const textLines = (file) => readText(path.join(dir, file)).split(/\r?\n/).filter(Boolean);
   const shown = [
-    ...section('the link', lines.filter((line) => !/ SBLAB (DATA|SCREEN|CHAN|COUNT) /.test(line))),
+    ...section('the link', lines.filter((line) => !/ SBLAB (DATA|SCREEN|CHAN|SOUND|COUNT|SNAP|REGS|CELLS|VIDEO) /.test(line))),
     ...section(SYNBLAST_OUT, textLines(SYNBLAST_OUT)),
     ...section("DOSBox-X's log", textLines(DOSBOX_LOG)),
     `run folder: ${dir}`,
@@ -142,7 +286,7 @@ function showFailure(ctx, dir, lines) {
   for (const line of shown) ctx.log.info(`  ${line}`);
 }
 
-async function runCase(ctx, dosbox, spec, { dir, set, version, timeoutMs }) {
+async function runCase(ctx, dosbox, spec, { dir, set, version, timeoutMs, writeScreens, attempt = 1, attempts = 1 }) {
   const started = Date.now();
   const deadline = started + timeoutMs;
   const lines = [];
@@ -155,7 +299,8 @@ async function runCase(ctx, dosbox, spec, { dir, set, version, timeoutMs }) {
     fs.mkdirSync(dir, { recursive: true });
     fs.copyFileSync(path.join(ctx.repo.build, PROGRAM), path.join(dir, PROGRAM));
     if (spec.expect) {
-      fs.writeFileSync(path.join(dir, FEED_FILE), set.feed);
+      if (!spec.hand) fs.writeFileSync(path.join(dir, FEED_FILE), set.feed);
+      if (spec.keyScript) fs.writeFileSync(path.join(dir, KEYS_FILE), interfaceScript().text);
       link = await openLink({ host: '127.0.0.1', port: 0 }, { log: note });
       link.connected.then(() => {
         connected = true;
@@ -187,7 +332,7 @@ async function runCase(ctx, dosbox, spec, { dir, set, version, timeoutMs }) {
       reason = await converse(link, wait, spec, version);
     }
     await waitForDone(dir, deadline, emulator);
-    outcome = judge(spec, { dir, link, set, version, reason });
+    outcome = judge(spec, { dir, link, set, version, reason, refs: ctx.repo.screens, writeScreens });
   } catch (err) {
     let problem = err instanceof Error ? err.message : String(err);
     // The process's result if it ended by itself, undefined while it runs. One that never started has said so already.
@@ -203,22 +348,40 @@ async function runCase(ctx, dosbox, spec, { dir, set, version, timeoutMs }) {
   fs.writeFileSync(path.join(dir, 'link.log'), lines.map((line) => `${line}\n`).join(''));
   const ok = outcome.problems.length === 0;
   const seconds = Math.round((Date.now() - started) / 100) / 10;
+  const tried = attempts > 1 ? `, attempt ${attempt} of ${attempts}` : '';
   if (ok) {
-    ctx.log.ok(`${spec.name}: ${outcome.detail} (${seconds} s)`);
+    ctx.log.ok(`${spec.name}: ${outcome.detail} (${seconds} s${tried})`);
   } else {
-    ctx.log.error(`${spec.name}: ${summarize(outcome.problems)} (${seconds} s)`);
+    const again = attempt < attempts;
+    (again ? ctx.log.warn : ctx.log.error)(`${spec.name}: ${summarize(outcome.problems)} (${seconds} s${tried}${again ? ', trying again' : ''})`);
     showFailure(ctx, dir, lines);
   }
-  return { name: spec.name, ok, problem: ok ? null : summarize(outcome.problems), seconds };
+  return { name: spec.name, ok, problem: ok ? null : summarize(outcome.problems), seconds, attempts: attempt };
+}
+
+/**
+ * `runCase`, and again after a failure while attempts are left, for a case that types through AUTOTYPE (see
+ * `TYPED_ATTEMPTS`). A failed try's folder is kept beside the case's as `<case>-attempt<n>`.
+ */
+async function runWithAttempts(ctx, dosbox, spec, options) {
+  const attempts = spec.typed || spec.hand ? TYPED_ATTEMPTS : 1;
+  const timeoutMs = attempts > 1 ? Math.min(options.timeoutMs, TYPED_TIMEOUT_MS) : options.timeoutMs;
+  for (let attempt = 1; ; attempt++) {
+    const result = await runCase(ctx, dosbox, spec, { ...options, timeoutMs, attempt, attempts });
+    if (result.ok || attempt === attempts) return result;
+    fs.renameSync(options.dir, `${options.dir}-attempt${attempt}`);
+  }
 }
 
 /**
  * Runs each of `DOS_CASES` in a DOSBox-X of its own, one after another, with the program in `build/`.
  * Each case's folder (the configuration, the logs and the DOS files) stays in `build/dostest/<case>/`
- * until the next run. `timeoutMs` is the limit for one case. Resolves to the suite's result, where a
- * failed case is reported rather than thrown.
+ * until the next run (a case that types may leave `<case>-attempt<n>` folders beside it, see `TYPED_ATTEMPTS`).
+ * `timeoutMs` is the limit for one case, or for one try of a typed case when it is under `TYPED_TIMEOUT_MS`. With
+ * `writeScreens`, the screens case writes each dump as its reference in `tests/screens/` instead of comparing it.
+ * Resolves to the suite's result, where a failed case is reported rather than thrown.
  */
-export async function runDosSuite(ctx, { timeoutMs = CASE_TIMEOUT_MS } = {}) {
+export async function runDosSuite(ctx, { timeoutMs = CASE_TIMEOUT_MS, writeScreens = false } = {}) {
   if (process.platform !== 'win32' && !ctx.env.SYNBLAST_DOSBOX) {
     throw new CliError('the dos suite runs on Windows only so far');
   }
@@ -228,11 +391,11 @@ export async function runDosSuite(ctx, { timeoutMs = CASE_TIMEOUT_MS } = {}) {
   const dosbox = await resolveBinary(ctx, 'dosbox-x', 'SYNBLAST_DOSBOX');
   const root = path.join(ctx.repo.build, 'dostest');
   fs.rmSync(root, { recursive: true, force: true, maxRetries: 5 });
-  const shared = { set: engineSet({ sensing: 'feed-only' }), version: readVersion(ctx.repo), timeoutMs };
+  const shared = { set: engineSet({ sensing: 'feed-only' }), version: readVersion(ctx.repo), timeoutMs, writeScreens };
   const cases = [];
   for (const spec of DOS_CASES) {
     ctx.log.step(`${spec.name}: SYNBLAST in DOSBox-X`);
-    cases.push(await runCase(ctx, dosbox, spec, { ...shared, dir: path.join(root, spec.name) }));
+    cases.push(await runWithAttempts(ctx, dosbox, spec, { ...shared, dir: path.join(root, spec.name) }));
   }
   const failed = cases.filter((c) => !c.ok).map((c) => c.name);
   return {

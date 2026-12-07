@@ -1,20 +1,62 @@
-import { CUT_CAUSE, FOUR_OP_PARTS, KIND, ModelError, OFF_CAUSE, REASON, VOICES, createModel } from './enginemodel.mjs';
+import { CUT_CAUSE, KIND, MARK_CAUSE, ModelError, OFF_CAUSE, REASON, VOICES, createModel } from './enginemodel.mjs';
+import { EDIT_CC, FIRST_VOICES, KEY_ON, OP_BASES, QUIT_TAG, SNAP_CC, chReg, createRegisterModel, describeRegister, opReg } from './engineregs.mjs';
 import { parseMidi } from './midiparse.mjs';
+import { DISPLAYS, monoCardCells } from './screens.mjs';
+import { SOUNDS, applyEdit, cloneSound } from './sounds.mjs';
 
 /** Bytes in one event record. */
 const RECORD_BYTES = 4;
 
+/** The longest wait of MIDI for service a report may show, in microseconds: drawing must never disturb the sound. */
+export const WAIT_LIMIT_US = 10000;
+
+/**
+ * Machines whose wait the operator accepted over `WAIT_LIMIT_US`: `why`, and `maxUs`, the most the accepted wait may
+ * reach. `slow-386sx` measures about 9.5 ms in report A and 15.3 ms in report B (the meter counts only the time the
+ * program is away from MIDI, not the service's own run time), so one drawing piece of the interface walk is slower than
+ * the limit on a 16 MHz 386SX. The ceiling holds the exception to about that figure: a wait over it fails. The engine
+ * check still measures and prints its wait.
+ */
+export const WAIT_EXCEPTIONS = { 'slow-386sx': { why: 'a drawing piece takes over 10 ms on the 386SX', maxUs: 20_000 } };
+
+/** `vm`'s accepted exception to the wait limit (an own entry of `WAIT_EXCEPTIONS`), or null. */
+export function waitExceptionFor(vm) {
+  return Object.hasOwn(WAIT_EXCEPTIONS, vm) ? WAIT_EXCEPTIONS[vm] : null;
+}
+
+/**
+ * What is wrong with a report's `engine.wait` (microseconds), or null: it must be a count and under `WAIT_LIMIT_US`, or,
+ * for a machine with an agreed `exception` (see `waitExceptionFor`), under the exception's `maxUs`. `label` starts the
+ * problem text.
+ */
+export function waitProblem(wait, label, { exception = null } = {}) {
+  if (!Number.isInteger(wait) || wait < 0) return `${label}: expected a count of microseconds, got ${wait}`;
+  if (!exception) {
+    return wait < WAIT_LIMIT_US ? null : `${label}: the longest wait of MIDI for service was ${wait} us, not under the ${WAIT_LIMIT_US} us limit`;
+  }
+  if (wait < exception.maxUs) return null;
+  return `${label}: the longest wait of MIDI for service was ${wait} us, over the ${exception.maxUs} us ceiling of this machine's accepted exception to the ${WAIT_LIMIT_US} us limit`;
+}
+
 const names = (table) => Object.fromEntries(Object.entries(table).map(([k, v]) => [v, k.toLowerCase().replaceAll('_', '-')]));
-const KIND_NAME = { [KIND.ON]: 'ON', [KIND.OFF]: 'OFF', [KIND.FREE]: 'FREE', [KIND.CUT]: 'CUT' };
+/** Bytes in a register image: 000h-1FFh. */
+const IMAGE_BYTES = 0x200;
+/** The most differing registers one problem names. */
+const MAX_REGISTERS = 3;
+/** The registers that belong to no voice and must always agree. */
+const CHIP_WIDE = [0x104, 0x105, 0x001, 0x008, 0x0bd];
+const KIND_NAME = { [KIND.ON]: 'ON', [KIND.OFF]: 'OFF', [KIND.FREE]: 'FREE', [KIND.CUT]: 'CUT', [KIND.MARK]: 'MARK' };
 const CAUSE_NAME = {
   [KIND.ON]: names(REASON),
   [KIND.OFF]: names(OFF_CAUSE),
   [KIND.CUT]: names(CUT_CAUSE),
+  [KIND.MARK]: names(MARK_CAUSE),
 };
 
 /**
  * Encodes events as the engine's log records, 4 bytes each: `kind << 4 | cause`, the part (with
- * 0x80 for a four-operator note), the note, the voice.
+ * 0x80 for a four-operator note), the note, the voice. A MARK carries its channel as the part and
+ * its tag or edit number as the note, with voice 0.
  *
  * @param {import('./enginemodel.mjs').EngineEvent[]} events
  * @returns {Buffer}
@@ -22,7 +64,7 @@ const CAUSE_NAME = {
 export function encodeEvents(events) {
   const buf = Buffer.alloc(events.length * RECORD_BYTES);
   events.forEach((e, i) => {
-    if (!(e.kind >= 1 && e.kind <= 4 && e.cause >= 0 && e.cause < 16 && e.part >= 0 && e.part < 16
+    if (!(e.kind >= 1 && e.kind <= 5 && e.cause >= 0 && e.cause < 16 && e.part >= 0 && e.part < 16
       && e.note >= 0 && e.note < 128 && e.voice >= 0 && e.voice < VOICES)) {
       throw new RangeError(`event ${i} is out of range: ${JSON.stringify(e)}`);
     }
@@ -57,7 +99,8 @@ export function decodeEvents(buf) {
 }
 
 /**
- * An event as text, such as `ON released p6 n40 v3` (part, note, voice; `4op` for a four-operator note).
+ * An event as text, such as `ON released p6 n40 v3` (part, note, voice; `4op` for a four-operator note),
+ * or `MARK snapshot p0 n3` (channel, tag).
  *
  * @param {import('./enginemodel.mjs').EngineEvent} e
  */
@@ -65,10 +108,12 @@ export function describeEvent(e) {
   const kind = KIND_NAME[e.kind] ?? `kind${e.kind}`;
   const cause = CAUSE_NAME[e.kind]?.[e.cause];
   const name = e.kind === KIND.FREE || cause === undefined ? kind : `${kind} ${cause}`;
+  if (e.kind === KIND.MARK) return `${name} p${e.part} n${e.note}`;
   return `${name} p${e.part} n${e.note} v${e.voice}${e.four ? ' 4op' : ''}`;
 }
 
 const hex = (...bytes) => bytes.map((b) => b.toString(16).padStart(2, '0').toUpperCase()).join(' ');
+const hexH = (byte) => hex(byte) + 'h';
 
 function describeMessage(m) {
   switch (m.kind) {
@@ -100,13 +145,14 @@ function newStats() {
     events: 0,
     on: { reuse: 0, free: 0, released: 0, held: 0 },
     pairCuts: 0,
-    offs: { key: 0, pedal: 0, allNotesOff: 0, sensing: 0 },
+    offs: { key: 0, pedal: 0, allNotesOff: 0, sensing: 0, edit: 0 },
     cutsAllSoundOff: 0,
+    snapshots: 0,
   };
 }
 
 const ON_STAT = { [REASON.REUSE]: 'reuse', [REASON.FREE]: 'free', [REASON.RELEASED]: 'released', [REASON.HELD]: 'held' };
-const OFF_STAT = { [OFF_CAUSE.KEY]: 'key', [OFF_CAUSE.PEDAL]: 'pedal', [OFF_CAUSE.ALL_NOTES_OFF]: 'allNotesOff', [OFF_CAUSE.SENSING]: 'sensing' };
+const OFF_STAT = { [OFF_CAUSE.KEY]: 'key', [OFF_CAUSE.PEDAL]: 'pedal', [OFF_CAUSE.ALL_NOTES_OFF]: 'allNotesOff', [OFF_CAUSE.SENSING]: 'sensing', [OFF_CAUSE.EDIT]: 'edit' };
 
 function tally(stats, batch) {
   const stolen = batch.filter((e) => e.kind === KIND.CUT && e.cause === CUT_CAUSE.STOLEN).length;
@@ -122,9 +168,81 @@ function tally(stats, batch) {
   }
 }
 
-/** Replays the expected messages against the model, in lockstep with the log. Returns the model, or null at the first mismatch. */
-function replay({ log, set, stats, fail }) {
+const isControl = (m, number) => m.kind === 'channel' && (m.status & 0xf0) === 0xb0 && m.d0 === number;
+
+/** Up to `MAX_REGISTERS` of the differences, as one sentence. */
+function someOf(diffs) {
+  const shown = diffs.slice(0, MAX_REGISTERS).join('; ');
+  return diffs.length > MAX_REGISTERS ? `${shown}; and ${diffs.length - MAX_REGISTERS} more` : shown;
+}
+
+/**
+ * The registers of `got` that differ from `want` where the model has a say: for a voice a note owns, its
+ * operator registers, C0h, A0h and B0h (not A0h and B0h of a four-op note's second voice: the engine writes the pitch
+ * of the first voice only, so the second keeps what an earlier note on it left, which the replay cannot always place);
+ * for a voice the model holds free, only B0h's key bit, which must be clear; and the chip-wide registers.
+ * A free voice may still hold what the engine refreshed while it faded, which the log cannot place.
+ */
+function imageDifferences(got, want, model) {
+  const diffs = [];
+  const compare = (reg) => {
+    if (got[reg] !== want[reg]) diffs.push(`${describeRegister(reg)} is ${hexH(got[reg])}, expected ${hexH(want[reg])}`);
+  };
+  model.voices().forEach((voice, v) => {
+    if (voice.state === 'free') {
+      const reg = chReg(0xb0, v);
+      if (got[reg] & KEY_ON) diffs.push(`${describeRegister(reg)} has the key on, but the model's voice ${v} is free`);
+      return;
+    }
+    for (const base of OP_BASES) for (const op of [0, 1]) compare(opReg(base, v, op));
+    compare(chReg(0xc0, v));
+    if (!voice.four || FIRST_VOICES.has(v)) {
+      compare(chReg(0xa0, v));
+      compare(chReg(0xb0, v));
+    }
+  });
+  CHIP_WIDE.forEach(compare);
+  return diffs;
+}
+
+/** What the quit snapshot must show once the chip is silent: no key on, every TL at 3Fh, no four-op pairs, OPL3 mode off. */
+function quitDifferences(image) {
+  const diffs = [];
+  for (let v = 0; v < VOICES; v++) {
+    if (image[chReg(0xb0, v)] & KEY_ON) diffs.push(`${describeRegister(chReg(0xb0, v))} has the key on`);
+    for (const op of [0, 1]) {
+      const reg = opReg(0x40, v, op);
+      if (image[reg] !== 0x3f) diffs.push(`${describeRegister(reg)} is ${hexH(image[reg])}, expected 3Fh`);
+    }
+  }
+  for (const reg of [0x104, 0x105]) if (image[reg] !== 0) diffs.push(`${describeRegister(reg)} is ${hexH(image[reg])}, expected 00h`);
+  return diffs;
+}
+
+/**
+ * What is wrong with the quit snapshot (the last of `snapshots`, tag 255): missing, of the wrong size, or not a silent chip.
+ *
+ * @param {{ tag: number, regs: Uint8Array }[]} snapshots A report's, in arrival order.
+ * @returns {string[]}
+ */
+export function quitProblems(snapshots) {
+  const last = snapshots.at(-1);
+  if (last?.tag !== QUIT_TAG) return [`the report has no quit snapshot (tag ${QUIT_TAG})`];
+  if (last.regs.length !== IMAGE_BYTES) return [`the quit snapshot has ${last.regs.length} bytes, expected ${IMAGE_BYTES}`];
+  const diffs = quitDifferences(last.regs);
+  return diffs.length ? [`the quit snapshot is not a silent chip: ${someOf(diffs)}`] : [];
+}
+
+/**
+ * Replays the expected messages against the model, in lockstep with the log and the register model.
+ * `snapshots` are the report's, in order, for the markers. Returns the model, or null at the first mismatch.
+ */
+function replay({ log, set, stats, fail, snapshots }) {
   const model = createModel();
+  const regs = createRegisterModel();
+  const working = SOUNDS.map(cloneSound);
+  const markFor = (cause, m) => ({ kind: KIND.MARK, cause, part: m.status & 0x0f, note: m.d1, voice: 0, four: false });
+  let markers = 0;
   const { messages } = parseMidi(Buffer.concat([set.feed, set.bytes]));
   let cursor = 0;
 
@@ -152,6 +270,16 @@ function replay({ log, set, stats, fail }) {
     return -1;
   };
 
+  const checkSnapshot = (label, tag) => {
+    const snap = snapshots[markers++];
+    if (!snap) return fail(`${label}: the report has no snapshot for this marker`);
+    if (snap.tag !== tag) return fail(`${label}: expected snapshot tag ${tag}, the next one has tag ${snap.tag}`);
+    if (snap.regs.length !== IMAGE_BYTES) return fail(`${label}: snapshot ${tag} has ${snap.regs.length} bytes, expected ${IMAGE_BYTES}`);
+    stats.snapshots++;
+    const diffs = imageDifferences(snap.regs, regs.image(), model);
+    return diffs.length ? fail(`${label}: snapshot ${tag} differs from the register model: ${someOf(diffs)}`) : true;
+  };
+
   for (let i = 0; i < messages.length; i++) {
     if (!applyFrees()) return null;
     const label = `message ${i} (${describeMessage(messages[i])})`;
@@ -175,11 +303,28 @@ function replay({ log, set, stats, fail }) {
       fail(`event ${cursor}: ${label}: ${err.message}`);
       return null;
     }
+    const marker = isControl(messages[i], SNAP_CC);
+    if (marker) expected.push(markFor(MARK_CAUSE.SNAPSHOT, messages[i]));
+    let edited = null;
+    if (isControl(messages[i], EDIT_CC)) {
+      const part = messages[i].status & 0x0f;
+      expected.push(markFor(MARK_CAUSE.EDIT, messages[i]));
+      edited = applyEdit(working[part], messages[i].d1, SOUNDS[part]);
+      if (edited) {
+        working[part] = edited;
+        expected.push(...model.edit(part, edited.ops));
+      }
+    }
     if (!match(expected, label)) return null;
+    regs.step(messages[i], expected, model);
+    if (edited) regs.edit(messages[i].status & 0x0f, edited, model);
+    if (marker) checkSnapshot(label, messages[i].d1);
 
     if (i === set.sensingAt) {
       if (!applyFrees()) return null;
-      if (!match(model.sensingTimeout(), `sensing timeout after ${label}`)) return null;
+      const timeout = model.sensingTimeout();
+      if (!match(timeout, `sensing timeout after ${label}`)) return null;
+      regs.step(null, timeout, model);
     }
   }
 
@@ -188,6 +333,7 @@ function replay({ log, set, stats, fail }) {
     fail(`event ${cursor}: ${describeEvent(log[cursor])} after the last message; only FREE may follow`);
     return null;
   }
+  if (snapshots.length > markers) fail(`the report has ${snapshots.length} snapshots for ${markers} markers`);
   return model;
 }
 
@@ -207,6 +353,15 @@ function checkChannels(channels, model, fail) {
   });
 }
 
+/**
+ * Is `row` channel `channel`'s row of the overview? It starts with the marker cell (the selection mark, which the
+ * report sends as '.', or a space), then the channel's number right-aligned in two cells and a space. The one place that
+ * says where the number column is.
+ */
+export function isChannelRow(row, channel) {
+  return row.length > 3 && (row[0] === ' ' || row[0] === '.') && row.slice(1, 4) === `${String(channel).padStart(2)} `;
+}
+
 function checkScreen(screen, version, port, fail) {
   const rows = Array.isArray(screen) ? screen : String(screen ?? '').split(/\r?\n/);
   const row0 = rows[0] ?? '';
@@ -214,11 +369,42 @@ function checkScreen(screen, version, port, fail) {
     if (!row0.includes(text)) fail(`screen: row 0 lacks '${text}': '${row0}'`);
   }
   for (let c = 1; c <= 16; c++) {
-    const prefix = `${String(c).padStart(2)}  `;
-    if (!rows.some((row) => row.startsWith(prefix))) fail(`screen: no row for channel ${c}`);
+    if (!rows.some((row) => isChannelRow(row, c))) fail(`screen: no row for channel ${c}`);
   }
   if (!rows.some((row) => row.includes('Voices'))) fail("screen: no row with 'Voices'");
   if (!rows.some((row) => row.includes('/CHECK'))) fail("screen: no row with '/CHECK'");
+}
+
+/** Where two cell buffers first differ, as text, or null when they are the same. */
+function firstCellDifference(got, want) {
+  if (got.length !== want.length) return `${got.length} bytes, expected ${want.length}`;
+  for (let at = 0; at < got.length; at += 2) {
+    if (got[at] !== want[at] || got[at + 1] !== want[at + 1]) {
+      const cell = (buf) => `${hexH(buf[at])} attr ${hexH(buf[at + 1])}`;
+      return `row ${Math.floor(at / 160)} col ${(at % 160) / 2}: card holds ${cell(got)}, expected ${cell(want)}`;
+    }
+  }
+  return null;
+}
+
+/**
+ * The screen read-back on `display`: VIDEO must be what that display gives, and the card's memory must hold the back
+ * buffer (a mono card its mono conversion).
+ */
+function checkVideo(report, display, fail) {
+  const want = DISPLAYS[display];
+  if (!want) return fail(`display: expected one of ${Object.keys(DISPLAYS).join(', ')}, got ${display}`);
+  const video = report.video;
+  if (!video) return fail('the report has no VIDEO line');
+  const text = (fields) => Object.entries(fields).map(([k, v]) => `${k}=${v}`).join(' ');
+  const wrong = Object.entries(want).filter(([name, value]) => video[name] !== value);
+  if (wrong.length) fail(`VIDEO is ${text(video)}, a ${display} display needs ${text(want)}`);
+  const { back, card } = report.cells ?? {};
+  if (back?.length !== 4000 || card?.length !== 4000) {
+    return fail(`CELLS: expected 4000 bytes each of back and card, got ${back?.length ?? 'none'} and ${card?.length ?? 'none'}`);
+  }
+  const difference = firstCellDifference(card, display === 'mono' ? monoCardCells(back) : back);
+  if (difference) fail(`CELLS: the card's screen differs from what was drawn: ${difference}`);
 }
 
 function checkCoverage(stats, fail) {
@@ -229,22 +415,33 @@ function checkCoverage(stats, fail) {
     ...(stats.offs.pedal ? [] : ['OFF pedal']),
     ...(stats.offs.allNotesOff ? [] : ['OFF all-notes-off']),
     ...(stats.offs.sensing ? [] : ['OFF sensing']),
+    ...(stats.offs.edit ? [] : ['OFF edit']),
+    ...(stats.snapshots ? [] : ['snapshot compared']),
   ];
   for (const what of missing) fail(`coverage: the log has no ${what}`);
 }
 
 /**
  * Checks a SYNBLAST run of the engine test set. Replays `set`'s expected messages through the
- * reference model in lockstep with the guest's event log and compares the report's counters, CHAN
- * lines and screen. The replay stops at the first mismatch, naming its event index.
+ * reference model in lockstep with the guest's event log and the register model, and compares the
+ * report's counters, CHAN lines, register snapshots and screen. The replay stops at the first
+ * event mismatch, naming its event index; a snapshot that differs is reported and the replay goes on.
  *
  * `report` is the decoded half of the transcript (`{ result, engine, channels, screen, bytes,
- * crcOk, complete }`, `bytes` being the event log); `version` and `port` are what the screen shows.
+ * snapshots, crcOk, complete }`, `bytes` being the event log and `snapshots` `[{ tag, regs }]`); `version`
+ * and `port` are what the screen shows. A snapshot after each CC 102 marker must match the register
+ * model, and, unless `quit` is false, the last must be the quit snapshot (tag 255) of a silent chip. A CC 103
+ * is a scripted edit: the log must hold its MARK, then the OFF edit events of a change of shape, and the register
+ * model follows the edited sound. `engine.four` must be the mask of the parts the model ends with four-operator, and
+ * `engine.wait` (the longest wait of MIDI for service) a count of microseconds under `WAIT_LIMIT_US` (a machine with a `waitException` may reach its ceiling). The screen must be the overview: see
+ * `isChannelRow` for where a channel's row is. With `display` (`vga`, `ega` or `mono`, the machine's), the report's VIDEO
+ * line must fit it and the card's screen memory must be the back buffer, as converted for a mono card; without one,
+ * those are not checked.
  *
- * @param {{ report: object, set: ReturnType<typeof import('./engineset.mjs').engineSet>, version: string, port: string | number }} args
+ * @param {{ report: object, set: ReturnType<typeof import('./engineset.mjs').engineSet>, version: string, port: string | number, quit?: boolean, display?: 'vga' | 'ega' | 'mono', waitException?: { why: string, maxUs: number } | null }} args
  * @returns {{ ok: boolean, problems: string[], stats: ReturnType<typeof newStats> }}
  */
-export function verifyEngine({ report, set, version, port }) {
+export function verifyEngine({ report, set, version, port, quit = true, display, waitException = null }) {
   const problems = [];
   const fail = (text) => {
     problems.push(text);
@@ -268,13 +465,18 @@ export function verifyEngine({ report, set, version, port }) {
 
   const engine = report.engine ?? {};
   const notes = input.messages.filter((m) => m.kind === 'channel' && (m.status & 0xf0) === 0x90 && m.d1 > 0).length;
-  expect('engine.four', engine.four, FOUR_OP_PARTS.reduce((mask, p) => mask | (1 << p), 0));
   expect('engine.notes', engine.notes, notes);
   expect('engine.feed', engine.feed, set.feed.length);
   expect('engine.keyon', engine.keyon, 0);
   expect('engine.held', engine.held, 0);
   expect('engine.voices', engine.voices, 0);
   expect('engine.sensing', engine.sensing, 1);
+  const waitFault = waitProblem(engine.wait, 'engine.wait', { exception: waitException });
+  if (waitFault) fail(waitFault);
+
+  const sent = report.snapshots ?? [];
+  const markerSnapshots = sent.at(-1)?.tag === QUIT_TAG ? sent.slice(0, -1) : sent;
+  if (quit) for (const problem of quitProblems(sent)) fail(problem);
 
   const logBytes = report.bytes ?? Buffer.alloc(0);
   if (logBytes.length % RECORD_BYTES) {
@@ -282,9 +484,10 @@ export function verifyEngine({ report, set, version, port }) {
   } else {
     const log = decodeEvents(logBytes);
     stats.events = log.length;
-    const model = replay({ log, set, stats, fail });
+    const model = replay({ log, set, stats, fail, snapshots: markerSnapshots });
     if (model) {
       checkCoverage(stats, fail);
+      expect('engine.four', engine.four, model.fourOpParts().reduce((mask, p) => mask | (1 << p), 0));
       const stuck = model.voices().flatMap((v, i) => (v.state === 'free' ? [] : [`${i} (${v.state})`]));
       if (stuck.length) fail(`the model's voices are not all free at the end: ${stuck.join(', ')}`);
       if (model.heldNotes()) fail(`the model still holds ${model.heldNotes()} notes at the end`);
@@ -293,5 +496,6 @@ export function verifyEngine({ report, set, version, port }) {
   }
 
   checkScreen(report.screen, version, port, fail);
+  if (display !== undefined) checkVideo(report, display, fail);
   return { ok: problems.length === 0, problems, stats };
 }

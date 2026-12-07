@@ -10,8 +10,12 @@ flowchart LR
   midi["Keyboard or DAW"] --> mpu["MPU-401 (interrupt)"] --> ring["Ring buffer"]
   ring --> parse["MIDI parser"] --> engine["Engine: 16 parts, 18 voices"]
   engine --> fm["FM output"] --> opl["OPL3"]
-  engine -.-> screen["Status screen"]
+  engine -.->|reads| ui["Interface"]
+  ui -.->|"edits, through the engine's calls"| engine
 ```
+
+The interface sits beside the engine, never in the MIDI path: it reads the engine to draw, and its edits (a
+volume, a sound) go in through the engine's own calls, as MIDI's would.
 
 | Stage | What it does |
 |---|---|
@@ -19,7 +23,7 @@ flowchart LR
 | Parser | Handles running status, steps over clock and other real-time bytes even in the middle of a message, and skips SysEx of any length. Stray or cut-off bytes are counted, never trusted |
 | Engine | Keeps 16 parts, one per MIDI channel, and shares the chip's voices between them |
 | FM output | The only code that touches the chip. It keeps a copy of every register it writes |
-| Status screen | Reads the engine from the side, redraws only what changed, and never holds up a note |
+| Interface | The overview and the channel view ([playing it](../guide/playing.md)). It reads the engine from the side and [draws](#drawing) a piece at a time, and never holds up a note. Its volume and position keys send the engine the same messages as MIDI's volume and pan, so the last change wins; the computer keyboard's piano sends note messages the same way |
 
 ## Voices
 
@@ -37,13 +41,28 @@ which sounds richer and costs two. The other six voices never join.
 | 7 | Soft Pad | 15 | Saw Lead |
 | 8 | Bell | 16 | Choir |
 
-The sounds are built in. Channel 10 is an ordinary channel: there is no drum kit.
+Channel 10 is an ordinary channel: there is no drum kit.
 
 - **A released note keeps its voice** until its fade ends. The fade's length comes from the sound's
   release rate.
 - **Two-operator notes take the voices that never join first**, so pairs stay free for
   four-operator notes.
 - **A note beyond the chip's range** plays in the nearest octave it can.
+
+## Working sounds
+
+The 16 built-in sounds above are each channel's start. The engine copies them into 16 working sounds, which every
+note and sounding voice reads, and the channel view replaces a channel's with `engine_set_sound`.
+
+- **An edit reaches every voice the channel owns in its current shape:** held notes, notes the sustain pedal holds
+  and fading notes get the new operator values, pitch and stereo bits at once. They keep their key state and their
+  loudness.
+- **A switch between two and four operators** releases the channel's held notes (sustained ones too), as a key-off
+  would; they fade in the old shape. Nothing is cut, and the next note takes the new shape. A note still fading in
+  the old shape is left alone by later edits until a switch back makes its shape match again, and then it follows
+  the channel's sound.
+- **Opening, leaving and moving between channels** touches no note. Edits live in memory: they last until the
+  program quits, and the built-ins come back at the next start.
 
 ## When the voices run out
 
@@ -75,14 +94,36 @@ two-operator note that takes half of a four-operator note ends all of it, and fr
 
 A channel starts at volume 100, expression 127, centre, no bend and the pedal up.
 
+## Drawing
+
+The screen is a 4,000-byte back buffer in far memory, beside a copy of what the card shows. A frame is drawn
+when something it shows changed (MIDI at most once per BIOS tick; keys and the mouse at once), only the rows
+that differ reach the card, and the drawing is cut into small pieces: every row, every grid row of the channel
+view and every row of an envelope calls back into the main loop, which serves MIDI before the next piece.
+
+A wait meter (timer channel 0) records the longest time the program spends away from MIDI between two services. The limit is 10 ms, and the
+measured longest wait, with every channel busy and the interface being driven, is:
+
+| Machine | Longest wait |
+|---|---|
+| The 386SX (`slow-386sx`) | About 9.5 ms before the key script and about 15.3 ms during it, over the limit: an agreed exception (see the lab guide) |
+| `ega-msdos` | About 4.1 ms |
+| `mirror-msdos`, `mirror-freedos` | About 1.4 ms |
+| `hercules-msdos` | About 0.3 to 0.4 ms |
+
+[The lab](../lab/86box-lab.md#the-engine-check) has the exact figures per memory manager.
+
 ## Starting and stopping
 
 Before it touches anything, the program reads `BLASTER`, looks for an OPL3 and for the MPU-401, and
 stops with one line saying what is missing.
 
-<kbd>Esc</kbd>, <kbd>Ctrl</kbd>+<kbd>C</kbd> and <kbd>Ctrl</kbd>+<kbd>Break</kbd> all quit the same way:
-every voice is silenced, the OPL3 goes back to its resting mode, the MPU-401 leaves UART mode, and
-the interrupt gets its old vector and mask back.
+<kbd>Ctrl</kbd>+<kbd>C</kbd> and <kbd>Ctrl</kbd>+<kbd>Break</kbd> quit at once, from any screen. <kbd>Esc</kbd>
+quits from the overview, after [a prompt](../guide/playing.md#quitting) if any channel's sound differs from its
+built-in one. All three clean up the same way: every voice is silenced, the OPL3 goes back to its resting mode,
+the MPU-401 leaves UART mode, the MIDI interrupt gets its old vector and mask back, the keyboard and
+<kbd>Ctrl</kbd>+<kbd>Break</kbd> vectors get their old ones, timer channel 0 goes back to its usual mode, the mouse
+pointer is hidden, and the screen gets its font, cursor, blink and video mode back.
 
 ## Where it has run
 
@@ -94,4 +135,6 @@ the interrupt gets its old vector and mask back.
 | Real hardware | Not yet tested |
 
 An automated check plays the same set of MIDI into each machine and compares every note the engine
-reports with a second model of these rules ([the 86Box lab](../lab/86box-lab.md)).
+reports with a second model of these rules. It also compares the chip's registers with a model of what the
+engine should write, and the screen with what the card shows, while a script plays the interface under that
+load ([the 86Box lab](../lab/86box-lab.md)). A second suite compares every screen with a checked-in reference.

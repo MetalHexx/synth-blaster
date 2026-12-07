@@ -69,10 +69,10 @@ Suggest one, then let the user choose. `0.0.x` versions are published as GitHub 
 synblast version bump <patch|minor|major|X.Y.Z> --preview   # then the same with --yes
 ```
 
-The bump dates the entry today and sets `package.json`. Already dated, because the release was prepared earlier?
-Skip the bump, and fix the date on merge day (step 6). Then run section 2 of `releasing.md`, lab checks included
-(one machine at a time), check that every surface shows the same version ([lockstep](references/package.md#lockstep)),
-commit `chore: release X.Y.Z`, push, and open or update the release PR as a draft.
+The bump dates the entry today and sets `package.json`. Already dated? Skip it, and fix the date on merge day (step 6).
+Then retake the changelog's pictures on the bumped build ([drive-synblast](../drive-synblast/SKILL.md): the overview shows
+the version), run section 2 of `releasing.md`, lab checks included (one machine at a time), check that every surface shows
+the same version ([lockstep](references/package.md#lockstep)), commit `chore: release X.Y.Z`, push, and open the draft PR.
 
 ## 5. The checks by a person
 
@@ -90,7 +90,7 @@ step 4.
 Watch it with `gh run list --workflow release.yml --limit 1`, then `gh run watch <id>`.
 
 - Compare the release's `SHA256SUMS.txt` with `build/release/SHA256SUMS.txt`: a match is the tested bytes.
-- Have the user run the download: `SYNBLAST` shows the status screen with the version. Once the
+- Have the user run the download: `SYNBLAST` shows the overview with the version. Once the
   `pages` workflow finishes, open the live site and confirm it shows the new version.
 - Draft the [Discord post](references/changelog.md#discord-announcement) for the user to post.
 - Half done? Re-run the workflow on `main` (`gh workflow run release.yml --ref main`); it never

@@ -1,40 +1,51 @@
 /*
  * SYNBLAST: plays the Sound Blaster's OPL3 as a 16-channel FM synthesizer, from MIDI on its MPU-401.
  */
-#include <bios.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include "version.h"
 #include "../common/card.h"
+#include "../common/clock.h"
 #include "../common/isr.h"
 #include "../common/link.h"
 #include "../common/parse.h"
-#include "../common/show.h"
 #include "check.h"
+#include "dice.h"
 #include "engine.h"
 #include "fm.h"
 #include "input.h"
-#include "status.h"
+#include "kbd.h"
+#include "keyscr.h"
+#include "meter.h"
+#include "mouse.h"
+#include "roles.h"
+#include "screens.h"
+#include "ui.h"
+#include "undo.h"
+#include "video.h"
 
-#define QUIT_NONE        0
-#define QUIT_ESC         1
-#define QUIT_INTERRUPTED 2
+#define EXIT_WRITE 3    /* /DUMP could not write its file */
+#define EXIT_SCREEN 4   /* /DUMP of a screen this program does not draw; the screen check relies on it */
 
 static const char banner[] = "SYNTH-BLASTER " SYNBLAST_VERSION;
 
 static struct {
     int check;
+    int mono;
     const char *feed;
-} opt = { 0, NULL };
+    const char *keys;
+    const char *dump;
+    const char *out;
+} opt = { 0, 0, NULL, NULL, NULL, NULL };
 
 static blaster_t card;
 static int hooked;
 static int installed;
 static int fm_on;
 static int mpu_on;
-static int screen_on;
 
+/* Undoes startup in reverse, and only what was done: each module's done function is safe when it never started. */
 static void cleanup(void)
 {
     isr_mute();
@@ -55,10 +66,11 @@ static void cleanup(void)
         isr_unhook_break();
         hooked = 0;
     }
-    if (screen_on) {
-        screen_close();
-        screen_on = 0;
-    }
+    undo_done();
+    kbd_done();
+    meter_done();
+    mouse_done();
+    video_restore();
 }
 
 /* A start that cannot go ahead: says why, and in /CHECK tells the host too. */
@@ -75,8 +87,10 @@ static void usage(void)
     puts(banner);
     puts("Plays the Sound Blaster's OPL3 as a 16-channel FM synthesizer, from MIDI on its MPU-401.");
     puts("");
-    puts("SYNBLAST [/?]");
+    puts("SYNBLAST [/MONO] [/?]");
     puts("");
+    puts("/MONO  Show the screen as a monochrome display does, whatever the display.");
+    puts("F1 shows the keys.");
     puts("Esc quits.");
 }
 
@@ -104,6 +118,9 @@ static void parse_args(int argc, char **argv)
 {
     int i;
     const char *feed_arg = NULL;
+    const char *keys_arg = NULL;
+    const char *dump_arg = NULL;
+    const char *out_arg = NULL;
 
     for (i = 1; i < argc; i++) {
         const char *arg = argv[i];
@@ -113,28 +130,76 @@ static void parse_args(int argc, char **argv)
             exit(0);
         } else if (is_option(arg, "CHECK")) {
             opt.check = 1;
+        } else if (is_option(arg, "MONO")) {
+            opt.mono = 1;
         } else if (option_value(arg, "FEED")) {
             opt.feed = option_value(arg, "FEED");
             feed_arg = arg;
+        } else if (option_value(arg, "KEYS")) {
+            opt.keys = option_value(arg, "KEYS");
+            keys_arg = arg;
+        } else if (option_value(arg, "DUMP")) {
+            opt.dump = option_value(arg, "DUMP");
+            dump_arg = arg;
+        } else if (option_value(arg, "OUT")) {
+            opt.out = option_value(arg, "OUT");
+            out_arg = arg;
         } else {
             bad_option(arg);
         }
     }
     if (opt.feed && !opt.check) bad_option(feed_arg);
+    if (opt.keys && !opt.check) bad_option(keys_arg);
+    if (opt.dump && opt.check) bad_option(dump_arg);
+    if (opt.dump && !opt.out) bad_option(dump_arg);
+    if (opt.out && !opt.dump) bad_option(out_arg);
 }
 
-/* QUIT_ESC for Esc, QUIT_INTERRUPTED for Ctrl+C or Ctrl+Break. In /CHECK Esc is ignored. */
-static int quit_requested(void)
+/* Lab only: draws the reference screen from its sample data and writes the card's 4,000 bytes of screen memory to the
+   file. Checks no card and hooks nothing. */
+static int run_dump(void)
 {
-    unsigned key;
+    int written;
 
-    if (isr_break_seen()) return QUIT_INTERRUPTED;
-    while (_bios_keybrd(_KEYBRD_READY)) {
-        key = _bios_keybrd(_KEYBRD_READ) & 0xFF;
-        if (key == 0x03) return QUIT_INTERRUPTED;
-        if (key == 0x1B && !opt.check) return QUIT_ESC;
+    if (!sample_known(opt.dump)) {
+        printf("SYNBLAST: no screen '%s'\n", opt.dump);
+        return EXIT_SCREEN;
     }
-    return QUIT_NONE;
+    if (!video_init(opt.mono)) fail("not enough memory for the screen");
+    video_set_block_lines(16);
+    role_set_mono(opt.mono);
+    sample_draw(opt.dump);
+    video_flush(NULL);
+    written = video_dump(opt.out);
+    video_restore();
+    if (!written) {
+        printf("SYNBLAST: cannot write '%s'\n", opt.out);
+        return EXIT_WRITE;
+    }
+    return 0;
+}
+
+/* Phase B of a /KEYS run, after report A: the key script drives the live interface, with MIDI still serviced, until the
+   interface quits. Returns why it quit. A script that runs out first ends the run. */
+static int run_keys(void)
+{
+    int quit = QUIT_NONE;
+
+    check_begin_keys();
+    ui_allow_quit(1);
+    meter_skip();
+    while (quit == QUIT_NONE) {
+        meter_begin();
+        input_service();
+        meter_end();
+        quit = ui_pass();
+        check_poll();
+        if (quit == QUIT_NONE && keyscr_step()) {
+            link_line("FAIL the key script ended without quitting");
+            exit(1);
+        }
+    }
+    return quit;
 }
 
 int main(int argc, char **argv)
@@ -145,13 +210,16 @@ int main(int argc, char **argv)
     int chip;
     int quit = QUIT_NONE;
     int report = 0;
+    int mouse;
 
     parse_args(argc, argv);
     atexit(cleanup);
+    if (opt.dump) return run_dump();
     if (opt.check && !check_open()) {
-        printf("SYNBLAST: not enough memory for the event log\n");
+        printf("SYNBLAST: not enough memory for /CHECK\n");
         exit(1);
     }
+    if (opt.keys) keyscr_load(opt.keys);
 
     env = getenv("BLASTER");
     if (!env) fail("the BLASTER variable is not set");
@@ -177,24 +245,42 @@ int main(int argc, char **argv)
     fm_init();
     engine_init();
     fm_on = 1;
-    screen_open();
-    screen_on = 1;
+    if (!video_init(opt.mono)) fail("not enough memory for the screen");
+    role_set_mono(video_mono());
+    undo_init();   /* when it cannot, the program runs without undo */
+    dice_seed(clock_now());
+    kbd_init();
+    mouse = mouse_init();
+    meter_init();
     isr_listen();
 
-    status_open(card.port, opt.check);
+    ui_open(card.port, opt.check, mouse);
     if (opt.check) {
         if (opt.feed) check_feed(opt.feed);
         check_ready(card.port, card.irq);
     }
+    meter_skip();
     while (quit == QUIT_NONE && !report) {
+        meter_begin();
         input_service();
-        status_update(input_service);
+        meter_end();
+        quit = ui_pass();
         if (opt.check) report = check_poll();
-        quit = quit_requested();
     }
 
     if (report) {
         check_report();
+        if (opt.keys) {
+            check_end();
+            report = run_keys() == QUIT_ESC;
+            if (report) check_report_keys();
+        }
+    }
+    if (report) {
+        engine_silence();
+        fm_shutdown();
+        fm_on = 0;
+        check_finish();
     }
     cleanup();
     if (opt.check && !report) {

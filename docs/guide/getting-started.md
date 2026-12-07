@@ -51,19 +51,21 @@ A:\SYNBLAST
 
 The floppy is not a boot disk. If it is left in A: at startup, it hands the boot to the hard disk.
 
-## The status screen
+## The screen
 
-While it runs, the program shows a status screen:
+While it runs, the program shows the overview: the 16 channels on one screen, each with its sound, the FM voices
+it holds, its volume and its position. You can set a channel's volume and position by hand, and open a channel to
+shape its sound while it plays.
 
-| Line | Shows |
+| Key | Does |
 |---|---|
-| `SYNTH-BLASTER X.Y.Z  OPL3  MPU-401 at 330h` | The version, the chip, and the MPU-401's port from `BLASTER` |
-| `CH  SOUND  NOTES  VOICES` | The header of the channel table |
-| One row per channel, 1 to 16 | The channel's sound, its notes and its FM voices |
-| `Voices n/18  Dropped n  Errors n` | The FM voices in use out of 18, MIDI bytes lost to a full buffer, and malformed MIDI bytes |
-| `Esc quits` | Press Esc to stop the program. Ctrl+C and Ctrl+Break also stop it |
+| Up and Down | Pick a channel |
+| Enter | Open the channel's sound |
+| `F1` | Show every key |
+| `Esc` | Stop the program. Ctrl+C and Ctrl+Break stop it at once |
 
-`SYNBLAST /?` prints its usage and exits.
+[Playing it](playing.md) has every key, the piano on your computer keyboard, undo, the mouse and `/MONO`, which
+draws the screen as a monochrome display does. `SYNBLAST /?` prints the usage and exits.
 
 ## When the hardware is wrong
 
@@ -80,8 +82,9 @@ When the program cannot start, it prints `SYNBLAST:` and the reason, then exits.
 
 ## The sounds
 
-The 16 sounds are built-in test sounds, one per channel. There are no patches yet: you cannot load
-or choose your own sounds.
+The 16 sounds are built-in test sounds, one per channel, and each channel starts with its own. You can edit
+any of them while it plays ([playing it](playing.md#the-channel-view)), but there are no patches yet: edits
+are lost when the program quits, and you cannot save, load or choose sounds.
 
 ## The files
 

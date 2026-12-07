@@ -9,11 +9,12 @@
 #include "../common/isr.h"
 #include "../common/link.h"
 #include "../common/parse.h"
-#include "../common/show.h"
 #include "engine.h"
 #include "fm.h"
 #include "input.h"
+#include "meter.h"
 #include "sounds.h"
+#include "video.h"
 
 #define RECORD_BYTES 4u
 #define LOG_RECORDS  16000u
@@ -22,19 +23,38 @@
 #define COUNT_QUIET  17u
 #define FEED_CHUNK   256u
 #define DATA_LINE    64u
+#define MARK_KIND    5
+#define MARK_SNAPSHOT 0
+#define MARK_EDIT    1
+#define SNAP_CC      102
+#define EDIT_CC      103
+#define SNAP_MAX     32u
+#define SNAP_REGS    0x200u
+#define SNAP_BYTES   (1u + SNAP_REGS)
+#define QUIT_TAG     255
+#define SHOT_NAME    8u
+#define SOUND_BYTES  (4u + 4u * P_COUNT)
 
 extern unsigned machine_status_word(void);
 #pragma aux machine_status_word = "smsw ax" value [ax];
 
 static unsigned char __far *event_log;
+static unsigned char __far *cells;       /* the back buffer, then the card's screen memory, VIDEO_BYTES each, taken together */
+static unsigned char __far *snapshots;   /* SNAP_MAX slots of a tag byte and the registers, then the quit snapshot's */
+static unsigned snap_count;
 static unsigned log_len;
 static unsigned long lost;
 static unsigned long count_sent;
 static unsigned long count_at;
 static char body[200];
+static int keys_phase;      /* phase B of a key script: an S counts for an AWAIT */
+static unsigned stops;      /* the S's the host has sent in phase B and the script has not used */
+static unsigned shot_count;
+static char shot_name[CHECK_MAX_SHOTS][SHOT_NAME + 1u];
+static unsigned char __far *shot_cells[CHECK_MAX_SHOTS];   /* each shot's back buffer, then the card's memory */
 
-/* One event as `[kind << 4 | cause, part | four << 7, note, voice]`; counted as lost when the log is full. */
-static void record_event(const engine_event_t *e)
+/* Appends one 4-byte record to the event log; counted as lost when the log is full. */
+static void put_record(unsigned char first, unsigned char second, unsigned char third, unsigned char fourth)
 {
     unsigned char record[RECORD_BYTES];
 
@@ -42,12 +62,68 @@ static void record_event(const engine_event_t *e)
         lost++;
         return;
     }
-    record[0] = (unsigned char)((e->kind << 4) | e->cause);
-    record[1] = (unsigned char)(e->part | (e->four ? 0x80 : 0));
-    record[2] = e->note;
-    record[3] = e->voice;
+    record[0] = first;
+    record[1] = second;
+    record[2] = third;
+    record[3] = fourth;
     _fmemcpy(event_log + log_len, record, RECORD_BYTES);
     log_len += RECORD_BYTES;
+}
+
+/* One event as `[kind << 4 | cause, part | four << 7, note, voice]`. */
+static void record_event(const engine_event_t *e)
+{
+    put_record((unsigned char)((e->kind << 4) | e->cause), (unsigned char)(e->part | (e->four ? 0x80 : 0)), e->note,
+               e->voice);
+}
+
+/* The register copy, tagged, into `slot`. */
+static void save_registers(unsigned slot, unsigned char tag)
+{
+    unsigned char __far *at = snapshots + slot * SNAP_BYTES;
+    unsigned reg;
+
+    at[0] = tag;
+    for (reg = 0; reg < SNAP_REGS; reg++) at[1 + reg] = fm_reg(reg);
+}
+
+/* Scripted edit `k` of channel `part`'s working sound: logs its MARK, then applies it through engine_set_sound, whose OFF
+   events follow the MARK. An unknown `k` logs its MARK and changes nothing. */
+static void scripted_edit(int part, unsigned char k)
+{
+    sound_t copy = *engine_sound(part);
+
+    put_record((unsigned char)((MARK_KIND << 4) | MARK_EDIT), (unsigned char)part, k, 0);
+    switch (k) {
+    case 0: copy.v.op[0].v[P_OL] = 20; break;
+    case 1: copy.v.op[1].v[P_AR] = 9; break;
+    case 2: copy.v.op[1].v[P_RR] = 3; break;
+    case 3: copy.v.op[0].v[P_WAVE] = 4; break;
+    case 4: copy.v.op[0].v[P_MULT] = 3; break;
+    case 5: copy.v.fb = 6; break;
+    case 6: copy.v.conn = 1; break;
+    case 7: copy.octave = 1; break;
+    case 8: sound_set_ops(&copy, 4); break;
+    case 9: sound_set_ops(&copy, 2); break;
+    case 10: if (copy.ops == 4) copy.v.op[3].v[P_OL] = 50; break;
+    case 11: copy = sounds[part]; break;
+    default: return;
+    }
+    engine_set_sound(part, &copy);
+}
+
+/* A control change 102 stores a snapshot, and a 103 applies a scripted edit, both after the engine, which ignores them,
+   has seen the message. The MARK goes in the log first, so the log orders every FREE and every edit's events against
+   every snapshot. */
+static void on_message(const parse_msg_t *m)
+{
+    if (m->kind != PARSE_CHANNEL || (m->status & 0xF0) != 0xB0) return;
+    if (m->d0 == SNAP_CC) {
+        put_record((unsigned char)((MARK_KIND << 4) | MARK_SNAPSHOT), (unsigned char)(m->status & 0x0F), m->d1, 0);
+        if (snap_count < SNAP_MAX) save_registers(snap_count++, m->d1);
+    } else if (m->d0 == EDIT_CC) {
+        scripted_edit(m->status & 0x0F, m->d1);
+    }
 }
 
 int check_open(void)
@@ -58,7 +134,18 @@ int check_open(void)
         link_line("FAIL not enough memory for the event log");
         return 0;
     }
+    snapshots = (unsigned char __far *)_fmalloc((SNAP_MAX + 1u) * SNAP_BYTES);
+    if (!snapshots) {
+        link_line("FAIL not enough memory for the register snapshots");
+        return 0;
+    }
+    cells = (unsigned char __far *)_fmalloc(2u * VIDEO_BYTES);
+    if (!cells) {
+        link_line("FAIL not enough memory for the screen read-back");
+        return 0;
+    }
     engine_on_event = record_event;
+    input_on_message = on_message;
     return 1;
 }
 
@@ -116,14 +203,21 @@ void check_ready(unsigned port, unsigned irq)
 int check_poll(void)
 {
     unsigned long bytes = input_cable_bytes();
+    int stop;
 
     if ((bytes != count_sent && clock_elapsed(count_at, COUNT_BUSY)) || clock_elapsed(count_at, COUNT_QUIET)) {
         sprintf(body, "COUNT %lu", bytes);
         link_line(body);
+        meter_skip();   /* the polled UART holds the program for about 1.7 ms: a lab cost, not the player's */
         count_sent = bytes;
         count_at = clock_now();
     }
-    return link_stop_requested();
+    stop = link_stop_requested();
+    if (keys_phase) {
+        if (stop) stops++;
+        return 0;
+    }
+    return stop;
 }
 
 /* Voices whose B0h copy has the key-on bit. */
@@ -145,27 +239,52 @@ static unsigned four_op_mask(void)
     unsigned p;
 
     for (p = 0; p < PARTS; p++) {
-        if (sounds[p].ops == 4) mask |= 1u << p;
+        if (engine_sound((int)p)->ops == 4) mask |= 1u << p;
     }
     return mask;
 }
 
-void check_report(void)
+/* `label` and the VIDEO_BYTES at `from`, as 64-byte lines. */
+static void send_cells(const char *label, const unsigned char __far *from)
 {
-    engine_part_t state;
     unsigned char chunk[DATA_LINE];
-    char text[81];
     unsigned at;
     unsigned n;
-    unsigned row;
+
+    for (at = 0; at < VIDEO_BYTES; at += n) {
+        n = VIDEO_BYTES - at < DATA_LINE ? VIDEO_BYTES - at : DATA_LINE;
+        _fmemcpy(chunk, from + at, n);
+        link_hex(label, chunk, n);
+    }
+}
+
+/* `slot` as SNAP and 8 REGS lines. */
+static void send_snapshot(unsigned slot)
+{
+    unsigned char chunk[DATA_LINE];
+    const unsigned char __far *at = snapshots + slot * SNAP_BYTES;
+    unsigned offset;
+
+    sprintf(body, "SNAP tag=%u", at[0]);
+    link_line(body);
+    for (offset = 0; offset < SNAP_REGS; offset += DATA_LINE) {
+        _fmemcpy(chunk, at + 1 + offset, DATA_LINE);
+        link_hex("REGS", chunk, DATA_LINE);
+    }
+}
+
+/* RESULT, ENGINE and a CHAN for each part, as they are now. */
+static void send_counters(void)
+{
+    engine_part_t state;
     int p;
 
     sprintf(body, "RESULT bytes=%lu overrun=%lu lost=%lu errors=%lu polled=0", input_cable_bytes(), ring_overruns(), lost,
             parse_errors());
     link_line(body);
-    sprintf(body, "ENGINE notes=%lu voices=%u held=%u keyon=%u sensing=%lu feed=%lu four=%u", engine_notes(),
+    sprintf(body, "ENGINE notes=%lu voices=%u held=%u keyon=%u sensing=%lu feed=%lu four=%u wait=%lu", engine_notes(),
             engine_voices_used(), engine_held_notes(), keyed_on(), engine_sensing_timeouts(), input_feed_bytes(),
-            four_op_mask());
+            four_op_mask(), meter_max_us());
     link_line(body);
     for (p = 0; p < PARTS; p++) {
         engine_part_state(p, &state);
@@ -173,16 +292,110 @@ void check_report(void)
                 state.bend, state.sus);
         link_line(body);
     }
-    for (row = 0; row < screen_rows(); row++) {
-        screen_text(row, text, sizeof text);
+}
+
+void check_report(void)
+{
+    unsigned char chunk[DATA_LINE];
+    char text[81];
+    unsigned at;
+    unsigned n;
+    unsigned row;
+    unsigned slot;
+
+    /* Taken first: the last frame has been flushed and nothing draws after it. */
+    video_capture(cells, cells + VIDEO_BYTES);
+    send_counters();
+    for (row = 0; row < VIDEO_ROWS; row++) {
+        video_row_text(row, text, sizeof text);
         sprintf(body, "SCREEN %s", text);
         link_line(body);
     }
+    sprintf(body, "VIDEO mode=%d mono=%d card=%d blocks=%d", video_mode(), video_mono() != 0, video_mono_card() != 0,
+            video_block_lines());
+    link_line(body);
+    send_cells("CELLS back", cells);
+    send_cells("CELLS card", cells + VIDEO_BYTES);
     for (at = 0; at < log_len; at += n) {
         n = log_len - at < DATA_LINE ? log_len - at : DATA_LINE;
         _fmemcpy(chunk, event_log + at, n);
         link_hex("DATA", chunk, n);
     }
+    for (slot = 0; slot < snap_count; slot++) send_snapshot(slot);
+}
+
+void check_begin_keys(void)
+{
+    engine_on_event = NULL;
+    input_on_message = NULL;
+    log_len = 0;
+    keys_phase = 1;
+}
+
+int check_take_stop(void)
+{
+    if (stops == 0) return 0;
+    stops--;
+    return 1;
+}
+
+int check_shot(const char *name)
+{
+    unsigned char __far *at = (unsigned char __far *)_fmalloc(2u * VIDEO_BYTES);
+
+    if (!at) {
+        sprintf(body, "FAIL not enough memory for shot %s", name);
+        link_line(body);
+        return 0;
+    }
+    video_capture(at, at + VIDEO_BYTES);
+    strcpy(shot_name[shot_count], name);
+    shot_cells[shot_count++] = at;
+    return 1;
+}
+
+/* The 52-byte record of `s`: ops, octave, conn, fb, then each operator's values in P_* order. */
+static void sound_record(const sound_t *s, unsigned char *out)
+{
+    unsigned k;
+
+    out[0] = s->ops;
+    out[1] = (unsigned char)s->octave;
+    out[2] = s->v.conn;
+    out[3] = s->v.fb;
+    for (k = 0; k < 4; k++) memcpy(out + 4 + k * P_COUNT, s->v.op[k].v, P_COUNT);
+}
+
+void check_report_keys(void)
+{
+    unsigned char record[SOUND_BYTES];
+    char label[24];
+    unsigned k;
+    int p;
+
+    send_counters();
+    for (p = 0; p < PARTS; p++) {
+        sound_record(engine_sound(p), record);
+        sprintf(label, "SOUND %d", p + 1);
+        link_hex(label, record, SOUND_BYTES);
+    }
+    for (k = 0; k < shot_count; k++) {
+        sprintf(label, "CELLS %s.back", shot_name[k]);
+        send_cells(label, shot_cells[k]);
+        sprintf(label, "CELLS %s.card", shot_name[k]);
+        send_cells(label, shot_cells[k] + VIDEO_BYTES);
+    }
+}
+
+void check_end(void)
+{
     sprintf(body, "END crc=%08lX", crc32_far(event_log, log_len));
     link_line(body);
+}
+
+void check_finish(void)
+{
+    save_registers(SNAP_MAX, QUIT_TAG);
+    send_snapshot(SNAP_MAX);
+    check_end();
 }

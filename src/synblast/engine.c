@@ -10,7 +10,7 @@
 #define SENSING_TICKS 6      /* active sensing times out after more than 6 BIOS ticks: 330 to 385 ms of silence */
 #define MAX_BLOCK 7
 #define FNUM_MAX 1023
-#define PITCH_LIFT 24        /* semitones added so the pitch arithmetic never goes negative */
+#define PITCH_LIFT 72        /* semitones added so the pitch arithmetic never goes negative, down to octave -4 and a full bend */
 
 #define REG_KSLTL  0x40
 #define REG_SLRR   0x80
@@ -24,7 +24,7 @@
 
 enum { EV_ON = 1, EV_OFF, EV_FREE, EV_CUT };
 enum { ON_REUSE, ON_FREE, ON_RELEASED, ON_HELD };
-enum { OFF_KEY, OFF_PEDAL, OFF_ALL_NOTES, OFF_SENSING };
+enum { OFF_KEY, OFF_PEDAL, OFF_ALL_NOTES, OFF_SENSING, OFF_EDIT };
 enum { CUT_STOLEN, CUT_ALL_SOUND };
 enum { V_HELD = 1, V_RELEASED };
 enum { R_PITCH = 1, R_LEVEL = 2, R_PAN = 4 };
@@ -65,6 +65,7 @@ static const unsigned bend_tab[32] = {
 };
 
 static engine_part_t part_state[PARTS];
+static sound_t working[PARTS];
 static note_t notes[FM_VOICES];
 static unsigned char owner[FM_VOICES];
 static unsigned free_voices;
@@ -98,10 +99,10 @@ static void emit(int kind, int cause, int v)
 static void pitch_regs(int part, int note, unsigned char *lo, unsigned char *hi)
 {
     int steps = (part_state[part].bend + 8192 + 64) / 128 - 64;   /* 1/32 semitones, -64 to 64 */
-    int p = (note + sounds[part].transpose + PITCH_LIFT) * 32 + steps;
+    int p = (note + working[part].octave * 12 + PITCH_LIFT) * 32 + steps;
     int semi = p / 32;
     int key = semi % 12;
-    int block = semi / 12 - (key < 7 ? 4 : 3);
+    int block = semi / 12 - (key < 7 ? 8 : 7);
     unsigned long f = ((unsigned long)fnum_tab[key] * bend_tab[p % 32] + 16384UL) >> 15;
 
     if (f > FNUM_MAX) {
@@ -162,7 +163,7 @@ static void write_ops(int v, const unsigned char *rec, int stride, unsigned carr
 /* The sound of the note at voice `v`: every operator register and C0h (`all`), or only its carriers' loudness. */
 static void put_ops(int v, const note_t *n, int all)
 {
-    const sound_t *s = &sounds[n->part];
+    const sound_t *s = &working[n->part];
     unsigned char rec[22];
     unsigned carriers = sound_carriers(s);
     unsigned att = (unsigned)att_tab[n->vel] + att_tab[part_state[n->part].vol] + att_tab[part_state[n->part].expr];
@@ -244,13 +245,21 @@ static int is_free(int v)
     return owner[v] == NONE;
 }
 
+/* True when the note has the shape its part's sound has now. After a two/four-operator switch a fading note may not:
+   it keeps the old shape, and nothing rewrites it or finds it until a switch back makes the shapes match again, when
+   `engine_set_sound` rewrites it as it does any note of the part. */
+static int in_shape(const note_t *n)
+{
+    return n->four == (working[n->part].ops == 4);
+}
+
 /* The first voice of the note (part, note), or -1. */
 static int find_note(int part, int note)
 {
     int v;
 
     for (v = 0; v < FM_VOICES; v++) {
-        if (owner[v] == v && notes[v].part == part && notes[v].note == note) return v;
+        if (owner[v] == v && notes[v].part == part && notes[v].note == note && in_shape(&notes[v])) return v;
     }
     return -1;
 }
@@ -377,7 +386,7 @@ static void release_note(int v, int cause)
     n->down = 0;
     n->released = ++seq;
     n->off_tick = clock_now();
-    n->fade = (unsigned char)sound_fade_ticks(&sounds[n->part]);
+    n->fade = (unsigned char)sound_fade_ticks(&working[n->part]);
     key_off(v);
     emit(EV_OFF, cause, v);
 }
@@ -386,7 +395,7 @@ static void release_note(int v, int cause)
 static void start_note(int part, int note, int vel, int v, int cause)
 {
     note_t *n = &notes[v];
-    int four = sounds[part].ops == 4;
+    int four = working[part].ops == 4;
 
     n->state = V_HELD;
     n->part = (unsigned char)part;
@@ -438,7 +447,7 @@ static void steal(int part, int note, int vel, int four)
 
 static void note_on(int part, int note, int vel)
 {
-    int four = sounds[part].ops == 4;
+    int four = working[part].ops == 4;
     int v = find_note(part, note);
 
     note_count++;
@@ -460,13 +469,13 @@ static void note_off(int part, int note)
     else release_note(v, OFF_KEY);
 }
 
-/* Rewrites what `what` names for every voice of the part, fading ones included. */
+/* Rewrites what `what` names for every voice of the part, fading ones included but not those in the old shape. */
 static void refresh_part(int part, unsigned what)
 {
     int v;
 
     for (v = 0; v < FM_VOICES; v++) {
-        if (owner[v] != v || notes[v].part != part) continue;
+        if (owner[v] != v || notes[v].part != part || !in_shape(&notes[v])) continue;
         if (what & R_PITCH) write_pitch(v, &notes[v], (unsigned char)(fm_reg(fm_ch_reg(REG_KEYBLK, v)) & FM_KEY_ON));
         if (what & R_LEVEL) put_ops(v, &notes[v], 0);
         if (what & R_PAN) put_pan(v, &notes[v]);
@@ -552,6 +561,7 @@ void engine_init(void)
         part_state[i].pan = 'C';
         part_state[i].sus = 0;
         part_state[i].bend = 0;
+        working[i] = sounds[i];
     }
     for (i = 0; i < FM_VOICES; i++) owner[i] = NONE;
     free_voices = FM_VOICES;
@@ -561,6 +571,31 @@ void engine_init(void)
     sensing_count = 0;
     sensing_seen = 0;
     last_byte = clock_now();
+}
+
+const sound_t *engine_sound(int part)
+{
+    return &working[part];
+}
+
+void engine_set_sound(int part, const sound_t *s)
+{
+    int v;
+
+    if (working[part].ops != s->ops) {   /* released before the swap: each fades by the old sound */
+        for (v = 0; v < FM_VOICES; v++) {
+            if (owner[v] == v && notes[v].part == part && notes[v].state == V_HELD) release_note(v, OFF_EDIT);
+        }
+    }
+    working[part] = *s;
+    /* After a switch the notes just released are out of shape and skipped; a note that has faded since an earlier switch
+       and matches again is brought to the new sound, or a note-on for its key would find it with the old one. */
+    for (v = 0; v < FM_VOICES; v++) {
+        if (owner[v] != v || notes[v].part != part || !in_shape(&notes[v])) continue;
+        put_ops(v, &notes[v], 1);
+        write_pitch(v, &notes[v], (unsigned char)(fm_reg(fm_ch_reg(REG_KEYBLK, v)) & FM_KEY_ON));
+        if (notes[v].state == V_RELEASED) notes[v].fade = (unsigned char)sound_fade_ticks(&working[part]);
+    }
 }
 
 void engine_message(const parse_msg_t *m)

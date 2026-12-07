@@ -1,0 +1,271 @@
+import { KIND, PAIRS, REASON, VOICES } from './enginemodel.mjs';
+import { SOUNDS, cloneSound } from './sounds.mjs';
+
+/** The control change that makes SYNBLAST (under `/CHECK` only) store its register copy: its value is the snapshot's tag. */
+export const SNAP_CC = 102;
+/** The control change that applies a scripted edit to a channel's working sound under `/CHECK`: its value is the edit's number. */
+export const EDIT_CC = 103;
+/** The tag of the snapshot SYNBLAST sends after it has silenced the chip, when it quits. */
+export const QUIT_TAG = 255;
+/** B0h's key-on bit. */
+export const KEY_ON = 0x20;
+/** An operator's registers, in the order of their first-operator addresses: 20h, 40h, 60h, 80h, E0h. */
+export const OP_BASES = [0x20, 0x40, 0x60, 0x80, 0xe0];
+
+const TL = 1;
+const PAIRS_REG = 0x104;
+const OP_OFFSETS = [0, 1, 2, 8, 9, 10, 16, 17, 18];
+const OPERATOR_SPAN = 0x16;
+const PAN_BITS = { L: 0x10, R: 0x20, C: 0x30 };
+const LEVEL_MAX = 63;
+const RELEASE_FASTEST = 0x0f;
+const PITCH_LIFT = 72;
+const MAX_BLOCK = 7;
+const FNUM_MAX = 1023;
+const KSL_BITS = [0, 2, 1, 3];
+const PITCH = 1;
+const LEVEL = 2;
+const PAN = 4;
+
+/** Attenuation, in TL steps, of a velocity or a volume or expression value: att[0] = 63, att[127] = 0. */
+export const ATT = [
+  63, 63, 63, 63, 63, 63, 63, 63, 63, 61, 59, 57, 55, 53, 51, 49,
+  48, 47, 45, 44, 43, 42, 41, 40, 39, 38, 37, 36, 35, 34, 33, 33,
+  32, 31, 31, 30, 29, 29, 28, 27, 27, 26, 26, 25, 25, 24, 24, 23,
+  23, 22, 22, 21, 21, 20, 20, 19, 19, 19, 18, 18, 17, 17, 17, 16,
+  16, 16, 15, 15, 14, 14, 14, 13, 13, 13, 13, 12, 12, 12, 11, 11,
+  11, 10, 10, 10, 10, 9, 9, 9, 8, 8, 8, 8, 7, 7, 7, 7,
+  6, 6, 6, 6, 6, 5, 5, 5, 5, 4, 4, 4, 4, 4, 3, 3,
+  3, 3, 3, 2, 2, 2, 2, 2, 1, 1, 1, 1, 1, 0, 0, 0,
+];
+/** The F-number of C to B of MIDI octave 4. */
+export const FNUM = [690, 731, 774, 820, 869, 921, 975, 517, 547, 580, 615, 651];
+/** The F-number's growth over i/32 of a semitone, in 1/32768ths. */
+export const BEND = [
+  32768, 32827, 32887, 32946, 33005, 33065, 33125, 33185, 33245, 33305, 33365, 33425, 33486, 33546, 33607, 33667,
+  33728, 33789, 33850, 33911, 33973, 34034, 34095, 34157, 34219, 34281, 34343, 34405, 34467, 34529, 34591, 34654,
+];
+
+const PARTNER = new Array(VOICES).fill(-1);
+const PAIR_OF = new Array(VOICES).fill(-1);
+PAIRS.forEach(([first, second], pair) => {
+  PARTNER[first] = second;
+  PARTNER[second] = first;
+  PAIR_OF[first] = pair;
+  PAIR_OF[second] = pair;
+});
+/** The voices a four-operator note can start on; the engine names the note by it. */
+export const FIRST_VOICES = new Set(PAIRS.map(([first]) => first));
+
+/** Register `base` of operator `op` (0 or 1) of voice `v` (0-17, 9 and up in bank 1). */
+export const opReg = (base, v, op) => base + (v >= 9 ? 0x100 : 0) + OP_OFFSETS[v % 9] + (op ? 3 : 0);
+/** A0h, B0h or C0h (`base`) of voice `v`. */
+export const chReg = (base, v) => base + (v >= 9 ? 0x100 : 0) + (v % 9);
+
+const hex3 = (reg) => `${reg.toString(16).toUpperCase().padStart(3, '0')}h`;
+const hex2 = (n) => `${n.toString(16).toUpperCase().padStart(2, '0')}h`;
+const CHIP_NAMES = { 0x001: 'test', 0x008: 'note select', 0x0bd: 'rhythm', [PAIRS_REG]: 'four-op pairs', 0x105: 'OPL3 mode' };
+
+/**
+ * A register as text: `143h (voice 9, second operator, 40h)`, `1B2h (voice 11, B0h)` or `104h (four-op pairs)`.
+ * Voices are numbered 0-17 as the engine numbers them.
+ *
+ * @param {number} reg 0x000-0x1FF.
+ */
+export function describeRegister(reg) {
+  const name = hex3(reg);
+  if (CHIP_NAMES[reg]) return `${name} (${CHIP_NAMES[reg]})`;
+  const bank = reg >= 0x100 ? 9 : 0;
+  const low = reg & 0xff;
+  for (const base of OP_BASES) {
+    const offset = low - base;
+    if (offset < 0 || offset >= OPERATOR_SPAN) continue;
+    const second = OP_OFFSETS.indexOf(offset - 3);
+    const first = OP_OFFSETS.indexOf(offset);
+    if (first < 0 && second < 0) break;
+    return `${name} (voice ${bank + (first < 0 ? second : first)}, ${first < 0 ? 'second' : 'first'} operator, ${hex2(base)})`;
+  }
+  for (const base of [0xa0, 0xb0, 0xc0]) {
+    if (low >= base && low < base + 9) return `${name} (voice ${bank + low - base}, ${hex2(base)})`;
+  }
+  return name;
+}
+
+/** One operator's 20h, 40h, 60h, 80h and E0h values from its editor values. */
+function operatorRegs(o) {
+  return [
+    ((o.TREM & 1) << 7) | ((o.VIB & 1) << 6) | ((o.SUS & 1) << 5) | ((o.KSR & 1) << 4) | (o.MULT & 15),
+    (KSL_BITS[o.KSL & 3] << 6) | (63 - (o.OL & 63)),
+    ((o.AR & 15) << 4) | (o.DR & 15),
+    ((15 - (o.SL & 15)) << 4) | (o.RR & 15),
+    o.WAVE & 7,
+  ];
+}
+
+/** The operators (0-3) a sound's connection sends to the output, which is what the note's loudness scales. */
+function heardOperators(sound) {
+  if (sound.ops === 4) return [[3], [0, 3], [1, 3], [0, 2, 3]][sound.conn & 3];
+  return sound.conn & 1 ? [0, 1] : [1];
+}
+
+/** A0h and B0h, without the key bit, of `note` on a sound with `octave`, with the part's `bend`. */
+function pitchRegs(note, octave, bend) {
+  const steps = Math.floor((bend + 8192 + 64) / 128) - 64;
+  const p = (note + octave * 12 + PITCH_LIFT) * 32 + steps;
+  const semitone = Math.floor(p / 32);
+  const key = semitone % 12;
+  let block = Math.floor(semitone / 12) - (key < 7 ? 8 : 7);
+  let fnum = (FNUM[key] * BEND[p % 32] + 16384) >> 15;
+  if (fnum > FNUM_MAX) {
+    fnum = (fnum + 1) >> 1;
+    block++;
+  }
+  if (block > MAX_BLOCK) {
+    block = MAX_BLOCK;
+  } else if (block < 0) {
+    fnum = (fnum + (1 << (-block - 1))) >> -block;
+    block = 0;
+  }
+  return [fnum & 0xff, (block << 2) | (fnum >> 8)];
+}
+
+/** The register copy as `fm_init` leaves it. */
+function startImage() {
+  const image = new Uint8Array(0x200);
+  for (const bank of [0, 0x100]) {
+    for (const base of OP_BASES) image.fill(base === OP_BASES[TL] ? 0x3f : 0, bank + base, bank + base + OPERATOR_SPAN);
+  }
+  image[0x105] = 0x01;
+  image[0x01] = 0x20;
+  return image;
+}
+
+/**
+ * A second implementation of what the engine writes to the chip, run beside the event model. It keeps a
+ * register image (000h-1FFh) and applies, for each message, the writes the engine makes: the effects of
+ * the message's events in log order, then its controller or bend refresh of the part's sounding voices.
+ * `image()` is a copy of the image; `step(msg, events, model)` takes one message (null for the sensing
+ * timeout's batch), the events the event model made for it, and the event model as it stands after them.
+ * FREE and MARK events write nothing. The model keeps a working sound for each part, starting from `sounds`;
+ * `edit(part, sound, model)` makes `sound` the part's, after the event model has made the edit's own events (and
+ * `step` has applied their key-offs): it rewrites every sounding note of the part that has the new sound's shape, so
+ * a switch writes nothing for the notes it released (they keep the old shape), but brings back a note that has been
+ * fading since an earlier switch and matches again.
+ * A note fading in the other shape is left alone, by `step`'s refreshes and by `edit`.
+ *
+ * @param {{ sounds?: typeof SOUNDS }} [options]
+ */
+export function createRegisterModel({ sounds = SOUNDS } = {}) {
+  const regs = startImage();
+  const working = sounds.map(cloneSound);
+
+  const setPair = (pair, four) => {
+    regs[PAIRS_REG] = four ? regs[PAIRS_REG] | (1 << pair) : regs[PAIRS_REG] & ~(1 << pair);
+  };
+
+  const keyOff = (v) => {
+    regs[chReg(0xb0, v)] &= ~KEY_ON;
+  };
+
+  const writePitch = (v, part, note, bend, key) => {
+    const [lo, hi] = pitchRegs(note, working[part].octave, bend);
+    regs[chReg(0xa0, v)] = lo;
+    regs[chReg(0xb0, v)] = hi | key;
+  };
+
+  /** Writes a note's sound: every operator register and C0h (`all`), or only the heard operators' TL, attenuated by velocity, volume and expression. */
+  const writeSound = (v, part, vel, ctl, all) => {
+    const sound = working[part];
+    const heard = heardOperators(sound);
+    const attenuation = ATT[vel] + ATT[ctl.vol] + ATT[ctl.expr];
+    sound.op.forEach((o, i) => {
+      const values = operatorRegs(o);
+      OP_BASES.forEach((base, k) => {
+        const reg = opReg(base, i < 2 ? v : PARTNER[v], i & 1);
+        if (k === TL && heard.includes(i)) regs[reg] = (values[k] & 0xc0) | Math.min(LEVEL_MAX, (values[k] & 0x3f) + attenuation);
+        else if (all) regs[reg] = values[k];
+      });
+    });
+    if (!all) return;
+    const feedback = (sound.fb & 7) * 2;
+    const pan = PAN_BITS[ctl.pan];
+    if (sound.ops === 4) {
+      regs[chReg(0xc0, v)] = (feedback + (sound.conn & 1)) | pan;
+      regs[chReg(0xc0, PARTNER[v])] = ((sound.conn >> 1) & 1) | pan;
+    } else {
+      regs[chReg(0xc0, v)] = (feedback + (sound.conn ? 1 : 0)) | pan;
+    }
+  };
+
+  const setPan = (v, pan) => {
+    regs[chReg(0xc0, v)] = (regs[chReg(0xc0, v)] & 0x0f) | PAN_BITS[pan];
+  };
+
+  const noteOn = (e, voice, ctl) => {
+    if (e.cause === REASON.REUSE) {
+      writeSound(e.voice, e.part, voice.vel, ctl, false);
+    } else {
+      if (PAIR_OF[e.voice] >= 0) setPair(PAIR_OF[e.voice], e.four);
+      writeSound(e.voice, e.part, voice.vel, ctl, true);
+    }
+    writePitch(e.voice, e.part, e.note, ctl.bend, KEY_ON);
+  };
+
+  /** A cut note's voices: the fastest release on both operators, then key off. */
+  const damp = (e) => {
+    for (const v of e.four ? [e.voice, PARTNER[e.voice]] : [e.voice]) {
+      for (const op of [0, 1]) regs[opReg(0x80, v, op)] |= RELEASE_FASTEST;
+      keyOff(v);
+    }
+  };
+
+  /** Whether `voice` is the first voice of a note of `part`, held or fading, in the shape the part's sound has now. */
+  const rewritable = (voice, v, part) => voice.state !== 'free' && voice.part === part
+    && (!voice.four || FIRST_VOICES.has(v)) && voice.four === (working[part].ops === 4);
+
+  /** What a message rewrites for the part's sounding notes, held or fading, on their first voices. */
+  const refresh = (msg, voices, parts) => {
+    if (!msg || msg.kind !== 'channel') return;
+    const part = msg.status & 0x0f;
+    let what = 0;
+    if ((msg.status & 0xf0) === 0xe0) what = PITCH;
+    else if ((msg.status & 0xf0) === 0xb0) what = { 7: LEVEL, 11: LEVEL, 10: PAN, 121: PITCH | LEVEL }[msg.d0] ?? 0;
+    if (!what) return;
+    const ctl = parts[part];
+    voices.forEach((voice, v) => {
+      if (!rewritable(voice, v, part)) return;
+      if (what & PITCH) writePitch(v, part, voice.note, ctl.bend, regs[chReg(0xb0, v)] & KEY_ON);
+      if (what & LEVEL) writeSound(v, part, voice.vel, ctl, false);
+      if (what & PAN) {
+        setPan(v, ctl.pan);
+        if (voice.four) setPan(PARTNER[v], ctl.pan);
+      }
+    });
+  };
+
+  return {
+    image: () => Uint8Array.from(regs),
+
+    step(msg, events, model) {
+      const voices = model.voices();
+      const parts = model.parts();
+      for (const e of events) {
+        if (e.kind === KIND.ON) noteOn(e, voices[e.voice], parts[e.part]);
+        else if (e.kind === KIND.OFF) keyOff(e.voice);
+        else if (e.kind === KIND.CUT) damp(e);
+      }
+      refresh(msg, voices, parts);
+    },
+
+    edit(part, sound, model) {
+      working[part] = cloneSound(sound);
+      const voices = model.voices();
+      const ctl = model.parts()[part];
+      voices.forEach((voice, v) => {
+        if (!rewritable(voice, v, part)) return;
+        writeSound(v, part, voice.vel, ctl, true);
+        writePitch(v, part, voice.note, ctl.bend, regs[chReg(0xb0, v)] & KEY_ON);
+      });
+    },
+  };
+}

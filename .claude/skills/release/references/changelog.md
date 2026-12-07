@@ -12,6 +12,9 @@ and part of the package's `CHANGES.TXT`, so every release must read the same, wh
 - Each bullet ends with a link to the doc that covers it, as a full
   `https://github.com/MetalHexx/synth-blaster/blob/main/<path>#<heading>` URL. Relative links break in the
   release notes. `CHANGES.TXT` keeps only the link text.
+- Pictures: one HTML block under the version heading, before the first `###`, each tag on one line, with full
+  `raw.githubusercontent.com/.../main/docs/images/...` URLs. `CHANGES.TXT` leaves them out. The overview shows
+  the version: retake it after the bump ([drive-synblast](../../drive-synblast/SKILL.md)).
 
 ## Altitude
 
@@ -41,11 +44,6 @@ dropped, spaces to hyphens) and compare.
 
 - **A floppy image** of the package, for a Gotek or an emulator
   ([getting started](https://github.com/MetalHexx/synth-blaster/blob/main/docs/guide/getting-started.md#run-it-from-the-floppy-image)).
-
-### Fixed
-
-- **The floppy image** no longer hangs the boot when it is left in A:
-  ([getting started](https://github.com/MetalHexx/synth-blaster/blob/main/docs/guide/getting-started.md)).
 ```
 
 ## Discord announcement

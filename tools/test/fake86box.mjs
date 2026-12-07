@@ -17,17 +17,21 @@
 // When D:'s ENV/RUN.BAT runs `SYNBLAST.EXE /CHECK`, the guest is SYNBLAST's engine check followed by
 // MIDITEST on the same link. The BLASTER string in ENV/BOOT.BAT decides what SYNBLAST does: T1 or T3
 // (an OPL2) or no P (no MPU-401) is a refusal; anything else plays ENV/FEED.BIN and the logged MIDI
-// through the reference model. The first `S` makes SYNBLAST report and MIDITEST start; the next `S`
-// makes MIDITEST report, with SYNBLAST.OUT as the batch file would have left it. Scripts, on the same
-// selector: pass, hang, wrongboot, plus badsteal (one CUT names another note), stuck (ENGINE keyon=1),
-// refuse (refuses although the card is fine) and tailfail (MIDITEST drops a byte).
+// through the reference model. The first `S` makes SYNBLAST report (report A). Without `/KEYS=` MIDITEST then starts; with
+// it, each AWAIT of the key script takes an `S`, and the last makes SYNBLAST send report B (its RESULT counting every cable
+// byte), after which MIDITEST starts. The next `S` makes MIDITEST report, with SYNBLAST.OUT as the batch file would have left it. Scripts, on the same
+// selector: pass, hang, wrongboot, plus badsteal (one CUT names another note), badregs (one register of a
+// snapshot differs), badvideo (VIDEO has the wrong block lines for the card), badcells (one cell of the card's
+// screen differs from the back buffer), stuck (ENGINE keyon=1), refuse (refuses although the card is fine) and tailfail
+// (MIDITEST drops a byte), and slowa and slowb (report A's or report B's longest MIDI wait is at the limit).
 import fs from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { readImage } from '../lib/fat.mjs';
 import { crc32 } from '../lib/zip.mjs';
-import { MPU_REFUSAL, OPL2_REFUSAL, engineReport, hex } from './fakeguest.mjs';
+import { decodeReport } from '../lib/guestlink.mjs';
+import { MPU_REFUSAL, OPL2_REFUSAL, engineReport, hex, keysReport, parseKeyScript } from './fakeguest.mjs';
 
 const out = process.env.FAKE86BOX_OUT;
 if (out) {
@@ -63,7 +67,8 @@ function bootedState(dir) {
   const state = { boot: names[menu[1].toUpperCase()], waits: Number(menu[2]) !== 0, route, engine: null };
   if (/SYNBLAST\.EXE \/CHECK/i.test(batch)) {
     const blaster = /^SET BLASTER=(.*?)\r?$/im.exec(d.readFile('ENV/BOOT.BAT').toString('latin1'))?.[1] ?? '';
-    state.engine = { feed: d.readFile('ENV/FEED.BIN'), blaster: blaster.split(/\s+/) };
+    const keys = /\/KEYS=D:\\ENV\\KEYS\.TXT/i.test(batch) ? parseKeyScript(d.readFile('ENV/KEYS.TXT').toString('latin1')) : null;
+    state.engine = { feed: d.readFile('ENV/FEED.BIN'), blaster: blaster.split(/\s+/), keys };
   }
   return state;
 }
@@ -80,6 +85,12 @@ function scriptFor({ boot, route }) {
 }
 
 const SYNBLAST_OUT = 'SYNBLAST.OUT';
+
+/** The display the run folder's 86box.cfg gives: an EGA or a Hercules card, else a VGA. */
+function displayOf(dir) {
+  const card = /^gfxcard\s*=\s*(\S+)/m.exec(fs.readFileSync(path.join(dir, '86box.cfg'), 'utf8'))?.[1];
+  return card === 'ega' ? 'ega' : card === 'hercules' ? 'mono' : 'vga';
+}
 
 function playGuest({ dir, pipe }) {
   const state = bootedState(dir);
@@ -138,16 +149,32 @@ function playGuest({ dir, pipe }) {
   const synblastReady = () => `READY prog=SYNBLAST route=MPU chip=3 irq=5 port=${mpuPort} boot=${boot.toUpperCase()} v86=${v86} ver=${version}`;
 
   let sent = 0;
+  const keys = engine?.keys;
+  const awaits = keys?.steps.filter((step) => step.kind === 'AWAIT').length ?? 0;
+  const display = displayOf(dir);
+  /** Report A as decoded, once SYNBLAST has sent it in a run with a key script. */
+  let before = null;
+  let stops = 0;
+  const startMiditest = () => {
+    miditestAt = logText().length;
+    sent = 0;
+    line(miditestReady());
+  };
   socket.on('data', (chunk) => {
-    if (!chunk.includes('S')) return;
-    if (engine && !refusal && miditestAt === null) {
-      const cable = received();
-      miditestAt = logText().length;
-      for (const text of engineReport({ feed: engine.feed, cable, script, port: mpuPort, version })) line(text);
-      sent = 0;
-      line(miditestReady());
-    } else {
-      report();
+    for (const byte of chunk) {
+      if (byte !== 0x53) continue;
+      if (!engine || refusal || miditestAt !== null) {
+        report();
+      } else if (!before) {
+        const lines = engineReport({ feed: engine.feed, cable: received(), script, port: mpuPort, version, display, quit: !keys });
+        for (const text of lines) line(text);
+        if (keys) before = decodeReport(lines.map((text) => `SBLAB ${text}`));
+        else startMiditest();
+      } else if (++stops === awaits) {
+        const shotNames = keys.steps.filter((step) => step.kind === 'SHOT').map((step) => step.name);
+        for (const text of keysReport({ before, shotNames, script, display, bytes: received().length })) line(text);
+        startMiditest();
+      }
     }
   });
   if (script === 'hang') return;

@@ -1,10 +1,11 @@
 /* SPDX-License-Identifier: MIT */
+#include <string.h>
 #include "sounds.h"
 
 #define FADE_MAX 55
 
-/* Per RR 0-15: half of 39.3 s / 2^(RR-1), in 55 ms ticks rounded up, at most 55. RR 0 never releases. */
-static const unsigned char fade_table[16] = {55, 55, 55, 55, 45, 23, 12, 6, 3, 2, 1, 1, 1, 1, 1, 1};
+/* Per RR 0-15: a quarter of 39.3 s / 2^(RR-1), in 55 ms ticks rounded up, at most 55. RR 0 never releases. */
+static const unsigned char fade_table[16] = {55, 55, 55, 45, 23, 12, 6, 3, 2, 1, 1, 1, 1, 1, 1, 1};
 
 static const unsigned char ksl_bits[4] = {0, 2, 1, 3};
 
@@ -48,12 +49,17 @@ void sound_regs4(const Voice *v, unsigned char rec[22])
     rec[21] = (unsigned char)((v->conn >> 1) & 1);
 }
 
-unsigned sound_carriers(const sound_t *s)
+unsigned voice_carriers(const Voice *v, int ops)
 {
     static const unsigned char two[2] = {0x02, 0x03};
     static const unsigned char four[4] = {0x08, 0x09, 0x0A, 0x0D};
 
-    return s->ops == 4 ? four[s->v.conn & 3] : two[s->v.conn & 1];
+    return ops == 4 ? four[v->conn & 3] : two[v->conn & 1];
+}
+
+unsigned sound_carriers(const sound_t *s)
+{
+    return voice_carriers(&s->v, s->ops);
 }
 
 unsigned sound_fade_ticks(const sound_t *s)
@@ -70,6 +76,44 @@ unsigned sound_fade_ticks(const sound_t *s)
         }
     }
     return ticks > FADE_MAX ? FADE_MAX : ticks;
+}
+
+/* An operator that plays nothing: the same values with attack rate 0 and output level 0. */
+static void silent(Op *dst, const Op *src)
+{
+    *dst = *src;
+    dst->v[P_AR] = 0;
+    dst->v[P_OL] = 0;
+}
+
+void sound_set_ops(sound_t *s, int ops)
+{
+    Voice *v = &s->v;
+    Voice two;
+
+    if (s->ops == ops) return;
+    if (ops == 4) {
+        two = *v;
+        memset(v, 0, sizeof *v);
+        v->fb = two.fb;
+        v->op[0] = two.op[0];
+        if (two.conn == 0) {
+            v->conn = 2;
+            v->op[1] = two.op[1];
+            silent(&v->op[2], &two.op[0]);
+            silent(&v->op[3], &two.op[1]);
+        } else {
+            v->conn = 3;
+            silent(&v->op[1], &two.op[0]);
+            silent(&v->op[2], &two.op[1]);
+            v->op[3] = two.op[1];
+        }
+    } else {
+        if (v->conn == 3) v->op[1] = v->op[3];
+        v->conn &= 1;
+        memset(&v->op[2], 0, 2 * sizeof v->op[2]);
+    }
+    s->ops = (unsigned char)ops;
 }
 
 /* AR DR SL RR OL KSL MULT WAVE TREM VIB SUS KSR */
@@ -114,7 +158,7 @@ const sound_t sounds[SOUNDS] = {
     {"Clavinet", 2, 0, {0, 4, {
         OP(15, 8, 4, 9, 44, 0, 3, 2, 0, 0, 0, 0),
         OP(15, 8, 3, 9, 58, 0, 1, 0, 0, 0, 0, 0)}}},
-    {"Sub Bass", 2, -12, {1, 1, {
+    {"Sub Bass", 2, -1, {1, 1, {
         OP(9, 0, 3, 6, 51, 0, 0, 0, 0, 0, 1, 1),
         OP(6, 6, 5, 8, 58, 0, 1, 5, 1, 0, 1, 0)}}},
     {"Marimba", 2, 0, {0, 0, {

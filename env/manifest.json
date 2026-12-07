@@ -161,7 +161,7 @@
     },
     "freedos": {
       "version": "1.4",
-      "description": "FreeDOS 1.4 LiteUSB (FD14LITE.img), source of the scripted FreeDOS C:",
+      "description": "FreeDOS 1.4 LiteUSB (FD14LITE.img), source of the scripted FreeDOS C: and D:'s mouse driver",
       "homepage": "https://www.freedos.org",
       "platforms": {
         "any": {

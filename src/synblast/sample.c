@@ -1,0 +1,121 @@
+/* SPDX-License-Identifier: MIT */
+#include <stddef.h>
+#include <string.h>
+#include "roles.h"
+#include "screens.h"
+
+#define SAMPLE_VERSION "X.Y.Z"
+#define SAMPLE_PORT 0x330
+#define SAMPLE_VOICES 11
+#define SAMPLE_SELECTED 2
+#define KEY(k) (1UL << (k))
+
+/* The overview's channels. Some sound (lit activity, voices), channels 4 and 9 are four-op, the volumes run from 0 to
+   127 with every partial tip cell but one, all three positions appear, and the voices add up to SAMPLE_VOICES. The
+   selected channel's sound has octave 0, with the piano's C4 and G4 held. */
+static const struct {
+    const char *name;
+    unsigned char vol, pan, voices, four;
+} chans[OVW_CHANNELS] = {
+    {"Grand Piano", 100, 'C', 3, 0}, {"Electric Piano", 86, 'L', 0, 0}, {"Organ", 127, 'R', 1, 0},
+    {"Strings", 64, 'C', 2, 1},      {"Brass", 45, 'L', 0, 0},          {"Flute", 33, 'R', 1, 0},
+    {"Synth Lead", 0, 'C', 0, 0},    {"Warm Pad", 21, 'L', 0, 0},       {"Choir", 90, 'C', 2, 1},
+    {"Drums", 77, 'C', 0, 0},        {"Bass", 110, 'R', 2, 0},          {"Harp", 12, 'L', 0, 0},
+    {"Clavinet", 54, 'C', 0, 0},     {"Marimba", 3, 'R', 0, 0},         {"Bells", 70, 'L', 0, 0},
+    {"Sweep", 120, 'C', 0, 0}
+};
+
+/* The channel view's sounds, written out so that a change to the built-in table moves no reference. Operator values run
+   AR DR SL RR OL KSL MULT WAVE TREM VIB SUS KSR. The four-op sound is an edited FM-AM voice whose operator 2, the one in
+   focus, is a carrier with a half multiplier; the others have x12 and x10, every KSL and both states of each switch. */
+#define SAMPLE_FOUR_PART 2
+#define SAMPLE_TWO_PART 11
+
+static const sound_t four_op = {"Warm Strings", 4, -1, {2, 3, {
+    {{7, 2, 13, 4, 45, 0, 1, 0, 0, 1, 1, 0}},
+    {{11, 5, 9, 6, 28, 2, 0, 5, 0, 1, 0, 1}},
+    {{8, 3, 12, 5, 30, 1, 13, 7, 1, 0, 1, 0}},
+    {{15, 8, 14, 12, 58, 3, 11, 3, 1, 0, 0, 1}}}}};
+
+static const sound_t two_op = {"Bell", 2, 1, {1, 5, {
+    {{15, 4, 5, 8, 53, 1, 6, 3, 0, 0, 0, 0}},
+    {{13, 2, 11, 5, 51, 2, 1, 6, 1, 0, 0, 1}}}}};
+
+static const char *const screens[] = {"overview", "overview-help", "quit-prompt", "channel-4op", "channel-2op", "channel-help",
+                                        "channel-help-2"};
+
+/* The overview as `ovw_draw` takes it: channel 3 selected with Volume focused, 11 of 18 voices in use. */
+static void sample_state(ovw_state_t *st)
+{
+    int i;
+
+    memset(st, 0, sizeof *st);
+    st->version = SAMPLE_VERSION;
+    st->port = SAMPLE_PORT;
+    st->voices = SAMPLE_VOICES;
+    st->selected = SAMPLE_SELECTED;
+    st->piano = KEY(12) | KEY(19);
+    for (i = 0; i < OVW_CHANNELS; i++) {
+        ovw_chan_t *c = &st->chan[i];
+
+        c->vol = chans[i].vol;
+        c->pan = chans[i].pan;
+        c->voices = chans[i].voices;
+        c->active = chans[i].voices > 0;
+        c->four = chans[i].four;
+        strcpy(c->name, chans[i].name);
+    }
+}
+
+int sample_known(const char *screen)
+{
+    int i;
+
+    for (i = 0; i < (int)(sizeof screens / sizeof screens[0]); i++) {
+        if (stricmp(screen, screens[i]) == 0) return 1;
+    }
+    return 0;
+}
+
+/* The channel view as chan_draw takes it: the four-op sound on channel 3 with the focus on operator 2's Attack Rate and
+   the piano's C4 and G4 held, the two-op sound on channel 12 with the focus on Connection, the piano's C, E and G held
+   and "Undo" said, or the four-op one with the help's first or second page over it. */
+static void sample_channel(Editor *e, const char *screen)
+{
+    if (stricmp(screen, "channel-2op") == 0) {
+        editor_open(e, SAMPLE_TWO_PART, &two_op);
+        editor_focus(e, F_CONN);
+        e->piano = KEY(0) | KEY(4) | KEY(7);
+        strcpy(e->msg, "Undo");
+        return;
+    }
+    editor_open(e, SAMPLE_FOUR_PART, &four_op);
+    editor_op(e, 1);
+    e->piano = KEY(12) | KEY(19);
+    if (stricmp(screen, "channel-help") == 0) editor_help(e, 1);
+    if (stricmp(screen, "channel-help-2") == 0) editor_help(e, 2);
+}
+
+int sample_draw(const char *screen)
+{
+    ovw_state_t st;
+    Editor e;
+    const HelpRow *rows;
+    int count;
+
+    if (!sample_known(screen)) return 0;
+    if (strnicmp(screen, "channel-", 8) == 0) {
+        sample_channel(&e, screen);
+        chan_draw(&e, NULL, NULL);
+        return 1;
+    }
+    sample_state(&st);
+    ovw_draw(&st, NULL, NULL);
+    if (stricmp(screen, "overview-help") == 0) {
+        rows = key_help(K_OVERVIEW, &count);
+        help_draw(OVW_HELP_TITLE, rows, count, NULL);
+    } else if (stricmp(screen, "quit-prompt") == 0) {
+        prompt_draw(PROMPT_STAY, NULL);
+    }
+    return 1;
+}

@@ -126,6 +126,7 @@ test('repoLayout gives the documented repo paths', () => {
     dos: path.join(root, 'env', 'dos'),
     manifest: path.join(root, 'env', 'manifest.json'),
     toolsTest: path.join(root, 'tools', 'test'),
+    screens: path.join(root, 'tests', 'screens'),
   });
   assert.equal(repoLayout().root, repoRoot());
 });

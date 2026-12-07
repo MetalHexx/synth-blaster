@@ -4,6 +4,41 @@ Changes to SynthBlaster that players notice, in [Keep a Changelog](https://keepa
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-06
+
+<p align="center">
+<a href="https://github.com/MetalHexx/synth-blaster/blob/main/docs/images/interface/overview.png"><img src="https://raw.githubusercontent.com/MetalHexx/synth-blaster/main/docs/images/interface/overview.png" width="360" alt="The overview: 16 channels with their sounds, voices, volume bars and positions, nine of them playing"></a>
+<a href="https://github.com/MetalHexx/synth-blaster/blob/main/docs/images/interface/random.gif"><img src="https://raw.githubusercontent.com/MetalHexx/synth-blaster/main/docs/images/interface/random.gif" width="360" alt="The channel view rolling new random sounds with F12, two-operator and four-operator in turn, each with its own envelope"></a>
+</p>
+
+### Added
+
+- **An overview of all 16 channels** replaces the status screen: each channel's sound, voices, volume and position.
+  Set a channel's volume and position by hand, with the keys or the mouse; the last change, yours or MIDI's, wins
+  ([playing it](https://github.com/MetalHexx/synth-blaster/blob/main/docs/guide/playing.md#the-overview)).
+- **A channel view:** press Enter on a channel to edit any value of its sound while it plays, and hear each change at
+  once on the notes already sounding, held ones included. Switch it between two and four operators
+  ([playing it](https://github.com/MetalHexx/synth-blaster/blob/main/docs/guide/playing.md#the-channel-view)).
+- **Undo and redo** with Ctrl+Z and Ctrl+Y: each channel keeps its last ten changes
+  ([playing it](https://github.com/MetalHexx/synth-blaster/blob/main/docs/guide/playing.md#undo-and-redo)).
+- **The computer keyboard is a piano** that plays the channel on screen, so you can find and refine a sound with no
+  MIDI keyboard attached ([playing it](https://github.com/MetalHexx/synth-blaster/blob/main/docs/guide/playing.md#the-computer-keyboard-as-a-piano)).
+- **Random and Mutate:** F12 rolls a new voice for the sound's shape and F11 nudges the current one
+  ([playing it](https://github.com/MetalHexx/synth-blaster/blob/main/docs/guide/playing.md#random-and-mutate)).
+- **Colour, EGA and Hercules displays,** and `SYNBLAST /MONO` for a monochrome look on any display
+  ([playing it](https://github.com/MetalHexx/synth-blaster/blob/main/docs/guide/playing.md#limits)).
+- **A prompt before quitting** with edited sounds, so a slip of Esc does not lose them
+  ([playing it](https://github.com/MetalHexx/synth-blaster/blob/main/docs/guide/playing.md#quitting)).
+
+### Known issues
+
+- **Edits are lost when the program quits:** there are no patches yet, so nothing is saved
+  ([playing it](https://github.com/MetalHexx/synth-blaster/blob/main/docs/guide/playing.md#limits)).
+- **It needs an OPL3 and an MPU-401:** OPL2 cards, and cards without an MPU-401, are refused for now
+  ([getting started](https://github.com/MetalHexx/synth-blaster/blob/main/docs/guide/getting-started.md#when-the-hardware-is-wrong)).
+- **Not yet tested on real hardware**, only in the 86Box emulator: please report what you find
+  ([where it has run](https://github.com/MetalHexx/synth-blaster/blob/main/docs/architecture/how-it-works.md#where-it-has-run)).
+
 ## [0.1.0] - 2026-12-01
 
 ### Added
@@ -15,7 +50,7 @@ Changes to SynthBlaster that players notice, in [Keep a Changelog](https://keepa
 - **16 built-in sounds**, one per channel, including two four-operator sounds
   ([getting started](https://github.com/MetalHexx/synth-blaster/blob/main/docs/guide/getting-started.md#the-sounds)).
 - **A status screen** while it plays, and a plain message when the hardware is wrong. Esc quits and silences the
-  card ([getting started](https://github.com/MetalHexx/synth-blaster/blob/main/docs/guide/getting-started.md#the-status-screen)).
+  card ([getting started](https://github.com/MetalHexx/synth-blaster/blob/main/docs/guide/getting-started.md#the-screen)).
 
 ### Known issues
 

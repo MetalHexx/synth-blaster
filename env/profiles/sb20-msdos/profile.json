@@ -1,6 +1,7 @@
 {
   "name": "sb20-msdos",
   "description": "Rig copy with a Sound Blaster 2.0 (OPL2), MS-DOS 6.22",
+  "display": "vga",
   "dos": "msdos622",
   "card": {
     "name": "Sound Blaster 2.0",

@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { CliError } from './cli.mjs';
 import { buildImage, checkImage, to83, toCrlf } from './fat.mjs';
+import { readMouseDriver } from './freedos.mjs';
 import { writeAtomic } from './fsx.mjs';
 import { loadProfile } from './profiles.mjs';
 import { assertNotRunning } from './proc.mjs';
@@ -9,6 +10,8 @@ import { renderTemplate } from './vmcfg.mjs';
 
 const DIRS = ['ENV', 'SYNBLAST', 'LAB'];
 const MAIN_TARGET = 'SYNBLAST.EXE';
+/** Where the mouse driver lands; `BOOT.BAT` loads it from there. */
+const MOUSE_FILE = 'ENV/CTMOUSE.EXE';
 
 /** The first segment of `relPath` that is not a valid 8.3 name, as a message; `null` when the path is fine. */
 function nameProblem(relPath) {
@@ -25,6 +28,18 @@ function nameProblem(relPath) {
 function crlfFile(target, text) {
   const bytes = toCrlf(Buffer.from(text, 'latin1'));
   return { path: target, bytes, size: bytes.length };
+}
+
+/** The mouse driver, or nothing and a warning that says why: a deploy still works without it. */
+function mouseFiles(ctx, warnings) {
+  try {
+    const bytes = readMouseDriver(ctx);
+    return [{ path: MOUSE_FILE, bytes, size: bytes.length }];
+  } catch (err) {
+    if (!(err instanceof CliError)) throw err;
+    warnings.push(`the mouse driver is left out: ${err.message}${err.hint ? ` (${err.hint})` : ''}`);
+    return [];
+  }
 }
 
 /** Everything `build/build.json` lists, from `build/`: the main program under `SYNBLAST/`, any other target under `LAB/`. */
@@ -60,7 +75,8 @@ function buildFiles(ctx, warnings, skipped) {
 
 /**
  * Composes one machine's D: delivery: `README.TXT`, `ENV/BOOT.BAT` rendered with this profile's
- * `BLASTER` (CRLF), and the latest build. D: is composed per machine because `BOOT.BAT` differs.
+ * `BLASTER` (CRLF), the mouse driver read from the fetched FreeDOS image, and the latest build. D: is
+ * composed per machine because `BOOT.BAT` differs.
  * Returns `{ files, dirs, skipped, warnings }`; `files` and `dirs` go straight to `buildImage`.
  * With no build it warns, and the composition is still valid.
  */
@@ -73,7 +89,7 @@ export function composeDelivery(ctx, profile) {
     'ENV/BOOT.BAT',
     renderTemplate(fs.readFileSync(path.join(common, 'BOOT.BAT'), 'latin1'), { BLASTER: profile.card.blaster }),
   );
-  return { files: [readme, boot, ...buildFiles(ctx, warnings, skipped)], dirs: [...DIRS], skipped, warnings };
+  return { files: [readme, boot, ...mouseFiles(ctx, warnings), ...buildFiles(ctx, warnings, skipped)], dirs: [...DIRS], skipped, warnings };
 }
 
 function build(profile, composition) {

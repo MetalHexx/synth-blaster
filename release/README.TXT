@@ -6,7 +6,8 @@ SynthBlaster @VERSION@
 
 SYNBLAST.EXE plays the FM chip of an OPL3 Sound Blaster as a 16-channel
 synthesizer, played from MIDI on the card's MPU-401. Its 16 sounds are
-built-in test sounds, one per channel: there are no patches yet.
+built-in test sounds, one per channel. You can edit them while they play, but
+there are no patches yet: edits are lost when the program quits.
 
 SynthBlaster is becoming an FM synthesizer for DOS that plays the FM chip of
 an OPL2 or OPL3 Sound Blaster with MIDI input, from MIDI or from streamed
@@ -38,21 +39,27 @@ to the hard disk.
 
 Connect a MIDI keyboard or sequencer to the card's MIDI input, and the
 program plays what it receives. Esc quits (Ctrl+C and Ctrl+Break also do).
+
+
+4. The screen
+-------------
+
+While it runs, the program shows the overview: the 16 channels on one screen,
+each with its sound, the FM voices it holds, its volume and its position. You
+can set a channel's volume and position by hand, and open a channel to shape
+its sound while it plays.
+
+  Up, Down      Pick a channel.
+  Enter         Open the channel's sound.
+  F1            Show every key.
+  Esc           Stop the program. Ctrl+C and Ctrl+Break stop it at once.
+
+The guide "Playing it", docs/guide/playing.md, has every key, the piano on
+your computer keyboard, undo, the mouse and /MONO, which draws the screen as a
+monochrome display does. It is in the source, at:
+https://github.com/MetalHexx/synth-blaster
+
 SYNBLAST /? prints its usage and exits.
-
-
-4. The status screen
---------------------
-
-While it runs, the program shows:
-
-  SYNTH-BLASTER X.Y.Z  OPL3  MPU-401 at 330h
-  CH  SOUND  NOTES  VOICES      the header of the channel table
-  1 to 16                       the channel's sound, notes and FM voices
-  Voices n/18  Dropped n  Errors n
-                                FM voices in use out of 18, MIDI bytes lost
-                                to a full buffer, malformed MIDI bytes
-  Esc quits
 
 
 5. When the hardware is wrong
