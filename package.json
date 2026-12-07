@@ -1,6 +1,6 @@
 {
   "name": "synth-blaster",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Turn the FM chip of an OPL2 or OPL3 Sound Blaster with MIDI input into a playable synthesizer for DOS, played from any MIDI keyboard, controller or DAW, or driven by register writes streamed ASID-style.",
   "private": true,
   "type": "module",
