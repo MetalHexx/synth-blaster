@@ -8,8 +8,8 @@
 |---|---|
 | `index.html` | The whole page. Holds the CSP meta, the release markers and the generated engine diagram |
 | `css/site.css` · `css/flow.css` | All styles: CGA colours, one pixel font · the diagram's timing, generated |
-| `js/site.js` | Scroll reveal, card glow, the pause buttons, the TV's power-on, the diagram's start and hold, the video player. No libraries |
-| `img/` | The mascot, the video poster (a frame of a recording), the favicons and the social card |
+| `js/site.js` | Scroll reveal, card glow, the pause buttons, the TV's channels and power-on, the diagram's start and hold, the video player. No libraries |
+| `img/` | The mascot, the video poster (a frame of a recording), the favicons and the social card. `interface/`: the TV's pictures |
 | `fonts/` | Web437 IBM VGA 8x16 (CC BY-SA 4.0), with its licence file beside it. The footer credits it |
 
 `synblast site create` copies this folder to `build/site/` (never committed) and stamps the newest
@@ -33,18 +33,18 @@ Pages workflow deploys that build; [releasing](../docs/lab/releasing.md) covers 
   (plus "Blaster" in the name, section numbers and the floor light). Text is white and grey; beige is
   the monitor's plastic only. Accent text keeps 4.5:1 on the desk.
 - The page writes the name **SynthBlaster**. Repo, URLs and file names keep their own spelling.
-- The TV shows a real frame of the program, never a mock-up. No developer tool names in the page
-  text: the page is for players.
+- The TV is a carousel: the overview, the channel view rolling random sounds, then the video (last, its poster
+  `demo-poster.webp`). Real frames of the program, never a mock-up. No developer tool names in the page text.
 - Claim only what was tested: the hardware it needs, and where it has run.
-- Every asset under 1 MiB (the repo guard); `site check` holds the build to 500 KB. Anything that
-  moves has a pause, holds on hover and focus, stops off screen and stays still under reduced motion.
+- Every asset under 1 MiB (the repo guard); `site check` holds the build to 560 KB, with the TV's eight frames in it: a frame costs bytes
+  elsewhere. Anything that moves has a pause, holds on hover and focus, stops off screen, stays still under reduced motion.
 
 ## Pitfalls
 
 - Pages serves the site under `/synth-blaster/`. A root-absolute URL works on a laptop and breaks live.
 - The Pages trigger (`workflow_run`) uses `main`'s copy of the workflow: a PR can't try it.
-- The diagram, the PNGs and the mascot are made by the `update-site` skill's scripts: change the
-  script and run it, never the output.
+- The diagram, the PNGs and the mascot are made by the `update-site` skill's scripts, the TV's pictures by
+  drive-synblast's `shots.mjs`: change the script and run it, never the output.
 - Live reload, the font trial and `__dev/preview` (three widths) exist only in the dev server.
 
 ## Run / test

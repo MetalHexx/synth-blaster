@@ -232,26 +232,43 @@
       <div class="wrap">
         <header class="sechead sechead--center" data-reveal>
           <p class="eyebrow"><span class="eyebrow__n">03</span>See it</p>
-          <h2 class="sechead__title" id="demo-title">A first listen</h2>
-          <p class="sechead__lede">A short sneak peek: SynthBlaster in the 86Box emulator, played from Ableton Live.</p>
+          <h2 class="sechead__title" id="demo-title">A look and a listen</h2>
+          <p class="sechead__lede">Sixteen channels, each with a sound you can reshape. In the channel view, F12 rolls a random one in two or four operators. Tested in 86Box, not yet on real hardware.</p>
         </header>
 
         <div class="monitor tv" data-reveal>
           <div class="monitor__bezel">
-            <div class="monitor__screen">
-              <div class="monitor__picture video" data-video-id="XRzkIPumES8" data-video-title="SynthBlaster sneak peek">
-                <a class="video__watch" href="https://www.youtube.com/watch?v=XRzkIPumES8">
-                  <img src="img/demo-poster.webp" width="848" height="636" alt="SynthBlaster's overview: 16 sounds, one per channel, and all 18 voices playing" loading="lazy">
-                  <span class="video__label">Watch on YouTube</span>
-                </a>
+            <div class="monitor__screen" role="region" aria-roledescription="carousel" aria-label="SynthBlaster on screen">
+              <div class="monitor__picture">
+                <div class="tv__channels">
+                  <figure class="tv__ch" role="group" aria-roledescription="slide" aria-label="1 of 3: the overview">
+                    <img class="tv__img" src="img/interface/overview.webp" width="960" height="720" loading="lazy" alt="SynthBlaster's overview: 16 channels, nine of them playing. Their voices are lit, the volume bars differ in length, and the voice meter reads 15 of 18.">
+                  </figure>
+                  <figure class="tv__ch tv__sprite" role="group" aria-roledescription="slide" aria-label="2 of 3: the channel view" data-frames="8" hidden>
+                    <img class="tv__img" src="img/interface/rolls.webp" width="960" height="5824" loading="lazy" alt="SynthBlaster's channel view. Each press of F12 rolls a new random 2-OP or 4-OP sound: the connection, the waveforms, the bars and the cyan envelope drawing change.">
+                  </figure>
+                  <div class="tv__ch video" role="group" aria-roledescription="slide" aria-label="3 of 3: the demo video" data-video-id="XRzkIPumES8" data-video-title="SynthBlaster sneak peek" hidden>
+                    <a class="video__watch" href="https://www.youtube.com/watch?v=XRzkIPumES8">
+                      <img src="img/demo-poster.webp" width="848" height="636" alt="SynthBlaster's overview: 16 sounds, one per channel, and all 18 voices playing" loading="lazy">
+                      <span class="video__label">Watch on YouTube</span>
+                    </a>
+                  </div>
+                </div>
               </div>
               <div class="monitor__glass" aria-hidden="true"></div>
               <div class="monitor__beam" aria-hidden="true"></div>
               <div class="monitor__dot" aria-hidden="true"></div>
+              <p class="tv__osd" aria-hidden="true">CH <span class="tv__num">01</span></p>
             </div>
             <div class="monitor__chin">
               <span class="monitor__badge" aria-hidden="true">SynthBlaster</span>
               <div class="monitor__controls" hidden>
+                <button class="monitor__btn" type="button" data-monitor="prev" aria-label="Previous channel">
+                  <svg viewBox="0 0 10 10" aria-hidden="true" shape-rendering="crispEdges"><path fill="currentColor" d="M1 3h8v1H1zM2 4h6v1H2zM3 5h4v1H3zM4 6h2v1H4z"/></svg>
+                </button>
+                <button class="monitor__btn" type="button" data-monitor="next" aria-label="Next channel">
+                  <svg viewBox="0 0 10 10" aria-hidden="true" shape-rendering="crispEdges"><path fill="currentColor" d="M4 3h2v1H4zM3 4h4v1H3zM2 5h6v1H2zM1 6h8v1H1z"/></svg>
+                </button>
                 <button class="monitor__btn" type="button" data-monitor="pause" aria-pressed="false" aria-label="Pause animation" title="Pause animation">
                   <svg viewBox="0 0 10 10" aria-hidden="true" shape-rendering="crispEdges"><path class="i-pause" fill="currentColor" d="M2 2h2v6H2zM6 2h2v6H6z"/><path class="i-play" fill="currentColor" d="M3 1h1v8H3zM4 2h1v6H4zM5 3h1v4H5zM6 4h1v2H6z"/></svg>
                 </button>
@@ -262,6 +279,10 @@
           </div>
           <div class="monitor__stand" aria-hidden="true"><span class="monitor__neck"></span><span class="monitor__base"></span></div>
         </div>
+
+        <p class="tv__foot" data-reveal>
+          <a class="link-arrow" href="https://www.youtube.com/watch?v=XRzkIPumES8">Watch the video on YouTube <span aria-hidden="true">→</span></a>
+        </p>
       </div>
     </section>
 

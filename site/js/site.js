@@ -42,7 +42,7 @@
   });
 
   // ---------- pause: one switch for everything that moves by itself (WCAG 2.2.2) ----------
-  // Either pause button stops the engine diagram, the TV's scan line, and the page's blinking dot and cursor.
+  // Either pause button stops the engine diagram, the TV's channels and scan line, and the page's blinking dot and cursor.
   var pauseButtons = Array.prototype.slice.call(document.querySelectorAll('[data-monitor="pause"], [data-flow="pause"]'));
   var paused = false;
   var onResume = [];
@@ -96,21 +96,114 @@
     settle();
   }
 
-  // ---------- the TV: dark until it is on screen, then it switches on ----------
+  // ---------- the TV: a carousel of channels, the interface and then the video ----------
+  // Hover, focus, off screen, a hidden tab, reduced motion and the pause button hold it. A picture loads when next.
+  var stopTv = function () {};
   var monitor = document.querySelector('.monitor');
   if (monitor) {
-    var ON = 420; // the CRT power-on, matching site.css
+    var ON = 420; // the CRT shrink and power-on, as in site.css
+    var chans = Array.prototype.slice.call(monitor.querySelectorAll('.tv__ch'));
+    var live = monitor.querySelector('.tv__channels');
+    var num = monitor.querySelector('.tv__num');
     var controls = monitor.querySelector('.monitor__controls');
-    if (controls) controls.hidden = reduceMotion;
-    if (!reduceMotion && 'IntersectionObserver' in window) monitor.classList.add('is-dark');
-    watch(monitor, monitor, function (still) { monitor.classList.toggle('is-still', still); }, function () {
-      if (reduceMotion) return;
+    var sprite = monitor.querySelector('.tv__sprite'); // the roll's channel
+    var frames = parseInt(sprite.getAttribute('data-frames'), 10) || 1;
+    var cur = 0;
+    var frame = 0;
+    var timer = 0;
+    var osdTimer = 0;
+    var busy = false;
+    var idle = false;
+    var stopped = false;
+    sprite.style.setProperty('--frames', String(frames));
+
+    var onRoll = function () { return chans[cur] === sprite; };
+    var warm = function (i) { // an eager <img> loads while its channel is hidden
+      var img = chans[i].querySelector('img[loading="lazy"]');
+      if (img) img.loading = 'eager';
+    };
+    var setFrame = function (f) {
+      frame = f;
+      sprite.style.setProperty('--frame', String(f));
+    };
+    var osd = function () { // the channel number shows for a moment, as on an old set
+      monitor.classList.add('osd-on');
+      clearTimeout(osdTimer);
+      osdTimer = setTimeout(function () { monitor.classList.remove('osd-on'); }, 2000);
+    };
+    var show = function (i) {
+      chans[cur].hidden = true;
+      chans[i].hidden = false;
+      cur = i;
+      setFrame(0);
+      num.textContent = '0' + (i + 1);
+      warm((i + 1) % chans.length);
+      osd();
+    };
+    var open = function () { // the picture opens from the beam, then the clock restarts
+      monitor.classList.remove('is-dark');
+      monitor.classList.add('is-on');
+      setTimeout(function () { monitor.classList.remove('is-on'); busy = false; schedule(); }, ON);
+    };
+    var change = function (step, byHand) {
+      if (busy || stopped) return;
+      var next = (cur + step + chans.length) % chans.length;
+      live.setAttribute('aria-live', byHand ? 'polite' : 'off');
+      warm(next);
+      if (reduceMotion) { show(next); return; }
+      busy = true;
+      monitor.classList.add('is-off');
       setTimeout(function () {
-        monitor.classList.remove('is-dark');
-        monitor.classList.add('is-on');
-        setTimeout(function () { monitor.classList.remove('is-on'); }, ON);
-      }, 250);
+        show(next);
+        monitor.classList.remove('is-off');
+        monitor.classList.add('is-dark');
+        setTimeout(open, 120);
+      }, ON);
+    };
+    var tick = function () {
+      timer = 0;
+      if (onRoll() && frame < frames - 1) {
+        setFrame(frame + 1);
+        schedule();
+      } else {
+        change(1, false);
+      }
+    };
+    // (Re)start the clock: a roll steps every 1.6 s, a still channel stays 4.5 s.
+    var schedule = function () {
+      clearTimeout(timer);
+      timer = 0;
+      if (!busy && !paused && !stopped && !idle) timer = setTimeout(tick, onRoll() ? 1600 : 4500);
+    };
+
+    controls.hidden = false;
+    // Reduced motion: channels still change by hand, but nothing moves on its own, so no pause button.
+    if (reduceMotion) controls.querySelector('[data-monitor="pause"]').remove();
+    controls.addEventListener('click', function (e) {
+      var btn = e.target.closest('[data-monitor]');
+      var what = btn && btn.getAttribute('data-monitor');
+      if (what === 'prev' || what === 'next') change(what === 'next' ? 1 : -1, true);
+    });
+    pauseButtons.forEach(function (b) { b.addEventListener('click', schedule); });
+
+    if (!reduceMotion && 'IntersectionObserver' in window) monitor.classList.add('is-dark');
+    watch(monitor, monitor, function (still) {
+      monitor.classList.toggle('is-still', still);
+      idle = still;
+      schedule();
+    }, function () {
+      warm(1);
+      osd();
+      if (reduceMotion) return;
+      busy = true;
+      setTimeout(open, 250);
     }, 0.3);
+
+    stopTv = function () { // the TV stays on the video from now on
+      stopped = true;
+      clearTimeout(timer);
+      monitor.classList.remove('osd-on');
+    };
   }
 
   // ---------- the engine diagram: its loop starts the first time it is on screen ----------
@@ -153,6 +246,7 @@
         frame.title = title;
         frame.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen';
         frame.referrerPolicy = 'strict-origin-when-cross-origin';
+        stopTv();
         if (monitor) monitor.classList.add('is-playing');
         slot.replaceChildren(frame);
         frame.focus();
