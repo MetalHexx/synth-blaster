@@ -94,5 +94,6 @@ The repo ships skills for AI coding assistants, such as Claude Code, which picks
 | [`update-docs`](../../.claude/skills/update-docs/SKILL.md) | Keeps the docs and `AGENTS.md` files true before each commit |
 | [`release`](../../.claude/skills/release/SKILL.md) | Cuts a release: the changelog from the branch's commits, your review of the notes, the checks, the merge and the publish |
 | [`update-site`](../../.claude/skills/update-site/SKILL.md) | Changes the product page with a live three-width preview, and remakes the wordmark images |
+| [`drive-synblast`](../../.claude/skills/drive-synblast/SKILL.md) | Drives SYNBLAST on a lab VM with real keys and MIDI notes, and takes its raw screenshots for the README and changelog |
 
 Ask the agent to run `update-docs` before you commit; it applies the doc rules above to your change.

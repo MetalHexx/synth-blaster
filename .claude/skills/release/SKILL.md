@@ -69,10 +69,10 @@ Suggest one, then let the user choose. `0.0.x` versions are published as GitHub 
 synblast version bump <patch|minor|major|X.Y.Z> --preview   # then the same with --yes
 ```
 
-The bump dates the entry today and sets `package.json`. Already dated, because the release was prepared earlier?
-Skip the bump, and fix the date on merge day (step 6). Then run section 2 of `releasing.md`, lab checks included
-(one machine at a time), check that every surface shows the same version ([lockstep](references/package.md#lockstep)),
-commit `chore: release X.Y.Z`, push, and open or update the release PR as a draft.
+The bump dates the entry today and sets `package.json`. Already dated? Skip it, and fix the date on merge day (step 6).
+Then retake the changelog's pictures on the bumped build ([drive-synblast](../drive-synblast/SKILL.md): the overview shows
+the version), run section 2 of `releasing.md`, lab checks included (one machine at a time), check that every surface shows
+the same version ([lockstep](references/package.md#lockstep)), commit `chore: release X.Y.Z`, push, and open the draft PR.
 
 ## 5. The checks by a person
 

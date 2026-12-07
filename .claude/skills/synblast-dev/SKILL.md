@@ -14,6 +14,7 @@ commands and hard rules. Read it first, then the one reference that matches the 
 | Build `SYNBLAST.EXE`, run the tests, package the release | [references/build-and-test.md](references/build-and-test.md) |
 | Set up and run the 86Box lab: machines, D: disks, MIDI input, the automated MIDI check | [references/lab.md](references/lab.md) |
 | Add or change a CLI noun, verb or option, and the full list of them | [references/cli.md](references/cli.md) |
+| Drive SYNBLAST on a lab VM with real keys, hold MIDI notes, take raw screenshots, retake the interface pictures | The [drive-synblast skill](../drive-synblast/SKILL.md) |
 | Preview the product page (`synblast site run`), build or check it | [site/AGENTS.md](../../../site/AGENTS.md) and the [update-site skill](../update-site/SKILL.md) |
 | Cut a release, or build the release package: zip, floppy image, checksums, notes | The [release skill](../release/SKILL.md) |
 | Update docs | The [update-docs skill](../update-docs/SKILL.md) |
