@@ -45,12 +45,15 @@ CI has no lab. Run these on the release branch's build too, one machine at a tim
 These gate the merge. A failed check means a fix on the branch, then section 2 again, never a merge.
 
 - [ ] Run `SYNBLAST.EXE` from `build/release/synth-blaster-<v>.zip` on a DOS machine, the real rig or any
-  emulator: it shows the overview with the version.
+  emulator: its first run shows the setup screen, and after a choice the overview shows the version.
 - [ ] Run it from `build/release/synth-blaster-<v>-floppy.img` as `A:\SYNBLAST`, through the Gotek or
-  mounted in an emulator, with the same result. Left in A: at startup, the floppy hands the boot to
-  the hard disk.
+  mounted in an emulator, with the same setup screen and overview. Left in A: at startup, the floppy
+  hands the boot to the hard disk.
 - [ ] On `mirror-msdos` and `slow-386sx`, play it from a MIDI keyboard and from a DAW: every note
   sounds, and none sticks.
+- [ ] The hand test, on your own PC and card, from a copy with no `SYNBLAST.CFG`: the first run
+  asks; playing a key on the Sound Blaster MIDI input picks it; the next run starts straight in; `SYNBLAST /SETUP`
+  asks again; notes, bends and the sustain pedal play.
 - [ ] Quit with <kbd>Esc</kbd>, <kbd>Ctrl</kbd>+<kbd>C</kbd> and <kbd>Ctrl</kbd>+<kbd>Break</kbd>: each leaves
   a usable prompt, and a second run starts.
 - [ ] Read `README.TXT` from the package: its title carries the version, and its steps match
@@ -66,8 +69,8 @@ These gate the merge. A failed check means a fix on the branch, then section 2 a
    and `SHA256SUMS.txt`. A re-run finishes a half-done release and never makes a second tag.
 3. The workflow rebuilds the downloads on GitHub's Linux runner rather than copying the candidate.
    When the published `SHA256SUMS.txt` matches the local `build/release/SHA256SUMS.txt`, they are the
-   bytes you tested. Either way, download the zip or the floppy and run `SYNBLAST`: it shows the
-   overview with the new version. A failure is fixed in a patch release.
+   bytes you tested. Either way, download the zip or the floppy and run `SYNBLAST`: its first run shows
+   the setup screen, and after a choice the overview shows the new version. A failure is fixed in a patch release.
 4. Publishing also republishes the product page: the `pages` workflow runs after `release` completes
    on `main` and stamps the new version into it. Open the live site,
    `https://metalhexx.github.io/synth-blaster/`, and confirm it shows the new version and its

@@ -5,8 +5,8 @@
 
 ## 1. Overview
 
-What exists: `SYNBLAST.EXE`, a DOS program that plays an OPL3 Sound Blaster's FM chip from MIDI on its
-MPU-401; the dev CLI, `synblast`; its 86Box lab with the automated MIDI and engine checks; a headless
+What exists: `SYNBLAST.EXE`, a DOS program that plays an OPL3 Sound Blaster's FM chip from MIDI on its MPU-401 or
+Sound Blaster MIDI; the dev CLI, `synblast`; its 86Box lab with the automated MIDI and engine checks; a headless
 DOS test in DOSBox-X; the build with the pinned Open Watcom; and the release path, from the package to
 the GitHub Release and the product page.
 SynthBlaster is becoming a DOS program for an OPL2 or OPL3 Sound Blaster with MIDI input: it plays

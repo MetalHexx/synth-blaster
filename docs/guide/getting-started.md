@@ -11,8 +11,9 @@ notes). Want to know how? See [how it works](../architecture/how-it-works.md).
 |---|---|
 | A DOS PC, or an emulator (software that imitates one) | The program is a real-mode DOS program. Of the emulators, you can count on 86Box, where it is tested with MIDI |
 | A 386 or better | The program's code is built for a 386 |
-| An OPL3 Sound Blaster with an MPU-401 (a MIDI port), such as a Sound Blaster 16 | The program plays the OPL3 FM chip and takes its MIDI from the MPU-401 |
-| `BLASTER` set with a `P` field, the MPU-401's port, such as `SET BLASTER=A220 I5 D1 P330` | The program reads the card from `BLASTER` |
+| An OPL3 Sound Blaster, such as a Sound Blaster 16 | The program plays the OPL3 FM chip |
+| A MIDI keyboard or sequencer, on the card's MPU-401 (a MIDI port) or on Sound Blaster MIDI | The program takes its notes from one of these two inputs. [The first run](#the-first-run) asks which |
+| `BLASTER` set with an `A` and an `I` field, such as `SET BLASTER=A220 I5 D1 P330` | The program reads the card from `BLASTER`. The `P` field is the MPU-401's port: leave it out when the card has none |
 
 ## Download it
 
@@ -30,14 +31,15 @@ check a download on Windows, run `certutil -hashfile <file> SHA256` and compare 
 ## Run it from the zip
 
 1. Unzip the package and copy `SYNBLAST.EXE` into a folder on your DOS machine.
-2. Check `BLASTER`: type `SET` and look for a line such as `BLASTER=A220 I5 D1 P330`. It needs the `P` field.
-3. In that folder, type:
+2. Check `BLASTER`: type `SET` and look for a line such as `BLASTER=A220 I5 D1 P330`. It needs an `A` and an `I` field.
+3. Connect your MIDI keyboard or sequencer to the card's MIDI input.
+4. In that folder, type:
 
    ```
    SYNBLAST
    ```
 
-Connect a MIDI keyboard or sequencer to the card's MIDI input, and the program plays what it receives.
+The first run asks which MIDI input to use: see [the first run](#the-first-run).
 
 ## Run it from the floppy image
 
@@ -50,6 +52,45 @@ A:\SYNBLAST
 ```
 
 The floppy is not a boot disk. If it is left in A: at startup, it hands the boot to the hard disk.
+
+## Choosing the MIDI input
+
+The card has two MIDI inputs, and the program plays from one of them: the **MPU-401**, a MIDI port that
+needs the `P` field in `BLASTER`, or **Sound Blaster MIDI**, which works on a card with no MPU-401.
+
+### The first run
+
+The first run shows the setup screen: a window titled MIDI input, with a row for each input and the prompt
+*Play a note on your MIDI keyboard, or choose an input.* Each row names its port, such as `MPU-401 at 330h`.
+A row that cannot be used says why: `not available: BLASTER has no P field`, or `not available: it does not answer`.
+
+| To pick | Do |
+|---|---|
+| The input your keyboard plays | Play a note on it. Its row shows `heard a note`, and the program starts on that input |
+| Any input | Press Up or Down to move to its row, then Enter |
+| Any input, with a mouse | Click its row. The mouse needs a driver loaded before `SYNBLAST` starts |
+
+The overview opens, and the next run starts straight on the same input.
+
+### Changing the input
+
+The choice is saved in `SYNBLAST.CFG`, beside `SYNBLAST.EXE`. It holds `INPUT=MPU` or `INPUT=SB`. To change it:
+
+| Run | Does |
+|---|---|
+| `SYNBLAST` | Starts on the saved input. Asks, and saves the answer, when there is no saved input or the file is damaged |
+| `SYNBLAST /SETUP` | Asks again, and saves the answer |
+| `SYNBLAST /SB` | Plays from Sound Blaster MIDI for this run only. It does not read or change `SYNBLAST.CFG` |
+| `SYNBLAST /MPU` | Plays from the MPU-401 for this run only. It does not read or change `SYNBLAST.CFG`. Refused when `BLASTER` has no `P` field |
+
+`/SB`, `/MPU` and `/SETUP` do not combine. Deleting `SYNBLAST.CFG` also makes the next run ask.
+
+If the saved input is the MPU-401, and it has no `P` field now or does not answer, `SYNBLAST` plays from
+Sound Blaster MIDI for that run. The overview says `The saved MPU-401 does not answer: playing from Sound Blaster MIDI.`
+and the file is left as it was.
+
+If the choice cannot be written, for example to a write-protected floppy, the overview says
+`Could not save the input in SYNBLAST.CFG: SYNBLAST asks again next time.` and the next run asks again.
 
 ## The screen
 
@@ -64,8 +105,8 @@ shape its sound while it plays.
 | `F1` | Show every key |
 | `Esc` | Stop the program. Ctrl+C and Ctrl+Break stop it at once |
 
-[Playing it](playing.md) has every key, the piano on your computer keyboard, undo, the mouse and `/MONO`, which
-draws the screen as a monochrome display does. `SYNBLAST /?` prints the usage and exits.
+[Playing it](playing.md) has every key, the piano on your computer keyboard, undo, the mouse, the setup screen's
+keys and the options. `SYNBLAST /?` prints the usage and exits.
 
 ## When the hardware is wrong
 
@@ -77,8 +118,10 @@ When the program cannot start, it prints `SYNBLAST:` and the reason, then exits.
 | `BLASTER has no A (base port) field` or `BLASTER has no usable I (IRQ) field` | Fix `BLASTER`: it needs `A`, the base port, and `I`, the IRQ |
 | `no FM chip answers at 388h` | The card's FM chip did not answer. Check the card and its setup |
 | `the FM chip is an OPL2: SYNTH-BLASTER needs an OPL3 for now` | The card is an OPL2 Sound Blaster (such as a Sound Blaster 1.5 or 2.0). The program cannot run on it yet |
-| `BLASTER has no P field, so there is no MPU-401: ...` | The card has no MPU-401 port, or `BLASTER` lacks the `P` field |
-| `the MPU-401 at 330h does not answer: ...` | No MPU-401 answers at the `P` port. Check the port |
+| `BLASTER has no P field, so there is no MPU-401 to play from` | Only with `/MPU`: the card has no MPU-401 port, or `BLASTER` lacks the `P` field. Run `SYNBLAST /SB` to play from Sound Blaster MIDI |
+| `the MPU-401 at 330h does not answer` | No MPU-401 answers at the `P` port. Check the port, or run `SYNBLAST /SB` |
+| `the Sound Blaster at 220h does not answer` | No Sound Blaster MIDI answers at the card's `A` port. Check `A` in `BLASTER` and the card |
+| Notes don't arrive | Run `SYNBLAST /SETUP` and play a key. The input that hears it shows `heard a note`: choose that one. An MPU-401 can answer and still hear nothing |
 
 ## The sounds
 
@@ -93,3 +136,4 @@ are lost when the program quits, and you cannot save, load or choose sounds.
 | `SYNBLAST.EXE` | The program |
 | `README.TXT` | The manual: these steps, as a text file |
 | `CHANGES.TXT` | What changed in each release |
+| `SYNBLAST.CFG` | Made beside `SYNBLAST.EXE` by the first run: the saved MIDI input. Delete it to choose again |

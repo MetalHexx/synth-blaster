@@ -6,7 +6,7 @@
 
 | Path | Level | Role |
 |---|---|---|
-| `guide/getting-started.md` | Guide | What you need, downloading it, running it from the zip or the floppy image, the screen in brief. `release/README.TXT` mirrors it |
+| `guide/getting-started.md` | Guide | What you need, downloading it, running it from the zip or the floppy image, choosing the MIDI input, the screen in brief. `release/README.TXT` mirrors it |
 | `guide/playing.md` | Guide | The overview and the channel view, every key, the piano, undo, the mouse, `/MONO`, the limits |
 | `architecture/how-it-works.md` | Architecture | The path of a note, the voices and stealing, working sounds, the controllers, drawing and its measured waits, quitting, where it has run |
 | `lab/setup.md` | Lab | Clone to a built `SYNBLAST.EXE`, the home folder, the Verified-on table |
