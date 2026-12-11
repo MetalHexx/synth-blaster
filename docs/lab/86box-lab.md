@@ -150,25 +150,24 @@ about 17 minutes (about 25 s per combination); one that never sees READY waits t
 ## The engine check
 
 ```sh
-synblast engine check [vm] [--boot none|emm386|jemm] [--skip-build] [--keep] [--timeout <s>] [--port <name>]
+synblast engine check [vm] [--boot none|emm386|jemm] [--route mpu|sb] [--skip-build] [--keep] [--timeout <s>] [--port <name>]
 ```
 
-For each machine and boot choice (23 combinations), it copies the machine to `runs/`, then boots it with
-`SYNBLAST.EXE /CHECK` and runs `MIDITEST /CHECK` after it through `D:\ENV\RUN.BAT`. Each combination uses
-the card's MPU-401 route, or its first route when it has none, and what SYNBLAST must do follows the card:
+For each machine, boot choice and MIDI route (37 combinations), it copies the machine to `runs/`, then boots it with
+`SYNBLAST.EXE /CHECK /<route>` and runs `MIDITEST /CHECK /<route>` after it through `D:\ENV\RUN.BAT`. What SYNBLAST must do follows the card:
 
 | Card | Combinations | SYNBLAST must |
 |---|---|---|
-| OPL3 with an MPU-401: the Vibra 16S machines (`mirror-msdos`, `mirror-freedos`, `ega-msdos`, `hercules-msdos`, `slow-386sx`) | 14 | play the engine test set |
-| OPL2 (`sb15-msdos`, `sb20-msdos`) | 6 | refuse, with a reason that says it needs an OPL3 |
-| OPL3 with no MPU-401 (`sbpro2-msdos`) | 3 | refuse, with a reason that says it needs an MPU-401 |
+| OPL3, `mpu` and `sb`: the Vibra 16S machines (`mirror-msdos`, `mirror-freedos`, `ega-msdos`, `hercules-msdos`, `slow-386sx`) | 28 | play the engine test set on each input |
+| OPL3, `sb` only (`sbpro2-msdos`) | 3 | play it on Sound Blaster MIDI |
+| OPL2 (`sb15-msdos`, `sb20-msdos`), on its first route | 6 | refuse, with a reason that says it needs an OPL3 |
 
 To play, SYNBLAST replays the feed, `D:\ENV\FEED.BIN`, and reports READY. The host then sends the cable set
 through the lab port: notes on all 16 channels, voice stealing, sustain, controllers, register snapshots, scripted edits,
 a load (every channel busy for about 5 s, the pool near its 18 voices and stealing), a SysEx and active sensing. SYNBLAST reports its voice events, controllers and screen over COM1 (report A), and
 they must match the reference model. It also reads back the screen: the BIOS mode, the soft-font block lines the card gave
 (16 on VGA, 14 on the EGA, none on Hercules) and the back buffer beside the card's screen memory, which must be the same
-(on a mono card, as converted for it). Then MIDITEST receives a short tail, byte for byte, with no polling on the MPU route. A refusal passes when SYNBLAST sends `REFUSE` with the expected reason, `SYNBLAST.OUT` holds it, and the tail
+(on a mono card, as converted for it). Then MIDITEST receives a short tail, byte for byte. On either route, SYNBLAST's and MIDITEST's polled bytes stay within the SysEx plus 5% of the rest (`pollAllowance`). A refusal passes when SYNBLAST sends `REFUSE` with the expected reason, `SYNBLAST.OUT` holds it, and the tail
 arrives the same way. `/CHECK`, `/FEED=<file>` and `/KEYS=<file>` are lab-only options, not in `/?`; `/CHECK` ignores Esc.
 
 **Phase B.** With `/KEYS=<file>` (`D:\ENV\KEYS.TXT` here) SYNBLAST keeps running after report A, MIDI still serviced, and plays a
@@ -204,7 +203,7 @@ The feed carries what the lab cable cannot send: running status, real-time bytes
 fragments and a 4,096-byte SysEx. The cable sends whole messages (`midiOutShortMsg` in `winmidi.ps1`), and its
 SysEx is limited as in [accepted limits](#accepted-limits).
 
-A full run takes about 30 minutes on the lab host (about 100 s per combination that plays, 20 s per refusal). A machine that
+A full run takes about 47 minutes on the lab host (about 85 s per combination that plays, 105 s on `slow-386sx`, 19 s per refusal). A machine that
 still needs its first boot is `not-ready`: it is not run, counts as a failure, and the check exits 1. A combination that never
 sees READY waits the whole `--timeout` (300 s by default). The report is `build/enginecheck/<stamp>/report.json`, with a `.log`
 per combination and an `.events.txt` of the decoded events when a report came. `--keep` keeps each run folder under `runs/`.

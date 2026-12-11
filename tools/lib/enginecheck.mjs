@@ -44,41 +44,43 @@ export const REFUSALS = { 'refuse-opl2': 'needs an OPL3', 'refuse-mpu': 'no MPU-
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
- * Every combination to check, in order: each profile (or just `vm`), then each of its `boots`
- * (narrowed by `boot`). The route is `mpu` when the card has it, else its first route. `expect` is
- * what SYNBLAST must do there: `refuse-opl2` on an OPL2 card, `refuse-mpu` on a card with no MPU-401,
- * else `play`. An empty selection is a `UsageError`.
+ * Every combination to check, in order: each profile (or just `vm`), then each of its `boots` (narrowed
+ * by `boot`), then, on a card that plays, each of its `routes` (narrowed by `route`). `expect` is what
+ * SYNBLAST must do there: `refuse-opl2` on an OPL2 card, which gets one combination per boot on its
+ * first route, else `play`. An empty selection is a `UsageError`.
  */
-export function enumerateEngineCombinations(repo, { vm, boot } = {}) {
+export function enumerateEngineCombinations(repo, { vm, boot, route } = {}) {
   const names = vm === undefined ? listProfiles(repo) : [vm];
   const combos = [];
   for (const name of names) {
     const profile = loadProfile(repo, name);
-    const route = profile.card.routes.includes('mpu') ? 'mpu' : profile.card.routes[0];
-    let expect = 'play';
-    if (profile.card.fm === 'opl2') expect = 'refuse-opl2';
-    else if (route !== 'mpu') expect = 'refuse-mpu';
+    const opl2 = profile.card.fm === 'opl2';
+    const routes = opl2 ? profile.card.routes.slice(0, 1) : profile.card.routes;
     for (const b of profile.boots) {
-      if (boot === undefined || boot === b) combos.push({ vm: name, boot: b, route, expect, profile });
+      for (const r of routes) {
+        if ((boot === undefined || boot === b) && (route === undefined || route === r)) {
+          combos.push({ vm: name, boot: b, route: r, expect: opl2 ? 'refuse-opl2' : 'play', profile });
+        }
+      }
     }
   }
   if (combos.length === 0) {
-    const asked = [vm && `vm ${vm}`, boot && `boot ${boot}`].filter(Boolean).join(', ');
+    const asked = [vm && `vm ${vm}`, boot && `boot ${boot}`, route && `route ${route}`].filter(Boolean).join(', ');
     throw new UsageError(`no combination matches${asked ? ` (${asked})` : ''}`, {
-      hint: 'A machine lists its own boots in its profile.json.',
+      hint: 'A machine lists its own boots and card routes in its profile.json.',
     });
   }
   return combos;
 }
 
 /**
- * The run's D: entries: `ENV/FEED.BIN` (the feed, byte for byte), `ENV/RUN.BAT` (SYNBLAST in check mode, then MIDITEST)
+ * The run's D: entries: `ENV/FEED.BIN` (the feed, byte for byte), `ENV/RUN.BAT` (SYNBLAST in check mode on `route`, then MIDITEST)
  * and, for a run that plays (`keys`), `ENV/KEYS.TXT`, the interface walk SYNBLAST plays after its first report.
  */
 function runFiles(set, route, { keys }) {
   const text = [
     '@ECHO OFF',
-    `D:\\SYNBLAST\\SYNBLAST.EXE /CHECK /FEED=D:\\ENV\\FEED.BIN${keys ? ' /KEYS=D:\\ENV\\KEYS.TXT' : ''} > D:\\${SYNBLAST_OUT}`,
+    `D:\\SYNBLAST\\SYNBLAST.EXE /CHECK /${route.toUpperCase()} /FEED=D:\\ENV\\FEED.BIN${keys ? ' /KEYS=D:\\ENV\\KEYS.TXT' : ''} > D:\\${SYNBLAST_OUT}`,
     `IF ERRORLEVEL 1 ECHO ${EXIT_MARKER}>> D:\\${SYNBLAST_OUT}`,
     `D:\\LAB\\MIDITEST.EXE /CHECK /${route.toUpperCase()} /ATTACH=D:\\${SYNBLAST_OUT}`,
     '',
@@ -92,9 +94,10 @@ function runFiles(set, route, { keys }) {
   ];
 }
 
-/** The MPU-401 port the screen shows: the `P` field of the profile's BLASTER string. */
-function mpuPort(profile) {
-  return profile.card.blaster.split(/\s+/).find((t) => /^P\d+/i.test(t))?.slice(1) ?? '';
+/** The port the screen shows for `route`: the `P` field of the profile's BLASTER string for `mpu`, the `A` field for `sb`. */
+function inputPort(profile, route) {
+  const field = route === 'mpu' ? 'P' : 'A';
+  return profile.card.blaster.split(/\s+/).find((t) => t[0].toUpperCase() === field && /^\d+$/.test(t.slice(1)))?.slice(1) ?? '';
 }
 
 /**
@@ -161,17 +164,15 @@ export async function sendAndWait(link, sender, messages, { pauseMs = 0, settleM
   }
 }
 
-/** The problems with MIDITEST's report: its bytes against `tail`, its counters, CRC and `SYNBLAST.OUT` (judged as `outcome` expects). */
-function checkMiditest(report, tail, { noPolling, allowance, outcome }) {
+/** The problems with MIDITEST's report: its bytes against `tail`, its counters (polled up to `allowance`), CRC and `SYNBLAST.OUT` (judged as `outcome` expects). */
+function checkMiditest(report, tail, { allowance, outcome }) {
   const problems = [];
   if (!report.complete) problems.push('the MIDITEST report is incomplete');
   else if (!report.crcOk) problems.push("the MIDITEST report's CRC does not match its bytes");
   const result = report.result;
   if (result) {
     for (const name of ['overrun', 'lost', 'errors']) if (result[name] !== 0) problems.push(`tail ${name} ${result[name]}`);
-    const polled = result.polled;
-    const most = noPolling ? 0 : allowance;
-    if (polled > most) problems.push(`tail: ${polled} bytes were polled, over the ${most} allowed`);
+    if (result.polled > allowance) problems.push(`tail: ${result.polled} bytes were polled, over the ${allowance} allowed`);
   }
   const compared = compareBytes(tail, report.bytes);
   if (!compared.ok) {
@@ -327,7 +328,8 @@ export async function runEngineCombination(
         report: reportA,
         set,
         version: readVersion(ctx.repo),
-        port: mpuPort(combo.profile),
+        route: combo.route,
+        port: inputPort(combo.profile, combo.route),
         quit: false,
         display: combo.profile.display,
         waitException,
@@ -340,7 +342,6 @@ export async function runEngineCombination(
       if (reportA.bytes.length % 4 === 0) events = decodeEvents(reportA.bytes).map(describeEvent);
     }
     const problemsB = checkMiditest(reportMidi, set.tail.bytes, {
-      noPolling: combo.expect === 'play' && combo.route === 'mpu',
       allowance: pollAllowance({ bytes: set.tail.bytes }),
       outcome: { expect: combo.expect, reason },
     });
@@ -361,7 +362,7 @@ export async function runEngineCombination(
       await link?.close();
       await removeRunFolder(runDir, Boolean(ctx.opts?.keep));
     } catch (err) {
-      ctx.log?.warn(`${combo.vm} ${combo.boot}: cleanup problem: ${err.message}`);
+      ctx.log?.warn(`${combo.vm} ${combo.boot} ${combo.route}: cleanup problem: ${err.message}`);
     }
     row.seconds = Math.round((Date.now() - started) / 100) / 10;
   }
@@ -390,6 +391,7 @@ export function renderEngineReport(report, log) {
     [
       { key: 'vm', label: 'VM' },
       { key: 'boot', label: 'BOOT' },
+      { key: 'route', label: 'ROUTE' },
       { key: 'expect', label: 'EXPECT' },
       { key: 'result', label: 'RESULT' },
       { key: 'detail', label: 'DETAIL' },
@@ -431,7 +433,7 @@ export async function runEngineCheck(ctx, { sensing, timeoutMs = DEFAULT_TIMEOUT
   if (process.platform !== 'win32' && !ctx.env.SYNBLAST_86BOX) {
     throw new CliError('the engine check runs on Windows only so far');
   }
-  const combos = enumerateEngineCombinations(ctx.repo, { vm: ctx.args.vm, boot: ctx.opts.boot });
+  const combos = enumerateEngineCombinations(ctx.repo, { vm: ctx.args.vm, boot: ctx.opts.boot, route: ctx.opts.route });
   await preflight(ctx, combos);
   if (!ctx.opts['skip-build']) {
     ctx.log.step('Building first, so the check runs current programs');
@@ -460,7 +462,7 @@ export async function runEngineCheck(ctx, { sensing, timeoutMs = DEFAULT_TIMEOUT
   const sender = await openSender(ctx, labPortName(ctx));
   try {
     for (const combo of combos) {
-      ctx.log.step(`${combo.vm} ${combo.boot} (${combo.expect})`);
+      ctx.log.step(`${combo.vm} ${combo.boot} ${combo.route} (${combo.expect})`);
       const problem = notReady.get(combo.vm);
       if (problem) {
         report.combinations.push(notReadyRow(combo, set, problem));
@@ -469,7 +471,7 @@ export async function runEngineCheck(ctx, { sensing, timeoutMs = DEFAULT_TIMEOUT
       }
       const { transcript, events, ...row } = await runEngineCombination(ctx, combo, { set, timeoutMs, sender, stamp, ...tuning });
       report.combinations.push(row);
-      const base = path.join(reportDir, `${combo.vm}-${combo.boot}`);
+      const base = path.join(reportDir, `${combo.vm}-${combo.boot}-${combo.route}`);
       fs.writeFileSync(`${base}.log`, `${transcript.join('\n')}\n`);
       if (events) fs.writeFileSync(`${base}.events.txt`, events.length ? `${events.join('\n')}\n` : '');
       const said = row.problem ? `: ${row.problem}` : row.waitException ? `: ${waitText(row)}` : '';

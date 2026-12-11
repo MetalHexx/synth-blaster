@@ -38,7 +38,7 @@ CI has no lab. Run these on the release branch's build too, one machine at a tim
 | Check | About | Proves |
 |---|---|---|
 | `synblast midi check` | 17 min | MIDI reaches every machine, card and boot choice, and the program runs on each |
-| `synblast engine check` | 11 min | The engine plays as designed on the OPL3 machines with an MPU-401, and the others are refused |
+| `synblast engine check` | 47 min | The engine plays as designed on every input each OPL3 card has (MPU-401 and Sound Blaster MIDI), and the OPL2 cards are refused |
 
 ## 3. The checks done by a person
 

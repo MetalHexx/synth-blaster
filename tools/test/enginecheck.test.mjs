@@ -3,8 +3,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, test } from 'node:test';
 import { CliError, UsageError } from '../lib/cli.mjs';
-import { enumerateEngineCombinations, passedLine, runEngineCheck, runEngineCombination, sendAndWait } from '../lib/enginecheck.mjs';
+import { enumerateEngineCombinations, passedLine, renderEngineReport, runEngineCheck, runEngineCombination, sendAndWait } from '../lib/enginecheck.mjs';
 import { engineSet, loadSet } from '../lib/engineset.mjs';
+import { pollAllowance } from '../lib/midicheck.mjs';
 import { interfaceScript } from '../lib/keyscript.mjs';
 import { buildImage, readImage, toCrlf } from '../lib/fat.mjs';
 import { createLog } from '../lib/log.mjs';
@@ -14,7 +15,7 @@ import { captureStreams, runSynblast } from './helpers.mjs';
 import { seedEnv, snapshotTree, writeFile } from './vmenv.mjs';
 
 const FAST = { pauseMs: 50, settleMs: 100, tailSettleMs: 100, stallMs: 600, closeGraceMs: 300 };
-const KNOBS = ['SYNBLAST_FAKE_MIDI_LOG', 'FAKE86BOX_SCRIPT', 'FAKE86BOX_DSP'];
+const KNOBS = ['SYNBLAST_FAKE_MIDI_LOG', 'FAKE86BOX_SCRIPT', 'FAKE86BOX_DSP', 'FAKE86BOX_POLLED_EXTRA'];
 const CONFIG_SYS = fs.readFileSync(path.join(repoLayout().dos, 'msdos622', 'CONFIG.SYS'), 'latin1');
 
 let lab;
@@ -75,22 +76,35 @@ const sentHex = () => (fs.existsSync(midiLog) ? fs.readFileSync(midiLog, 'utf8')
 const runFolders = () => (fs.existsSync(lab.paths.runs) ? fs.readdirSync(lab.paths.runs) : []);
 
 describe('enumerateEngineCombinations', () => {
-  test('23 combinations: 14 play, and 9 refuse (OPL2, or no MPU-401)', () => {
+  test('37 combinations: 31 play (both inputs of a Vibra 16S, the Pro 2 on its own) and 6 refuse an OPL2', () => {
     const all = enumerateEngineCombinations(ctx.repo);
-    assert.equal(all.length, 23);
+    assert.equal(all.length, 37);
     const count = (expect) => all.filter((c) => c.expect === expect).length;
-    assert.deepEqual([count('play'), count('refuse-opl2'), count('refuse-mpu')], [14, 6, 3]);
+    assert.deepEqual([count('play'), count('refuse-opl2'), count('refuse-mpu')], [31, 6, 0]);
+    assert.equal(all.filter((c) => c.expect === 'play' && c.route === 'mpu').length, 14);
   });
 
-  test('a machine gives its boots in order, on the MPU-401 route when it has one', () => {
+  test('a machine gives its boots in order, each on every route it has, and an OPL2 card only its first', () => {
     assert.deepEqual(
       enumerateEngineCombinations(ctx.repo, { vm: 'mirror-msdos' }).map((c) => `${c.boot}-${c.route}-${c.expect}`),
-      ['none-mpu-play', 'emm386-mpu-play', 'jemm-mpu-play'],
+      ['none-mpu-play', 'none-sb-play', 'emm386-mpu-play', 'emm386-sb-play', 'jemm-mpu-play', 'jemm-sb-play'],
     );
     assert.deepEqual(
       enumerateEngineCombinations(ctx.repo, { vm: 'sbpro2-msdos', boot: 'jemm' }).map((c) => `${c.route}-${c.expect}`),
-      ['sb-refuse-mpu'],
+      ['sb-play'],
     );
+    assert.deepEqual(
+      enumerateEngineCombinations(ctx.repo, { vm: 'sb15-msdos' }).map((c) => `${c.boot}-${c.route}-${c.expect}`),
+      ['none-sb-refuse-opl2', 'emm386-sb-refuse-opl2', 'jemm-sb-refuse-opl2'],
+    );
+  });
+
+  test('--route narrows to that input; a route no machine has is a usage error', () => {
+    const sb = enumerateEngineCombinations(ctx.repo, { route: 'sb' });
+    assert.ok(sb.every((c) => c.route === 'sb'));
+    assert.equal(sb.length, 14 + 3 + 6);
+    assert.deepEqual(enumerateEngineCombinations(ctx.repo, { vm: 'mirror-msdos', boot: 'none', route: 'mpu' }).map((c) => c.route), ['mpu']);
+    assert.throws(() => enumerateEngineCombinations(ctx.repo, { vm: 'sbpro2-msdos', route: 'mpu' }), UsageError);
   });
 
   test('an empty selection is a usage error', () => {
@@ -137,13 +151,52 @@ describe('runEngineCombination', () => {
       d.readFile('ENV/RUN.BAT').toString('latin1'),
       [
         '@ECHO OFF',
-        'D:\\SYNBLAST\\SYNBLAST.EXE /CHECK /FEED=D:\\ENV\\FEED.BIN /KEYS=D:\\ENV\\KEYS.TXT > D:\\SYNBLAST.OUT',
+        'D:\\SYNBLAST\\SYNBLAST.EXE /CHECK /MPU /FEED=D:\\ENV\\FEED.BIN /KEYS=D:\\ENV\\KEYS.TXT > D:\\SYNBLAST.OUT',
         'IF ERRORLEVEL 1 ECHO SBEXIT ERROR>> D:\\SYNBLAST.OUT',
         'D:\\LAB\\MIDITEST.EXE /CHECK /MPU /ATTACH=D:\\SYNBLAST.OUT',
         '',
       ].join('\r\n'),
     );
     assert.deepEqual(snapshotTree(lab.paths.vm('mirror-msdos').dir), before);
+  });
+
+  test('the batch file gives SYNBLAST and MIDITEST the route being checked', async () => {
+    ctx.opts.keep = true;
+    const row = await runEngineCombination(ctx, enumerateEngineCombinations(ctx.repo, { vm: 'mirror-msdos', boot: 'none', route: 'sb' })[0], {
+      set,
+      timeoutMs: 20000,
+      sender,
+      stamp: 'S2',
+      ...FAST,
+    });
+    assert.equal(row.result, 'pass', row.problem ?? '');
+    assert.equal(row.ready.route, 'SB');
+    const d = readImage(fs.readFileSync(path.join(lab.paths.runs, 'S2-mirror-msdos-none-sb', 'd.img')));
+    const batch = d.readFile('ENV/RUN.BAT').toString('latin1');
+    assert.match(batch, /SYNBLAST\.EXE \/CHECK \/SB \/FEED=/);
+    assert.match(batch, /MIDITEST\.EXE \/CHECK \/SB \/ATTACH=/);
+  });
+
+  test('a Sound Blaster Pro 2 plays on its Sound Blaster MIDI input, judged against its A port', async () => {
+    const row = await run('sbpro2-msdos', 'none');
+    assert.equal(row.result, 'pass', row.problem ?? '');
+    assert.equal(row.expect, 'play');
+    assert.equal(row.ready.prog, 'SYNBLAST');
+    assert.equal(row.ready.port, '220');
+    assert.deepEqual(sentHex(), hexOf([...set.messages, ...load.messages, ...set.tail.messages]));
+  });
+
+  test('polling the SysEx on the Sound Blaster MIDI route passes; polling beyond the allowance fails, in either report', async () => {
+    process.env.FAKE86BOX_SCRIPT = 'polled';
+    const ok = await run('sbpro2-msdos', 'none');
+    assert.equal(ok.result, 'pass', ok.problem ?? '');
+    const allowance = pollAllowance(set);
+    process.env.FAKE86BOX_POLLED_EXTRA = String(allowance);
+    const over = await run('sbpro2-msdos', 'none');
+    assert.equal(over.result, 'fail');
+    assert.match(over.problem, /polled/);
+    assert.match(over.problem, /tail: \d+ bytes were polled, over the \d+ allowed/);
+    delete process.env.FAKE86BOX_POLLED_EXTRA;
   });
 
   test('a card with an OPL2 is refused with its message, and only the tail is sent', async () => {
@@ -165,13 +218,6 @@ describe('runEngineCombination', () => {
     const d = readImage(fs.readFileSync(path.join(lab.paths.runs, runFolders()[0], 'd.img')));
     assert.ok(!d.exists('ENV/KEYS.TXT'));
     assert.ok(!d.readFile('ENV/RUN.BAT').toString('latin1').includes('/KEYS'));
-  });
-
-  test('a card with no MPU-401 is refused for that', async () => {
-    const row = await run('sbpro2-msdos', 'none');
-    assert.equal(row.result, 'pass', row.problem ?? '');
-    assert.equal(row.expect, 'refuse-mpu');
-    assert.deepEqual(sentHex(), hexOf(set.tail.messages));
   });
 
   test('a wrong steal in the log fails, naming the event and the expected and received sets', async () => {
@@ -312,40 +358,53 @@ describe('runEngineCheck', () => {
     makeMachine('mirror-freedos', { nvr: false });
     const repo = smallRepo();
     const checkCtx = { ...ctx, repo, args: {}, opts: { 'skip-build': true, boot: 'none' } };
+    const played = [...set.messages, ...load.messages, ...set.tail.messages];
     await assert.rejects(runEngineCheck(checkCtx, tuning), (err) => {
       assert.ok(err instanceof CliError);
-      assert.match(err.message, /1 of 3 combinations failed or were not ready/);
+      assert.match(err.message, /2 of 5 combinations failed or were not ready/);
       assert.deepEqual(
-        err.data.combinations.map((c) => [c.vm, c.expect, c.result]),
+        err.data.combinations.map((c) => [c.vm, c.route, c.expect, c.result]),
         [
-          ['mirror-freedos', 'play', 'not-ready'],
-          ['mirror-msdos', 'play', 'pass'],
-          ['sb15-msdos', 'refuse-opl2', 'pass'],
+          ['mirror-freedos', 'mpu', 'play', 'not-ready'],
+          ['mirror-freedos', 'sb', 'play', 'not-ready'],
+          ['mirror-msdos', 'mpu', 'play', 'pass'],
+          ['mirror-msdos', 'sb', 'play', 'pass'],
+          ['sb15-msdos', 'sb', 'refuse-opl2', 'pass'],
         ],
       );
       assert.match(err.data.combinations[0].problem, /^not ready: mirror-freedos still need a first boot/);
       return true;
     });
-    assert.deepEqual(sentHex(), hexOf([...set.messages, ...load.messages, ...set.tail.messages, ...set.tail.messages]));
+    assert.deepEqual(sentHex(), hexOf([...played, ...played, ...set.tail.messages]));
 
     const [stamp] = fs.readdirSync(path.join(repo.build, 'enginecheck'));
     const dir = path.join(repo.build, 'enginecheck', stamp);
     assert.deepEqual(
       fs.readdirSync(dir).sort(),
-      ['mirror-msdos-none.events.txt', 'mirror-msdos-none.log', 'report.json', 'sb15-msdos-none.log'],
+      [
+        'mirror-msdos-none-mpu.events.txt',
+        'mirror-msdos-none-mpu.log',
+        'mirror-msdos-none-sb.events.txt',
+        'mirror-msdos-none-sb.log',
+        'report.json',
+        'sb15-msdos-none-sb.log',
+      ],
     );
-    assert.match(fs.readFileSync(path.join(dir, 'mirror-msdos-none.events.txt'), 'utf8'), /^ON /);
-    assert.match(fs.readFileSync(path.join(dir, 'mirror-msdos-none.log'), 'utf8'), /guest: SBLAB READY prog=SYNBLAST/);
-    assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'report.json'), 'utf8')).combinations.length, 3);
+    assert.match(fs.readFileSync(path.join(dir, 'mirror-msdos-none-mpu.events.txt'), 'utf8'), /^ON /);
+    assert.match(fs.readFileSync(path.join(dir, 'mirror-msdos-none-sb.log'), 'utf8'), /guest: SBLAB READY prog=SYNBLAST route=SB/);
+    assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'report.json'), 'utf8')).combinations.length, 5);
     assert.deepEqual(runFolders(), []);
   });
 
   test('a failing combination fails the check; the others still run', async () => {
-    process.env.FAKE86BOX_SCRIPT = 'stuck@none';
+    process.env.FAKE86BOX_SCRIPT = 'stuck@none-sb';
     const checkCtx = { ...ctx, args: { vm: 'mirror-msdos' }, opts: { 'skip-build': true, boot: undefined } };
     await assert.rejects(runEngineCheck(checkCtx, tuning), (err) => {
-      assert.match(err.message, /1 of 3 combinations failed/);
-      assert.deepEqual(err.data.combinations.map((c) => [c.boot, c.result]), [['none', 'fail'], ['emm386', 'pass'], ['jemm', 'pass']]);
+      assert.match(err.message, /1 of 6 combinations failed/);
+      assert.deepEqual(
+        err.data.combinations.map((c) => `${c.boot}-${c.route}-${c.result}`),
+        ['none-mpu-pass', 'none-sb-fail', 'emm386-mpu-pass', 'emm386-sb-pass', 'jemm-mpu-pass', 'jemm-sb-pass'],
+      );
       return true;
     });
   });
@@ -357,13 +416,25 @@ describe('runEngineCheck', () => {
   });
 });
 
+describe('renderEngineReport', () => {
+  test('the table has a ROUTE column after BOOT', () => {
+    const streams = captureStreams();
+    const log = createLog({ stdout: streams.stdout, stderr: streams.stderr });
+    renderEngineReport(
+      { combinations: [{ vm: 'sbpro2-msdos', boot: 'none', route: 'sb', expect: 'play', result: 'fail', problem: 'x' }] },
+      log,
+    );
+    assert.match(streams.out(), /VM\s+BOOT\s+ROUTE\s+EXPECT/);
+  });
+});
+
 describe('synblast engine check', () => {
   test('an empty selection is a usage error (exit 2), and the help lists the options', () => {
     const empty = runSynblast(['engine', 'check', 'mirror-freedos', '--boot', 'emm386'], { env: lab.env });
     assert.equal(empty.code, 2);
     assert.match(empty.stderr, /no combination matches/);
     const help = runSynblast(['engine', 'check', '--help'], { env: lab.env });
-    for (const option of ['--boot', '--port', '--timeout', '--skip-build', '--keep']) assert.match(help.stdout, new RegExp(option));
+    for (const option of ['--boot', '--route', '--port', '--timeout', '--skip-build', '--keep']) assert.match(help.stdout, new RegExp(option));
   });
 });
 

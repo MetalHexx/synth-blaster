@@ -183,7 +183,7 @@ const snapshotLines = (snapshots) =>
  * differ from the back buffer in one cell; `slowa` reports a longest MIDI wait at the limit. `display` (`vga`, `ega` or `mono`) is the machine's; it adds the VIDEO and
  * CELLS lines after the SCREEN rows. `quit` false leaves the quit snapshot out, as report A of a run with a key script does.
  */
-export function engineReport({ feed, cable, script, route = 'mpu', port, version, display = 'vga', quit = true }) {
+export function engineReport({ feed, cable, script, route = 'mpu', port, polled = 0, version, display = 'vga', quit = true }) {
   const model = createModel();
   const regs = createRegisterModel();
   const working = startSounds();
@@ -224,7 +224,7 @@ export function engineReport({ feed, cable, script, route = 'mpu', port, version
   if (script === 'badcells') screen.card[2 * (3 * 80 + 10)] ^= 0x01;
 
   return [
-    `RESULT bytes=${cable.length} overrun=0 lost=0 errors=${errors} polled=0`,
+    `RESULT bytes=${cable.length} overrun=0 lost=0 errors=${errors} polled=${polled}`,
     `ENGINE notes=${notes} voices=0 held=0 keyon=${script === 'stuck' ? 1 : 0} sensing=1 feed=${feed.length} four=${four} wait=${script === 'slowa' ? WAIT_LIMIT_US : WAIT_US}`,
     ...parts.map((p, i) => `CHAN ch=${i + 1} vol=${p.vol} expr=${p.expr} pan=${p.pan} bend=${p.bend} sus=${p.sus}`),
     ...rows.map((row) => `SCREEN ${row}`),

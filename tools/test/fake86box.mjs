@@ -73,10 +73,23 @@ function bootedState(dir) {
   return state;
 }
 
-/** The refusal SYNBLAST gives for this BLASTER (in the order C's `main` checks), or null when it plays. */
-function refusalFor(blaster, script) {
+/** The refusal SYNBLAST gives for this BLASTER on `route` (in the order C's `main` checks), or null when it plays. */
+function refusalFor(blaster, script, route) {
   if (blaster.some((t) => /^T[13]$/i.test(t)) || script === 'refuse') return OPL2_REFUSAL;
-  return blaster.some((t) => /^P\d+/i.test(t)) ? null : MPU_REFUSAL;
+  return route === 'mpu' && !blaster.some((t) => /^P\d+/i.test(t)) ? MPU_REFUSAL : null;
+}
+
+/** The bytes of `buf`'s SysEx messages. */
+function sysexBytes(buf) {
+  let n = 0;
+  for (let at = 0; at < buf.length; at++) {
+    if (buf[at] !== 0xf0) continue;
+    const end = buf.indexOf(0xf7, at);
+    const last = end < 0 ? buf.length - 1 : end;
+    n += last - at + 1;
+    at = last;
+  }
+  return n;
 }
 
 function scriptFor({ boot, route }) {
@@ -100,7 +113,7 @@ function playGuest({ dir, pipe }) {
   const version = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'package.json'), 'utf8')).version;
   const synblastOut = process.env.FAKE86BOX_SYNBLAST_OUT ?? `SYNTH-BLASTER ${version} (fake)\r\n`;
   const engine = state.engine;
-  const refusal = engine ? refusalFor(engine.blaster, script) : null;
+  const refusal = engine ? refusalFor(engine.blaster, script, state.route) : null;
   /** Engine mode: where MIDITEST's part of the MIDI log starts, once SYNBLAST has reported. */
   let miditestAt = null;
 
@@ -120,11 +133,9 @@ function playGuest({ dir, pipe }) {
   };
   const polledBytes = () => {
     if (script === 'pollall') return received().length;
-    if (script !== 'polled') return 0;
-    const sysex = (fs.existsSync(midiLog) ? fs.readFileSync(midiLog, 'latin1').slice(startAt).split('\n') : [])
-      .filter((h) => h.startsWith('F0'))
-      .reduce((n, h) => n + h.length / 2, 0);
-    return sysex + Number(process.env.FAKE86BOX_POLLED_EXTRA ?? 0);
+    const extra = script === 'polled' ? Number(process.env.FAKE86BOX_POLLED_EXTRA ?? 0) : 0;
+    if (script !== 'polled' && !(engine && state.route === 'sb')) return 0;
+    return sysexBytes(received()) + extra;
   };
 
   const outText = () => {
@@ -143,10 +154,10 @@ function playGuest({ dir, pipe }) {
 
   const boot = script === 'wrongboot' ? ['none', 'emm386', 'jemm'].find((b) => b !== state.boot) : state.boot;
   const v86 = state.boot === 'none' ? 0 : 1;
-  const mpuPort = engine?.blaster.find((t) => /^P\d+/i.test(t))?.slice(1);
+  const inputPort = engine?.blaster.find((t) => (state.route === 'mpu' ? /^P\d+/i : /^A\d+/i).test(t))?.slice(1);
   const miditestReady = () =>
     `READY route=${state.route.toUpperCase()} type=6 dsp=${process.env.FAKE86BOX_DSP ?? '4.13'} irq=5 port=${state.route === 'mpu' ? '330' : '220'} boot=${boot.toUpperCase()} v86=${v86} ver=${version}`;
-  const synblastReady = () => `READY prog=SYNBLAST route=MPU chip=3 irq=5 port=${mpuPort} boot=${boot.toUpperCase()} v86=${v86} ver=${version}`;
+  const synblastReady = () => `READY prog=SYNBLAST route=${state.route.toUpperCase()} chip=3 irq=5 port=${inputPort} boot=${boot.toUpperCase()} v86=${v86} ver=${version}`;
 
   let sent = 0;
   const keys = engine?.keys;
@@ -166,7 +177,7 @@ function playGuest({ dir, pipe }) {
       if (!engine || refusal || miditestAt !== null) {
         report();
       } else if (!before) {
-        const lines = engineReport({ feed: engine.feed, cable: received(), script, port: mpuPort, version, display, quit: !keys });
+        const lines = engineReport({ feed: engine.feed, cable: received(), script, route: state.route, port: inputPort, polled: polledBytes(), version, display, quit: !keys });
         for (const text of lines) line(text);
         if (keys) before = decodeReport(lines.map((text) => `SBLAB ${text}`));
         else startMiditest();
