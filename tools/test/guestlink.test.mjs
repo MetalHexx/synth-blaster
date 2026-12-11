@@ -50,6 +50,16 @@ describe('parseLine', () => {
     });
   });
 
+  test('reads SETUP and CHOSE as key=value strings; a line without its anchor field is ignored', () => {
+    assert.deepEqual(parseLine('SBLAB SETUP prog=SYNBLAST mpu=330 mpuok=1 sb=220 sbok=1 boot=NONE v86=0 ver=0.0.1\r\n'), {
+      kind: 'SETUP',
+      fields: { prog: 'SYNBLAST', mpu: '330', mpuok: '1', sb: '220', sbok: '1', boot: 'NONE', v86: '0', ver: '0.0.1' },
+    });
+    assert.deepEqual(parseLine('SBLAB CHOSE route=SB by=note saved=0'), { kind: 'CHOSE', fields: { route: 'SB', by: 'note', saved: '0' } });
+    assert.equal(parseLine('SBLAB SETUP mpu=330'), null);
+    assert.equal(parseLine('SBLAB CHOSE by=note'), null);
+  });
+
   test('reads COUNT as a number', () => {
     assert.deepEqual(parseLine('SBLAB COUNT 2055'), { kind: 'COUNT', fields: { count: 2055 } });
   });
