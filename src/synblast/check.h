@@ -1,6 +1,8 @@
 #ifndef SYNBLAST_CHECK_H
 #define SYNBLAST_CHECK_H
 
+#include "screens.h"
+
 /*
  * /CHECK, lab only: SYNBLAST reports to the host over COM1 instead of waiting for Esc. The host replays
  * the engine's event log against its model, then checks the counters, the channel state and the screen.
@@ -20,6 +22,14 @@ int check_open(void);
 
 /* Sends REFUSE with `message`: SYNBLAST would not start. */
 void check_refuse(const char *message);
+
+/* /CHECK /SETUP, whose host side is the lab's setup check. Sends SETUP once the setup screen listens: the P port in hex (0 when
+   none) and whether the MPU-401 answers, the A base and whether Sound Blaster MIDI answers, SBBOOT, V86 state and version. */
+void check_setup_ready(const setup_state_t *st);
+
+/* Sends CHOSE after the choice opened its input and was saved: the route (MPU or SB), how it was chosen (`by`, one of
+   SETUP_BY_NOTE, SETUP_BY_KEY and SETUP_BY_MOUSE) and whether SYNBLAST.CFG was written (`saved`, 1 or 0). */
+void check_setup_chose(int route, int by, int saved);
 
 /* Replays the file through the input path as lab feed, 256 bytes at a time, doing the periodic work between
    chunks. A file that cannot be read sends FAIL and exits 1. */

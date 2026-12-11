@@ -14,6 +14,9 @@ typedef struct {
     char name[17];
 } ovw_chan_t;
 
+/* A notice on the overview's row 21, about how the input was chosen. */
+enum { OVW_NOTICE_NONE, OVW_NOTICE_PASSED, OVW_NOTICE_UNSAVED };
+
 typedef struct {
     const char *version;          /* SYNBLAST_VERSION in use; "X.Y.Z" in the samples */
     int route;                    /* the input: INPUT_MPU or INPUT_SB */
@@ -21,6 +24,8 @@ typedef struct {
     unsigned long dropped, errors;
     unsigned voices;              /* in use, 0-18 */
     int check;                    /* check mode: the hints row says so */
+    int notice;                   /* OVW_NOTICE_*: PASSED says the saved MPU-401 was passed over for Sound Blaster MIDI,
+                                     UNSAVED that the choice could not be saved */
     int selected, focus;          /* channel 0-15; focus 0 = Volume, 1 = Position */
     unsigned long piano;          /* the piano keys held on the selected channel (bit k is key k) */
     signed char octave;           /* the selected channel's own octave, which shifts the names of the held keys */
@@ -28,15 +33,15 @@ typedef struct {
 } ovw_state_t;
 
 /* The overview, in 80x25 and never in the last column. Rows: 0 the header, 1 the column heads, 2 to 17 the channels, 19
-   the voices total, 23 the key hints, 24 the piano strip. A channel's row starts with its marker cell (the
+   the voices total, 21 the notice, 23 the key hints, 24 the piano strip. A channel's row starts with its marker cell (the
    selection mark, or a space), then its number right-aligned in two cells, then a space. */
 
 /* Starts the overview for input `route` (INPUT_MPU or INPUT_SB) at `port`, in check mode or not, with channel 1 selected
-   and Volume focused. */
-void ovw_open(int route, unsigned port, int check);
+   and Volume focused, and `notice` (OVW_NOTICE_*) on row 21. */
+void ovw_open(int route, unsigned port, int check, int notice);
 
-/* Fills `st` from the engine, ring_overruns() and parse_errors(), and from the overview's own route, port, mode, selection
-   and focus. */
+/* Fills `st` from the engine, ring_overruns() and parse_errors(), and from the overview's own route, port, mode, notice,
+   selection and focus. */
 void ovw_fill(ovw_state_t *st);
 
 /* Non-zero when the two states would draw differently. */
@@ -68,6 +73,13 @@ void ovw_bar_at(int x, int *column, int *value);
 /* Draws into the back buffer the rows of `st` that differ from `shown`, or every row when `shown` is NULL. Calls
    `yield` (when not NULL) after composing each row, so the caller can serve MIDI between rows. */
 void ovw_draw(const ovw_state_t *st, const ovw_state_t *shown, void (*yield)(void));
+
+/* A framed window: its corners and the cells between them, inclusive. */
+typedef struct { int x0, y0, x1, y1; } Win;
+
+/* The window's body and frame (a single box in R_VALUE on R_WINDOW), `title` on its top line and `right` (NULL for none)
+   at the top right. The overview's help, the quit prompt and the setup screen are drawn with it. */
+void window_draw(const Win *w, const char *title, const char *right);
 
 /* The overview's help overlay over what the back buffer holds: dims it, then draws a window of `title` with the key
    table `rows` (`count` of them) and its footer. Calls `yield` (when not NULL) between pieces. */
@@ -127,6 +139,28 @@ int piano_draw(int y, unsigned long held, int octave);
 
 /* A pill: an operator's number `label` on the colour `col` between half blocks, at (x, y). Returns the column after it. */
 int pill_draw(int x, int y, const char *label, int col);
+
+/* The setup screen, which asks which MIDI input to use: a window over a black screen with a row for each input, 0 the
+   MPU-401 and 1 Sound Blaster MIDI (the same numbers as INPUT_MPU and INPUT_SB). Never draws in the last column. */
+#define SETUP_INPUTS 2
+enum { SETUP_OK, SETUP_NO_PORT, SETUP_SILENT };
+
+typedef struct {
+    const char *version;               /* SYNBLAST_VERSION; "X.Y.Z" in the samples */
+    unsigned port[SETUP_INPUTS];       /* the P port (0 when none) and the A base */
+    unsigned char state[SETUP_INPUTS]; /* SETUP_OK, SETUP_NO_PORT (the MPU-401 with no P) or SETUP_SILENT (does not answer) */
+    int focus;                         /* the focused input: always an available one */
+    int heard;                         /* the input a note chose, or -1 */
+    int mouse;                         /* a driver answered: the hints say a click chooses */
+    int check;                         /* /CHECK /SETUP: the hints say it reports on COM1 */
+} setup_state_t;
+
+/* Draws into the back buffer the parts of `st` that differ from `shown`, or all of it when `shown` is NULL. Calls `yield`
+   (when not NULL) after each piece. */
+void setup_draw(const setup_state_t *st, const setup_state_t *shown, void (*yield)(void));
+
+/* The input row under cell (x, y), or -1. */
+int setup_hit(int x, int y);
 
 /* Lab only (/DUMP): the reference screens, drawn from fixed sample data. Each fills a state struct and calls the same
    drawing the running program does; none reads the engine. The version shows as "X.Y.Z". */

@@ -11,6 +11,7 @@
 #include "../common/link.h"
 #include "../common/parse.h"
 #include "check.h"
+#include "config.h"
 #include "dice.h"
 #include "engine.h"
 #include "fm.h"
@@ -21,6 +22,7 @@
 #include "mouse.h"
 #include "roles.h"
 #include "screens.h"
+#include "setup.h"
 #include "ui.h"
 #include "undo.h"
 #include "video.h"
@@ -34,15 +36,23 @@ static struct {
     int check;
     int mono;
     int route;
+    int setup;
     const char *feed;
     const char *keys;
     const char *dump;
     const char *out;
-} opt = { 0, 0, -1, NULL, NULL, NULL, NULL };
+} opt = { 0, 0, -1, 0, NULL, NULL, NULL, NULL };
 
 static blaster_t card;
 static int hooked;
 static int fm_on;
+
+/* Where this run's input comes from. */
+static struct {
+    int route;   /* the input to open, or -1 when the setup screen chooses it */
+    int saved;   /* it came from SYNBLAST.CFG, so an MPU-401 that fails is passed over */
+    int save;    /* write the choice to SYNBLAST.CFG once its input has opened */
+} plan;
 
 /* Undoes startup in reverse, and only what was done: each module's done function is safe when it never started. */
 static void cleanup(void)
@@ -54,6 +64,7 @@ static void cleanup(void)
         fm_on = 0;
     }
     input_close();
+    setup_close();
     if (hooked) {
         isr_unhook_break();
         hooked = 0;
@@ -79,10 +90,11 @@ static void usage(void)
     puts(banner);
     puts("Plays the Sound Blaster's OPL3 as a 16-channel FM synthesizer, from MIDI on its MPU-401 or Sound Blaster MIDI.");
     puts("");
-    puts("SYNBLAST [/SB | /MPU] [/MONO] [/?]");
+    puts("SYNBLAST [/SB | /MPU | /SETUP] [/MONO] [/?]");
     puts("");
     puts("/SB    Play from Sound Blaster MIDI, for this run.");
     puts("/MPU   Play from the MPU-401, for this run.");
+    puts("/SETUP Ask which MIDI input to use, and remember it.");
     puts("/MONO  Show the screen as a monochrome display does, whatever the display.");
     puts("F1 shows the keys.");
     puts("Esc quits.");
@@ -116,6 +128,7 @@ static void parse_args(int argc, char **argv)
     const char *dump_arg = NULL;
     const char *out_arg = NULL;
     const char *route_arg = NULL;
+    const char *setup_arg = NULL;
 
     for (i = 1; i < argc; i++) {
         const char *arg = argv[i];
@@ -131,6 +144,9 @@ static void parse_args(int argc, char **argv)
             if (opt.route >= 0 && opt.route != route) bad_option(arg);
             opt.route = route;
             route_arg = arg;
+        } else if (is_option(arg, "SETUP")) {
+            opt.setup = 1;
+            setup_arg = arg;
         } else if (is_option(arg, "MONO")) {
             opt.mono = 1;
         } else if (option_value(arg, "FEED")) {
@@ -153,8 +169,53 @@ static void parse_args(int argc, char **argv)
     if (opt.keys && !opt.check) bad_option(keys_arg);
     if (opt.dump && opt.check) bad_option(dump_arg);
     if (opt.dump && route_arg) bad_option(route_arg);
+    if (opt.dump && setup_arg) bad_option(setup_arg);
+    if (opt.setup && route_arg) bad_option(route_arg);
+    if (opt.setup && opt.check && feed_arg) bad_option(feed_arg);
+    if (opt.setup && opt.check && keys_arg) bad_option(keys_arg);
     if (opt.dump && !opt.out) bad_option(dump_arg);
     if (opt.out && !opt.dump) bad_option(out_arg);
+}
+
+/* The input decision. /SB, /MPU and /CHECK never read SYNBLAST.CFG and never save to it, except /CHECK /SETUP, which asks and
+   saves. /SETUP always asks, and saves the answer. Otherwise the saved input is used, and with none the setup screen asks
+   and saves. A /CHECK with no /SB or /MPU opens the MPU-401 when BLASTER has a P field, else Sound Blaster MIDI. */
+static void decide_input(const char *exe)
+{
+    int saved;
+
+    plan.route = -1;
+    plan.saved = 0;
+    plan.save = 0;
+    if (opt.check) {
+        if (opt.setup) plan.save = 1;
+        else plan.route = opt.route >= 0 ? opt.route : (card.port ? INPUT_MPU : INPUT_SB);
+    } else if (opt.route >= 0) {
+        plan.route = opt.route;
+    } else {
+        saved = opt.setup ? CONFIG_NONE : config_read(exe);
+        if (saved == CONFIG_NONE) {
+            plan.save = 1;
+        } else {
+            plan.route = saved;
+            plan.saved = 1;
+        }
+    }
+}
+
+/* Opens input `route`. A saved MPU-401 that fails (no P field now, or no answer) is passed over for Sound Blaster MIDI, and
+   the overview says so; any other failure is a refusal. Returns the overview's notice. */
+static int open_input(int route)
+{
+    const char *problem = input_open(route, &card);
+    int notice = OVW_NOTICE_NONE;
+
+    if (problem && plan.saved && route == INPUT_MPU) {
+        notice = OVW_NOTICE_PASSED;
+        problem = input_open(INPUT_SB, &card);
+    }
+    if (problem) fail(problem);
+    return notice;
 }
 
 /* Lab only: draws the reference screen from its sample data and writes the card's 4,000 bytes of screen memory to the
@@ -212,6 +273,10 @@ int main(int argc, char **argv)
     int quit = QUIT_NONE;
     int report = 0;
     int mouse;
+    int route;
+    int by = SETUP_BY_KEY;
+    int saved = 0;
+    int notice;
 
     parse_args(argc, argv);
     atexit(cleanup);
@@ -230,24 +295,50 @@ int main(int argc, char **argv)
     if (chip == 0) fail("no FM chip answers at 388h");
     if (chip == 2) fail("the FM chip is an OPL2: SYNTH-BLASTER needs an OPL3 for now");
 
+    config_quiet_errors();
+    decide_input(argv[0]);
+
     parse_reset();
     isr_hook_break();
     hooked = 1;
-    problem = input_open(opt.route >= 0 ? opt.route : (card.port ? INPUT_MPU : INPUT_SB), &card);
-    if (problem) fail(problem);
+    if (!video_init(opt.mono)) fail("not enough memory for the screen");
+    role_set_mono(video_mono());
+    kbd_init();
+    mouse = mouse_init();
+
+    route = plan.route;
+    if (route < 0) {
+        route = setup_run(&card, mouse, opt.check, &by, opt.check ? check_setup_ready : NULL);
+        if (route == SETUP_QUIT) {
+            cleanup();
+            if (opt.check) {
+                link_line("FAIL interrupted");
+                return 1;
+            }
+            return 0;
+        }
+        if (route == SETUP_NONE) fail(input_silent(INPUT_SB, card.base));
+    }
+    notice = open_input(route);
+    if (plan.save) {
+        saved = config_write(argv[0], input_route());
+        if (!saved) notice = OVW_NOTICE_UNSAVED;
+    }
+    if (opt.check && opt.setup) {
+        check_setup_chose(input_route(), by, saved);
+        cleanup();
+        return 0;
+    }
+
     fm_init();
     engine_init();
     fm_on = 1;
-    if (!video_init(opt.mono)) fail("not enough memory for the screen");
-    role_set_mono(video_mono());
     undo_init();   /* when it cannot, the program runs without undo */
     dice_seed(clock_now());
-    kbd_init();
-    mouse = mouse_init();
     meter_init();
-    input_listen();
 
-    ui_open(input_route(), input_port(), opt.check, mouse);
+    ui_open(input_route(), input_port(), opt.check, mouse, notice);
+    input_listen();
     if (opt.check) {
         if (opt.feed) check_feed(opt.feed);
         check_ready(input_route(), input_port(), card.irq);

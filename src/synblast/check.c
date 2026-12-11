@@ -13,6 +13,7 @@
 #include "fm.h"
 #include "input.h"
 #include "meter.h"
+#include "setup.h"
 #include "sounds.h"
 #include "video.h"
 
@@ -198,6 +199,23 @@ void check_ready(int route, unsigned port, unsigned irq)
     link_line(body);
     count_sent = 0;
     count_at = clock_now();
+}
+
+void check_setup_ready(const setup_state_t *st)
+{
+    char boot[16];
+
+    read_boot(boot, sizeof boot);
+    sprintf(body, "SETUP prog=SYNBLAST mpu=%X mpuok=%d sb=%X sbok=%d boot=%s v86=%d ver=" SYNBLAST_VERSION, st->port[0],
+            st->state[0] == SETUP_OK, st->port[1], st->state[1] == SETUP_OK, boot, (machine_status_word() & 1) != 0);
+    link_line(body);
+}
+
+void check_setup_chose(int route, int by, int saved)
+{
+    sprintf(body, "CHOSE route=%s by=%s saved=%d", route == INPUT_SB ? "SB" : "MPU",
+            by == SETUP_BY_NOTE ? "note" : (by == SETUP_BY_MOUSE ? "mouse" : "key"), saved != 0);
+    link_line(body);
 }
 
 int check_poll(void)

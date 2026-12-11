@@ -14,6 +14,48 @@ export const MPU_REFUSAL = 'BLASTER has no P field, so there is no MPU-401 to pl
 
 const PAN_VALUES = { L: 0, C: 64, R: 127 };
 
+/** SYNBLAST.CFG as `src/synblast/config.c` writes it for `route` ('MPU' or 'SB'), with DOS line ends. */
+export const configText = (route) =>
+  `; SYNTH-BLASTER settings. SYNBLAST /SETUP chooses the MIDI input again.\r\nVERSION=1\r\nINPUT=${route}\r\n`;
+
+/**
+ * The input a SYNBLAST.CFG saves, read as `config.c` reads it: 'MPU', 'SB', or null for a file that holds no input that
+ * makes sense. At most 50 lines are read and a line of over 80 characters is skipped whole; blank lines and `;` lines are
+ * skipped, so are names it does not know; the file is good when VERSION is a whole number of at least 1 and INPUT is MPU or SB.
+ */
+export function readConfig(text) {
+  let version = false;
+  let input = null;
+  for (const raw of text.split('\n').slice(0, 50)) {
+    const line = raw.replace(/\r$/, '');
+    if (line.length > 80) continue;
+    const [name, ...rest] = line.trim().split('=');
+    if (rest.length === 0 || name.startsWith(';')) continue;
+    const key = name.trim().toUpperCase();
+    const value = rest.join('=').trim().toUpperCase();
+    if (key === 'VERSION') version = /^\d+$/.test(value) && Number(value) >= 1;
+    else if (key === 'INPUT') input = value === 'MPU' || value === 'SB' ? value : null;
+  }
+  return version ? input : null;
+}
+
+/** What `SYNBLAST /?` prints: the banner, what it is, its options, and the two keys. */
+export const helpText = (version) =>
+  [
+    `SYNTH-BLASTER ${version}`,
+    "Plays the Sound Blaster's OPL3 as a synthesizer.",
+    '',
+    'SYNBLAST [/SB | /MPU | /SETUP] [/MONO] [/?]',
+    '',
+    '/SB    Play from Sound Blaster MIDI, for this run.',
+    '/MPU   Play from the MPU-401, for this run.',
+    '/SETUP Ask which MIDI input to use, and remember it.',
+    '/MONO  Show the screen as a monochrome display does, whatever the display.',
+    'F1 shows the keys.',
+    'Esc quits.',
+    '',
+  ].join('\r\n');
+
 /**
  * The MIDI bytes SYNBLAST's overview sends its engine for `keys` (AUTOTYPE's names) typed at it, as `src/synblast/ui.c`
  * does: channel 1 selected with Volume focused; Up and Down pick a channel, Tab swaps the focus, Left and Right lower or

@@ -18,6 +18,7 @@
 #define ROW_COLUMNS 1
 #define ROW_FIRST 2
 #define ROW_VOICES (ROW_FIRST + OVW_CHANNELS + 1)
+#define ROW_NOTICE 21
 #define ROW_HINTS 23
 #define ROW_KEYS 24    /* the piano strip */
 
@@ -39,6 +40,7 @@
 static int input_kind;
 static unsigned input_at;
 static int check_mode;
+static int notice_kind;
 static int selected;
 static int focus;
 
@@ -190,6 +192,16 @@ static void draw_voices(const ovw_state_t *st)
     put(COL_COUNT, ROW_VOICES, text, R_VALUE);
 }
 
+static void draw_notice(const ovw_state_t *st)
+{
+    clear_row(ROW_NOTICE);
+    if (st->notice == OVW_NOTICE_PASSED) {
+        put(1, ROW_NOTICE, "The saved MPU-401 does not answer: playing from Sound Blaster MIDI.", R_TEXT);
+    } else if (st->notice == OVW_NOTICE_UNSAVED) {
+        put(1, ROW_NOTICE, "Could not save the input in SYNBLAST.CFG: SYNBLAST asks again next time.", R_TEXT);
+    }
+}
+
 /* A key hint: the keys, then what they do. Returns the column after it, with two spaces. */
 static int hint(int x, const char *keys, const char *what)
 {
@@ -228,6 +240,7 @@ static void draw_row(const ovw_state_t *st, int y)
     else if (y == ROW_COLUMNS) draw_columns();
     else if (y >= ROW_FIRST && y < ROW_FIRST + OVW_CHANNELS) draw_channel(st, y - ROW_FIRST);
     else if (y == ROW_VOICES) draw_voices(st);
+    else if (y == ROW_NOTICE) draw_notice(st);
     else if (y == ROW_HINTS) draw_hints(st);
     else if (y == ROW_KEYS) draw_piano(st);
     else clear_row(y);
@@ -249,16 +262,18 @@ static int row_differs(const ovw_state_t *st, const ovw_state_t *was, int y)
         return i == st->selected && st->focus != was->focus;
     }
     if (y == ROW_VOICES) return st->voices != was->voices;
+    if (y == ROW_NOTICE) return st->notice != was->notice;
     if (y == ROW_HINTS) return st->check != was->check;
     if (y == ROW_KEYS) return st->piano != was->piano || st->octave != was->octave;
     return 0;
 }
 
-void ovw_open(int route, unsigned port, int check)
+void ovw_open(int route, unsigned port, int check, int notice)
 {
     input_kind = route;
     input_at = port;
     check_mode = check;
+    notice_kind = notice;
     selected = 0;
     focus = 0;
 }
@@ -326,6 +341,7 @@ void ovw_fill(ovw_state_t *st)
     st->errors = parse_errors();
     st->voices = engine_voices_used();
     st->check = check_mode;
+    st->notice = notice_kind;
     st->selected = selected;
     st->focus = focus;
     st->piano = piano_held();

@@ -68,13 +68,13 @@ static void pointer_show(void)
     pointer_was_shown = 0;
 }
 
-void ui_open(int route, unsigned port, int check, int mouse)
+void ui_open(int route, unsigned port, int check, int mouse, int notice)
 {
     int x;
     int y;
 
     check_mode = check;
-    ovw_open(route, port, check);
+    ovw_open(route, port, check, notice);
     view = VIEW_OVERVIEW;
     drag_chan = -1;
     drag_hit.kind = SH_NONE;

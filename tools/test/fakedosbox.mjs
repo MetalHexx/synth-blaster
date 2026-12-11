@@ -8,8 +8,14 @@
 // the reference model and reports once it hears `S`; the keys an AUTOTYPE line typed first set volume and
 // position as the overview does (`handCable`). With `/KEYS=C:\<file>` it reads the key script as SYNBLAST does (a bad
 // line is `FAIL key script line <n>: <why>`), sends report A without the quit snapshot at the first `S`, and report B once
-// it has heard an `S` for each AWAIT of the script. A SYNBLAST run with no options quits when an AUTOTYPE line before it
-// typed `esc`.
+// it has heard an `S` for each AWAIT of the script.
+//
+// A SYNBLAST run with no `/CHECK` plays the typed keys as the interface takes them (`interactive`): with `/SB` or `/MPU`
+// it opens that input; with `/SETUP`, or with no SYNBLAST.CFG beside the program (or one that holds no input), it shows the
+// setup screen, whose focus starts on the MPU-401 when the BLASTER has a P field and Enter takes it, and saves the choice
+// there; otherwise the saved input is used, and an MPU-401 with no P field is passed over for Sound Blaster MIDI with the
+// file left as it was. Esc at the overview quits, after the prompt (Y) once a channel was edited. A program run from D: is
+// beside a folder that is read-only, so its save fails quietly.
 //   FAKEDOSBOX_OUT      a file each launch appends one JSON line to: { pid, alive, argv, cwd, sdl, conf }. `alive` is a
 //                       port this process listens on until it ends: a test asks it whether the emulator still runs, as
 //                       the pid of an ended one may be another process's already (Windows hands pids out again at once)
@@ -27,18 +33,22 @@
 //                       held and a key on at the end), loudquit (the quit snapshot has a key on), noquit (the key
 //                       script ends without quitting), baddump (one cell of every
 //                       screen dump has another colour), unknownscreen (SYNBLAST does not draw overview-help),
-//                       nodump (/DUMP writes nothing). `flaky-<script>` is <script> on the first launch in the case's
+//                       nodump (/DUMP writes nothing), badhelp (/? names no /SETUP), nocfg (a save writes nothing),
+//                       rewritecfg (the run leaves SYNBLAST.CFG saying INPUT=MPU, rewritten), cfgonc (a save goes to C:
+//                       whatever folder the program is in), cfginro (a save lands in the read-only folder).
+//                       `flaky-<script>` is <script> on the first launch in the case's
 //                       folder and `pass` on the ones after it (it needs FAKEDOSBOX_OUT).
 import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
 import { decodeReport } from '../lib/guestlink.mjs';
-import { MPU_REFUSAL, OPL2_REFUSAL, engineReport, handCable, keysReport, parseKeyScript, screenDump } from './fakeguest.mjs';
+import { MPU_REFUSAL, OPL2_REFUSAL, configText, engineReport, handCable, helpText, keysReport, parseKeyScript, readConfig, screenDump } from './fakeguest.mjs';
 
 const argv = process.argv.slice(2);
 const conf = fs.readFileSync(argv[argv.indexOf('-conf') + 1], 'utf8');
 const lines = conf.split('\r\n');
 const dir = /^MOUNT C "(.*)"$/m.exec(conf.replaceAll('\r', ''))[1];
+const readOnlyDir = /^MOUNT D "(.*)" -ro$/m.exec(conf.replaceAll('\r', ''))?.[1];
 const blaster = (lines.find((l) => l.startsWith('SET BLASTER=')) ?? '').slice('SET BLASTER='.length).split(' ');
 const port = /^serial1=.*\bport:(\d+)/m.exec(conf)?.[1];
 const version = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'package.json'), 'utf8')).version;
@@ -141,9 +151,72 @@ function check(args) {
   });
 }
 
-/** SYNBLAST with no options: it plays until Esc, which its keyboard hook takes. */
-async function interactive() {
-  if (script === 'nohook' || !typed.includes('esc')) await new Promise(() => {});
+/** SYNBLAST waiting for keys that never come. */
+const never = () => new Promise(() => {});
+
+/** Does the typed `keys` quit the overview, as `ui.c` does: Enter opens a channel, Left and Right edit it, Esc leaves it. */
+function quitsOverview(keys) {
+  let view = 'overview';
+  let edited = false;
+  for (const key of keys) {
+    if (view === 'prompt') {
+      if (key === 'y') return true;
+      if (key === 'n' || key === 'esc') view = 'overview';
+    } else if (view === 'channel') {
+      if (key === 'left' || key === 'right') edited = true;
+      else if (key === 'esc') view = 'overview';
+    } else if (key === 'enter') {
+      view = 'channel';
+    } else if (key === 'esc') {
+      if (!edited) return true;
+      view = 'prompt';
+    }
+  }
+  return false;
+}
+
+/** The setup screen's keys: the input that Enter takes ('MPU' or 'SB'), 'quit' for Esc, or null when the keys run out. */
+function setupChoice(keys, hasP) {
+  let focus = hasP ? 0 : 1;
+  for (const [at, key] of keys.entries()) {
+    if (key === 'esc') return { choice: 'quit', used: at + 1 };
+    if (key === 'enter') return { choice: focus === 0 ? 'MPU' : 'SB', used: at + 1 };
+    if (key === 'up' && hasP) focus = 0;
+    else if (key === 'down') focus = 1;
+  }
+  return { choice: null, used: keys.length };
+}
+
+/** SYNBLAST with no /CHECK, run from `exeDir` (`readOnly`: that folder takes no writes) with `args`. */
+async function interactive(args, exeDir, readOnly) {
+  if (script === 'nohook') await never();
+  const hasP = blaster.some((t) => /^P[0-9A-F]+/i.test(t));
+  const named = /\/(SB|MPU)\b/i.exec(args)?.[1].toUpperCase();
+  const cfgFile = path.join(exeDir, 'SYNBLAST.CFG');
+  let route = named ?? null;
+  let save = false;
+  let keys = typed;
+  if (!route) {
+    const saved = /\/SETUP\b/i.test(args) || !fs.existsSync(cfgFile) ? null : readConfig(fs.readFileSync(cfgFile, 'latin1'));
+    if (saved) {
+      route = saved === 'MPU' && !hasP ? 'SB' : saved;
+    } else {
+      const { choice, used } = setupChoice(typed, hasP);
+      if (choice === null) await never();
+      if (choice === 'quit') return { printed: '', code: script === 'errorexit' ? 1 : 0 };
+      route = choice;
+      save = true;
+      keys = typed.slice(used);
+    }
+  }
+  if (route === 'MPU' && !hasP) return { printed: `SYNBLAST: ${MPU_REFUSAL}\r\n`, code: 1 };
+  if (script === 'rewritecfg') fs.writeFileSync(cfgFile, configText('MPU'));
+  if (save && script !== 'nocfg') {
+    const target = script === 'cfgonc' ? path.join(dir, 'SYNBLAST.CFG') : script === 'cfginro' ? path.join(readOnlyDir, 'SYNBLAST.CFG') : cfgFile;
+    const blocked = readOnly && target === cfgFile && script !== 'cfginro';
+    if (!blocked) fs.writeFileSync(target, configText(route));
+  }
+  if (!quitsOverview(keys)) await never();
   return { printed: '', code: script === 'errorexit' ? 1 : 0 };
 }
 
@@ -163,23 +236,30 @@ function dump(args) {
 }
 
 function help() {
-  const banner = `SYNTH-BLASTER ${script === 'badbanner' ? '9.9.9' : version}`;
-  return { printed: `${banner}\r\nPlays the Sound Blaster's OPL3 as a synthesizer.\r\n\r\nSYNBLAST [/?]\r\n`, code: 0 };
+  const text = helpText(script === 'badbanner' ? '9.9.9' : version);
+  return { printed: script === 'badhelp' ? text.replaceAll('/SETUP', '/SET-UP') : text, code: 0 };
 }
 
 let errorlevel = 0;
 for (const command of lines.slice(lines.indexOf('[autoexec]') + 1)) {
   const type = /^AUTOTYPE -w \S+ -p \S+ (.*)$/.exec(command);
-  const run = /^SYNBLAST\.EXE(?: (.*))? (>>?) (\S+)$/.exec(command);
+  const run = /^(D:\\)?SYNBLAST\.EXE(?: (.*))? (>>?) (\S+)$/.exec(command);
   const append = /^IF ERRORLEVEL 1 ECHO (.*)>> (\S+)$/.exec(command);
   if (type) {
     typed = type[1].split(' ');
   } else if (run) {
-    const args = run[1] ?? '';
-    if (!fs.existsSync(path.join(dir, 'SYNBLAST.EXE'))) break;
+    const args = run[2] ?? '';
+    const exeDir = run[1] ? readOnlyDir : dir;
+    if (!exeDir || !fs.existsSync(path.join(exeDir, 'SYNBLAST.EXE'))) break;
     if (script === 'crash' && !args.startsWith('/CHECK')) process.exit(3);
-    const result = args.startsWith('/CHECK') ? await check(args) : args.startsWith('/DUMP=') ? dump(args) : args ? help() : await interactive();
-    (run[2] === '>>' ? fs.appendFileSync : fs.writeFileSync)(path.join(dir, run[3]), result.printed);
+    const result = args.startsWith('/CHECK')
+      ? await check(args)
+      : args.startsWith('/DUMP=')
+        ? dump(args)
+        : args === '/?'
+          ? help()
+          : await interactive(args, exeDir, Boolean(run[1]));
+    (run[3] === '>>' ? fs.appendFileSync : fs.writeFileSync)(path.join(dir, run[4]), result.printed);
     errorlevel = result.code;
   } else if (append) {
     if (errorlevel >= 1) fs.appendFileSync(path.join(dir, append[2]), `${append[1]}\r\n`);

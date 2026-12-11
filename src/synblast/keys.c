@@ -64,7 +64,11 @@ const KeyBinding key_table[] = {
     {KID_LEFT, K_PROMPT, SCAN_LEFT, 0},
     {KID_RIGHT, K_PROMPT, SCAN_RIGHT, 0},
     {KID_TAB, K_PROMPT, SCAN_TAB, 0},
-    {KID_BTAB, K_PROMPT, SCAN_TAB, MOD_SHIFT}
+    {KID_BTAB, K_PROMPT, SCAN_TAB, MOD_SHIFT},
+    {KID_UP, K_SETUP, SCAN_UP, 0},
+    {KID_DOWN, K_SETUP, SCAN_DOWN, 0},
+    {KID_PICK, K_SETUP, SCAN_ENTER, 0},
+    {KID_ESC, K_SETUP, SCAN_ESC, 0}
 };
 
 /* The piano's scan codes, key 0 up: Z S X D C V G B H N J M, then Q 2 W 3 E R 5 T 6 Y 7 U I 9 O 0 P. */
