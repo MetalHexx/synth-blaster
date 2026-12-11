@@ -5,6 +5,19 @@ its sound while it plays. You need `SYNBLAST` running: see [getting started](get
 
 Press `F1` on either screen to see its keys.
 
+## The setup screen
+
+The first run, and `SYNBLAST /SETUP`, open on the setup screen before the overview: the MIDI input to play
+from. [Choosing the input](getting-started.md#choosing-the-midi-input) explains when it shows.
+
+| Key | Does |
+|---|---|
+| Play a note | Takes the input that hears it, and starts on that input. Its row shows `heard a note` for a moment |
+| Up and Down | Choose the MPU-401 or Sound Blaster MIDI. Only an input that answers can be chosen |
+| Enter | Use the chosen input |
+| Esc | Quit without starting. Ctrl+C and Ctrl+Break quit too |
+| A click | With a mouse driver loaded, uses the input whose row is clicked |
+
 ## The overview
 
 `SYNBLAST` opens on the overview, the 16 channels on one screen. A channel is one MIDI channel: one part
@@ -12,10 +25,11 @@ of the synthesizer, with its own sound, volume and position.
 
 | Where | Shows |
 |---|---|
-| Top row | The program and its version (`SYNTH-BLASTER X.Y.Z`), the chip, the MPU-401's port from `BLASTER`, `Dropped` (MIDI bytes lost to a full buffer) and `Errors` (malformed MIDI bytes). Both should stay at 0 |
+| Top row | The program and its version (`SYNTH-BLASTER X.Y.Z`), the chip, the MIDI input and its port (`MPU-401 at 330h` or `Sound Blaster MIDI at 220h`), `Dropped` (MIDI bytes lost to a full buffer) and `Errors` (malformed MIDI bytes). Both should stay at 0 |
 | `CH  SOUND  VOICES  VOLUME  POSITION` | The header of the channel table |
 | One row per channel, 1 to 16 | Its sound (`4-OP` marks a four-operator sound), a light that is lit while it sounds, a block for each FM voice it holds and their number, its volume as a bar and a number from 0 to 127, and its position in brackets: `L`, `C` or `R` (left, centre, right) |
 | `Voices` | The chip's voices in use out of 18, as a bar and `n/18` |
+| Notice row, above the keys | A notice, when there is one: `The saved MPU-401 does not answer: playing from Sound Blaster MIDI.`, or `Could not save the input in SYNBLAST.CFG: SYNBLAST asks again next time.` ([choosing the input](getting-started.md#changing-the-input)) |
 | Bottom two rows | The main keys of this screen, then the piano strip ([the piano](#the-computer-keyboard-as-a-piano)) |
 
 A `►` marker and a highlighted row show the selected channel. Select one, then set its volume or position by
@@ -149,6 +163,19 @@ The mouse works only when a mouse driver is loaded before `SYNBLAST` starts. Wit
 | The help | Outside its window | Close it |
 | The quit prompt | A button | Take it |
 
+## Options
+
+`SYNBLAST` takes these options. `/SB`, `/MPU` and `/SETUP` choose the MIDI input: give one of them, not two.
+[Changing the input](getting-started.md#changing-the-input) has what each does to `SYNBLAST.CFG`.
+
+| Option | Does |
+|---|---|
+| `/SB` | Plays from Sound Blaster MIDI, for this run |
+| `/MPU` | Plays from the MPU-401, for this run |
+| `/SETUP` | Asks which MIDI input to use, and saves the answer |
+| `/MONO` | Draws the screen as a monochrome display does ([below](#mono)) |
+| `/?` | Prints the usage and exits |
+
 ## `/MONO`
 
 `SYNBLAST /MONO` draws the screen as a monochrome display does, whatever your display: shades of grey, with the
@@ -162,4 +189,8 @@ and the activity light are marked another way too. `SYNBLAST /?` prints the usag
   has the measured cost.
 - **Edits last until the program quits.** Nothing is saved: there are no patches yet, so a sound you shape is
   gone when you leave. Write down the values you want.
+- **One input per run.** SYNBLAST plays from the input it opened, the MPU-401 or Sound Blaster MIDI. It does not
+  merge the two.
+- **OPL3 only.** An OPL2 card is refused: the program needs an OPL3.
+- **Tested in 86Box.** SYNBLAST has been tested in the 86Box emulator. It has not yet been run on a real card.
 - **PgUp, PgDn, Ctrl+PgUp, Ctrl+PgDn and Ctrl+S** do nothing now.

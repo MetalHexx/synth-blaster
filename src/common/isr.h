@@ -39,7 +39,13 @@ unsigned long ring_overruns(void);
  */
 unsigned dsp_poll(void);
 
-/* Bytes dsp_poll has taken so far. */
+/*
+ * ROUTE_MPU only: reads what the MPU-401 holds and no interrupt has taken, so a card that never
+ * interrupts still shows its bytes. Returns the bytes taken.
+ */
+unsigned mpu_poll(void);
+
+/* Bytes dsp_poll or mpu_poll has taken so far. */
 unsigned long ring_polled(void);
 
 #endif

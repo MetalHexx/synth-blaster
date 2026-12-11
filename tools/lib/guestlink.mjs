@@ -51,7 +51,8 @@ function keyValues(text) {
 /**
  * Reads one guest line. Returns `{ kind, fields, hex? }`, or `null` for anything that is not a
  * well-formed `SBLAB` line (the host ignores those). `fields`:
- * READY the `key=value` pairs as strings; COUNT `{ count }`; RESULT `{ bytes, overrun, lost,
+ * READY the `key=value` pairs as strings; SETUP (SYNBLAST's setup check: `prog`, `mpu`, `mpuok`, `sb`, `sbok`, `boot`, `v86`, `ver`)
+ * and CHOSE (`route`, `by`, `saved`) likewise, SETUP needing a `prog` and CHOSE a `route`; COUNT `{ count }`; RESULT `{ bytes, overrun, lost,
  * errors, polled }` as numbers; DATA `{}`, with `hex`; FILE `{ name }`, with `hex`; END `{ crc }`
  * as an unsigned number; FAIL `{ reason }`; REFUSE `{ reason }`; ENGINE the `key=value` pairs, all
  * digits, as numbers; CHAN `{ ch, vol, expr, pan, bend, sus }`, `pan` being L, C or R and `bend`
@@ -69,6 +70,14 @@ export function parseLine(text) {
   const args = space < 0 ? '' : rest.slice(space + 1);
   switch (kind) {
     case 'READY': {
+      const fields = keyValues(args);
+      return fields.route ? { kind, fields } : null;
+    }
+    case 'SETUP': {
+      const fields = keyValues(args);
+      return fields.prog ? { kind, fields } : null;
+    }
+    case 'CHOSE': {
       const fields = keyValues(args);
       return fields.route ? { kind, fields } : null;
     }

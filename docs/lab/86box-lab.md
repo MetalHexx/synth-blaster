@@ -120,7 +120,7 @@ MIDITEST [/MPU | /SB] [/CHECK] [/LOG=file] [/ATTACH=file] [/?]
 
 The screen shows a header (version, card and DSP, route and IRQ, `Boot:`, whether V86 mode is on), one
 line per MIDI message, and a status line of byte, message, SysEx, overrun, lost and error counts
-(plus `Polled` on the `sb` route). Press **Esc** to quit.
+and `Polled`, the bytes no interrupt took. On real cards `sb` can show some with a working interrupt. **Esc** quits.
 
 ## The automated check
 
@@ -150,26 +150,32 @@ about 17 minutes (about 25 s per combination); one that never sees READY waits t
 ## The engine check
 
 ```sh
-synblast engine check [vm] [--boot none|emm386|jemm] [--skip-build] [--keep] [--timeout <s>] [--port <name>]
+synblast engine check [vm] [--boot none|emm386|jemm] [--route mpu|sb] [--skip-build] [--keep] [--timeout <s>] [--port <name>]
 ```
 
-For each machine and boot choice (23 combinations), it copies the machine to `runs/`, then boots it with
-`SYNBLAST.EXE /CHECK` and runs `MIDITEST /CHECK` after it through `D:\ENV\RUN.BAT`. Each combination uses
-the card's MPU-401 route, or its first route when it has none, and what SYNBLAST must do follows the card:
+For each machine, boot choice and MIDI route (37 combinations), it copies the machine to `runs/`, then boots it with
+`SYNBLAST.EXE /CHECK /<route>` and runs `MIDITEST /CHECK /<route>` after it through `D:\ENV\RUN.BAT`. What SYNBLAST must do follows the card:
 
 | Card | Combinations | SYNBLAST must |
 |---|---|---|
-| OPL3 with an MPU-401: the Vibra 16S machines (`mirror-msdos`, `mirror-freedos`, `ega-msdos`, `hercules-msdos`, `slow-386sx`) | 14 | play the engine test set |
-| OPL2 (`sb15-msdos`, `sb20-msdos`) | 6 | refuse, with a reason that says it needs an OPL3 |
-| OPL3 with no MPU-401 (`sbpro2-msdos`) | 3 | refuse, with a reason that says it needs an MPU-401 |
+| OPL3, `mpu` and `sb`: the Vibra 16S machines (`mirror-msdos`, `mirror-freedos`, `ega-msdos`, `hercules-msdos`, `slow-386sx`) | 28 | play the engine test set on each input |
+| OPL3, `sb` only (`sbpro2-msdos`) | 3 | play it on Sound Blaster MIDI |
+| OPL2 (`sb15-msdos`, `sb20-msdos`), on its first route | 6 | refuse, with a reason that says it needs an OPL3 |
 
 To play, SYNBLAST replays the feed, `D:\ENV\FEED.BIN`, and reports READY. The host then sends the cable set
 through the lab port: notes on all 16 channels, voice stealing, sustain, controllers, register snapshots, scripted edits,
 a load (every channel busy for about 5 s, the pool near its 18 voices and stealing), a SysEx and active sensing. SYNBLAST reports its voice events, controllers and screen over COM1 (report A), and
 they must match the reference model. It also reads back the screen: the BIOS mode, the soft-font block lines the card gave
 (16 on VGA, 14 on the EGA, none on Hercules) and the back buffer beside the card's screen memory, which must be the same
-(on a mono card, as converted for it). Then MIDITEST receives a short tail, byte for byte, with no polling on the MPU route. A refusal passes when SYNBLAST sends `REFUSE` with the expected reason, `SYNBLAST.OUT` holds it, and the tail
+(on a mono card, as converted for it). Then MIDITEST receives a short tail, byte for byte. On either route, SYNBLAST's and MIDITEST's polled bytes stay within the SysEx plus 5% of the rest (`pollAllowance`). A refusal passes when SYNBLAST sends `REFUSE` with the expected reason, `SYNBLAST.OUT` holds it, and the tail
 arrives the same way. `/CHECK`, `/FEED=<file>` and `/KEYS=<file>` are lab-only options, not in `/?`; `/CHECK` ignores Esc.
+
+**The setup check.** The `sb` combination of each OPL3 machine (17 of the 37) first runs `A:\SYNBLAST.EXE /CHECK /SETUP` from a write-protected floppy (`SETUP.IMG`, read-only on the host,
+holding the built `SYNBLAST.EXE`); its output goes to `SYNBLAST.OUT`, which the engine run then appends to. The host checks the `SETUP` line against the card (`mpuok=1` only with an MPU-401,
+`sbok=1`), then plays MIDI clock, active sensing, a velocity-0 note-on and a note-off for about 1.5 s: none may choose an input. Then it plays a note-on and note-off every 250 ms, and the screen must
+answer `CHOSE` within 15 s: by a note, on an input it offered, with `saved=0`. A write-protected floppy must fail the save quietly; a prompt would hold the run until it timed out. A Vibra 16S
+may choose `MPU` or `SB`, the Pro 2 `SB`. The notes land before the engine run opens its input, so they never reach its counts. Only the `sb` combination plays the check, so a note choosing the
+MPU-401 is not proved in the lab (the real runs choose `SB`).
 
 **Phase B.** With `/KEYS=<file>` (`D:\ENV\KEYS.TXT` here) SYNBLAST keeps running after report A, MIDI still serviced, and plays a
 key script into the live interface: a step a line, `;` a comment; `TAP <combo>`, `CHORD <combo>` (a `TAP` in one pass, so every key event is queued before the interface looks), `DOWN` or
@@ -204,7 +210,7 @@ The feed carries what the lab cable cannot send: running status, real-time bytes
 fragments and a 4,096-byte SysEx. The cable sends whole messages (`midiOutShortMsg` in `winmidi.ps1`), and its
 SysEx is limited as in [accepted limits](#accepted-limits).
 
-A full run takes about 30 minutes on the lab host (about 100 s per combination that plays, 20 s per refusal). A machine that
+A full run takes about 50 minutes on the lab host (about 85 s per combination that plays, about 90 s with the setup check, 105 s on `slow-386sx`, 19 s per refusal). A machine that
 still needs its first boot is `not-ready`: it is not run, counts as a failure, and the check exits 1. A combination that never
 sees READY waits the whole `--timeout` (300 s by default). The report is `build/enginecheck/<stamp>/report.json`, with a `.log`
 per combination and an `.events.txt` of the decoded events when a report came. `--keep` keeps each run folder under `runs/`.

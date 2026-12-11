@@ -13,7 +13,7 @@ import { WAIT_US, overviewRows, playMessage, quitImage, startSounds } from './fa
  * last, the model's voices at each marker (`atSnapshots`), and the voices just before message
  * `allChannelsAt` and just before the sensing timeout.
  */
-export function simulate(set, { freeEvery = 0, version = '0.0.1', port = '330' } = {}) {
+export function simulate(set, { freeEvery = 0, version = '0.0.1', route = 'mpu', port = '330' } = {}) {
   const model = createModel();
   const regs = createRegisterModel();
   const working = startSounds();
@@ -48,7 +48,7 @@ export function simulate(set, { freeEvery = 0, version = '0.0.1', port = '330' }
   snapshots.push({ tag: QUIT_TAG, regs: Buffer.from(quitImage(regs.image())) });
 
   const notes = messages.filter((m) => m.kind === 'channel' && (m.status & 0xf0) === 0x90 && m.d1 > 0).length;
-  const rows = overviewRows({ version, port, parts: model.parts(), sounds: working });
+  const rows = overviewRows({ version, route, port, parts: model.parts(), sounds: working });
   const report = {
     complete: true,
     crcOk: true,

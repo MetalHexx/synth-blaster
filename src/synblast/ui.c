@@ -15,9 +15,6 @@
 #include "screens.h"
 #include "video.h"
 
-#define SCAN_C 0x2E
-#define SCAN_BREAK 0x46   /* with E0: Ctrl+Break */
-
 #define CC_VOLUME 7
 #define CC_PAN 10
 #define PAN_LEFT 0
@@ -45,7 +42,6 @@ static int have_mouse;
 static int button_was_down;
 static int drag_chan;        /* the channel whose volume bar a held button drags, or -1 */
 static int drag_column;      /* the bar's cell the drag last set */
-static int pointer_was_shown;
 static int view;
 static Editor ed;            /* the channel view's editor, valid while view is VIEW_CHANNEL */
 static Editor ed_shown;
@@ -55,33 +51,20 @@ static int drag_x;           /* the cell the drag last set */
 static int click_chan = -1;  /* the overview row last clicked, for a double-click, or -1 */
 static unsigned long click_tick;
 
-/* Hides the pointer for a row's writes and puts it back after them, only if it was showing. */
-static void pointer_hide(void)
-{
-    pointer_was_shown = mouse_visible();
-    if (pointer_was_shown) mouse_hide();
-}
-
-static void pointer_show(void)
-{
-    if (pointer_was_shown) mouse_show();
-    pointer_was_shown = 0;
-}
-
-void ui_open(unsigned port, int check, int mouse)
+void ui_open(int route, unsigned port, int check, int mouse, int notice)
 {
     int x;
     int y;
 
     check_mode = check;
-    ovw_open(port, check);
+    ovw_open(route, port, check, notice);
     view = VIEW_OVERVIEW;
     drag_chan = -1;
     drag_hit.kind = SH_NONE;
     have_mouse = mouse;
     if (have_mouse) {
         button_was_down = mouse_read(&x, &y) & 1;
-        video_set_pointer_hide(pointer_hide, pointer_show);
+        video_set_pointer_hide(mouse_pause, mouse_resume);
         mouse_show();
     }
 }
@@ -267,14 +250,6 @@ static int run_binding(int id)
     return QUIT_NONE;
 }
 
-/* Ctrl+C is the C key made while Ctrl was down, and Ctrl+Break the E0-prefixed Break key: the BIOS buffer is always
-   empty, so neither reaches DOS as a character. */
-static int emergency(unsigned event)
-{
-    if (event == SCAN_BREAK + KBD_EXT) return 1;
-    return event == SCAN_C && (key_mods() & MOD_CTRL);
-}
-
 /* Takes every queued key event, so a repeating key coalesces into one draw. `*acted` is set when one was a binding. */
 static int drain_keys(int *acted)
 {
@@ -283,7 +258,7 @@ static int drain_keys(int *acted)
     int id;
 
     while (kbd_next(&event)) {
-        if (emergency(event)) return QUIT_INTERRUPTED;
+        if (key_is_break(event)) return QUIT_INTERRUPTED;
         *acted = 1;
         if (piano_event(view == VIEW_CHANNEL ? ed.part : ovw_selected(), !overlay_open(), event)) continue;
         if (prompt_open) {

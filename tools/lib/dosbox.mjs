@@ -8,15 +8,18 @@ import { runTool } from './run.mjs';
 export const DOSBOX_LOG = 'dosbox.log';
 /** How long past its own time limit a DOSBox-X that ignored it lives, in seconds. */
 const KILL_AFTER_S = 30;
+/** The sub-folder of a run's folder that `readOnly` mounts as D:. */
+export const READ_ONLY_DIR = 'RO';
 
 /**
  * The configuration of one run: a Sound Blaster 16 at A220 I7 D1 H5 whose FM chip is `oplmode`, an
  * MPU-401 at 330h with no MIDI device behind it, `dir` mounted as C:, then `commands` run from
  * AUTOEXEC.BAT with `BLASTER` set to `blaster`. `serialPort` connects COM1, byte for byte, to that
- * TCP port on this machine, which must be listening before DOSBox-X starts. Given as `-conf`, this
- * is the only configuration DOSBox-X reads: the user's own is left out.
+ * TCP port on this machine, which must be listening before DOSBox-X starts. With `readOnly`, `dir`'s `RO` sub-folder
+ * (which must exist) is also mounted, read-only, as D:. Given as `-conf`, this is the only configuration DOSBox-X
+ * reads: the user's own is left out.
  */
-export function dosboxConf({ dir, commands, blaster, oplmode = 'opl3', serialPort }) {
+export function dosboxConf({ dir, commands, blaster, oplmode = 'opl3', serialPort, readOnly = false }) {
   const serial = ['[serial]', `serial1=nullmodem server:127.0.0.1 port:${serialPort} sock:0 transparent:1`];
   return [
     '[sdl]',
@@ -41,6 +44,7 @@ export function dosboxConf({ dir, commands, blaster, oplmode = 'opl3', serialPor
     '[autoexec]',
     '@ECHO OFF',
     `MOUNT C "${dir}"`,
+    ...(readOnly ? [`MOUNT D "${path.join(dir, READ_ONLY_DIR)}" -ro`] : []),
     'C:',
     `SET BLASTER=${blaster}`,
     ...commands,

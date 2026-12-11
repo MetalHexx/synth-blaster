@@ -1,21 +1,28 @@
 # synblast
 
-> `SYNBLAST.EXE`'s source. The interface (screen, keyboard, wait meter, overview, channel view) has rules of its own.
+> `SYNBLAST.EXE`'s source. The interface (screen, keyboard, wait meter, setup, overview, channel view) has rules of its own.
 
 ## What's here
 
 | Path | Role |
 |---|---|
-| `main.c` | Options (`/MONO`, `/CHECK`, `/FEED=`, `/KEYS=`; lab-only `/DUMP=<screen> /OUT=<file>`), startup and cleanup order, the loop |
+| `main.c` | Options (`/SB`, `/MPU`, `/SETUP`, `/MONO`, `/CHECK`, `/FEED=`, `/KEYS=`; lab-only `/DUMP=<screen> /OUT=<file>`), the input decision, startup and cleanup order, the loop |
+| `config.c` `setup.c` | `SYNBLAST.CFG` and the quiet disk-error handler; the setup screen's loop (its listening, keys and mouse) |
 | `video.c` `roles.c` `meter.c` | The screen layer (far back buffer and shadow, row flush, mono, soft font); the one colour table; the wait meter |
 | `kbd.c` `keys.c` `mouse.c` | The INT 9 hook and its ring; the one key-binding table, with the help rows; the INT 33h mouse |
 | `editor.c` `undo.c` `dice.c` | The channel view's editor (no drawing), per-channel undo, Random and Mutate |
-| `ui.c` `scr_*.c` `screens.h` | The loop's interface pass; one screen each (state and drawing). `sample.c` holds the sample state `/DUMP=` draws: a new screen goes there and in `SCREENS` (`tools/lib/screens.mjs`) |
+| `ui.c` `scr_*.c` `screens.h` | The loop's interface pass; one screen each (state and drawing; `scr_midi.c` is the setup screen). `sample.c` holds the sample state `/DUMP=` draws: a new screen goes there and in `SCREENS` (`tools/lib/screens.mjs`) |
 
 ## Rules
 
-- **Startup order:** card checks, `fm_init`, `engine_init`, `video_init`, `undo_init`, `dice_seed`, `kbd_init`, `meter_init`,
-  `isr_listen`. `cleanup()` reverses it and calls every module's done function, so one place restores the machine.
+- **Startup order:** card checks, `config_quiet_errors`, the input decision, `parse_reset`, `isr_hook_break`, `video_init`,
+  `kbd_init`, `mouse_init`, the setup screen (when asked), `input_open`, `config_write`, `fm_init`, `engine_init`, `undo_init`,
+  `dice_seed`, `meter_init`, `ui_open`, `input_listen`. `cleanup()` reverses it (`input_close` and `setup_close` are safe unopened).
+- **`SYNBLAST.CFG` is beside the EXE** (argv[0]'s folder, never the current directory), written once its input has opened.
+  `/SB`, `/MPU` and `/CHECK` never read it; a missing or damaged file, or `/SETUP`, asks. A saved MPU-401 that fails is passed
+  over for Sound Blaster MIDI, the file left alone. A failed save is a row-21 notice, never a DOS prompt (`_harderr` fails the call).
+- **The setup screen polls, never listens** (its IRQ stays masked); with both inputs the DSP takes turns in MIDI mode, as in the
+  emulator a DSP in MIDI mode keeps the MPU-401 from receiving. It closes before `input_open`.
 - **Draw from a state struct, never the engine:** a screen gains a field, not an engine read, and never draws in the last
   column. A frame composes only the rows that differ, then flushes.
 - **Yield per row.** Every compose calls `ui_yield()` at least once per row (the channel view per grid and band row), and
@@ -49,7 +56,7 @@
 
 ```sh
 synblast build run
-synblast test run --suite dos   # keys-hook, hand-set and the 14 reference screens (--write-screens rewrites them)
+synblast test run --suite dos   # keys-hook, hand-set, the setup-* and refuse-usage cases and the 18 reference screens (--write-screens rewrites them)
 synblast engine check           # SCREEN rows, the screen read-back and wait, on every machine
 ```
 

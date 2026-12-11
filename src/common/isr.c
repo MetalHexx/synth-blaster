@@ -202,6 +202,24 @@ unsigned dsp_poll(void)
     return n;
 }
 
+unsigned mpu_poll(void)
+{
+    unsigned n = 0;
+    unsigned seen = 0;
+
+    /* Interrupts stay on for the first look, so a working interrupt takes the byte before the _disable. */
+    while (seen++ < HANDLER_BUDGET && (inp(port + 1) & 0x80) == 0) {
+        _disable();
+        if ((inp(port + 1) & 0x80) == 0) {
+            push((unsigned char)inp(port));
+            polled++;
+            n++;
+        }
+        _enable();
+    }
+    return n;
+}
+
 unsigned long ring_polled(void)
 {
     unsigned long n;

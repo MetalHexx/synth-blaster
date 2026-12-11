@@ -5,24 +5,31 @@ SynthBlaster @VERSION@
 ---------------
 
 SYNBLAST.EXE plays the FM chip of an OPL3 Sound Blaster as a 16-channel
-synthesizer, played from MIDI on the card's MPU-401. Its 16 sounds are
-built-in test sounds, one per channel. You can edit them while they play, but
-there are no patches yet: edits are lost when the program quits.
+synthesizer, played from MIDI on the card's MPU-401 or its Sound Blaster
+MIDI input. Its 16 sounds are built-in test sounds, one per channel. You can
+edit them while they play, but there are no patches yet: edits are lost when
+the program quits.
 
 SynthBlaster is becoming an FM synthesizer for DOS that plays the FM chip of
 an OPL2 or OPL3 Sound Blaster with MIDI input, from MIDI or from streamed
 register writes.
 
-It has been tested in the 86Box emulator, not yet on real hardware.
+It has been tested in the 86Box emulator, over the MPU-401 and Sound Blaster
+MIDI, not yet on real hardware.
 
 
 2. What you need
 ----------------
 
-A DOS PC or emulator with a 386 or better, and an OPL3 Sound Blaster with an
-MPU-401 (a MIDI port). Set BLASTER with a P field, the MPU-401's port:
+A DOS PC or emulator with a 386 or better, and an OPL3 Sound Blaster, such as
+a Sound Blaster 16. Connect a MIDI keyboard or sequencer to the card's MPU-401
+or its Sound Blaster MIDI input.
+
+BLASTER must have an A (base port) and an I (IRQ) field. Check it with SET:
 
   SET BLASTER=A220 I5 D1 P330
+
+The P field is the MPU-401's port. Leave it out when the card has no MPU-401.
 
 
 3. Running it
@@ -34,14 +41,52 @@ SYNBLAST.
 From the floppy image: write it to a 1.44 MB disk, or mount it in your
 emulator as drive A:, check BLASTER, then run A:\SYNBLAST.
 
-The floppy is not a boot disk. Left in A: at startup, it hands the boot
-to the hard disk.
+The floppy is not a boot disk. Left in A: at startup, it hands the boot to
+the hard disk.
 
-Connect a MIDI keyboard or sequencer to the card's MIDI input, and the
-program plays what it receives. Esc quits (Ctrl+C and Ctrl+Break also do).
+The first run asks which MIDI input to use: see section 4.
+
+Esc quits (Ctrl+C and Ctrl+Break also do).
 
 
-4. The screen
+4. Choosing the MIDI input
+--------------------------
+
+The card has two MIDI inputs, and the program plays from one of them: the
+MPU-401, or Sound Blaster MIDI, which works on a card with no MPU-401.
+
+The first run shows the setup screen, MIDI input, with a row for each input
+and its port. Play a note on the input you want: its row shows "heard a note",
+and the program starts on it. Or press Up or Down to choose an input, then
+Enter to use it. A click on its row also works, with a mouse driver loaded.
+Esc quits without starting. The overview opens, and the next run starts
+straight on the same input.
+
+The choice is saved in SYNBLAST.CFG, beside SYNBLAST.EXE. To choose again,
+run SYNBLAST /SETUP, or delete SYNBLAST.CFG.
+
+  SYNBLAST          Starts on the saved input. Asks when there is no saved
+                    input or the file is damaged.
+  SYNBLAST /SETUP   Asks again, and saves the answer.
+  SYNBLAST /SB      Plays from Sound Blaster MIDI, for this run only.
+  SYNBLAST /MPU     Plays from the MPU-401, for this run only. Refused when
+                    BLASTER has no P field.
+  SYNBLAST /MONO    Draws the screen as a monochrome display does.
+  SYNBLAST /?       Prints the usage and exits.
+
+/SB, /MPU and /SETUP do not combine. /SB and /MPU do not read or change
+SYNBLAST.CFG.
+
+If the saved input is the MPU-401, and it has no P field now or does not
+answer, SYNBLAST plays from Sound Blaster MIDI for that run. The overview
+says so, and the file is left as it was.
+
+If the choice cannot be written, for example to a write-protected floppy, the
+overview says: "Could not save the input in SYNBLAST.CFG: SYNBLAST asks again
+next time."
+
+
+5. The screen
 -------------
 
 While it runs, the program shows the overview: the 16 channels on one screen,
@@ -62,11 +107,11 @@ https://github.com/MetalHexx/synth-blaster
 SYNBLAST /? prints its usage and exits.
 
 
-5. When the hardware is wrong
+6. When the hardware is wrong
 -----------------------------
 
 When the program cannot start, it prints SYNBLAST: and the reason, then
-exits. The reasons you may see:
+exits. The reasons you may see, and one when notes don't arrive:
 
   the BLASTER variable is not set
       Set BLASTER, as in section 2.
@@ -82,22 +127,34 @@ exits. The reasons you may see:
       The card is an OPL2 Sound Blaster, such as a Sound Blaster 1.5 or
       2.0. The program cannot run on it yet.
 
-  BLASTER has no P field, so there is no MPU-401: ...
-      The card has no MPU-401 port, or BLASTER lacks the P field.
+  BLASTER has no P field, so there is no MPU-401 to play from
+      Only with /MPU: the card has no MPU-401 port, or BLASTER lacks the
+      P field. Run SYNBLAST /SB to play from Sound Blaster MIDI.
 
-  the MPU-401 at 330h does not answer: ...
-      No MPU-401 answers at the P port. Check the port.
+  the MPU-401 at 330h does not answer
+      No MPU-401 answers at the P port. Check the port, or run SYNBLAST /SB.
+
+  the Sound Blaster at 220h does not answer
+      No Sound Blaster MIDI answers at the card's A port. Check A in
+      BLASTER, and the card.
+
+  Notes don't arrive
+      Run SYNBLAST /SETUP and play a key. The input that hears it shows
+      "heard a note": choose that one. An MPU-401 can answer and still hear
+      nothing.
 
 
-6. The files
+7. The files
 ------------
 
   SYNBLAST.EXE   The program.
   README.TXT     This file.
   CHANGES.TXT    What changed in each release.
+  SYNBLAST.CFG   Made by the first run, beside SYNBLAST.EXE: the saved MIDI
+                 input. Delete it to choose again.
 
 
-7. More
+8. More
 -------
 
 Source and releases: https://github.com/MetalHexx/synth-blaster
