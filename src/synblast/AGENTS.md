@@ -24,7 +24,7 @@
 - **The setup screen polls, never listens** (its IRQ stays masked); with both inputs the DSP takes turns in MIDI mode, as in the
   emulator a DSP in MIDI mode keeps the MPU-401 from receiving. It closes before `input_open`.
 - **Draw from a state struct, never the engine:** a screen gains a field, not an engine read, and never draws in the last
-  column. A frame composes only the rows that differ, then flushes. Roles, not colours: colour never carries a meaning alone.
+  column. A frame composes only the rows that differ, then flushes.
 - **Yield per row.** Every compose calls `ui_yield()` at least once per row (the channel view per grid and band row), and
   `video_flush` calls it between rows. A loop over a whole region without it breaks the wait budget.
 - **Open, leave and move never cut a note:** no `engine_silence` or release in `editor.c` or the channel paths of `ui.c`.
@@ -32,17 +32,20 @@
 - **Undo is keyed by the channel, never the editor.** An edit pushes the sound it replaces (`undo_edit`, before
   `engine_set_sound`); a held key or one drag is one step; every focus or operator move is an `undo_break`.
 - **Hand changes go through `engine_message`,** as the piano and controllers 7 and 10 do, never into the engine's state: the
-  last change wins. Held piano keys get their note-offs before the view or channel changes and before the help or prompt opens.
+  last change wins. Held piano keys get their note-offs, on their own channel, before the view or channel changes and before
+  the help or the prompt opens (`piano_release`).
 - **Keys come from the one table in `keys.c`:** a new `K_OVERVIEW` or `K_CHANNEL` binding is a table row and a help row; the
-  piano (`key_piano`) has PLAYING help rows; `K_PROMPT` and `K_SETUP` have none. Key lists: `keys.c` and [the player guide](../../docs/guide/playing.md).
-  Ctrl+C and Ctrl+Break leave at once, silently, in every mode; Esc in the overview asks first after an edit.
+  piano (`key_piano`) has PLAYING help rows. Key lists: `keys.c` and [the player guide](../../docs/guide/playing.md).
+- **Quit:** Ctrl+C and Ctrl+Break leave at once, silently, in every mode; Esc in the overview asks first after an edit.
 - **Interrupt files** (`kbd.c`, like `common/isr.c`): `#pragma off (check_stack)`, only globals, no library call, ports through
   `#pragma intrinsic`. `on_key` queues each key with the modifiers held then (`kbd_mods`: never ask later), then far-calls INT 9.
 - **The meter owns timer channel 0** from `meter_init` to `meter_done`. `meter_begin` and `meter_end` bracket each
   `input_service`, so a wait never includes its run time. In `/CHECK`, `meter_skip()` follows anything but the main loop.
+- **Roles, not colours:** colour never carries a meaning alone; focus and selection also have a symbol or reverse video.
 - **Soft-font codes `C7 CA CB CC CE CF D0`-`D8` are the 15 sixteenth blocks** (`VIDEO_BLOCK`), loaded on EGA and VGA; without
   them (`video_block_lines() == 0`) draw half blocks. No screen draws those codes as text.
-- **The 64 KB data group must hold:** the back buffer, shadow and undo are far (`_fmalloc`). [How each view works](../../docs/architecture/how-it-works.md).
+- **The 64 KB data group must hold:** the back buffer, shadow and undo are far (`_fmalloc`).
+  What each view does: [how-it-works](../../docs/architecture/how-it-works.md).
 
 ## Pitfalls
 
@@ -51,9 +54,13 @@
 
 ## Run / test
 
-`synblast build run`, then `synblast test run --suite dos` (`keys-hook`, `hand-set`, the `setup-*` cases and the 18 reference
-screens; `--write-screens` rewrites them) and `synblast engine check` (the screen and the wait, on every machine). By hand: Esc
-restores the font, cursor, blink and clock; Ctrl+C and Ctrl+Break leave at once; a held note follows an edit.
+```sh
+synblast build run
+synblast test run --suite dos   # keys-hook, hand-set, the setup-* and refuse-usage cases and the 18 reference screens (--write-screens rewrites them)
+synblast engine check           # SCREEN rows, the screen read-back and wait, on every machine
+```
+
+By hand: Esc restores the font, cursor, blink and clock; Ctrl+C and Ctrl+Break leave at once; a held note follows an edit.
 
 ## Related
 

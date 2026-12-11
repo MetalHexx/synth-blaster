@@ -15,7 +15,8 @@
 // setup screen, whose focus starts on the MPU-401 when the BLASTER has a P field and Enter takes it, and saves the choice
 // there; otherwise the saved input is used, and an MPU-401 with no P field is passed over for Sound Blaster MIDI with the
 // file left as it was. Esc at the overview quits, after the prompt (Y) once a channel was edited. A program run from D: is
-// beside a folder that is read-only, so its save fails quietly.
+// beside a folder that is read-only, so its save fails quietly. Arguments that clash (`/SB /MPU`, `/SETUP` with either, and
+// so on, as `parse_args` checks) print "cannot use" with the option and the help, and exit with code 2.
 //   FAKEDOSBOX_OUT      a file each launch appends one JSON line to: { pid, alive, argv, cwd, sdl, conf }. `alive` is a
 //                       port this process listens on until it ends: a test asks it whether the emulator still runs, as
 //                       the pid of an ended one may be another process's already (Windows hands pids out again at once)
@@ -35,7 +36,9 @@
 //                       screen dump has another colour), unknownscreen (SYNBLAST does not draw overview-help),
 //                       nodump (/DUMP writes nothing), badhelp (/? names no /SETUP), nocfg (a save writes nothing),
 //                       rewritecfg (the run leaves SYNBLAST.CFG saying INPUT=MPU, rewritten), cfgonc (a save goes to C:
-//                       whatever folder the program is in), cfginro (a save lands in the read-only folder).
+//                       whatever folder the program is in), cfginro (a save lands in the read-only folder), askagain
+//                       (a saved input is ignored and the setup screen asks), nousage (clashing arguments are accepted),
+//                       usageexit1 (they print the message but exit with code 1).
 //                       `flaky-<script>` is <script> on the first launch in the case's
 //                       folder and `pass` on the ones after it (it needs FAKEDOSBOX_OUT).
 import fs from 'node:fs';
@@ -187,6 +190,33 @@ function setupChoice(keys, hasP) {
   return { choice: null, used: keys.length };
 }
 
+/** The argument SYNBLAST cannot use among `args`, checked in `parse_args`' order, or null when they go together. */
+function badOption(args) {
+  const tokens = args.split(/\s+/).filter(Boolean);
+  const last = (pattern) => tokens.findLast((token) => pattern.test(token));
+  const routes = tokens.filter((token) => /^\/(SB|MPU)$/i.test(token));
+  const clash = routes.find((token) => token.toUpperCase() !== routes[0].toUpperCase());
+  if (clash) return clash;
+  const [route, setup, check, feed, keys, dump, out] = [/^\/(SB|MPU)$/i, /^\/SETUP$/i, /^\/CHECK$/i, /^\/FEED=./i, /^\/KEYS=./i, /^\/DUMP=./i, /^\/OUT=./i].map(last);
+  if (feed && !check) return feed;
+  if (keys && !check) return keys;
+  if (dump && check) return dump;
+  if (dump && route) return route;
+  if (dump && setup) return setup;
+  if (setup && route) return route;
+  if (setup && check && feed) return feed;
+  if (setup && check && keys) return keys;
+  if (dump && !out) return dump;
+  if (out && !dump) return out;
+  return null;
+}
+
+/** What SYNBLAST prints and exits with for the clashing option `bad`. */
+function usageError(bad) {
+  if (script === 'nousage') return { printed: '', code: 0 };
+  return { printed: `SYNBLAST: cannot use '${bad}'\r\n${helpText(version)}`, code: script === 'usageexit1' ? 1 : 2 };
+}
+
 /** SYNBLAST with no /CHECK, run from `exeDir` (`readOnly`: that folder takes no writes) with `args`. */
 async function interactive(args, exeDir, readOnly) {
   if (script === 'nohook') await never();
@@ -197,7 +227,8 @@ async function interactive(args, exeDir, readOnly) {
   let save = false;
   let keys = typed;
   if (!route) {
-    const saved = /\/SETUP\b/i.test(args) || !fs.existsSync(cfgFile) ? null : readConfig(fs.readFileSync(cfgFile, 'latin1'));
+    const ignored = /\/SETUP\b/i.test(args) || !fs.existsSync(cfgFile) || script === 'askagain';
+    const saved = ignored ? null : readConfig(fs.readFileSync(cfgFile, 'latin1'));
     if (saved) {
       route = saved === 'MPU' && !hasP ? 'SB' : saved;
     } else {
@@ -244,7 +275,8 @@ let errorlevel = 0;
 for (const command of lines.slice(lines.indexOf('[autoexec]') + 1)) {
   const type = /^AUTOTYPE -w \S+ -p \S+ (.*)$/.exec(command);
   const run = /^(D:\\)?SYNBLAST\.EXE(?: (.*))? (>>?) (\S+)$/.exec(command);
-  const append = /^IF ERRORLEVEL 1 ECHO (.*)>> (\S+)$/.exec(command);
+  const append = /^IF (NOT )?ERRORLEVEL (\d+) ECHO (.*)>> (\S+)$/.exec(command);
+  const echo = /^ECHO (.*)>> (\S+)$/.exec(command);
   if (type) {
     typed = type[1].split(' ');
   } else if (run) {
@@ -252,17 +284,22 @@ for (const command of lines.slice(lines.indexOf('[autoexec]') + 1)) {
     const exeDir = run[1] ? readOnlyDir : dir;
     if (!exeDir || !fs.existsSync(path.join(exeDir, 'SYNBLAST.EXE'))) break;
     if (script === 'crash' && !args.startsWith('/CHECK')) process.exit(3);
-    const result = args.startsWith('/CHECK')
-      ? await check(args)
-      : args.startsWith('/DUMP=')
-        ? dump(args)
-        : args === '/?'
-          ? help()
-          : await interactive(args, exeDir, Boolean(run[1]));
+    const bad = badOption(args);
+    const result = bad
+      ? usageError(bad)
+      : args.startsWith('/CHECK')
+        ? await check(args)
+        : args.startsWith('/DUMP=')
+          ? dump(args)
+          : args === '/?'
+            ? help()
+            : await interactive(args, exeDir, Boolean(run[1]));
     (run[3] === '>>' ? fs.appendFileSync : fs.writeFileSync)(path.join(dir, run[4]), result.printed);
     errorlevel = result.code;
   } else if (append) {
-    if (errorlevel >= 1) fs.appendFileSync(path.join(dir, append[2]), `${append[1]}\r\n`);
+    if ((errorlevel >= Number(append[2])) !== Boolean(append[1])) fs.appendFileSync(path.join(dir, append[4]), `${append[3]}\r\n`);
+  } else if (echo) {
+    fs.appendFileSync(path.join(dir, echo[2]), `${echo[1]}\r\n`);
   } else if (command === 'ECHO DONE> DONE.TXT' && script !== 'noreturn') {
     fs.writeFileSync(path.join(dir, 'DONE.TXT'), 'DONE\r\n');
   }

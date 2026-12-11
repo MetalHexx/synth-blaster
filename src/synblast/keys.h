@@ -82,6 +82,11 @@ int key_piano(unsigned event);
    that event, not later. */
 unsigned key_mods(void);
 
+/* Whether a kbd event asks to leave at once: Ctrl+C (the C key made while Ctrl was down) or Ctrl+Break (the E0-prefixed
+   Break key). The BIOS buffer is always empty, so neither reaches DOS as a character. Like key_mods, call it while handling
+   the event. */
+int key_is_break(unsigned event);
+
 /* The id of the binding that a kbd event (a make, not a break) triggers in `ctx` or K_GLOBAL with exactly `mods` held, or
    0 when there is none. */
 int key_lookup(int ctx, unsigned event, unsigned mods);

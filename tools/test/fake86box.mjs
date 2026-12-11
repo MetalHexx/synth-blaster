@@ -20,9 +20,10 @@
 // through the reference model. The first `S` makes SYNBLAST report (report A). Without `/KEYS=` MIDITEST then starts; with
 // it, each AWAIT of the key script takes an `S`, and the last makes SYNBLAST send report B (its RESULT counting every cable
 // byte), after which MIDITEST starts. When RUN.BAT starts with `A:\SYNBLAST.EXE /CHECK /SETUP` the guest first plays the setup screen:
-// SETUP from the card in ENV/BOOT.BAT, then CHOSE once a note-on has arrived (MPU on a card with an MPU-401, else SB), and only then
+// SETUP from the card in ENV/BOOT.BAT, then CHOSE once a note-on with a velocity above 0 has arrived (MPU on a card with an MPU-401, else SB), and only then
 // the engine's READY, the notes before it no longer counting. The next `S` makes MIDITEST report, with SYNBLAST.OUT as the batch file would have left it. Scripts, on the same
-// selector: pass, hang, wrongboot, plus nonote (the setup screen never chooses), saved (it reports that the write-protected floppy
+// selector: pass, hang, wrongboot, plus nonote (the setup screen never chooses), earlychoose (it chooses on any message, as a
+// screen that took MIDI clock or a velocity-0 note-on for a note would), saved (it reports that the write-protected floppy
 // took the save), badroute (it chooses MPU on any card), plus badsteal (one CUT names another note), badregs (one register of a
 // snapshot differs), badvideo (VIDEO has the wrong block lines for the card), badcells (one cell of the card's
 // screen differs from the back buffer), stuck (ENGINE keyon=1), refuse (refuses although the card is fine) and tailfail
@@ -203,14 +204,15 @@ function playGuest({ dir, pipe }) {
       }
     }, 50).unref();
 
-  /** The setup screen: SETUP, then CHOSE once a note-on has arrived; the engine run starts after, counting only what comes later. */
+  /** The setup screen: SETUP, then CHOSE once a note-on with a velocity above 0 has arrived; the engine run starts after, counting only what comes later. */
   const playSetup = () => {
     const port = (field) => engine.blaster.find((t) => t[0].toUpperCase() === field && /^\d+$/.test(t.slice(1)))?.slice(1);
     const mpu = port('P');
     line(`SETUP prog=SYNBLAST mpu=${mpu ?? 0} mpuok=${mpu ? 1 : 0} sb=${port('A')} sbok=1 boot=${boot.toUpperCase()} v86=${v86} ver=${version}`);
     if (script === 'nonote') return;
     const waiting = setInterval(() => {
-      if (!logText().split('\n').some((h) => /^9[0-9a-f]/i.test(h))) return;
+      const heard = script === 'earlychoose' ? /./ : /^9[0-9a-f][0-9a-f]{2}(?!00$)[0-9a-f]{2}$/i;
+      if (!logText().split('\n').some((h) => heard.test(h))) return;
       clearInterval(waiting);
       line(`CHOSE route=${mpu || script === 'badroute' ? 'MPU' : 'SB'} by=note saved=${script === 'saved' ? 1 : 0}`);
       setTimeout(() => {

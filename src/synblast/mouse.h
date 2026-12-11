@@ -12,6 +12,11 @@ void mouse_show(void);
 void mouse_hide(void);
 int mouse_visible(void);
 
+/* Hides the cursor for a row's writes and puts it back after them, only if it was showing: the hooks `video_set_pointer_hide`
+   takes. */
+void mouse_pause(void);
+void mouse_resume(void);
+
 /* Reads the position in cells (0-79, 0-24) into *x and *y and returns the buttons: bit 0 left, bit 1 right, bit 2 middle. */
 int mouse_read(int *x, int *y);
 

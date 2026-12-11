@@ -17,7 +17,7 @@ import { captureStreams, makeTempDir, removeDir } from './helpers.mjs';
 
 const FAKE = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fakedosbox.mjs');
 const CASES = [
-  'help', 'engine', 'engine-sb', 'keys-hook', 'hand-set', 'setup-hand', 'setup-saved', 'setup-passed', 'setup-readonly', 'refuse-opl2', 'refuse-mpu', 'screens',
+  'help', 'engine', 'engine-sb', 'keys-hook', 'hand-set', 'setup-hand', 'setup-saved', 'setup-passed', 'setup-readonly', 'refuse-opl2', 'refuse-mpu', 'refuse-usage', 'screens',
 ];
 const TYPED = ['keys-hook', 'hand-set', 'setup-hand', 'setup-saved', 'setup-passed', 'setup-readonly'];
 
@@ -123,13 +123,13 @@ describe('dosboxConf', () => {
 });
 
 describe('runDosSuite with a fake DOSBox-X', () => {
-  test('all twelve cases pass, in order, each in a DOSBox-X of its own that is gone afterwards', async () => {
+  test('all thirteen cases pass, in order, each in a DOSBox-X of its own that is gone afterwards', async () => {
     const result = await runDosSuite(ctx);
     assert.deepEqual(
       result.cases.map((c) => [c.name, c.ok, c.problem]),
       CASES.map((name) => [name, true, null]),
     );
-    assert.deepEqual([result.suite, result.ok, result.problem, result.tests, result.pass, result.fail], ['dos', true, null, 12, 12, 0]);
+    assert.deepEqual([result.suite, result.ok, result.problem, result.tests, result.pass, result.fail], ['dos', true, null, 13, 13, 0]);
     assert.deepEqual(launched().map((l) => l.name), CASES);
     await assertAllGone();
     assert.match(streams.out(), /ok: help: \/\? shows SYNTH-BLASTER \d+\.\d+\.\d+ \(/);
@@ -142,6 +142,7 @@ describe('runDosSuite with a fake DOSBox-X', () => {
     assert.match(streams.out(), /ok: setup-saved: the saved SYNBLAST\.CFG started straight into the overview, and was left as it was/);
     assert.match(streams.out(), /ok: setup-passed: a saved MPU-401 with no P field was passed over for Sound Blaster MIDI, and SYNBLAST\.CFG was left as it was/);
     assert.match(streams.out(), /ok: setup-readonly: a write-protected folder raised no prompt, and no SYNBLAST\.CFG went to it or to C:/);
+    assert.match(streams.out(), /ok: refuse-usage: 8 clashing options each got "cannot use" and exit code 2/);
   });
 
   test('DOSBox-X gets a generated -conf and a time limit but no -exit, and SDL dummy drivers', async () => {
@@ -168,7 +169,7 @@ describe('runDosSuite with a fake DOSBox-X', () => {
     for (const name of ['setup-hand', 'setup-passed', 'setup-readonly']) assert.deepEqual(card(name), card('engine-sb'));
     assert.deepEqual(card('refuse-opl2'), ['opl2', 'A220 I7 D1 H5 P330 T6']);
     assert.deepEqual(card('refuse-mpu'), ['opl3', 'A220 I7 D1 H5 T6']);
-    for (const name of ['help', ...TYPED.filter((name) => name !== 'hand-set')]) assert.doesNotMatch(conf[name], /serial1=/);
+    for (const name of ['help', 'refuse-usage', ...TYPED.filter((name) => name !== 'hand-set')]) assert.doesNotMatch(conf[name], /serial1=/);
     assert.match(conf.help, /^SYNBLAST\.EXE \/\? > SYNBLAST\.OUT\r?$/m);
     for (const name of ['engine', 'engine-sb', 'refuse-opl2', 'refuse-mpu']) {
       assert.match(conf[name], /^serial1=nullmodem server:127\.0\.0\.1 port:\d+ sock:0 transparent:1\r?$/m);
@@ -213,7 +214,7 @@ describe('runDosSuite with a fake DOSBox-X', () => {
       await runDosSuite(ctx);
       assert.deepEqual(typedAt('setup-hand'), ['AUTOTYPE -w 3 -p 0.4 enter esc', 'SYNBLAST.EXE > SYNBLAST.OUT']);
       assert.deepEqual(typedAt('setup-saved'), ['AUTOTYPE -w 3 -p 0.4 enter esc esc', 'SYNBLAST.EXE > SYNBLAST.OUT']);
-      assert.deepEqual(typedAt('setup-passed'), ['AUTOTYPE -w 3 -p 0.4 esc', 'SYNBLAST.EXE > SYNBLAST.OUT']);
+      assert.deepEqual(typedAt('setup-passed'), ['AUTOTYPE -w 3 -p 0.4 enter esc esc', 'SYNBLAST.EXE > SYNBLAST.OUT']);
       assert.equal(fs.readFileSync(caseFile('setup-passed', 'SYNBLAST.CFG'), 'latin1'), 'VERSION=1\r\nINPUT=MPU\r\n');
       assert.deepEqual(fs.readFileSync(caseFile('setup-saved', 'SYNBLAST.CFG')), fs.readFileSync(caseFile('setup-hand', 'SYNBLAST.CFG')));
       assert.match(fs.readFileSync(caseFile('setup-hand', 'SYNBLAST.CFG'), 'latin1'), /^VERSION=1\r$/m);
@@ -227,6 +228,18 @@ describe('runDosSuite with a fake DOSBox-X', () => {
       assert.ok(fs.existsSync(caseFile('setup-readonly', 'RO/SYNBLAST.EXE')));
       assert.ok(!fs.existsSync(caseFile('setup-readonly', 'SYNBLAST.EXE')));
       assert.ok(!fs.existsSync(caseFile('setup-readonly', 'SYNBLAST.CFG')));
+    });
+
+    test('the refuse-usage case runs each clashing pair with no link, and checks that every run exits with exactly code 2', async () => {
+      await runDosSuite(ctx);
+      const batch = batchOf('refuse-usage');
+      const runs = batch.filter((line) => line.startsWith('SYNBLAST.EXE '));
+      assert.deepEqual(runs.slice(0, 2), ['SYNBLAST.EXE /SB /MPU >> SYNBLAST.OUT', 'SYNBLAST.EXE /SB /SETUP >> SYNBLAST.OUT']);
+      assert.ok(runs.includes('SYNBLAST.EXE /CHECK /SETUP /FEED=C:\\FEED.BIN >> SYNBLAST.OUT'));
+      assert.ok(runs.includes('SYNBLAST.EXE /DUMP=setup /SETUP >> SYNBLAST.OUT'));
+      const at = batch.indexOf(runs[1]);
+      assert.deepEqual(batch.slice(at - 1, at + 3), ['ECHO USAGE RUN2>> SYNBLAST.OUT', runs[1], 'IF ERRORLEVEL 3 ECHO SBEXIT WRONG>> SYNBLAST.OUT', 'IF NOT ERRORLEVEL 2 ECHO SBEXIT WRONG>> SYNBLAST.OUT']);
+      assert.equal(fs.readFileSync(caseFile('refuse-usage', 'SYNBLAST.OUT'), 'latin1').match(/cannot use '/g).length, runs.length);
     });
 
     test('a setup-hand that saves nothing fails, and setup-saved fails saying it has no file to start from', async () => {
@@ -294,6 +307,9 @@ describe('runDosSuite with a fake DOSBox-X', () => {
     ['errorexit@setup-hand', /SYNBLAST\.OUT holds SBEXIT ERROR/],
     ['rewritecfg@setup-saved', /^SYNBLAST\.CFG changed from '.*INPUT=SB' to '.*INPUT=MPU'$/],
     ['rewritecfg@setup-passed', /^SYNBLAST\.CFG changed from 'VERSION=1 INPUT=MPU' to '; SYNTH-BLASTER settings\. .* VERSION=1 INPUT=MPU'$/],
+    ['askagain@setup-passed', /^SYNBLAST\.CFG changed from 'VERSION=1 INPUT=MPU' to '; SYNTH-BLASTER settings\. .* VERSION=1 INPUT=SB'$/],
+    ['nousage@refuse-usage', /^SYNBLAST \/SB \/MPU did not say it cannot use '\/MPU'; SYNBLAST \/SB \/MPU did not exit with code 2; SYNBLAST \/SB \/SETUP did not say it cannot use '\/SB'; and 13 more$/],
+    ['usageexit1@refuse-usage', /^SYNBLAST \/SB \/MPU did not exit with code 2; SYNBLAST \/SB \/SETUP did not exit with code 2; SYNBLAST \/MPU \/SETUP did not exit with code 2; and 5 more$/],
     ['cfgonc@setup-readonly', /^SYNBLAST wrote SYNBLAST\.CFG into the current directory \(C:\), not beside the program: /],
     ['cfginro@setup-readonly', /^SYNBLAST wrote SYNBLAST\.CFG into the read-only folder$/],
     ['nohand@hand-set', /channel 1: volume 100, wanted 102; channel 1: position C, wanted R; channel 2: volume 100, wanted 99/],
@@ -310,7 +326,7 @@ describe('runDosSuite with a fake DOSBox-X', () => {
       const result = await runDosSuite(ctx);
       assert.deepEqual(result.cases.filter((c) => !c.ok).map((c) => c.name), [name]);
       assert.match(byName(result)[name].problem, problem);
-      assert.deepEqual([result.ok, result.problem, result.pass, result.fail], [false, name, 11, 1]);
+      assert.deepEqual([result.ok, result.problem, result.pass, result.fail], [false, name, 12, 1]);
       await assertAllGone();
       assert.match(streams.err(), new RegExp(`error: ${name}: `));
       assert.match(streams.out(), new RegExp(`run folder: .*${name}`));
@@ -477,7 +493,7 @@ describe('runDosSuite with a fake DOSBox-X', () => {
     ctx.env.SYNBLAST_DOSBOX = path.join(tmp, 'no-such-dosbox');
     delete ctx.env.SYNBLAST_DOSBOX_PREFIX_ARGS;
     const result = await runDosSuite(ctx);
-    assert.equal(result.fail, 12);
+    assert.equal(result.fail, 13);
     for (const c of result.cases) {
       assert.match(c.problem, c.name === 'setup-saved' ? /^setup-hand left no SYNBLAST\.CFG/ : /^could not start .*no-such-dosbox/);
     }

@@ -14,7 +14,7 @@ import { repoLayout } from '../lib/paths.mjs';
 import { captureStreams, runSynblast } from './helpers.mjs';
 import { seedEnv, snapshotTree, writeFile } from './vmenv.mjs';
 
-const FAST = { pauseMs: 50, settleMs: 100, tailSettleMs: 100, stallMs: 600, closeGraceMs: 300, setupSettleMs: 100, setupNoteMs: 400 };
+const FAST = { pauseMs: 50, settleMs: 100, tailSettleMs: 100, stallMs: 600, closeGraceMs: 300, setupSettleMs: 100, setupNoteMs: 400, setupQuietBursts: 1 };
 const KNOBS = ['SYNBLAST_FAKE_MIDI_LOG', 'FAKE86BOX_SCRIPT', 'FAKE86BOX_DSP', 'FAKE86BOX_POLLED_EXTRA'];
 const CONFIG_SYS = fs.readFileSync(path.join(repoLayout().dos, 'msdos622', 'CONFIG.SYS'), 'latin1');
 
@@ -71,8 +71,9 @@ afterEach(async () => {
 
 const combo = (vm, boot) => enumerateEngineCombinations(ctx.repo, { vm, boot })[0];
 const run = (vm, boot, extra = {}) => runEngineCombination(ctx, combo(vm, boot), { set, timeoutMs: 20000, sender, ...FAST, ...extra });
-/** The note-on and note-off the setup check plays until the setup screen chooses. */
-const SETUP_NOTES = ['903C64', '803C40'];
+/** What the setup check plays first, which must choose nothing (`setupQuietBursts: 1` in `FAST`), then the note-on and note-off it plays until the setup screen chooses. */
+const SETUP_QUIET = ['F8', 'FE', '903C00', '803C40'];
+const SETUP_NOTES = [...SETUP_QUIET, '903C64', '803C40'];
 const hexOf = (messages) => messages.map((m) => m.toString('hex').toUpperCase());
 const sentHex = () => (fs.existsSync(midiLog) ? fs.readFileSync(midiLog, 'utf8').split('\n').filter(Boolean) : []);
 const runFolders = () => (fs.existsSync(lab.paths.runs) ? fs.readdirSync(lab.paths.runs) : []);
@@ -410,7 +411,16 @@ describe('the setup check', () => {
     assert.equal(row.result, 'fail');
     assert.equal(row.stage, 'setup');
     assert.equal(row.problem, 'no note chose an input');
-    assert.ok(sentHex().length >= 4, 'notes should have been played while it waited');
+    assert.ok(sentHex().filter((h) => h === '903C64').length >= 2, 'notes should have been played while it waited');
+  });
+
+  test('a setup screen that chooses on clock, active sensing, a velocity-0 note-on or a note-off fails the row before any note-on is played', async () => {
+    process.env.FAKE86BOX_SCRIPT = 'earlychoose';
+    const row = await runSetup('mirror-msdos', 'none');
+    assert.equal(row.result, 'fail');
+    assert.equal(row.stage, 'setup');
+    assert.match(row.problem, /^the setup screen chose MPU by note when it was sent only MIDI clock, active sensing, a note-on with velocity 0 and a note-off$/);
+    assert.deepEqual(sentHex(), SETUP_QUIET);
   });
 
   test('a save that succeeds on the floppy fails the row', async () => {

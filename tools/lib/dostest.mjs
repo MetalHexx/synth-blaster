@@ -15,8 +15,8 @@ import { readVersion } from './version.mjs';
 // `test run --suite dos`: the built SYNBLAST.EXE in headless DOSBox-X. Nothing sends it MIDI and
 // nothing plays its sound: it covers the start, the card checks, the engine fed from a file and then driven through the
 // interface by a key script, the keyboard hook, volume and position set by typed keys, the setup screen and the
-// SYNBLAST.CFG it saves (typed at it, and judged by the file), and every reference screen drawn from its sample data and
-// compared with the `.scr` file checked in.
+// SYNBLAST.CFG it saves (typed at it, and judged by the file), the usage errors, and every reference screen drawn from its
+// sample data and compared with the `.scr` file checked in.
 
 const PROGRAM = 'SYNBLAST.EXE';
 const FEED_FILE = 'FEED.BIN';
@@ -31,6 +31,23 @@ const MPU_PORT = '330';
 const SB_PORT = '220';
 const BLASTER = `A${SB_PORT} I7 D1 H5 P${MPU_PORT} T6`;
 const NO_MPU_BLASTER = `A${SB_PORT} I7 D1 H5 T6`;
+/** The line that starts each usage run's part of `SYNBLAST.OUT` (its number follows), and the one a batch line adds after a run that did not exit with code 2. */
+const USAGE_RUN = 'USAGE RUN';
+const USAGE_WRONG = 'SBEXIT WRONG';
+/**
+ * The usage errors the `refuse-usage` case runs one after another: the arguments, and the option SYNBLAST must say it cannot
+ * use (the one that completes the clash). `/DUMP=` with `/SETUP` is judged before its missing `/OUT=`.
+ */
+const USAGE_ERRORS = [
+  { args: '/SB /MPU', option: '/MPU' },
+  { args: '/SB /SETUP', option: '/SB' },
+  { args: '/MPU /SETUP', option: '/MPU' },
+  { args: `/CHECK /SETUP /FEED=C:\\${FEED_FILE}`, option: `/FEED=C:\\${FEED_FILE}` },
+  { args: `/CHECK /SETUP /KEYS=C:\\${KEYS_FILE}`, option: `/KEYS=C:\\${KEYS_FILE}` },
+  { args: '/DUMP=setup /SB', option: '/SB' },
+  { args: '/DUMP=setup /MPU', option: '/MPU' },
+  { args: '/DUMP=setup /SETUP', option: '/SETUP' },
+];
 
 /** The input a case's BLASTER gives a run with no /SB or /MPU: the MPU-401 when it has a P field, else Sound Blaster MIDI. */
 function inputOf(blaster) {
@@ -87,7 +104,8 @@ const HAND_KEYS = ['right', 'right', 'tab', 'right', 'down', 'tab', 'left'];
  * volume and position they set; or `screens`: one run that dumps every screen of `SCREENS` in each of its views, for the
  * host to compare with the references. With `keyScript`, a case that plays also runs the interface walk of `lib/keyscript`
  * after the engine's report, which `verifyKeys` judges. `args` go after `/CHECK`, or after `SYNBLAST` for a typed case.
- * `engine-sb` is the run on Sound Blaster MIDI (its BLASTER has no P field).
+ * `engine-sb` is the run on Sound Blaster MIDI (its BLASTER has no P field). `usage` is the list of `USAGE_ERRORS` to run,
+ * each of which must print its message and exit with code 2.
  *
  * The `setup-*` cases are typed cases judged by what they leave in SYNBLAST.CFG (`setup` says which judgment). Each starts
  * from the file its spec gives: `config`, the text the host writes, or `configFrom`, the file an earlier case left (which
@@ -102,10 +120,11 @@ export const DOS_CASES = [
   { name: 'hand-set', expect: 'play', hand: HAND_KEYS },
   { name: 'setup-hand', typed: ['enter', 'esc'], blaster: NO_MPU_BLASTER, setup: 'hand' },
   { name: 'setup-saved', typed: ['enter', 'esc', 'esc'], setup: 'saved', configFrom: 'setup-hand' },
-  { name: 'setup-passed', typed: ['esc'], blaster: NO_MPU_BLASTER, setup: 'passed', config: 'VERSION=1\r\nINPUT=MPU\r\n' },
+  { name: 'setup-passed', typed: ['enter', 'esc', 'esc'], blaster: NO_MPU_BLASTER, setup: 'passed', config: 'VERSION=1\r\nINPUT=MPU\r\n' },
   { name: 'setup-readonly', typed: ['enter', 'esc'], blaster: NO_MPU_BLASTER, setup: 'readonly', readOnly: true },
   { name: 'refuse-opl2', expect: 'refuse-opl2', oplmode: 'opl2' },
   { name: 'refuse-mpu', expect: 'refuse-mpu', blaster: NO_MPU_BLASTER, args: '/MPU' },
+  { name: 'refuse-usage', usage: USAGE_ERRORS },
   { name: 'screens', screens: true },
 ];
 
@@ -132,10 +151,21 @@ function screenDumps() {
   }));
 }
 
-function commandsFor({ expect, typed, hand, keyScript, screens, args, readOnly }) {
+function commandsFor({ expect, typed, hand, keyScript, screens, usage, args, readOnly }) {
   if (screens) {
     return [
       ...screenDumps().map((d) => `${PROGRAM} /DUMP=${d.screen.name}${d.view === 'mono' ? ' /MONO' : ''} /OUT=${d.dump} >> ${SYNBLAST_OUT}`),
+      `ECHO DONE> ${DONE_FILE}`,
+    ];
+  }
+  if (usage) {
+    return [
+      ...usage.flatMap(({ args: usageArgs }, i) => [
+        `ECHO ${USAGE_RUN}${i + 1}>> ${SYNBLAST_OUT}`,
+        `${PROGRAM} ${usageArgs} >> ${SYNBLAST_OUT}`,
+        `IF ERRORLEVEL 3 ECHO ${USAGE_WRONG}>> ${SYNBLAST_OUT}`,
+        `IF NOT ERRORLEVEL 2 ECHO ${USAGE_WRONG}>> ${SYNBLAST_OUT}`,
+      ]),
       `ECHO DONE> ${DONE_FILE}`,
     ];
   }
@@ -273,7 +303,8 @@ const configText = (bytes) => `'${bytes.toString('latin1').trim().split(/\r?\n/)
 /**
  * A setup case's verdict, from the SYNBLAST.CFG it left (`config` is what it started with, or null). `hand` took Sound
  * Blaster MIDI at the setup screen, so the file must hold its choice; `saved` and `passed` never ask or rewrite, so the file
- * must be byte for byte what it was; `readonly` could not save, so there is no file in the read-only folder, and none in C:
+ * must be byte for byte what it was (their typed keys end at the overview, so a run that asked instead would take Sound
+ * Blaster MIDI at the setup screen with the first Enter, and rewrite the file); `readonly` could not save, so there is no file in the read-only folder, and none in C:
  * either, which is the proof that the file goes beside the program whatever the current directory.
  */
 function judgeSetup(spec, { dir, config }) {
@@ -305,10 +336,21 @@ function judgeSetup(spec, { dir, config }) {
   return { problems, detail };
 }
 
+/** The usage case's verdict: each run's part of `out` must say it cannot use its option, and not hold the line of a run that exited with another code than 2. */
+function judgeUsage(usage, out) {
+  const parts = out.split(new RegExp(`^${USAGE_RUN}\\d+\\s*$`, 'm')).slice(1);
+  const problems = usage.flatMap(({ args, option }, i) => [
+    ...((parts[i] ?? '').includes(`SYNBLAST: cannot use '${option}'`) ? [] : [`SYNBLAST ${args} did not say it cannot use '${option}'`]),
+    ...((parts[i] ?? '').includes(USAGE_WRONG) ? [`SYNBLAST ${args} did not exit with code 2`] : []),
+  ]);
+  return { problems, detail: `${usage.length} clashing options each got "cannot use" and exit code 2` };
+}
+
 /** What a finished run got wrong, and the line that says what it showed. */
 function judge(spec, { dir, link, set, version, reason, refs, writeScreens, config }) {
   if (spec.screens) return judgeScreens({ dir, refs, writeScreens });
   const out = readText(path.join(dir, SYNBLAST_OUT));
+  if (spec.usage) return judgeUsage(spec.usage, out);
   if (spec.hand) {
     const { problems, detail } = judgeHand(spec.hand, decodeReport(link.transcript()));
     return { problems: [...problems, ...outProblems(out, { expect: 'play' })], detail };

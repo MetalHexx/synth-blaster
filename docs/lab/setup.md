@@ -85,10 +85,11 @@ synblast test run --suite dos            # about 30 seconds, no window and no so
 | `hand-set` | Report the volume and position that typed keys set on channels 1 and 2, as the same changes by MIDI would |
 | `setup-hand` | On a first run with no `P` field, show the setup screen, take Sound Blaster MIDI on Enter, save `VERSION=1` and `INPUT=SB` in `SYNBLAST.CFG` beside the program, and quit on Esc |
 | `setup-saved` | Start straight into the overview from the `SYNBLAST.CFG` that `setup-hand` wrote (Enter, Esc, Esc), and leave the file byte for byte as it was |
-| `setup-passed` | Pass over a saved MPU-401 on a `BLASTER` with no `P` field and play from Sound Blaster MIDI, leaving the file as it was |
+| `setup-passed` | Pass over a saved MPU-401 on a `BLASTER` with no `P` field and play from Sound Blaster MIDI (Enter, Esc, Esc at the overview), leaving the file as it was; a run that asked would take Sound Blaster MIDI with the Enter and rewrite it |
 | `setup-readonly` | Run from a read-only D: with C: the current directory, quit, and leave no `SYNBLAST.CFG` in either folder, with no DOS prompt; DOSBox-X raises no critical error, so the floppy of the lab proves the prompt |
 | `refuse-opl2` | Refuse an OPL2 |
 | `refuse-mpu` | Refuse `/MPU` on a `BLASTER` with no `P` field |
+| `refuse-usage` | Print `cannot use` with the option that clashes, and exit with code 2, for `/SB /MPU`, either with `/SETUP`, `/SETUP` with `/FEED=` or `/KEYS=`, and `/DUMP=` with `/SB`, `/MPU` or `/SETUP` |
 | `screens` | Draw each reference screen (the overview, its help, the quit prompt, the channel view and its help, the setup screen) from sample data, in colour and mono, as `tests/screens/` holds it (`--write-screens` rewrites those after a change you meant) |
 
 Each case prints `ok:`, or `error:` with the reason and what the program and DOSBox-X said. Its

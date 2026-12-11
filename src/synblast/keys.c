@@ -10,6 +10,8 @@
 #define SCAN_Y 0x15
 #define SCAN_N 0x31
 #define SCAN_Z 0x2C
+#define SCAN_C 0x2E
+#define SCAN_BREAK 0x46   /* with E0: Ctrl+Break */
 #define SCAN_F1 0x3B
 #define SCAN_F2 0x3C
 #define SCAN_F11 0x57
@@ -175,6 +177,12 @@ unsigned key_mods(void)
     if (held & KBD_CTRL) mods |= MOD_CTRL;
     if (held & KBD_ALT) mods |= MOD_ALT;
     return mods;
+}
+
+int key_is_break(unsigned event)
+{
+    if (event == SCAN_BREAK + KBD_EXT) return 1;
+    return event == SCAN_C && (key_mods() & MOD_CTRL);
 }
 
 int key_piano(unsigned event)

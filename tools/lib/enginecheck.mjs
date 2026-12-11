@@ -39,9 +39,13 @@ const POLL_MS = 50;
 const SETUP_WAIT_MS = 15000;
 const SETUP_NOTE_MS = 250;
 const SETUP_SETTLE_MS = 1000;
+/** How many times, one every `SETUP_NOTE_MS`, it first plays what must not choose an input: about 1.5 s, so the DSP's turn in MIDI mode (about half a second each way) falls in it. */
+const SETUP_QUIET_BURSTS = 6;
 const SETUP_IMG = 'SETUP.IMG';
 const NOTE_ON = Buffer.from([0x90, 0x3c, 0x64]);
 const NOTE_OFF = Buffer.from([0x80, 0x3c, 0x40]);
+/** What the setup screen never takes for a note: MIDI clock, active sensing, a note-on with velocity 0, and a note-off. */
+const NOT_A_NOTE = [Buffer.from([0xf8]), Buffer.from([0xfe]), Buffer.from([0x90, 0x3c, 0x00]), NOTE_OFF];
 export const SYNBLAST_OUT = 'SYNBLAST.OUT';
 /** The line a batch file adds to `SYNBLAST.OUT` when SYNBLAST exits with an error. */
 export const EXIT_MARKER = 'SBEXIT ERROR';
@@ -117,11 +121,11 @@ function writeSetupFloppy(ctx, runDir) {
 }
 
 /**
- * The setup check's conversation: SYNBLAST's `SETUP` line against the profile, then a note every `noteMs` until it says `CHOSE`
- * (or `waitMs` pass), and what it chose. Resolves to `{ route, by, saved }`; throws a `CliError` naming what is wrong. A failed
- * save must be quiet, so `saved` must be 0.
+ * The setup check's conversation: SYNBLAST's `SETUP` line against the profile, then `quietBursts` of `NOT_A_NOTE`, one every
+ * `noteMs`, which must choose nothing, then a note every `noteMs` until it says `CHOSE` (or `waitMs` pass), and what it chose.
+ * Resolves to `{ route, by, saved }`; throws a `CliError` naming what is wrong. A failed save must be quiet, so `saved` must be 0.
  */
-async function checkSetup(link, sender, profile, { guard, left, waitMs, settleMs, noteMs }) {
+async function checkSetup(link, sender, profile, { guard, left, waitMs, settleMs, noteMs, quietBursts }) {
   let chose = null;
   const stopHearing = link.onLine((entry) => {
     if (entry.kind === 'CHOSE') chose = entry.fields;
@@ -134,6 +138,13 @@ async function checkSetup(link, sender, profile, { guard, left, waitMs, settleMs
       ...(screen.sbok === '1' ? [] : [`SETUP sbok=${screen.sbok}, wanted 1`]),
     ];
     if (wrong.length) throw new CliError(`${wrong.join('; ')}; no note was sent`);
+
+    for (let burst = 0; burst < quietBursts; burst++) {
+      guard();
+      await sender.send(NOT_A_NOTE);
+      await sleep(noteMs);
+      if (chose) throw new CliError(`the setup screen chose ${chose.route} by ${chose.by} when it was sent only MIDI clock, active sensing, a note-on with velocity 0 and a note-off`);
+    }
 
     const end = Date.now() + waitMs;
     while (!chose) {
@@ -256,7 +267,7 @@ function checkMiditest(report, tail, { allowance, outcome }) {
  * `WAIT_LIMIT_US`, except on a machine with an accepted exception (`waitExceptionFor`), which has a ceiling of its own: its
  * waits are still measured, and a row that went over the limit says so (`wait` and `waitException`). The machine's own files are only read. `timeoutMs` covers the whole run, boot included; `sender` is an open
  * MIDI sender; `set` is `engineSet()`. Optional: `stamp`, `pauseMs`, `settleMs`, `tailSettleMs`,
- * `stallMs`, `closeGraceMs`, `setupWaitMs`, `setupNoteMs`, `setupSettleMs`. `ctx.opts.keep` keeps the run folder.
+ * `stallMs`, `closeGraceMs`, `setupWaitMs`, `setupNoteMs`, `setupSettleMs`, `setupQuietBursts`. `ctx.opts.keep` keeps the run folder.
  *
  * Resolves to `{ vm, boot, route, expect, result, stage, ready, problem, stats, wait, waitException, tail, seconds,
  * transcript, events }`, plus `setup` (`{ route, by, saved }`, what the setup screen chose, or null) on a combination with the setup check. `wait` is `{ a, b }`, the longest MIDI wait of each report in microseconds (null when none came). `result` is `pass` or `fail`; `stage` is the last stage entered (`booting`,
@@ -280,6 +291,7 @@ export async function runEngineCombination(
     setupWaitMs = SETUP_WAIT_MS,
     setupNoteMs = SETUP_NOTE_MS,
     setupSettleMs = SETUP_SETTLE_MS,
+    setupQuietBursts = SETUP_QUIET_BURSTS,
   },
 ) {
   const started = Date.now();
@@ -336,7 +348,7 @@ export async function runEngineCombination(
 
     if (combo.setup) {
       row.stage = 'setup';
-      row.setup = await checkSetup(link, sender, combo.profile, { guard, left, waitMs: setupWaitMs, settleMs: setupSettleMs, noteMs: setupNoteMs });
+      row.setup = await checkSetup(link, sender, combo.profile, { guard, left, waitMs: setupWaitMs, settleMs: setupSettleMs, noteMs: setupNoteMs, quietBursts: setupQuietBursts });
       row.stage = 'booting';
     }
 

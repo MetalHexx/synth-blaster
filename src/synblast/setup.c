@@ -11,9 +11,6 @@
 #include "setup.h"
 #include "video.h"
 
-#define SCAN_C 0x2E
-#define SCAN_BREAK 0x46   /* with E0: Ctrl+Break */
-
 #define LISTEN_TURN_TICKS 9   /* the DSP's turn in MIDI mode, and out of it (about half a second) */
 #define HEARD_TICKS 9         /* how long the row of the input a note chose shows it */
 #define READ_MAX 64           /* bytes taken from one input in one pass */
@@ -35,20 +32,6 @@ static int in_midi;           /* the DSP is in MIDI read mode now */
 static int turns;             /* both inputs answer: the DSP takes turns */
 static unsigned long turn_at;
 static int installed;
-static int pointer_was_shown;
-
-/* Hides the pointer for a row's writes and puts it back after them, only if it was showing. */
-static void pointer_hide(void)
-{
-    pointer_was_shown = mouse_visible();
-    if (pointer_was_shown) mouse_hide();
-}
-
-static void pointer_show(void)
-{
-    if (pointer_was_shown) mouse_show();
-    pointer_was_shown = 0;
-}
 
 /* Takes one byte. Returns 1 when it completes a note-on with a velocity above 0. Real-time bytes (F8h-FFh) are ignored and
    break nothing; F0h-F7h clear the running status. */
@@ -80,13 +63,6 @@ static void midi_stop(void)
     in_midi = 0;
 }
 
-/* Ctrl+C is the C key made while Ctrl was down, and Ctrl+Break the E0-prefixed Break key. */
-static int emergency(unsigned event)
-{
-    if (event == SCAN_BREAK + KBD_EXT) return 1;
-    return event == SCAN_C && (key_mods() & MOD_CTRL);
-}
-
 static void move_focus(setup_state_t *st, int dir)
 {
     int to = st->focus + dir;
@@ -101,7 +77,7 @@ static int take_keys(setup_state_t *st)
     int id;
 
     while (kbd_next(&event)) {
-        if (emergency(event)) return SETUP_QUIT;
+        if (key_is_break(event)) return SETUP_QUIT;
         id = key_lookup(K_SETUP, event, key_mods());
         if (id == KID_ESC) return SETUP_QUIT;
         if (id == KID_PICK) return st->focus;
@@ -232,7 +208,7 @@ int setup_run(const blaster_t *card, int mouse, int check, int *by, void (*liste
     turn_at = clock_now();
     if (mouse) {
         was_down = mouse_read(&x, &y) & 1;
-        video_set_pointer_hide(pointer_hide, pointer_show);
+        video_set_pointer_hide(mouse_pause, mouse_resume);
         mouse_show();
     }
     setup_draw(&st, NULL, NULL);

@@ -6,6 +6,7 @@
 
 static int present;
 static int visible;
+static int paused;
 
 static void call(unsigned ax, union REGS *r)
 {
@@ -47,6 +48,18 @@ void mouse_hide(void)
 int mouse_visible(void)
 {
     return visible;
+}
+
+void mouse_pause(void)
+{
+    paused = mouse_visible();
+    if (paused) mouse_hide();
+}
+
+void mouse_resume(void)
+{
+    if (paused) mouse_show();
+    paused = 0;
 }
 
 int mouse_read(int *x, int *y)
