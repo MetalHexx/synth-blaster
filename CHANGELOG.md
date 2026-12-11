@@ -4,6 +4,29 @@ Changes to SynthBlaster that players notice, in [Keep a Changelog](https://keepa
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-11
+
+<p align="center">
+<a href="https://github.com/MetalHexx/synth-blaster/blob/main/docs/images/interface/overview.png"><img src="https://raw.githubusercontent.com/MetalHexx/synth-blaster/main/docs/images/interface/overview.png" width="360" alt="The overview: 16 channels with their sounds, voices, volume bars and positions, with the MIDI input in use named in the top row"></a>
+<a href="https://github.com/MetalHexx/synth-blaster/blob/main/docs/images/interface/setup.png"><img src="https://raw.githubusercontent.com/MetalHexx/synth-blaster/main/docs/images/interface/setup.png" width="360" alt="The setup screen, asking which MIDI input to play from: the MPU-401 or Sound Blaster MIDI"></a>
+</p>
+
+### Added
+
+- **It plays from Sound Blaster MIDI** as well as the MPU-401, so OPL3 cards with no MPU-401, such as the
+  Sound Blaster Pro 2, play now
+  ([choosing the input](https://github.com/MetalHexx/synth-blaster/blob/main/docs/guide/getting-started.md#choosing-the-midi-input)).
+- **The first run asks which input** to play from: play a key on your MIDI keyboard, or choose by hand. It
+  remembers the answer in `SYNBLAST.CFG`
+  ([the first run](https://github.com/MetalHexx/synth-blaster/blob/main/docs/guide/getting-started.md#the-first-run)).
+- **`SYNBLAST /SETUP` asks again,** and `/SB` and `/MPU` choose an input for one run only
+  ([changing the input](https://github.com/MetalHexx/synth-blaster/blob/main/docs/guide/getting-started.md#changing-the-input)).
+
+### Changed
+
+- **The overview names the input in use,** and says when a saved MPU-401 was passed over
+  ([playing it](https://github.com/MetalHexx/synth-blaster/blob/main/docs/guide/playing.md#the-overview)).
+
 ## [0.2.0] - 2026-12-06
 
 <p align="center">

@@ -64,6 +64,8 @@ The first run shows the setup screen: a window titled MIDI input, with a row for
 *Play a note on your MIDI keyboard, or choose an input.* Each row names its port, such as `MPU-401 at 330h`.
 A row that cannot be used says why: `not available: BLASTER has no P field`, or `not available: it does not answer`.
 
+![The setup screen, with the MPU-401 and Sound Blaster MIDI listed](../images/interface/setup.png)
+
 | To pick | Do |
 |---|---|
 | The input your keyboard plays | Play a note on it. Its row shows `heard a note`, and the program starts on that input |
