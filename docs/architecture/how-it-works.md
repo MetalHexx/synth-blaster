@@ -129,7 +129,8 @@ measured longest wait, with every channel busy and the interface being driven, i
 ## Starting and stopping
 
 Before it touches anything, the program reads `BLASTER`, looks for an OPL3, and stops with one line saying what
-is missing. Then it takes its input from `SYNBLAST.CFG`, or from [the setup screen](../guide/playing.md#the-setup-screen).
+is missing. Then it takes its input from `SYNBLAST.CFG`, or from [the setup screen](../guide/playing.md#the-setup-screen). `SYNBLAST /SETUP` asks again, `/SB` and `/MPU`
+choose for one run, and deleting `SYNBLAST.CFG` also makes the next run ask.
 
 `SYNBLAST.CFG` sits in the folder that holds `SYNBLAST.EXE`, never the current folder, and is written once the
 chosen input has opened. Disk errors are quiet: a failing disk call returns an error instead of DOS's Abort,

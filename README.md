@@ -42,7 +42,7 @@ F12 for a random one, in two or four operators, and watch its envelope change. *
 Download the zip or the floppy image from [Releases](https://github.com/MetalHexx/synth-blaster/releases).
 `SHA256SUMS.txt` lists the checksum of each download.
 
-- **Zip:** copy `SYNBLAST.EXE` into a folder on your DOS machine and type `SYNBLAST`. The first run asks which MIDI input to use.
+- **Zip:** copy `SYNBLAST.EXE` into a folder on your DOS machine and type `SYNBLAST`. The first run asks which MIDI input to use. `SYNBLAST /SETUP` asks again.
 - **Floppy image:** write it to a 1.44 MB disk, or mount it as drive A: in your emulator, then run
   `A:\SYNBLAST`.
 

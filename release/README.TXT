@@ -111,7 +111,7 @@ SYNBLAST /? prints its usage and exits.
 -----------------------------
 
 When the program cannot start, it prints SYNBLAST: and the reason, then
-exits. The reasons you may see:
+exits. The reasons you may see, and one when notes don't arrive:
 
   the BLASTER variable is not set
       Set BLASTER, as in section 2.

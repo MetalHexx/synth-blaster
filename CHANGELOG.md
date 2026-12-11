@@ -27,6 +27,15 @@ Changes to SynthBlaster that players notice, in [Keep a Changelog](https://keepa
 - **The overview names the input in use,** and says when a saved MPU-401 was passed over
   ([playing it](https://github.com/MetalHexx/synth-blaster/blob/main/docs/guide/playing.md#the-overview)).
 
+### Known issues
+
+- **Edits are lost when the program quits:** there are no patches yet, so nothing is saved
+  ([playing it](https://github.com/MetalHexx/synth-blaster/blob/main/docs/guide/playing.md#limits)).
+- **OPL2 cards are refused for now:** the program needs an OPL3
+  ([getting started](https://github.com/MetalHexx/synth-blaster/blob/main/docs/guide/getting-started.md#when-the-hardware-is-wrong)).
+- **Not yet tested on real hardware**, only in the 86Box emulator: please report what you find
+  ([where it has run](https://github.com/MetalHexx/synth-blaster/blob/main/docs/architecture/how-it-works.md#where-it-has-run)).
+
 ## [0.2.0] - 2026-12-06
 
 <p align="center">

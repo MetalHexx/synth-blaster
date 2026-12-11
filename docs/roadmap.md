@@ -7,7 +7,8 @@ Where SynthBlaster is headed. Nothing here is a promise or a date: ideas are tal
 ## Now
 
 **Synth mode.** `SYNBLAST.EXE` plays an OPL3 Sound Blaster from MIDI on its MPU-401 or on Sound Blaster MIDI, so a
-card with no MPU-401 plays too: 16 channels with a built-in test sound each, sharing 18 voices. Its text-mode
+card with no MPU-401 plays too: 16 channels with a built-in test sound each, sharing 18 voices. The first run asks which input; `SYNBLAST /SETUP` changes it
+([choosing the input](guide/getting-started.md#choosing-the-midi-input)). Its text-mode
 interface shows every channel, sets each one's volume and position, and lets you edit any channel's sound while it
 plays, with undo, a piano on the computer keyboard, Random and Mutate, and the mouse. It runs on colour, EGA and
 Hercules displays ([playing it](guide/playing.md), [how it works](architecture/how-it-works.md)). Edits last until

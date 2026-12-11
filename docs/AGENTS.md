@@ -15,7 +15,7 @@
 | `lab/contributing.md` | Lab | Workflow and checks, commits, PR and payload rules |
 | `lab/releasing.md` | Lab | The release procedure and the checks by a person. The `release` skill cites its sections by number |
 | `roadmap.md` | — | Where SynthBlaster is headed, and how to help. The only page with plans |
-| `images/` | — | `synth-blaster-logo.png`, the README's mascot, and `synthblaster-art.webp`, the art it and the site's mascot are made from. `interface/`: SYNBLAST's overview, a 2-OP and a 4-OP channel view and a GIF of random sounds, 4:3, for the README and the changelog; retake them after the version bump ([drive-synblast](../.claude/skills/drive-synblast/SKILL.md)) |
+| `images/` | — | `synth-blaster-logo.png`, the README's mascot, and `synthblaster-art.webp`, the art it and the site's mascot are made from. `interface/`: SYNBLAST's overview, the setup screen, a 2-OP and a 4-OP channel view and a GIF of random sounds, 4:3, for the README and the changelog; retake them after the version bump ([drive-synblast](../.claude/skills/drive-synblast/SKILL.md)) |
 
 ## Rules
 

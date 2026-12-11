@@ -112,7 +112,7 @@ keys and the options. `SYNBLAST /?` prints the usage and exits.
 
 ## When the hardware is wrong
 
-When the program cannot start, it prints `SYNBLAST:` and the reason, then exits. The reasons you may see:
+When the program cannot start, it prints `SYNBLAST:` and the reason, then exits. The reasons you may see, and one when notes don't arrive:
 
 | It says | What to do |
 |---|---|
