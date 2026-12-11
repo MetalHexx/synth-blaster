@@ -3,7 +3,8 @@
 // C:, and plays SYNBLAST's guest on serial1's TCP port. Like DOSBox-X without `-exit`, it then waits
 // to be killed, or for `-time-limit`.
 //
-// `oplmode=opl2`, or a BLASTER with no P field, is a refusal. Anything else plays FEED.BIN through
+// `oplmode=opl2`, or `/MPU` with a BLASTER that has no P field, is a refusal. Anything else plays, on Sound Blaster MIDI when
+// the BLASTER has no P field (or with `/SB`) and on the MPU-401 otherwise. It plays FEED.BIN through
 // the reference model and reports once it hears `S`; the keys an AUTOTYPE line typed first set volume and
 // position as the overview does (`handCable`). With `/KEYS=C:\<file>` it reads the key script as SYNBLAST does (a bad
 // line is `FAIL key script line <n>: <why>`), sends report A without the quit snapshot at the first `S`, and report B once
@@ -62,11 +63,11 @@ if (flaky) {
 }
 setTimeout(() => process.exit(0), Number(argv[argv.indexOf('-time-limit') + 1]) * 1000);
 
-/** Why SYNBLAST refuses this card (in the order C's `main` checks), or null when it plays. */
-function refusal() {
+/** Why SYNBLAST refuses this card and `args` (in the order C's `main` checks), or null when it plays. */
+function refusal(args) {
   if (script === 'accept') return null;
   if (script === 'otherreason' || script === 'refuse' || lines.includes('oplmode=opl2')) return OPL2_REFUSAL;
-  return blaster.some((t) => /^P\d+/i.test(t)) ? null : MPU_REFUSAL;
+  return /\/MPU\b/i.test(args) && !blaster.some((t) => /^P\d+/i.test(t)) ? MPU_REFUSAL : null;
 }
 
 /** SYNBLAST in check mode, started with `args`: resolves to the text it prints and its exit code once it has ended. */
@@ -75,7 +76,9 @@ function check(args) {
     if (script === 'mute') return;
     const feedFile = path.join(dir, 'FEED.BIN');
     const feed = fs.existsSync(feedFile) ? fs.readFileSync(feedFile) : Buffer.alloc(0);
-    const mpuPort = blaster.find((t) => /^P\d+/i.test(t))?.slice(1) ?? '330';
+    const sb = /\/SB\b/i.test(args) || (!/\/MPU\b/i.test(args) && !blaster.some((t) => /^P\d+/i.test(t)));
+    const route = sb ? 'sb' : 'mpu';
+    const inputPort = sb ? (blaster.find((t) => /^A[0-9A-F]+/i.test(t))?.slice(1) ?? '220') : (blaster.find((t) => /^P\d+/i.test(t))?.slice(1) ?? '330');
     const keysFile = /\/KEYS=C:\\(\S+)/i.exec(args)?.[1];
     const socket = net.connect({ host: '127.0.0.1', port: Number(port) });
     socket.on('error', () => process.exit(1));
@@ -91,12 +94,12 @@ function check(args) {
         line(`FAIL ${keys.error}`, () => resolve({ printed: '', code: 1 }));
         return;
       }
-      const why = refusal();
+      const why = refusal(args);
       if (why) {
         line(`REFUSE ${why}`, () => resolve({ printed: `SYNBLAST: ${why}\r\n`, code: 1 }));
         return;
       }
-      line(`READY prog=SYNBLAST route=MPU chip=3 irq=7 port=${script === 'wrongready' ? '300' : mpuPort} boot=? v86=0 ver=${version}`);
+      line(`READY prog=SYNBLAST route=${sb ? 'SB' : 'MPU'} chip=3 irq=7 port=${script === 'wrongready' ? '300' : inputPort} boot=? v86=0 ver=${version}`);
       const counting = setInterval(() => line('COUNT 0'), 20);
       const awaits = keys?.steps.filter((step) => step.kind === 'AWAIT').length ?? 0;
       let before = null;
@@ -123,7 +126,7 @@ function check(args) {
             stops++;
           } else {
             const cable = script === 'nohand' ? Buffer.alloc(0) : handCable(typed);
-            const report = engineReport({ feed, cable, script, port: mpuPort, version, quit: !keys });
+            const report = engineReport({ feed, cable, script, route, port: inputPort, version, quit: !keys });
             if (keys) before = decodeReport(report.map((text) => `SBLAB ${text}`));
             else clearInterval(counting);
             send(report, () => !keys && resolve({ printed: '', code: script === 'errorexit' ? 1 : 0 }));

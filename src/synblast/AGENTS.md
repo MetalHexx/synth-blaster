@@ -6,7 +6,7 @@
 
 | Path | Role |
 |---|---|
-| `main.c` | Options (`/MONO`, `/CHECK`, `/FEED=`, `/KEYS=`; lab-only `/DUMP=<screen> /OUT=<file>`), startup and cleanup order, the loop |
+| `main.c` | Options (`/SB`, `/MPU`, `/MONO`, `/CHECK`, `/FEED=`, `/KEYS=`; lab-only `/DUMP=<screen> /OUT=<file>`), startup and cleanup order, the loop |
 | `video.c` `roles.c` `meter.c` | The screen layer (far back buffer and shadow, row flush, mono, soft font); the one colour table; the wait meter |
 | `kbd.c` `keys.c` `mouse.c` | The INT 9 hook and its ring; the one key-binding table, with the help rows; the INT 33h mouse |
 | `editor.c` `undo.c` `dice.c` | The channel view's editor (no drawing), per-channel undo, Random and Mutate |
@@ -14,8 +14,8 @@
 
 ## Rules
 
-- **Startup order:** card checks, `fm_init`, `engine_init`, `video_init`, `undo_init`, `dice_seed`, `kbd_init`, `meter_init`,
-  `isr_listen`. `cleanup()` reverses it and calls every module's done function, so one place restores the machine.
+- **Startup order:** card checks, `input_open`, `fm_init`, `engine_init`, `video_init`, `undo_init`, `dice_seed`, `kbd_init`,
+  `meter_init`, `input_listen`. `cleanup()` reverses it, calling each done function (`input_close` for either input).
 - **Draw from a state struct, never the engine:** a screen gains a field, not an engine read, and never draws in the last
   column. A frame composes only the rows that differ, then flushes.
 - **Yield per row.** Every compose calls `ui_yield()` at least once per row (the channel view per grid and band row), and

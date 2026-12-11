@@ -16,7 +16,7 @@ import { screenDump } from './fakeguest.mjs';
 import { captureStreams, makeTempDir, removeDir } from './helpers.mjs';
 
 const FAKE = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fakedosbox.mjs');
-const CASES = ['help', 'engine', 'keys-hook', 'hand-set', 'refuse-opl2', 'refuse-mpu', 'screens'];
+const CASES = ['help', 'engine', 'engine-sb', 'keys-hook', 'hand-set', 'refuse-opl2', 'refuse-mpu', 'screens'];
 
 let tmp;
 let ctx;
@@ -114,19 +114,21 @@ describe('dosboxConf', () => {
 });
 
 describe('runDosSuite with a fake DOSBox-X', () => {
-  test('all seven cases pass, in order, each in a DOSBox-X of its own that is gone afterwards', async () => {
+  test('all eight cases pass, in order, each in a DOSBox-X of its own that is gone afterwards', async () => {
     const result = await runDosSuite(ctx);
     assert.deepEqual(
       result.cases.map((c) => [c.name, c.ok, c.problem]),
       CASES.map((name) => [name, true, null]),
     );
-    assert.deepEqual([result.suite, result.ok, result.problem, result.tests, result.pass, result.fail], ['dos', true, null, 7, 7, 0]);
+    assert.deepEqual([result.suite, result.ok, result.problem, result.tests, result.pass, result.fail], ['dos', true, null, 8, 8, 0]);
     assert.deepEqual(launched().map((l) => l.name), CASES);
     await assertAllGone();
     assert.match(streams.out(), /ok: help: \/\? shows SYNTH-BLASTER \d+\.\d+\.\d+ \(/);
     assert.match(streams.out(), /ok: engine: \d+ events match the reference model/);
     assert.match(streams.out(), /ok: refuse-opl2: refused: .*needs an OPL3/);
-    assert.match(streams.out(), /ok: refuse-mpu: refused: .*needs an MPU-401/);
+    assert.match(streams.out(), /ok: engine-sb: \d+ events match the reference model \(/);
+    assert.match(fs.readFileSync(caseFile('engine-sb', 'link.log'), 'utf8'), /guest: SBLAB READY prog=SYNBLAST route=SB chip=3 irq=7 port=220 /);
+    assert.match(streams.out(), /ok: refuse-mpu: refused: .*no MPU-401 to play from/);
   });
 
   test('DOSBox-X gets a generated -conf and a time limit but no -exit, and SDL dummy drivers', async () => {
@@ -146,19 +148,21 @@ describe('runDosSuite with a fake DOSBox-X', () => {
     const conf = Object.fromEntries(launched().map((l) => [l.name, l.conf]));
     const card = (name) => [/^oplmode=(.*?)\r?$/m.exec(conf[name])[1], /^SET BLASTER=(.*?)\r?$/m.exec(conf[name])[1]];
     assert.deepEqual(card('engine'), ['opl3', 'A220 I7 D1 H5 P330 T6']);
+    assert.deepEqual(card('engine-sb'), ['opl3', 'A220 I7 D1 H5 T6']);
     assert.deepEqual(card('keys-hook'), card('engine'));
     assert.deepEqual(card('hand-set'), card('engine'));
     assert.deepEqual(card('refuse-opl2'), ['opl2', 'A220 I7 D1 H5 P330 T6']);
     assert.deepEqual(card('refuse-mpu'), ['opl3', 'A220 I7 D1 H5 T6']);
     for (const name of ['help', 'keys-hook']) assert.doesNotMatch(conf[name], /serial1=/);
     assert.match(conf.help, /^SYNBLAST\.EXE \/\? > SYNBLAST\.OUT\r?$/m);
-    for (const name of ['engine', 'refuse-opl2', 'refuse-mpu']) {
+    for (const name of ['engine', 'engine-sb', 'refuse-opl2', 'refuse-mpu']) {
       assert.match(conf[name], /^serial1=nullmodem server:127\.0\.0\.1 port:\d+ sock:0 transparent:1\r?$/m);
     }
     assert.match(conf.engine, /^SYNBLAST\.EXE \/CHECK \/FEED=C:\\FEED\.BIN \/KEYS=C:\\KEYS\.TXT > SYNBLAST\.OUT\r?$/m);
-    for (const name of ['refuse-opl2', 'refuse-mpu']) {
+    for (const name of ['engine-sb', 'refuse-opl2']) {
       assert.match(conf[name], /^SYNBLAST\.EXE \/CHECK \/FEED=C:\\FEED\.BIN > SYNBLAST\.OUT\r?$/m);
     }
+    assert.match(conf['refuse-mpu'], /^SYNBLAST\.EXE \/CHECK \/MPU \/FEED=C:\\FEED\.BIN > SYNBLAST\.OUT\r?$/m);
   });
 
   test('the keys-hook case types Enter to open a channel, Left to edit it, Esc to leave it, Esc to quit and Y to answer the prompt, after SYNBLAST starts, and runs it with no options', async () => {
@@ -190,7 +194,7 @@ describe('runDosSuite with a fake DOSBox-X', () => {
     assert.equal(log.match(/guest: SBLAB COUNT/g).length >= 5, true);
     assert.ok(log.indexOf('guest: SBLAB COUNT') < log.indexOf('host: S'), 'the report is asked for after the COUNT lines');
     assert.match(fs.readFileSync(caseFile('engine', 'events.txt'), 'utf8'), /^ON free p0 /);
-    for (const name of ['help', 'keys-hook', 'hand-set', 'refuse-opl2', 'refuse-mpu', 'screens']) {
+    for (const name of ['help', 'engine-sb', 'keys-hook', 'hand-set', 'refuse-opl2', 'refuse-mpu', 'screens']) {
       assert.ok(!fs.existsSync(caseFile(name, 'KEYS.TXT')), `${name} has no key script`);
     }
   });
@@ -229,13 +233,15 @@ describe('runDosSuite with a fake DOSBox-X', () => {
     ['loudquit@engine', /the quit snapshot is not a silent chip: .*has the key on/],
     ['noquit@engine', /the guest reported a failure: the key script ended without quitting/],
     ['wrongready@engine', /READY port=300, wanted 330/],
+    ['wrongready@engine-sb', /READY port=300, wanted 220/],
+    ['badregs@engine-sb', /snapshot 2 differs from the register model/],
     ['refuse@engine', /SYNBLAST refused to start: .*needs an OPL3/],
     ['errorexit@engine', /SYNBLAST\.OUT holds SBEXIT ERROR/],
     ['errorexit@keys-hook', /SYNBLAST\.OUT holds SBEXIT ERROR/],
     ['nohand@hand-set', /channel 1: volume 100, wanted 102; channel 1: position C, wanted R; channel 2: volume 100, wanted 99/],
     ['accept@refuse-opl2', /SYNBLAST started on a card it must refuse/],
     ['accept@refuse-mpu', /SYNBLAST started on a card it must refuse/],
-    ['otherreason@refuse-mpu', /refused for another reason: wanted 'needs an MPU-401', got '.*OPL2/],
+    ['otherreason@refuse-mpu', /refused for another reason: wanted 'no MPU-401', got '.*OPL2/],
     ['crash@engine', /^DOSBox-X ended by itself \(exit code 3\): /],
     ['crash@help', /^DOSBox-X ended by itself \(exit code 3\): DOS never got back to the batch file$/],
   ];
@@ -246,7 +252,7 @@ describe('runDosSuite with a fake DOSBox-X', () => {
       const result = await runDosSuite(ctx);
       assert.deepEqual(result.cases.filter((c) => !c.ok).map((c) => c.name), [name]);
       assert.match(byName(result)[name].problem, problem);
-      assert.deepEqual([result.ok, result.problem, result.pass, result.fail], [false, name, 6, 1]);
+      assert.deepEqual([result.ok, result.problem, result.pass, result.fail], [false, name, 7, 1]);
       await assertAllGone();
       assert.match(streams.err(), new RegExp(`error: ${name}: `));
       assert.match(streams.out(), new RegExp(`run folder: .*${name}`));
@@ -408,7 +414,7 @@ describe('runDosSuite with a fake DOSBox-X', () => {
     ctx.env.SYNBLAST_DOSBOX = path.join(tmp, 'no-such-dosbox');
     delete ctx.env.SYNBLAST_DOSBOX_PREFIX_ARGS;
     const result = await runDosSuite(ctx);
-    assert.equal(result.fail, 7);
+    assert.equal(result.fail, 8);
     for (const c of result.cases) assert.match(c.problem, /^could not start .*no-such-dosbox/);
   });
 

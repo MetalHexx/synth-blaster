@@ -2,7 +2,7 @@
 // mode: its refusals, its report and, with a key script, the script's grammar and report B.
 import { KIND, MARK_CAUSE, VOICES, createModel, firstCandidate } from '../lib/enginemodel.mjs';
 import { EDIT_CC, QUIT_TAG, SNAP_CC, chReg, createRegisterModel, opReg } from '../lib/engineregs.mjs';
-import { WAIT_LIMIT_US, encodeEvents } from '../lib/engineverify.mjs';
+import { INPUT_NAMES, WAIT_LIMIT_US, encodeEvents } from '../lib/engineverify.mjs';
 import { interfaceScript } from '../lib/keyscript.mjs';
 import { parseMidi } from '../lib/midiparse.mjs';
 import { monoCardCells } from '../lib/screens.mjs';
@@ -10,7 +10,7 @@ import { SOUNDS, applyEdit, cloneSound } from '../lib/sounds.mjs';
 import { crc32 } from '../lib/zip.mjs';
 
 export const OPL2_REFUSAL = 'the FM chip is an OPL2: SYNTH-BLASTER needs an OPL3 for now';
-export const MPU_REFUSAL = 'BLASTER has no P field, so there is no MPU-401: SYNTH-BLASTER needs an MPU-401 for now';
+export const MPU_REFUSAL = 'BLASTER has no P field, so there is no MPU-401 to play from';
 
 const PAN_VALUES = { L: 0, C: 64, R: 127 };
 
@@ -91,10 +91,10 @@ const POSITION_CELLS = { L: '[L]C R ', C: ' L[C]R ', R: ' L C[R]' };
  * a byte outside 20h-7Eh sent as '.', trailing spaces dropped. `parts` is the model's, `sounds` the 16 working sounds. Every
  * channel is silent, and the first is the selected one. A row's cells follow `src/synblast/scr_ovw.c`.
  */
-export function overviewRows({ version, port, parts, sounds }) {
+export function overviewRows({ version, route = 'mpu', port, parts, sounds }) {
   const rows = Array.from({ length: 25 }, () => Array(80).fill(' '));
   const put = (y, x, text) => [...text].forEach((ch, k) => { rows[y][x + k] = ch; });
-  put(0, 1, `SYNTH-BLASTER ${version}  OPL3  MPU-401 at ${port}h  Dropped 0  Errors 0`);
+  put(0, 1, `SYNTH-BLASTER ${version}  OPL3  ${INPUT_NAMES[route]} at ${port}h  Dropped 0  Errors 0`);
   for (const [x, head] of [[1, 'CH'], [4, 'SOUND'], [28, 'VOICES'], [50, 'VOLUME'], [70, 'POSITION']]) put(1, x, head);
   parts.forEach((p, i) => {
     const y = 2 + i;
@@ -183,7 +183,7 @@ const snapshotLines = (snapshots) =>
  * differ from the back buffer in one cell; `slowa` reports a longest MIDI wait at the limit. `display` (`vga`, `ega` or `mono`) is the machine's; it adds the VIDEO and
  * CELLS lines after the SCREEN rows. `quit` false leaves the quit snapshot out, as report A of a run with a key script does.
  */
-export function engineReport({ feed, cable, script, port, version, display = 'vga', quit = true }) {
+export function engineReport({ feed, cable, script, route = 'mpu', port, version, display = 'vga', quit = true }) {
   const model = createModel();
   const regs = createRegisterModel();
   const working = startSounds();
@@ -218,7 +218,7 @@ export function engineReport({ feed, cable, script, port, version, display = 'vg
   const notes = messages.filter((m) => m.kind === 'channel' && (m.status & 0xf0) === 0x90 && m.d1 > 0).length;
   const four = model.fourOpParts().reduce((mask, p) => mask | (1 << p), 0);
   const parts = model.parts();
-  const rows = overviewRows({ version, port, parts, sounds: working });
+  const rows = overviewRows({ version, route, port, parts, sounds: working });
   const screen = screenCells(rows, display);
   if (script === 'badvideo') screen.video.blocks = screen.video.blocks === 0 ? 16 : 0;
   if (script === 'badcells') screen.card[2 * (3 * 80 + 10)] ^= 0x01;

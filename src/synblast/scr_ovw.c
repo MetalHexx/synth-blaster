@@ -7,6 +7,7 @@
 #include "../common/parse.h"
 #include "engine.h"
 #include "fm.h"
+#include "input.h"
 #include "roles.h"
 #include "screens.h"
 #include "video.h"
@@ -35,7 +36,8 @@
 #define BAR_CELLS 16
 #define VOLUME_MAX OVW_VOLUME_MAX
 
-static unsigned mpu_port;
+static int input_kind;
+static unsigned input_at;
 static int check_mode;
 static int selected;
 static int focus;
@@ -89,7 +91,7 @@ static void draw_head(const ovw_state_t *st)
     x += (int)strlen(text) + 2;
     put(x, ROW_HEAD, "OPL3", R_TEXT);
     x += 6;
-    sprintf(text, "MPU-401 at %Xh", st->port);
+    sprintf(text, "%s at %Xh", input_name(st->route), st->port);
     put(x, ROW_HEAD, text, R_TEXT);
     x += (int)strlen(text) + 2;
     put(x, ROW_HEAD, "Dropped", R_TEXT);
@@ -237,7 +239,7 @@ static int row_differs(const ovw_state_t *st, const ovw_state_t *was, int y)
     int i;
 
     if (y == ROW_HEAD) {
-        return st->version != was->version || st->port != was->port || st->dropped != was->dropped ||
+        return st->version != was->version || st->route != was->route || st->port != was->port || st->dropped != was->dropped ||
                st->errors != was->errors;
     }
     if (y >= ROW_FIRST && y < ROW_FIRST + OVW_CHANNELS) {
@@ -252,9 +254,10 @@ static int row_differs(const ovw_state_t *st, const ovw_state_t *was, int y)
     return 0;
 }
 
-void ovw_open(unsigned port, int check)
+void ovw_open(int route, unsigned port, int check)
 {
-    mpu_port = port;
+    input_kind = route;
+    input_at = port;
     check_mode = check;
     selected = 0;
     focus = 0;
@@ -317,7 +320,8 @@ void ovw_fill(ovw_state_t *st)
     int i;
 
     st->version = SYNBLAST_VERSION;
-    st->port = mpu_port;
+    st->route = input_kind;
+    st->port = input_at;
     st->dropped = ring_overruns();
     st->errors = parse_errors();
     st->voices = engine_voices_used();

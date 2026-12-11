@@ -62,7 +62,7 @@ describe('test list', () => {
     assert.ok(suites[0].files >= 1);
     assert.match(suites[0].runs, /node --test/);
     assert.equal(suites[1].files, null);
-    assert.match(suites[1].runs, /DOSBox-X, 7 cases \(Windows only\)/);
+    assert.match(suites[1].runs, /DOSBox-X, 8 cases \(Windows only\)/);
   });
 
   test('counts the test files under the repo root it is given', () => {
@@ -117,7 +117,7 @@ describe('test run --suite dos, with a fake DOSBox-X', () => {
     withRepo((root) => {
       const result = runDos(root);
       assert.equal(result.code, 0, result.stderr);
-      for (const name of ['help', 'engine', 'keys-hook', 'hand-set', 'refuse-opl2', 'refuse-mpu', 'screens']) assert.match(result.stdout, new RegExp(`ok: ${name}: `));
+      for (const name of ['help', 'engine', 'engine-sb', 'keys-hook', 'hand-set', 'refuse-opl2', 'refuse-mpu', 'screens']) assert.match(result.stdout, new RegExp(`ok: ${name}: `));
       assert.match(result.stdout, /ok: dos tests passed/);
     });
   });
@@ -127,8 +127,8 @@ describe('test run --suite dos, with a fake DOSBox-X', () => {
       const result = runDos(root, {}, ['--json']);
       assert.equal(result.code, 0, result.stderr);
       const [suite] = JSON.parse(result.stdout).data.suites;
-      assert.deepEqual([suite.suite, suite.ok, suite.tests, suite.pass, suite.fail], ['dos', true, 7, 7, 0]);
-      assert.equal(suite.cases.length, 7);
+      assert.deepEqual([suite.suite, suite.ok, suite.tests, suite.pass, suite.fail], ['dos', true, 8, 8, 0]);
+      assert.equal(suite.cases.length, 8);
     });
   });
 

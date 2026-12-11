@@ -25,8 +25,9 @@ void check_refuse(const char *message);
    chunks. A file that cannot be read sends FAIL and exits 1. */
 void check_feed(const char *path);
 
-/* Sends READY: the program, route, chip, IRQ, MPU-401 port, SBBOOT, V86 state and version. */
-void check_ready(unsigned port, unsigned irq);
+/* Sends READY: the program, the input's route (INPUT_MPU or INPUT_SB), chip, IRQ, the input's port (the MPU-401's, or the
+   Sound Blaster's base), SBBOOT, V86 state and version. */
+void check_ready(int route, unsigned port, unsigned irq);
 
 /* Sends COUNT (the cable bytes so far) on MIDITEST's cadence. Returns 1 when the host has asked for the report. In phase
    B an S only adds to the count check_take_stop uses, and this returns 0. */

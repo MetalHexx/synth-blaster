@@ -120,7 +120,7 @@ MIDITEST [/MPU | /SB] [/CHECK] [/LOG=file] [/ATTACH=file] [/?]
 
 The screen shows a header (version, card and DSP, route and IRQ, `Boot:`, whether V86 mode is on), one
 line per MIDI message, and a status line of byte, message, SysEx, overrun, lost and error counts
-(plus `Polled` on the `sb` route). Press **Esc** to quit.
+and `Polled`, the bytes no interrupt took. On real cards `sb` can show some with a working interrupt. **Esc** quits.
 
 ## The automated check
 

@@ -23,10 +23,20 @@ const KEYS_FILE = 'KEYS.TXT';
 /** The batch file's last line writes it: DOS is back and `SYNBLAST.OUT` is complete. */
 const DONE_FILE = 'DONE.TXT';
 const MPU_PORT = '330';
-const BLASTER = `A220 I7 D1 H5 P${MPU_PORT} T6`;
-const NO_MPU_BLASTER = 'A220 I7 D1 H5 T6';
-/** What READY must say about the emulated card. */
-const READY = { prog: 'SYNBLAST', route: 'MPU', chip: '3', irq: '7', port: MPU_PORT };
+const SB_PORT = '220';
+const BLASTER = `A${SB_PORT} I7 D1 H5 P${MPU_PORT} T6`;
+const NO_MPU_BLASTER = `A${SB_PORT} I7 D1 H5 T6`;
+
+/** The input a case's BLASTER gives a run with no /SB or /MPU: the MPU-401 when it has a P field, else Sound Blaster MIDI. */
+function inputOf(blaster) {
+  return /(^| )P[0-9A-F]+/i.test(blaster) ? { route: 'mpu', ready: 'MPU', port: MPU_PORT } : { route: 'sb', ready: 'SB', port: SB_PORT };
+}
+
+/** What READY must say about the emulated card in `spec`. */
+function readyFor(spec) {
+  const input = inputOf(spec.blaster ?? BLASTER);
+  return { prog: 'SYNBLAST', route: input.ready, chip: '3', irq: '7', port: input.port };
+}
 /**
  * The COUNT lines to see after READY before asking for the report. With no MIDI arriving SYNBLAST
  * sends one every 18 BIOS ticks, so five are about 5 s of the guest's own clock: the sensing timeout
@@ -71,15 +81,17 @@ const HAND_KEYS = ['right', 'right', 'tab', 'right', 'down', 'tab', 'left'];
  * options, which must take them and quit, giving DOS back; or `hand`: keys typed at a `/CHECK` run with no feed, whose
  * CHAN lines must show the volume and position they set; or `screens`: one run that dumps every screen of `SCREENS` in
  * each of its views, for the host to compare with the references. With `keyScript`, a case that plays also runs the
- * interface walk of `lib/keyscript` after the engine's report, which `verifyKeys` judges.
+ * interface walk of `lib/keyscript` after the engine's report, which `verifyKeys` judges. `args` go after `/CHECK`.
+ * `engine-sb` is the run on Sound Blaster MIDI (its BLASTER has no P field).
  */
 export const DOS_CASES = [
   { name: 'help' },
   { name: 'engine', expect: 'play', keyScript: true },
+  { name: 'engine-sb', expect: 'play', blaster: NO_MPU_BLASTER },
   { name: 'keys-hook', typed: ['enter', 'left', 'esc', 'esc', 'y'] },
   { name: 'hand-set', expect: 'play', hand: HAND_KEYS },
   { name: 'refuse-opl2', expect: 'refuse-opl2', oplmode: 'opl2' },
-  { name: 'refuse-mpu', expect: 'refuse-mpu', blaster: NO_MPU_BLASTER },
+  { name: 'refuse-mpu', expect: 'refuse-mpu', blaster: NO_MPU_BLASTER, args: '/MPU' },
   { name: 'screens', screens: true },
 ];
 
@@ -106,7 +118,7 @@ function screenDumps() {
   }));
 }
 
-function commandsFor({ expect, typed, hand, keyScript, screens }) {
+function commandsFor({ expect, typed, hand, keyScript, screens, args }) {
   if (screens) {
     return [
       ...screenDumps().map((d) => `${PROGRAM} /DUMP=${d.screen.name}${d.view === 'mono' ? ' /MONO' : ''} /OUT=${d.dump} >> ${SYNBLAST_OUT}`),
@@ -115,7 +127,7 @@ function commandsFor({ expect, typed, hand, keyScript, screens }) {
   }
   let run = `${PROGRAM} /?`;
   if (hand) run = `${PROGRAM} /CHECK`;
-  else if (expect) run = `${PROGRAM} /CHECK /FEED=C:\\${FEED_FILE}${keyScript ? ` /KEYS=C:\\${KEYS_FILE}` : ''}`;
+  else if (expect) run = `${PROGRAM} /CHECK${args ? ` ${args}` : ''} /FEED=C:\\${FEED_FILE}${keyScript ? ` /KEYS=C:\\${KEYS_FILE}` : ''}`;
   else if (typed) run = PROGRAM;
   const keys = hand ?? typed;
   return [
@@ -132,7 +144,8 @@ function commandsFor({ expect, typed, hand, keyScript, screens }) {
  * the script's first AWAIT, and once a few COUNTs show the loop running, a second its last, which is what ends the
  * script's walk. Returns the refusal's reason, or null for a run that played.
  */
-async function converse(link, wait, { expect, hand, keyScript }, version) {
+async function converse(link, wait, spec, version) {
+  const { expect, hand, keyScript } = spec;
   const first = await Promise.race(['READY', 'REFUSE'].map((kind) => wait(kind, 'READY or REFUSE')));
   if (expect !== 'play') {
     if (first.kind === 'READY') throw new CliError('SYNBLAST started on a card it must refuse');
@@ -143,7 +156,7 @@ async function converse(link, wait, { expect, hand, keyScript }, version) {
     return reason;
   }
   if (first.kind === 'REFUSE') throw new CliError(`SYNBLAST refused to start: ${first.fields.reason}`);
-  const wrong = Object.entries({ ...READY, ver: version })
+  const wrong = Object.entries({ ...readyFor(spec), ver: version })
     .filter(([name, value]) => first.fields[name] !== value)
     .map(([name, value]) => `READY ${name}=${first.fields[name]}, wanted ${value}`);
   if (wrong.length) throw new CliError(wrong.join('; '));
@@ -260,9 +273,10 @@ function judge(spec, { dir, link, set, version, reason, refs, writeScreens }) {
   if (spec.expect !== 'play') {
     return { problems: outProblems(out, { expect: spec.expect, reason }), detail: `refused: ${reason}` };
   }
+  const input = inputOf(spec.blaster ?? BLASTER);
   const reports = splitReports(link.transcript());
   const [reportA, reportB] = [reports[0] ?? [], reports[1] ?? []].map((lines) => decodeReport(lines));
-  const verified = verifyEngine({ report: reportA, set, version, port: MPU_PORT, quit: !spec.keyScript });
+  const verified = verifyEngine({ report: reportA, set, version, route: input.route, port: input.port, quit: !spec.keyScript });
   if (reportA.bytes.length % 4 === 0) {
     fs.writeFileSync(path.join(dir, 'events.txt'), `${decodeEvents(reportA.bytes).map(describeEvent).join('\n')}\n`);
   }

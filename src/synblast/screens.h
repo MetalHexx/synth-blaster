@@ -16,7 +16,8 @@ typedef struct {
 
 typedef struct {
     const char *version;          /* SYNBLAST_VERSION in use; "X.Y.Z" in the samples */
-    unsigned port;                /* the MPU-401 port */
+    int route;                    /* the input: INPUT_MPU or INPUT_SB */
+    unsigned port;                /* the input's port */
     unsigned long dropped, errors;
     unsigned voices;              /* in use, 0-18 */
     int check;                    /* check mode: the hints row says so */
@@ -30,10 +31,11 @@ typedef struct {
    the voices total, 23 the key hints, 24 the piano strip. A channel's row starts with its marker cell (the
    selection mark, or a space), then its number right-aligned in two cells, then a space. */
 
-/* Starts the overview for the MPU-401 at `port`, in check mode or not, with channel 1 selected and Volume focused. */
-void ovw_open(unsigned port, int check);
+/* Starts the overview for input `route` (INPUT_MPU or INPUT_SB) at `port`, in check mode or not, with channel 1 selected
+   and Volume focused. */
+void ovw_open(int route, unsigned port, int check);
 
-/* Fills `st` from the engine, ring_overruns() and parse_errors(), and from the overview's own port, mode, selection
+/* Fills `st` from the engine, ring_overruns() and parse_errors(), and from the overview's own route, port, mode, selection
    and focus. */
 void ovw_fill(ovw_state_t *st);
 

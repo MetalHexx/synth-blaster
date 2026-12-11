@@ -3,6 +3,7 @@ import { describe, test } from 'node:test';
 import { CUT_CAUSE, KIND, MARK_CAUSE, OFF_CAUSE, REASON, createModel, firstCandidate } from '../lib/enginemodel.mjs';
 import { FIRST_VOICES, KEY_ON, QUIT_TAG, chReg, createRegisterModel, opReg } from '../lib/engineregs.mjs';
 import { engineSet } from '../lib/engineset.mjs';
+import { pollAllowance } from '../lib/midicheck.mjs';
 import { decodeEvents, describeEvent, encodeEvents, isChannelRow, verifyEngine, WAIT_EXCEPTIONS, WAIT_LIMIT_US, waitExceptionFor } from '../lib/engineverify.mjs';
 import { parseMidi } from '../lib/midiparse.mjs';
 import { simulate } from './enginesim.mjs';
@@ -307,9 +308,22 @@ for (const sensing of ['cable', 'feed']) {
         assert.equal(r.ok, false, `${section}.${field}`);
         assert.match(r.problems.join('\n'), new RegExp(`${section}.${field}: expected ${sim.report[section][field]}, got ${sim.report[section][field] + 1}`));
       }
-      for (const field of ['overrun', 'lost', 'polled']) {
+      for (const field of ['overrun', 'lost']) {
         assert.equal(verdict({ ...sim.report, result: { ...sim.report.result, [field]: 1 } }).ok, false, field);
       }
+    });
+
+    test('takes the input named in the header: a Sound Blaster MIDI run passes with its own text and fails with the MPU-401 text', () => {
+      const onSb = simulate(set, { route: 'sb', port: '220' });
+      assert.deepEqual(verifyEngine({ report: onSb.report, set, version: '0.0.1', route: 'sb', port: '220' }).problems, []);
+      assert.match(verifyEngine({ report: onSb.report, set, version: '0.0.1', port: '220' }).problems[0], /MPU-401 at 220h/);
+    });
+
+    test('accepts a polled count up to the allowance and fails one over it', () => {
+      const allowance = pollAllowance(set);
+      const polled = (n) => verdict({ ...sim.report, result: { ...sim.report.result, polled: n } });
+      assert.equal(polled(allowance).ok, true);
+      assert.match(polled(allowance + 1).problems[0], new RegExp(`result.polled: expected a count up to ${allowance}, got ${allowance + 1}`));
     });
 
     test('fails on an incomplete transcript or a bad CRC', () => {
@@ -397,6 +411,7 @@ for (const sensing of ['cable', 'feed']) {
     test('checks the banner row against the version, the card and the port', () => {
       assert.match(verifyEngine(args(sim.report, set, '9.9.9')).problems[0], /SYNTH-BLASTER 9\.9\.9/);
       assert.match(verifyEngine({ ...args(sim.report, set), port: '220' }).problems[0], /MPU-401 at 220h/);
+      assert.match(verifyEngine({ ...args(sim.report, set), route: 'sb', port: '330' }).problems[0], /Sound Blaster MIDI at 330h/);
       const rows = sim.report.screen.map((r, i) => (i ? r : r.replace('OPL3', 'OPL2')));
       assert.match(verdict({ ...sim.report, screen: rows }).problems[0], /OPL3/);
     });

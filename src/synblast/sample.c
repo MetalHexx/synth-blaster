@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: MIT */
 #include <stddef.h>
 #include <string.h>
+#include "input.h"
 #include "roles.h"
 #include "screens.h"
 
@@ -51,6 +52,7 @@ static void sample_state(ovw_state_t *st)
 
     memset(st, 0, sizeof *st);
     st->version = SAMPLE_VERSION;
+    st->route = INPUT_MPU;
     st->port = SAMPLE_PORT;
     st->voices = SAMPLE_VOICES;
     st->selected = SAMPLE_SELECTED;

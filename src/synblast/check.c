@@ -188,13 +188,13 @@ static void read_boot(char *boot, unsigned size)
     if (n) boot[n] = '\0';
 }
 
-void check_ready(unsigned port, unsigned irq)
+void check_ready(int route, unsigned port, unsigned irq)
 {
     char boot[16];
 
     read_boot(boot, sizeof boot);
-    sprintf(body, "READY prog=SYNBLAST route=MPU chip=3 irq=%u port=%X boot=%s v86=%d ver=" SYNBLAST_VERSION, irq, port,
-            boot, (machine_status_word() & 1) != 0);
+    sprintf(body, "READY prog=SYNBLAST route=%s chip=3 irq=%u port=%X boot=%s v86=%d ver=" SYNBLAST_VERSION,
+            route == INPUT_SB ? "SB" : "MPU", irq, port, boot, (machine_status_word() & 1) != 0);
     link_line(body);
     count_sent = 0;
     count_at = clock_now();
@@ -279,8 +279,8 @@ static void send_counters(void)
     engine_part_t state;
     int p;
 
-    sprintf(body, "RESULT bytes=%lu overrun=%lu lost=%lu errors=%lu polled=0", input_cable_bytes(), ring_overruns(), lost,
-            parse_errors());
+    sprintf(body, "RESULT bytes=%lu overrun=%lu lost=%lu errors=%lu polled=%lu", input_cable_bytes(), ring_overruns(), lost,
+            parse_errors(), ring_polled());
     link_line(body);
     sprintf(body, "ENGINE notes=%lu voices=%u held=%u keyon=%u sensing=%lu feed=%lu four=%u wait=%lu", engine_notes(),
             engine_voices_used(), engine_held_notes(), keyed_on(), engine_sensing_timeouts(), input_feed_bytes(),

@@ -39,7 +39,7 @@ export const SYNBLAST_OUT = 'SYNBLAST.OUT';
 export const EXIT_MARKER = 'SBEXIT ERROR';
 const MAX_PROBLEMS = 3;
 /** What SYNBLAST's refusal must say, for each card it must refuse. */
-export const REFUSALS = { 'refuse-opl2': 'needs an OPL3', 'refuse-mpu': 'needs an MPU-401' };
+export const REFUSALS = { 'refuse-opl2': 'needs an OPL3', 'refuse-mpu': 'no MPU-401' };
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 

@@ -1,8 +1,12 @@
 import { CUT_CAUSE, KIND, MARK_CAUSE, ModelError, OFF_CAUSE, REASON, VOICES, createModel } from './enginemodel.mjs';
 import { EDIT_CC, FIRST_VOICES, KEY_ON, OP_BASES, QUIT_TAG, SNAP_CC, chReg, createRegisterModel, describeRegister, opReg } from './engineregs.mjs';
+import { pollAllowance } from './midicheck.mjs';
 import { parseMidi } from './midiparse.mjs';
 import { DISPLAYS, monoCardCells } from './screens.mjs';
 import { SOUNDS, applyEdit, cloneSound } from './sounds.mjs';
+
+/** What the overview's header calls each input, by route. */
+export const INPUT_NAMES = { mpu: 'MPU-401', sb: 'Sound Blaster MIDI' };
 
 /** Bytes in one event record. */
 const RECORD_BYTES = 4;
@@ -362,10 +366,10 @@ export function isChannelRow(row, channel) {
   return row.length > 3 && (row[0] === ' ' || row[0] === '.') && row.slice(1, 4) === `${String(channel).padStart(2)} `;
 }
 
-function checkScreen(screen, version, port, fail) {
+function checkScreen(screen, version, route, port, fail) {
   const rows = Array.isArray(screen) ? screen : String(screen ?? '').split(/\r?\n/);
   const row0 = rows[0] ?? '';
-  for (const text of [`SYNTH-BLASTER ${version}`, 'OPL3', `MPU-401 at ${port}h`]) {
+  for (const text of [`SYNTH-BLASTER ${version}`, 'OPL3', `${INPUT_NAMES[route]} at ${port}h`]) {
     if (!row0.includes(text)) fail(`screen: row 0 lacks '${text}': '${row0}'`);
   }
   for (let c = 1; c <= 16; c++) {
@@ -428,9 +432,9 @@ function checkCoverage(stats, fail) {
  * event mismatch, naming its event index; a snapshot that differs is reported and the replay goes on.
  *
  * `report` is the decoded half of the transcript (`{ result, engine, channels, screen, bytes,
- * snapshots, crcOk, complete }`, `bytes` being the event log and `snapshots` `[{ tag, regs }]`); `version`
- * and `port` are what the screen shows. A snapshot after each CC 102 marker must match the register
- * model, and, unless `quit` is false, the last must be the quit snapshot (tag 255) of a silent chip. A CC 103
+ * snapshots, crcOk, complete }`, `bytes` being the event log and `snapshots` `[{ tag, regs }]`); `version`,
+ * `route` (`mpu` or `sb`) and `port` are what the screen shows, and `result.polled` may be up to `pollAllowance(set)`. A
+ * snapshot after each CC 102 marker must match the register model, and, unless `quit` is false, the last must be the quit snapshot (tag 255) of a silent chip. A CC 103
  * is a scripted edit: the log must hold its MARK, then the OFF edit events of a change of shape, and the register
  * model follows the edited sound. `engine.four` must be the mask of the parts the model ends with four-operator, and
  * `engine.wait` (the longest wait of MIDI for service) a count of microseconds under `WAIT_LIMIT_US` (a machine with a `waitException` may reach its ceiling). The screen must be the overview: see
@@ -438,10 +442,10 @@ function checkCoverage(stats, fail) {
  * line must fit it and the card's screen memory must be the back buffer, as converted for a mono card; without one,
  * those are not checked.
  *
- * @param {{ report: object, set: ReturnType<typeof import('./engineset.mjs').engineSet>, version: string, port: string | number, quit?: boolean, display?: 'vga' | 'ega' | 'mono', waitException?: { why: string, maxUs: number } | null }} args
+ * @param {{ report: object, set: ReturnType<typeof import('./engineset.mjs').engineSet>, version: string, route?: 'mpu' | 'sb', port: string | number, quit?: boolean, display?: 'vga' | 'ega' | 'mono', waitException?: { why: string, maxUs: number } | null }} args
  * @returns {{ ok: boolean, problems: string[], stats: ReturnType<typeof newStats> }}
  */
-export function verifyEngine({ report, set, version, port, quit = true, display, waitException = null }) {
+export function verifyEngine({ report, set, version, route = 'mpu', port, quit = true, display, waitException = null }) {
   const problems = [];
   const fail = (text) => {
     problems.push(text);
@@ -460,7 +464,9 @@ export function verifyEngine({ report, set, version, port, quit = true, display,
   expect('result.bytes', result.bytes, set.bytes.length);
   expect('result.overrun', result.overrun, 0);
   expect('result.lost', result.lost, 0);
-  expect('result.polled', result.polled, 0);
+  if (!(Number.isInteger(result.polled) && result.polled >= 0 && result.polled <= pollAllowance(set))) {
+    fail(`result.polled: expected a count up to ${pollAllowance(set)}, got ${result.polled}`);
+  }
   expect('result.errors', result.errors, input.errors);
 
   const engine = report.engine ?? {};
@@ -495,7 +501,7 @@ export function verifyEngine({ report, set, version, port, quit = true, display,
     }
   }
 
-  checkScreen(report.screen, version, port, fail);
+  checkScreen(report.screen, version, route, port, fail);
   if (display !== undefined) checkVideo(report, display, fail);
   return { ok: problems.length === 0, problems, stats };
 }

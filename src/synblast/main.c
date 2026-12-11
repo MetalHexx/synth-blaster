@@ -1,5 +1,5 @@
 /*
- * SYNBLAST: plays the Sound Blaster's OPL3 as a 16-channel FM synthesizer, from MIDI on its MPU-401.
+ * SYNBLAST: plays the Sound Blaster's OPL3 as a 16-channel FM synthesizer, from MIDI on its MPU-401 or Sound Blaster MIDI.
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -33,17 +33,16 @@ static const char banner[] = "SYNTH-BLASTER " SYNBLAST_VERSION;
 static struct {
     int check;
     int mono;
+    int route;
     const char *feed;
     const char *keys;
     const char *dump;
     const char *out;
-} opt = { 0, 0, NULL, NULL, NULL, NULL };
+} opt = { 0, 0, -1, NULL, NULL, NULL, NULL };
 
 static blaster_t card;
 static int hooked;
-static int installed;
 static int fm_on;
-static int mpu_on;
 
 /* Undoes startup in reverse, and only what was done: each module's done function is safe when it never started. */
 static void cleanup(void)
@@ -54,14 +53,7 @@ static void cleanup(void)
         fm_shutdown();
         fm_on = 0;
     }
-    if (mpu_on) {
-        mpu_stop(card.port);
-        mpu_on = 0;
-    }
-    if (installed) {
-        isr_remove();
-        installed = 0;
-    }
+    input_close();
     if (hooked) {
         isr_unhook_break();
         hooked = 0;
@@ -85,10 +77,12 @@ static void fail(const char *why)
 static void usage(void)
 {
     puts(banner);
-    puts("Plays the Sound Blaster's OPL3 as a 16-channel FM synthesizer, from MIDI on its MPU-401.");
+    puts("Plays the Sound Blaster's OPL3 as a 16-channel FM synthesizer, from MIDI on its MPU-401 or Sound Blaster MIDI.");
     puts("");
-    puts("SYNBLAST [/MONO] [/?]");
+    puts("SYNBLAST [/SB | /MPU] [/MONO] [/?]");
     puts("");
+    puts("/SB    Play from Sound Blaster MIDI, for this run.");
+    puts("/MPU   Play from the MPU-401, for this run.");
     puts("/MONO  Show the screen as a monochrome display does, whatever the display.");
     puts("F1 shows the keys.");
     puts("Esc quits.");
@@ -121,6 +115,7 @@ static void parse_args(int argc, char **argv)
     const char *keys_arg = NULL;
     const char *dump_arg = NULL;
     const char *out_arg = NULL;
+    const char *route_arg = NULL;
 
     for (i = 1; i < argc; i++) {
         const char *arg = argv[i];
@@ -130,6 +125,12 @@ static void parse_args(int argc, char **argv)
             exit(0);
         } else if (is_option(arg, "CHECK")) {
             opt.check = 1;
+        } else if (is_option(arg, "SB") || is_option(arg, "MPU")) {
+            int route = is_option(arg, "SB") ? INPUT_SB : INPUT_MPU;
+
+            if (opt.route >= 0 && opt.route != route) bad_option(arg);
+            opt.route = route;
+            route_arg = arg;
         } else if (is_option(arg, "MONO")) {
             opt.mono = 1;
         } else if (option_value(arg, "FEED")) {
@@ -151,6 +152,7 @@ static void parse_args(int argc, char **argv)
     if (opt.feed && !opt.check) bad_option(feed_arg);
     if (opt.keys && !opt.check) bad_option(keys_arg);
     if (opt.dump && opt.check) bad_option(dump_arg);
+    if (opt.dump && route_arg) bad_option(route_arg);
     if (opt.dump && !opt.out) bad_option(dump_arg);
     if (opt.out && !opt.dump) bad_option(out_arg);
 }
@@ -206,7 +208,6 @@ int main(int argc, char **argv)
 {
     const char *env;
     const char *problem;
-    char why[100];
     int chip;
     int quit = QUIT_NONE;
     int report = 0;
@@ -228,20 +229,12 @@ int main(int argc, char **argv)
     chip = fm_detect();
     if (chip == 0) fail("no FM chip answers at 388h");
     if (chip == 2) fail("the FM chip is an OPL2: SYNTH-BLASTER needs an OPL3 for now");
-    if (card.port == 0)
-        fail("BLASTER has no P field, so there is no MPU-401: SYNTH-BLASTER needs an MPU-401 for now");
 
     parse_reset();
     isr_hook_break();
     hooked = 1;
-    isr_install(ROUTE_MPU, card.port, card.irq);
-    installed = 1;
-    problem = mpu_start(card.port);
-    if (problem) {
-        sprintf(why, "the MPU-401 at %Xh does not answer: SYNTH-BLASTER needs an MPU-401 for now", card.port);
-        fail(why);
-    }
-    mpu_on = 1;
+    problem = input_open(opt.route >= 0 ? opt.route : (card.port ? INPUT_MPU : INPUT_SB), &card);
+    if (problem) fail(problem);
     fm_init();
     engine_init();
     fm_on = 1;
@@ -252,12 +245,12 @@ int main(int argc, char **argv)
     kbd_init();
     mouse = mouse_init();
     meter_init();
-    isr_listen();
+    input_listen();
 
-    ui_open(card.port, opt.check, mouse);
+    ui_open(input_route(), input_port(), opt.check, mouse);
     if (opt.check) {
         if (opt.feed) check_feed(opt.feed);
-        check_ready(card.port, card.irq);
+        check_ready(input_route(), input_port(), card.irq);
     }
     meter_skip();
     while (quit == QUIT_NONE && !report) {

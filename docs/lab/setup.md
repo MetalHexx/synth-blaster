@@ -80,10 +80,11 @@ synblast test run --suite dos            # about 30 seconds, no window and no so
 |---|---|
 | `help` | Show its version for `/?` |
 | `engine` | Play the engine test set from a file and report what the engine's reference model expects |
+| `engine-sb` | Play the same set from Sound Blaster MIDI, on a `BLASTER` with no `P` field, and report READY with `route=SB` |
 | `keys-hook` | Quit when Enter (opens a channel), Left (edits it), Esc (leaves it), Esc (asks before quitting) and Y are typed on the emulated keyboard, which proves its keyboard hook; it sees only that SYNBLAST quits, not the prompt |
 | `hand-set` | Report the volume and position that typed keys set on channels 1 and 2, as the same changes by MIDI would |
 | `refuse-opl2` | Refuse an OPL2 |
-| `refuse-mpu` | Refuse a `BLASTER` with no `P` field |
+| `refuse-mpu` | Refuse `/MPU` on a `BLASTER` with no `P` field |
 | `screens` | Draw each reference screen from sample data, in colour and mono, as `tests/screens/` holds it (`--write-screens` rewrites those after a change you meant) |
 
 Each case prints `ok:`, or `error:` with the reason and what the program and DOSBox-X said. Its
