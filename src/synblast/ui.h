@@ -7,9 +7,10 @@
 #define QUIT_ESC         1
 #define QUIT_INTERRUPTED 2
 
-/* Starts the interface for the MPU-401 at `port`, in check mode or not, with the mouse when `mouse` (mouse_init found a
-   driver) and its pointer showing. The screen layer, the keyboard and the meter are open by now. */
-void ui_open(unsigned port, int check, int mouse);
+/* Starts the interface for input `route` (INPUT_MPU or INPUT_SB) at `port`, in check mode or not, with the mouse when
+   `mouse` (mouse_init found a driver) and its pointer showing, and `notice` (OVW_NOTICE_*, screens.h) on the overview's
+   notice row. The screen layer, the keyboard and the meter are open by now. */
+void ui_open(int route, unsigned port, int check, int mouse, int notice);
 
 /* Lab only. In check mode Esc at the overview quits (after the prompt, when a sound was edited) only while `allowed` is
    set; it is not set from ui_open. Outside check mode it makes no difference. */

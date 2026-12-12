@@ -6,7 +6,7 @@
 
 | Path | Role |
 |---|---|
-| `screens/<screen>.<view>.scr` | One screen's 80x25 cells in one view: its glyphs, then each cell's foreground and background. `vga` is the colour roles, `mono` the role table's mono column (`/MONO`). The screens: the overview, its help, the quit prompt, the channel view of a two- and a four-operator sound, and its two help pages |
+| `screens/<screen>.<view>.scr` | One screen's 80x25 cells in one view: its glyphs, then each cell's foreground and background. `vga` is the colour roles, `mono` the role table's mono column (`/MONO`). The screens: the overview (with the passed-over notice), its help, the quit prompt (with the unsaved notice), the channel view of a two- and a four-operator sound, its two help pages, and the setup screen with both inputs available and with a note heard |
 
 ## Rules
 
@@ -14,6 +14,7 @@
 - **The list of screens is `SCREENS` in `tools/lib/screens.mjs`,** and `src/synblast/sample.c` draws each by name. A listed screen with no `.scr` fails, and so does a `.scr` no entry lists. Only `--write-screens` makes a missing one.
 - **Format:** UTF-8, LF, 80 lines. Line 1 `# SynthBlaster reference screen: <screen>, <view>`, line 2 `# <the sample state in words>`, then `glyphs`, `fg` and `bg`, each with 25 rows of 80 cells (CP437 as Unicode; hex digits for colours).
 - **Two cells match** when the glyph and the background are equal, and the foreground too unless the glyph is a space. A failure names the first five cells as `row,col: expected ... got ...`.
+- **Each of the overview's two notices has a reference:** the overview and its help carry the passed-over one (Sound Blaster MIDI at 220h), and the quit prompt, drawn over the overview, the unsaved one (`sample.c`). That is on purpose. Both are drawn from sample data only: no DOS case reads row 21 of a live run, so `setup-readonly` proves just that no prompt appeared and no file was written.
 - **The sample never reads the engine and never shows a real version** (it shows `X.Y.Z`), so a version bump changes no reference.
 
 ## Pitfalls

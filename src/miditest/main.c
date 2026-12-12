@@ -179,8 +179,7 @@ static void draw_status(void)
 
     sprintf(body, "Bytes %lu  Msgs %lu  SysEx %lu  Overruns %lu  Lost %lu  Errors %lu", total,
             parse_messages(), parse_sysex(), overruns, lost, parse_errors());
-    if (route == ROUTE_SB)
-        sprintf(body + strlen(body), "  Polled %lu", ring_polled());
+    sprintf(body + strlen(body), "  Polled %lu", ring_polled());
     screen_status(body);
 }
 
@@ -219,13 +218,15 @@ static void consume(unsigned count)
     }
 }
 
-/* Takes everything in the ring, and on the Sound Blaster route in the DSP, into the record. */
+/* Takes everything in the ring, and anything the card still holds, into the record. */
 static void drain(void)
 {
     unsigned n;
 
     if (route == ROUTE_SB)
         dsp_poll();
+    else if (card_on)
+        mpu_poll();
     while ((n = ring_take(chunk, sizeof chunk)) != 0)
         consume(n);
 }
@@ -292,7 +293,7 @@ static void send_report(void)
     unsigned n;
 
     sprintf(body, "RESULT bytes=%lu overrun=%lu lost=%lu errors=%lu polled=%lu", total, overruns, lost,
-            parse_errors(), route == ROUTE_SB ? ring_polled() : 0UL);
+            parse_errors(), ring_polled());
     link_line(body);
     for (at = 0; at < rec_len; at += n) {
         n = rec_len - at < 64u ? rec_len - at : 64u;

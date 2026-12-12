@@ -1,11 +1,13 @@
 /* SPDX-License-Identifier: MIT */
 #include <stddef.h>
 #include <string.h>
+#include "input.h"
 #include "roles.h"
 #include "screens.h"
 
 #define SAMPLE_VERSION "X.Y.Z"
-#define SAMPLE_PORT 0x330
+#define SAMPLE_SB_PORT 0x220
+#define SAMPLE_MPU_PORT 0x330
 #define SAMPLE_VOICES 11
 #define SAMPLE_SELECTED 2
 #define KEY(k) (1UL << (k))
@@ -42,16 +44,19 @@ static const sound_t two_op = {"Bell", 2, 1, {1, 5, {
     {{13, 2, 11, 5, 51, 2, 1, 6, 1, 0, 0, 1}}}}};
 
 static const char *const screens[] = {"overview", "overview-help", "quit-prompt", "channel-4op", "channel-2op", "channel-help",
-                                        "channel-help-2"};
+                                        "channel-help-2", "setup", "setup-heard"};
 
-/* The overview as `ovw_draw` takes it: channel 3 selected with Volume focused, 11 of 18 voices in use. */
+/* The overview as `ovw_draw` takes it: Sound Blaster MIDI, with the passed-over notice, channel 3 selected with Volume
+   focused, 11 of 18 voices in use. */
 static void sample_state(ovw_state_t *st)
 {
     int i;
 
     memset(st, 0, sizeof *st);
     st->version = SAMPLE_VERSION;
-    st->port = SAMPLE_PORT;
+    st->route = INPUT_SB;
+    st->port = SAMPLE_SB_PORT;
+    st->notice = OVW_NOTICE_PASSED;
     st->voices = SAMPLE_VOICES;
     st->selected = SAMPLE_SELECTED;
     st->piano = KEY(12) | KEY(19);
@@ -96,20 +101,44 @@ static void sample_channel(Editor *e, const char *screen)
     if (stricmp(screen, "channel-help-2") == 0) editor_help(e, 2);
 }
 
+/* The setup screen as `setup_draw` takes it: both inputs available with the MPU-401 focused and nothing heard, or (setup-heard)
+   the MPU-401 with no P field and Sound Blaster MIDI focused and heard. */
+static void sample_setup(setup_state_t *st, const char *screen)
+{
+    memset(st, 0, sizeof *st);
+    st->version = SAMPLE_VERSION;
+    st->port[INPUT_MPU] = SAMPLE_MPU_PORT;
+    st->port[INPUT_SB] = SAMPLE_SB_PORT;
+    st->heard = -1;
+    if (stricmp(screen, "setup-heard") == 0) {
+        st->port[INPUT_MPU] = 0;
+        st->state[INPUT_MPU] = SETUP_NO_PORT;
+        st->focus = INPUT_SB;
+        st->heard = INPUT_SB;
+    }
+}
+
 int sample_draw(const char *screen)
 {
     ovw_state_t st;
+    setup_state_t setup;
     Editor e;
     const HelpRow *rows;
     int count;
 
     if (!sample_known(screen)) return 0;
+    if (strnicmp(screen, "setup", 5) == 0) {
+        sample_setup(&setup, screen);
+        setup_draw(&setup, NULL, NULL);
+        return 1;
+    }
     if (strnicmp(screen, "channel-", 8) == 0) {
         sample_channel(&e, screen);
         chan_draw(&e, NULL, NULL);
         return 1;
     }
     sample_state(&st);
+    if (stricmp(screen, "quit-prompt") == 0) st.notice = OVW_NOTICE_UNSAVED;
     ovw_draw(&st, NULL, NULL);
     if (stricmp(screen, "overview-help") == 0) {
         rows = key_help(K_OVERVIEW, &count);

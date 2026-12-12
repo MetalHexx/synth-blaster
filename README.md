@@ -24,9 +24,11 @@ controller or DAW, and **stream mode**, driven by ASID-style register streams. S
 
 **Early days, and it plays.** `SYNBLAST.EXE` turns an OPL3 Sound Blaster into a synthesizer: 16
 channels with a built-in test sound each, sharing the chip's 18 voices, and a screen to set each
-channel's volume and position and edit its sound while it plays. It has been tested in the 86Box
-emulator, not yet on real hardware. Edits are lost when it quits: there are no patches and no OPL2
-support yet.
+channel's volume and position and edit its sound while it plays. It has been tested on a real Sound
+Blaster Vibra 16, over Sound Blaster MIDI with TexElec's
+[SB MIDI & Joystick Adapter](https://texelec.com/product/sb-midi-joystick-adapter/), and in the 86Box
+emulator, over the MPU-401 and Sound Blaster MIDI. Edits are lost when it quits: there are no patches
+and no OPL2 support yet.
 
 ## See it
 
@@ -42,7 +44,7 @@ F12 for a random one, in two or four operators, and watch its envelope change. *
 Download the zip or the floppy image from [Releases](https://github.com/MetalHexx/synth-blaster/releases).
 `SHA256SUMS.txt` lists the checksum of each download.
 
-- **Zip:** copy `SYNBLAST.EXE` into a folder on your DOS machine and type `SYNBLAST`.
+- **Zip:** copy `SYNBLAST.EXE` into a folder on your DOS machine and type `SYNBLAST`. The first run asks which MIDI input to use. `SYNBLAST /SETUP` asks again.
 - **Floppy image:** write it to a 1.44 MB disk, or mount it as drive A: in your emulator, then run
   `A:\SYNBLAST`.
 
@@ -53,9 +55,10 @@ Download the zip or the floppy image from [Releases](https://github.com/MetalHex
 | Need | |
 |---|---|
 | CPU | A 386 or better |
-| DOS | A DOS PC, or an emulator: it is tested in 86Box |
-| Sound | An OPL3 Sound Blaster with an MPU-401 (a MIDI port), such as a Sound Blaster 16 |
-| MIDI | A keyboard, controller or DAW on the card's MIDI input |
+| DOS | A DOS PC, or an emulator: it is tested on real hardware and in 86Box |
+| Sound | An OPL3 Sound Blaster, such as a Sound Blaster 16 |
+| MIDI | A keyboard, controller or DAW on the card's MPU-401 or its Sound Blaster MIDI input |
+| Adapter | A MIDI adapter for the card's joystick port, such as TexElec's [SB MIDI & Joystick Adapter](https://texelec.com/product/sb-midi-joystick-adapter/), which is not MPU-401 compatible: use Sound Blaster MIDI with it |
 
 ## Documentation
 

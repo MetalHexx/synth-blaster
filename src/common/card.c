@@ -138,6 +138,13 @@ void sb_midi_stop(unsigned base)
     inp(DSP_STATUS(base));
 }
 
+int sb_midi_read(unsigned base)
+{
+    if (!(inp(DSP_STATUS(base)) & 0x80))
+        return -1;
+    return inp(DSP_READ(base));
+}
+
 /*
  * Sends an MPU-401 command and waits up to `ticks` for its 0xFE acknowledgement. Returns 0 when
  * none came: the card does not acknowledge a reset it gets in UART mode.
@@ -170,4 +177,11 @@ const char *mpu_start(unsigned port)
 void mpu_stop(unsigned port)
 {
     mpu_command(port, 0xFF, 3);
+}
+
+int mpu_read(unsigned port)
+{
+    if (inp(MPU_STATUS(port)) & 0x80)
+        return -1;
+    return inp(MPU_DATA(port));
 }

@@ -32,4 +32,12 @@ const char *mpu_start(unsigned port);
 /* Takes the MPU-401 out of UART mode. */
 void mpu_stop(unsigned port);
 
+/* The two polls the setup screen listens with. Neither involves an interrupt. */
+
+/* The DSP's next MIDI byte (base+0Eh bit 7 set: read base+0Ah), or -1 when its read buffer is empty. */
+int sb_midi_read(unsigned base);
+
+/* The next byte the MPU-401 holds (status bit 7 clear), or -1. */
+int mpu_read(unsigned port);
+
 #endif

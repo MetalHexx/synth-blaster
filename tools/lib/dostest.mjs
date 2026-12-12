@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { CliError } from './cli.mjs';
-import { DOSBOX_LOG, dosboxConf, startDosbox } from './dosbox.mjs';
+import { DOSBOX_LOG, READ_ONLY_DIR, dosboxConf, startDosbox } from './dosbox.mjs';
 import { EXIT_MARKER, REFUSALS, SYNBLAST_OUT, outProblems, summarize } from './enginecheck.mjs';
 import { createModel } from './enginemodel.mjs';
 import { engineSet } from './engineset.mjs';
@@ -14,19 +14,51 @@ import { readVersion } from './version.mjs';
 
 // `test run --suite dos`: the built SYNBLAST.EXE in headless DOSBox-X. Nothing sends it MIDI and
 // nothing plays its sound: it covers the start, the card checks, the engine fed from a file and then driven through the
-// interface by a key script, the keyboard hook, volume and position set by typed keys, and every reference screen drawn
-// from its sample data and compared with the `.scr` file checked in.
+// interface by a key script, the keyboard hook, volume and position set by typed keys, the setup screen and the
+// SYNBLAST.CFG it saves (typed at it, and judged by the file), the usage errors, and every reference screen drawn from its
+// sample data and compared with the `.scr` file checked in.
 
 const PROGRAM = 'SYNBLAST.EXE';
 const FEED_FILE = 'FEED.BIN';
 const KEYS_FILE = 'KEYS.TXT';
 /** The batch file's last line writes it: DOS is back and `SYNBLAST.OUT` is complete. */
 const DONE_FILE = 'DONE.TXT';
+/** The saved choice of MIDI input, beside the program. */
+const CONFIG_FILE = 'SYNBLAST.CFG';
+/** The program as the read-only case runs it: from D:, with C: the current directory. */
+const READ_ONLY_PROGRAM = `D:\\${PROGRAM}`;
 const MPU_PORT = '330';
-const BLASTER = `A220 I7 D1 H5 P${MPU_PORT} T6`;
-const NO_MPU_BLASTER = 'A220 I7 D1 H5 T6';
-/** What READY must say about the emulated card. */
-const READY = { prog: 'SYNBLAST', route: 'MPU', chip: '3', irq: '7', port: MPU_PORT };
+const SB_PORT = '220';
+const BLASTER = `A${SB_PORT} I7 D1 H5 P${MPU_PORT} T6`;
+const NO_MPU_BLASTER = `A${SB_PORT} I7 D1 H5 T6`;
+/** The line that starts each usage run's part of `SYNBLAST.OUT` (its number follows), and the one a batch line adds after a run that did not exit with code 2. */
+const USAGE_RUN = 'USAGE RUN';
+const USAGE_WRONG = 'SBEXIT WRONG';
+/**
+ * The usage errors the `refuse-usage` case runs one after another: the arguments, and the option SYNBLAST must say it cannot
+ * use (the one that completes the clash). `/DUMP=` with `/SETUP` is judged before its missing `/OUT=`.
+ */
+const USAGE_ERRORS = [
+  { args: '/SB /MPU', option: '/MPU' },
+  { args: '/SB /SETUP', option: '/SB' },
+  { args: '/MPU /SETUP', option: '/MPU' },
+  { args: `/CHECK /SETUP /FEED=C:\\${FEED_FILE}`, option: `/FEED=C:\\${FEED_FILE}` },
+  { args: `/CHECK /SETUP /KEYS=C:\\${KEYS_FILE}`, option: `/KEYS=C:\\${KEYS_FILE}` },
+  { args: '/DUMP=setup /SB', option: '/SB' },
+  { args: '/DUMP=setup /MPU', option: '/MPU' },
+  { args: '/DUMP=setup /SETUP', option: '/SETUP' },
+];
+
+/** The input a case's BLASTER gives a run with no /SB or /MPU: the MPU-401 when it has a P field, else Sound Blaster MIDI. */
+function inputOf(blaster) {
+  return /(^| )P[0-9A-F]+/i.test(blaster) ? { route: 'mpu', ready: 'MPU', port: MPU_PORT } : { route: 'sb', ready: 'SB', port: SB_PORT };
+}
+
+/** What READY must say about the emulated card in `spec`. */
+function readyFor(spec) {
+  const input = inputOf(spec.blaster ?? BLASTER);
+  return { prog: 'SYNBLAST', route: input.ready, chip: '3', irq: '7', port: input.port };
+}
 /**
  * The COUNT lines to see after READY before asking for the report. With no MIDI arriving SYNBLAST
  * sends one every 18 BIOS ticks, so five are about 5 s of the guest's own clock: the sensing timeout
@@ -67,19 +99,32 @@ const HAND_KEYS = ['right', 'right', 'tab', 'right', 'down', 'tab', 'left'];
 
 /**
  * The cases, in the order they run. `expect` is what SYNBLAST must do on that card; without it, it is only asked for its
- * help, unless `typed`: the key names (AUTOTYPE's) typed through the emulated keyboard at a SYNBLAST run with no
- * options, which must take them and quit, giving DOS back; or `hand`: keys typed at a `/CHECK` run with no feed, whose
- * CHAN lines must show the volume and position they set; or `screens`: one run that dumps every screen of `SCREENS` in
- * each of its views, for the host to compare with the references. With `keyScript`, a case that plays also runs the
- * interface walk of `lib/keyscript` after the engine's report, which `verifyKeys` judges.
+ * help, unless `typed`: the key names (AUTOTYPE's) typed through the emulated keyboard at a SYNBLAST run, which must take
+ * them and quit, giving DOS back; or `hand`: keys typed at a `/CHECK` run with no feed, whose CHAN lines must show the
+ * volume and position they set; or `screens`: one run that dumps every screen of `SCREENS` in each of its views, for the
+ * host to compare with the references. With `keyScript`, a case that plays also runs the interface walk of `lib/keyscript`
+ * after the engine's report, which `verifyKeys` judges. `args` go after `/CHECK`, or after `SYNBLAST` for a typed case.
+ * `engine-sb` is the run on Sound Blaster MIDI (its BLASTER has no P field). `usage` is the list of `USAGE_ERRORS` to run,
+ * each of which must print its message and exit with code 2.
+ *
+ * The `setup-*` cases are typed cases judged by what they leave in SYNBLAST.CFG (`setup` says which judgment). Each starts
+ * from the file its spec gives: `config`, the text the host writes, or `configFrom`, the file an earlier case left (which
+ * the case fails without); none otherwise. With `readOnly`, SYNBLAST.EXE is alone in a sub-folder mounted read-only as D:
+ * and runs from there while C: stays the current directory.
  */
 export const DOS_CASES = [
   { name: 'help' },
   { name: 'engine', expect: 'play', keyScript: true },
-  { name: 'keys-hook', typed: ['enter', 'left', 'esc', 'esc', 'y'] },
+  { name: 'engine-sb', expect: 'play', blaster: NO_MPU_BLASTER },
+  { name: 'keys-hook', typed: ['enter', 'left', 'esc', 'esc', 'y'], args: '/MPU' },
   { name: 'hand-set', expect: 'play', hand: HAND_KEYS },
+  { name: 'setup-hand', typed: ['enter', 'esc'], blaster: NO_MPU_BLASTER, setup: 'hand' },
+  { name: 'setup-saved', typed: ['enter', 'esc', 'esc'], setup: 'saved', configFrom: 'setup-hand' },
+  { name: 'setup-passed', typed: ['enter', 'esc', 'esc'], blaster: NO_MPU_BLASTER, setup: 'passed', config: 'VERSION=1\r\nINPUT=MPU\r\n' },
+  { name: 'setup-readonly', typed: ['enter', 'esc'], blaster: NO_MPU_BLASTER, setup: 'readonly', readOnly: true },
   { name: 'refuse-opl2', expect: 'refuse-opl2', oplmode: 'opl2' },
-  { name: 'refuse-mpu', expect: 'refuse-mpu', blaster: NO_MPU_BLASTER },
+  { name: 'refuse-mpu', expect: 'refuse-mpu', blaster: NO_MPU_BLASTER, args: '/MPU' },
+  { name: 'refuse-usage', usage: USAGE_ERRORS },
   { name: 'screens', screens: true },
 ];
 
@@ -106,17 +151,28 @@ function screenDumps() {
   }));
 }
 
-function commandsFor({ expect, typed, hand, keyScript, screens }) {
+function commandsFor({ expect, typed, hand, keyScript, screens, usage, args, readOnly }) {
   if (screens) {
     return [
       ...screenDumps().map((d) => `${PROGRAM} /DUMP=${d.screen.name}${d.view === 'mono' ? ' /MONO' : ''} /OUT=${d.dump} >> ${SYNBLAST_OUT}`),
       `ECHO DONE> ${DONE_FILE}`,
     ];
   }
+  if (usage) {
+    return [
+      ...usage.flatMap(({ args: usageArgs }, i) => [
+        `ECHO ${USAGE_RUN}${i + 1}>> ${SYNBLAST_OUT}`,
+        `${PROGRAM} ${usageArgs} >> ${SYNBLAST_OUT}`,
+        `IF ERRORLEVEL 3 ECHO ${USAGE_WRONG}>> ${SYNBLAST_OUT}`,
+        `IF NOT ERRORLEVEL 2 ECHO ${USAGE_WRONG}>> ${SYNBLAST_OUT}`,
+      ]),
+      `ECHO DONE> ${DONE_FILE}`,
+    ];
+  }
   let run = `${PROGRAM} /?`;
   if (hand) run = `${PROGRAM} /CHECK`;
-  else if (expect) run = `${PROGRAM} /CHECK /FEED=C:\\${FEED_FILE}${keyScript ? ` /KEYS=C:\\${KEYS_FILE}` : ''}`;
-  else if (typed) run = PROGRAM;
+  else if (expect) run = `${PROGRAM} /CHECK${args ? ` ${args}` : ''} /FEED=C:\\${FEED_FILE}${keyScript ? ` /KEYS=C:\\${KEYS_FILE}` : ''}`;
+  else if (typed) run = `${readOnly ? READ_ONLY_PROGRAM : PROGRAM}${args ? ` ${args}` : ''}`;
   const keys = hand ?? typed;
   return [
     ...(keys ? [`AUTOTYPE -w ${TYPE_WAIT_S} -p ${TYPE_PAUSE_S} ${keys.join(' ')}`] : []),
@@ -132,7 +188,8 @@ function commandsFor({ expect, typed, hand, keyScript, screens }) {
  * the script's first AWAIT, and once a few COUNTs show the loop running, a second its last, which is what ends the
  * script's walk. Returns the refusal's reason, or null for a run that played.
  */
-async function converse(link, wait, { expect, hand, keyScript }, version) {
+async function converse(link, wait, spec, version) {
+  const { expect, hand, keyScript } = spec;
   const first = await Promise.race(['READY', 'REFUSE'].map((kind) => wait(kind, 'READY or REFUSE')));
   if (expect !== 'play') {
     if (first.kind === 'READY') throw new CliError('SYNBLAST started on a card it must refuse');
@@ -143,7 +200,7 @@ async function converse(link, wait, { expect, hand, keyScript }, version) {
     return reason;
   }
   if (first.kind === 'REFUSE') throw new CliError(`SYNBLAST refused to start: ${first.fields.reason}`);
-  const wrong = Object.entries({ ...READY, ver: version })
+  const wrong = Object.entries({ ...readyFor(spec), ver: version })
     .filter(([name, value]) => first.fields[name] !== value)
     .map(([name, value]) => `READY ${name}=${first.fields[name]}, wanted ${value}`);
   if (wrong.length) throw new CliError(wrong.join('; '));
@@ -240,29 +297,87 @@ function judgeHand(keys, report) {
   return { problems, detail };
 }
 
+/** `bytes` of a SYNBLAST.CFG as one line of text. */
+const configText = (bytes) => `'${bytes.toString('latin1').trim().split(/\r?\n/).join(' ')}'`;
+
+/**
+ * A setup case's verdict, from the SYNBLAST.CFG it left (`config` is what it started with, or null). `hand` took Sound
+ * Blaster MIDI at the setup screen, so the file must hold its choice; `saved` and `passed` never ask or rewrite, so the file
+ * must be byte for byte what it was (their typed keys end at the overview, so a run that asked instead would take Sound
+ * Blaster MIDI at the setup screen with the first Enter, and rewrite the file); `readonly` could not save, so there is no file in the read-only folder, and none in C:
+ * either, which is the proof that the file goes beside the program whatever the current directory.
+ */
+function judgeSetup(spec, { dir, config }) {
+  const file = path.join(dir, CONFIG_FILE);
+  const left = fs.existsSync(file) ? fs.readFileSync(file) : null;
+  const problems = [];
+  let detail;
+  if (spec.setup === 'hand') {
+    if (!left) problems.push(`SYNBLAST wrote no ${CONFIG_FILE}`);
+    else {
+      const lines = left.toString('latin1').split(/\r?\n/);
+      for (const want of ['VERSION=1', 'INPUT=SB']) {
+        if (!lines.includes(want)) problems.push(`${CONFIG_FILE} lacks ${want}: it holds ${configText(left)}`);
+      }
+    }
+    detail = `${spec.typed.join(' ')} typed at the first-run setup screen took Sound Blaster MIDI and saved it in ${CONFIG_FILE}`;
+  } else if (spec.setup === 'readonly') {
+    if (fs.existsSync(path.join(dir, READ_ONLY_DIR, CONFIG_FILE))) problems.push(`SYNBLAST wrote ${CONFIG_FILE} into the read-only folder`);
+    if (left) problems.push(`SYNBLAST wrote ${CONFIG_FILE} into the current directory (C:), not beside the program: ${configText(left)}`);
+    detail = `a write-protected folder raised no prompt, and no ${CONFIG_FILE} went to it or to C:`;
+  } else {
+    if (!left) problems.push(`${CONFIG_FILE} is gone`);
+    else if (!left.equals(config)) problems.push(`${CONFIG_FILE} changed from ${configText(config)} to ${configText(left)}`);
+    detail =
+      spec.setup === 'saved'
+        ? `the saved ${CONFIG_FILE} started straight into the overview, and was left as it was`
+        : `a saved MPU-401 with no P field was passed over for Sound Blaster MIDI, and ${CONFIG_FILE} was left as it was`;
+  }
+  return { problems, detail };
+}
+
+/** The usage case's verdict: each run's part of `out` must say it cannot use its option, and not hold the line of a run that exited with another code than 2. */
+function judgeUsage(usage, out) {
+  const parts = out.split(new RegExp(`^${USAGE_RUN}\\d+\\s*$`, 'm')).slice(1);
+  const problems = usage.flatMap(({ args, option }, i) => [
+    ...((parts[i] ?? '').includes(`SYNBLAST: cannot use '${option}'`) ? [] : [`SYNBLAST ${args} did not say it cannot use '${option}'`]),
+    ...((parts[i] ?? '').includes(USAGE_WRONG) ? [`SYNBLAST ${args} did not exit with code 2`] : []),
+  ]);
+  return { problems, detail: `${usage.length} clashing options each got "cannot use" and exit code 2` };
+}
+
 /** What a finished run got wrong, and the line that says what it showed. */
-function judge(spec, { dir, link, set, version, reason, refs, writeScreens }) {
+function judge(spec, { dir, link, set, version, reason, refs, writeScreens, config }) {
   if (spec.screens) return judgeScreens({ dir, refs, writeScreens });
   const out = readText(path.join(dir, SYNBLAST_OUT));
+  if (spec.usage) return judgeUsage(spec.usage, out);
   if (spec.hand) {
     const { problems, detail } = judgeHand(spec.hand, decodeReport(link.transcript()));
     return { problems: [...problems, ...outProblems(out, { expect: 'play' })], detail };
   }
   if (spec.typed) {
-    return { problems: outProblems(out, { expect: 'play' }), detail: `${spec.typed.join(' ')} typed on the keyboard quit it` };
+    const setup = spec.setup ? judgeSetup(spec, { dir, config }) : null;
+    return {
+      problems: [...outProblems(out, { expect: 'play' }), ...(setup?.problems ?? [])],
+      detail: setup?.detail ?? `${spec.typed.join(' ')} typed on the keyboard quit it`,
+    };
   }
   if (!spec.expect) {
     const first = out.split(/\r?\n/)[0];
     const banner = `SYNTH-BLASTER ${version}`;
     const problems = first === banner ? [] : [`SYNBLAST /? starts with '${first}', wanted '${banner}'`];
+    for (const option of ['/SB', '/MPU', '/SETUP']) {
+      if (!out.includes(option)) problems.push(`SYNBLAST /? does not name ${option}`);
+    }
     return { problems: [...problems, ...outProblems(out, { expect: 'play' })], detail: `/? shows ${banner}` };
   }
   if (spec.expect !== 'play') {
     return { problems: outProblems(out, { expect: spec.expect, reason }), detail: `refused: ${reason}` };
   }
+  const input = inputOf(spec.blaster ?? BLASTER);
   const reports = splitReports(link.transcript());
   const [reportA, reportB] = [reports[0] ?? [], reports[1] ?? []].map((lines) => decodeReport(lines));
-  const verified = verifyEngine({ report: reportA, set, version, port: MPU_PORT, quit: !spec.keyScript });
+  const verified = verifyEngine({ report: reportA, set, version, route: input.route, port: input.port, quit: !spec.keyScript });
   if (reportA.bytes.length % 4 === 0) {
     fs.writeFileSync(path.join(dir, 'events.txt'), `${decodeEvents(reportA.bytes).map(describeEvent).join('\n')}\n`);
   }
@@ -286,6 +401,25 @@ function showFailure(ctx, dir, lines) {
   for (const line of shown) ctx.log.info(`  ${line}`);
 }
 
+/**
+ * Writes the SYNBLAST.CFG a case starts with into its folder `dir`: the text its spec gives, or a copy of the file an
+ * earlier case left in its own folder (a case that finds none fails, saying so). Returns the file's bytes, or null for a case
+ * that starts with none.
+ */
+function startConfig(spec, dir) {
+  const file = path.join(dir, CONFIG_FILE);
+  if (spec.config !== undefined) {
+    fs.writeFileSync(file, spec.config);
+  } else if (spec.configFrom) {
+    const from = path.join(path.dirname(dir), spec.configFrom, CONFIG_FILE);
+    if (!fs.existsSync(from)) throw new CliError(`${spec.configFrom} left no ${CONFIG_FILE} for this case to start from`);
+    fs.copyFileSync(from, file);
+  } else {
+    return null;
+  }
+  return fs.readFileSync(file);
+}
+
 async function runCase(ctx, dosbox, spec, { dir, set, version, timeoutMs, writeScreens, attempt = 1, attempts = 1 }) {
   const started = Date.now();
   const deadline = started + timeoutMs;
@@ -295,9 +429,13 @@ async function runCase(ctx, dosbox, spec, { dir, set, version, timeoutMs, writeS
   let link = null;
   let emulator = null;
   let connected = false;
+  let config = null;
   try {
     fs.mkdirSync(dir, { recursive: true });
-    fs.copyFileSync(path.join(ctx.repo.build, PROGRAM), path.join(dir, PROGRAM));
+    const programDir = spec.readOnly ? path.join(dir, READ_ONLY_DIR) : dir;
+    fs.mkdirSync(programDir, { recursive: true });
+    fs.copyFileSync(path.join(ctx.repo.build, PROGRAM), path.join(programDir, PROGRAM));
+    config = startConfig(spec, dir);
     if (spec.expect) {
       if (!spec.hand) fs.writeFileSync(path.join(dir, FEED_FILE), set.feed);
       if (spec.keyScript) fs.writeFileSync(path.join(dir, KEYS_FILE), interfaceScript().text);
@@ -315,6 +453,7 @@ async function runCase(ctx, dosbox, spec, { dir, set, version, timeoutMs, writeS
         blaster: spec.blaster ?? BLASTER,
         oplmode: spec.oplmode,
         serialPort: link?.address.port,
+        readOnly: spec.readOnly,
       }),
     );
     emulator = startDosbox(ctx, dosbox, { dir, confFile, timeLimitS: Math.ceil(timeoutMs / 1000) + BACKSTOP_S });
@@ -332,7 +471,7 @@ async function runCase(ctx, dosbox, spec, { dir, set, version, timeoutMs, writeS
       reason = await converse(link, wait, spec, version);
     }
     await waitForDone(dir, deadline, emulator);
-    outcome = judge(spec, { dir, link, set, version, reason, refs: ctx.repo.screens, writeScreens });
+    outcome = judge(spec, { dir, link, set, version, reason, refs: ctx.repo.screens, writeScreens, config });
   } catch (err) {
     let problem = err instanceof Error ? err.message : String(err);
     // The process's result if it ended by itself, undefined while it runs. One that never started has said so already.

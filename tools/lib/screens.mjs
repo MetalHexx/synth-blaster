@@ -19,10 +19,22 @@ export const DISPLAYS = {
   mono: { card: 1, mono: 1, blocks: 0 },
 };
 
-const OVERVIEW_SAMPLE =
-  'the overview with sample data: version X.Y.Z, MPU-401 at 330h, Dropped 0, Errors 0; 16 channels, some sounding with ' +
+const OVERVIEW_BASE =
+  'the overview with sample data: version X.Y.Z, Sound Blaster MIDI at 220h, Dropped 0, Errors 0; 16 channels, some sounding with ' +
   'lit activity and voices, two four-op, volumes from 0 to 127 with partial tip cells, all three positions; channel 3 ' +
   "selected with focus on Volume and its sound at octave 0; 11 of 18 voices in use; the piano's C4 and G4 held (names C4 G4)";
+
+const OVERVIEW_SAMPLE = `${OVERVIEW_BASE}; the passed-over notice on row 21 (the saved MPU-401 does not answer: playing from Sound Blaster MIDI)`;
+
+const UNSAVED_SAMPLE = `${OVERVIEW_BASE}; the unsaved notice on row 21 (could not save the input in SYNBLAST.CFG: SYNBLAST asks again next time)`;
+
+const SETUP_SAMPLE =
+  'the setup screen with sample data: version X.Y.Z; the MPU-401 at 330h and Sound Blaster MIDI at 220h both available, ' +
+  'the MPU-401 focused, nothing heard; no mouse, not /CHECK';
+
+const SETUP_HEARD_SAMPLE =
+  'the setup screen with sample data: version X.Y.Z; the MPU-401 with no P field (not available), Sound Blaster MIDI at 220h ' +
+  'focused and heard (a note chose it); no mouse, not /CHECK';
 
 const CHANNEL_4OP_SAMPLE =
   'the channel view of channel 3 with sample data: the four-op sound Warm Strings, edited (FM-AM, feedback 3, octave 3), ' +
@@ -39,11 +51,13 @@ const CHANNEL_2OP_SAMPLE =
 export const SCREENS = [
   { name: 'overview', views: ['vga', 'mono'], sample: OVERVIEW_SAMPLE },
   { name: 'overview-help', views: ['vga', 'mono'], sample: `${OVERVIEW_SAMPLE}; the help window open over it` },
-  { name: 'quit-prompt', views: ['vga', 'mono'], sample: `${OVERVIEW_SAMPLE}; the quit prompt open over it, with Stay focused` },
+  { name: 'quit-prompt', views: ['vga', 'mono'], sample: `${UNSAVED_SAMPLE}; the quit prompt open over it, with Stay focused` },
   { name: 'channel-4op', views: ['vga', 'mono'], sample: CHANNEL_4OP_SAMPLE },
   { name: 'channel-2op', views: ['vga', 'mono'], sample: CHANNEL_2OP_SAMPLE },
   { name: 'channel-help', views: ['vga', 'mono'], sample: `${CHANNEL_4OP_SAMPLE}; the help window open over it, on its first page` },
   { name: 'channel-help-2', views: ['vga', 'mono'], sample: `${CHANNEL_4OP_SAMPLE}; the help window open over it, on its second page` },
+  { name: 'setup', views: ['vga', 'mono'], sample: SETUP_SAMPLE },
+  { name: 'setup-heard', views: ['vga', 'mono'], sample: SETUP_HEARD_SAMPLE },
 ];
 
 /** The reference file's name for a screen in a view. */

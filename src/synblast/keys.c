@@ -10,6 +10,8 @@
 #define SCAN_Y 0x15
 #define SCAN_N 0x31
 #define SCAN_Z 0x2C
+#define SCAN_C 0x2E
+#define SCAN_BREAK 0x46   /* with E0: Ctrl+Break */
 #define SCAN_F1 0x3B
 #define SCAN_F2 0x3C
 #define SCAN_F11 0x57
@@ -64,7 +66,11 @@ const KeyBinding key_table[] = {
     {KID_LEFT, K_PROMPT, SCAN_LEFT, 0},
     {KID_RIGHT, K_PROMPT, SCAN_RIGHT, 0},
     {KID_TAB, K_PROMPT, SCAN_TAB, 0},
-    {KID_BTAB, K_PROMPT, SCAN_TAB, MOD_SHIFT}
+    {KID_BTAB, K_PROMPT, SCAN_TAB, MOD_SHIFT},
+    {KID_UP, K_SETUP, SCAN_UP, 0},
+    {KID_DOWN, K_SETUP, SCAN_DOWN, 0},
+    {KID_PICK, K_SETUP, SCAN_ENTER, 0},
+    {KID_ESC, K_SETUP, SCAN_ESC, 0}
 };
 
 /* The piano's scan codes, key 0 up: Z S X D C V G B H N J M, then Q 2 W 3 E R 5 T 6 Y 7 U I 9 O 0 P. */
@@ -171,6 +177,12 @@ unsigned key_mods(void)
     if (held & KBD_CTRL) mods |= MOD_CTRL;
     if (held & KBD_ALT) mods |= MOD_ALT;
     return mods;
+}
+
+int key_is_break(unsigned event)
+{
+    if (event == SCAN_BREAK + KBD_EXT) return 1;
+    return event == SCAN_C && (key_mods() & MOD_CTRL);
 }
 
 int key_piano(unsigned event)

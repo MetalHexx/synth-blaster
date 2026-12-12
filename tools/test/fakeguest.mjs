@@ -2,7 +2,7 @@
 // mode: its refusals, its report and, with a key script, the script's grammar and report B.
 import { KIND, MARK_CAUSE, VOICES, createModel, firstCandidate } from '../lib/enginemodel.mjs';
 import { EDIT_CC, QUIT_TAG, SNAP_CC, chReg, createRegisterModel, opReg } from '../lib/engineregs.mjs';
-import { WAIT_LIMIT_US, encodeEvents } from '../lib/engineverify.mjs';
+import { INPUT_NAMES, WAIT_LIMIT_US, encodeEvents } from '../lib/engineverify.mjs';
 import { interfaceScript } from '../lib/keyscript.mjs';
 import { parseMidi } from '../lib/midiparse.mjs';
 import { monoCardCells } from '../lib/screens.mjs';
@@ -10,9 +10,51 @@ import { SOUNDS, applyEdit, cloneSound } from '../lib/sounds.mjs';
 import { crc32 } from '../lib/zip.mjs';
 
 export const OPL2_REFUSAL = 'the FM chip is an OPL2: SYNTH-BLASTER needs an OPL3 for now';
-export const MPU_REFUSAL = 'BLASTER has no P field, so there is no MPU-401: SYNTH-BLASTER needs an MPU-401 for now';
+export const MPU_REFUSAL = 'BLASTER has no P field, so there is no MPU-401 to play from';
 
 const PAN_VALUES = { L: 0, C: 64, R: 127 };
+
+/** SYNBLAST.CFG as `src/synblast/config.c` writes it for `route` ('MPU' or 'SB'), with DOS line ends. */
+export const configText = (route) =>
+  `; SYNTH-BLASTER settings. SYNBLAST /SETUP chooses the MIDI input again.\r\nVERSION=1\r\nINPUT=${route}\r\n`;
+
+/**
+ * The input a SYNBLAST.CFG saves, read as `config.c` reads it: 'MPU', 'SB', or null for a file that holds no input that
+ * makes sense. At most 50 lines are read and a line of over 80 characters is skipped whole; blank lines and `;` lines are
+ * skipped, so are names it does not know; the file is good when VERSION is a whole number of at least 1 and INPUT is MPU or SB.
+ */
+export function readConfig(text) {
+  let version = false;
+  let input = null;
+  for (const raw of text.split('\n').slice(0, 50)) {
+    const line = raw.replace(/\r$/, '');
+    if (line.length > 80) continue;
+    const [name, ...rest] = line.trim().split('=');
+    if (rest.length === 0 || name.startsWith(';')) continue;
+    const key = name.trim().toUpperCase();
+    const value = rest.join('=').trim().toUpperCase();
+    if (key === 'VERSION') version = /^\d+$/.test(value) && Number(value) >= 1;
+    else if (key === 'INPUT') input = value === 'MPU' || value === 'SB' ? value : null;
+  }
+  return version ? input : null;
+}
+
+/** What `SYNBLAST /?` prints: the banner, what it is, its options, and the two keys. */
+export const helpText = (version) =>
+  [
+    `SYNTH-BLASTER ${version}`,
+    "Plays the Sound Blaster's OPL3 as a synthesizer.",
+    '',
+    'SYNBLAST [/SB | /MPU | /SETUP] [/MONO] [/?]',
+    '',
+    '/SB    Play from Sound Blaster MIDI, for this run.',
+    '/MPU   Play from the MPU-401, for this run.',
+    '/SETUP Ask which MIDI input to use, and remember it.',
+    '/MONO  Show the screen as a monochrome display does, whatever the display.',
+    'F1 shows the keys.',
+    'Esc quits.',
+    '',
+  ].join('\r\n');
 
 /**
  * The MIDI bytes SYNBLAST's overview sends its engine for `keys` (AUTOTYPE's names) typed at it, as `src/synblast/ui.c`
@@ -91,10 +133,10 @@ const POSITION_CELLS = { L: '[L]C R ', C: ' L[C]R ', R: ' L C[R]' };
  * a byte outside 20h-7Eh sent as '.', trailing spaces dropped. `parts` is the model's, `sounds` the 16 working sounds. Every
  * channel is silent, and the first is the selected one. A row's cells follow `src/synblast/scr_ovw.c`.
  */
-export function overviewRows({ version, port, parts, sounds }) {
+export function overviewRows({ version, route = 'mpu', port, parts, sounds }) {
   const rows = Array.from({ length: 25 }, () => Array(80).fill(' '));
   const put = (y, x, text) => [...text].forEach((ch, k) => { rows[y][x + k] = ch; });
-  put(0, 1, `SYNTH-BLASTER ${version}  OPL3  MPU-401 at ${port}h  Dropped 0  Errors 0`);
+  put(0, 1, `SYNTH-BLASTER ${version}  OPL3  ${INPUT_NAMES[route]} at ${port}h  Dropped 0  Errors 0`);
   for (const [x, head] of [[1, 'CH'], [4, 'SOUND'], [28, 'VOICES'], [50, 'VOLUME'], [70, 'POSITION']]) put(1, x, head);
   parts.forEach((p, i) => {
     const y = 2 + i;
@@ -183,7 +225,7 @@ const snapshotLines = (snapshots) =>
  * differ from the back buffer in one cell; `slowa` reports a longest MIDI wait at the limit. `display` (`vga`, `ega` or `mono`) is the machine's; it adds the VIDEO and
  * CELLS lines after the SCREEN rows. `quit` false leaves the quit snapshot out, as report A of a run with a key script does.
  */
-export function engineReport({ feed, cable, script, port, version, display = 'vga', quit = true }) {
+export function engineReport({ feed, cable, script, route = 'mpu', port, polled = 0, version, display = 'vga', quit = true }) {
   const model = createModel();
   const regs = createRegisterModel();
   const working = startSounds();
@@ -218,13 +260,13 @@ export function engineReport({ feed, cable, script, port, version, display = 'vg
   const notes = messages.filter((m) => m.kind === 'channel' && (m.status & 0xf0) === 0x90 && m.d1 > 0).length;
   const four = model.fourOpParts().reduce((mask, p) => mask | (1 << p), 0);
   const parts = model.parts();
-  const rows = overviewRows({ version, port, parts, sounds: working });
+  const rows = overviewRows({ version, route, port, parts, sounds: working });
   const screen = screenCells(rows, display);
   if (script === 'badvideo') screen.video.blocks = screen.video.blocks === 0 ? 16 : 0;
   if (script === 'badcells') screen.card[2 * (3 * 80 + 10)] ^= 0x01;
 
   return [
-    `RESULT bytes=${cable.length} overrun=0 lost=0 errors=${errors} polled=0`,
+    `RESULT bytes=${cable.length} overrun=0 lost=0 errors=${errors} polled=${polled}`,
     `ENGINE notes=${notes} voices=0 held=0 keyon=${script === 'stuck' ? 1 : 0} sensing=1 feed=${feed.length} four=${four} wait=${script === 'slowa' ? WAIT_LIMIT_US : WAIT_US}`,
     ...parts.map((p, i) => `CHAN ch=${i + 1} vol=${p.vol} expr=${p.expr} pan=${p.pan} bend=${p.bend} sus=${p.sus}`),
     ...rows.map((row) => `SCREEN ${row}`),

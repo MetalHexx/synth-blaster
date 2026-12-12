@@ -1192,6 +1192,7 @@ kbd {
 }
 @media (min-width: 640px) {
   .locked { grid-template-columns: repeat(2, 1fr); gap: 20px; }
+  .lock:last-child:nth-child(odd) { grid-column: 1 / -1; }
 }
 .lock {
   position: relative;

@@ -29,7 +29,8 @@ and pictures come out of 86Box's own **raw** screenshot: the card's pixels, not 
 
 ## The loop
 
-1. `synblast build run --deploy`, then `synblast vm run mirror-msdos`: a hand run opens SYNBLAST on boot.
+1. `synblast build run --deploy`, then `synblast vm run mirror-msdos`: a hand run opens SYNBLAST on boot. A fresh deploy has no
+   `SYNBLAST.CFG`, so it opens the setup screen: Enter takes the MPU-401, Esc quits.
 2. Keys, and the raw shots, with one PowerShell call (`MSYS_NO_PATHCONV=1` in Git Bash, or `\` is rewritten):
 
    ```sh

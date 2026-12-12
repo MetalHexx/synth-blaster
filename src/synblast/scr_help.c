@@ -15,8 +15,6 @@
 #define LEGEND_ROW 20
 #define NOTE_ROW 21
 
-typedef struct { int x0, y0, x1, y1; } Win;
-
 static const Win OVERVIEW_WIN = {2, 4, 77, 17};
 static const Win CHANNEL_WIN = {2, 1, 77, 22};
 static const Win PROMPT_WIN = {17, 8, 62, 14};
@@ -58,8 +56,7 @@ static void dim_under(void (*yield)(void))
     }
 }
 
-/* The window's body and frame, `title` on its top line and `right` (NULL for none) at the top right. */
-static void window_draw(const Win *w, const char *title, const char *right)
+void window_draw(const Win *w, const char *title, const char *right)
 {
     int win = role(R_WINDOW);
     int accent = role(R_ACCENT);

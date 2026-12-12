@@ -2,7 +2,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { CliError, UsageError } from './cli.mjs';
 import { buildTargets } from './buildrun.mjs';
-import { toCrlf } from './fat.mjs';
+import { buildFloppy, toCrlf } from './fat.mjs';
+import { floppyBootSector } from './bootsector.mjs';
 import { decodeReport, linkPaths, newLinkId, openLink, parseLine, splitReports } from './guestlink.mjs';
 import { launch86Box } from './launch.mjs';
 import { inputIndex, labPortName, openSender } from './midi.mjs';
@@ -34,51 +35,68 @@ const PAUSE_MS = 1000;
 const STALL_MS = 5000;
 const CLOSE_GRACE_MS = 10000;
 const POLL_MS = 50;
+/** How long the setup check plays notes before giving up, how often it plays one, and how long it waits for any still in flight. */
+const SETUP_WAIT_MS = 15000;
+const SETUP_NOTE_MS = 250;
+const SETUP_SETTLE_MS = 1000;
+/** How many times, one every `SETUP_NOTE_MS`, it first plays what must not choose an input: about 1.5 s, so the DSP's turn in MIDI mode (about half a second each way) falls in it. */
+const SETUP_QUIET_BURSTS = 6;
+const SETUP_IMG = 'SETUP.IMG';
+const NOTE_ON = Buffer.from([0x90, 0x3c, 0x64]);
+const NOTE_OFF = Buffer.from([0x80, 0x3c, 0x40]);
+/** What the setup screen never takes for a note: MIDI clock, active sensing, a note-on with velocity 0, and a note-off. */
+const NOT_A_NOTE = [Buffer.from([0xf8]), Buffer.from([0xfe]), Buffer.from([0x90, 0x3c, 0x00]), NOTE_OFF];
 export const SYNBLAST_OUT = 'SYNBLAST.OUT';
 /** The line a batch file adds to `SYNBLAST.OUT` when SYNBLAST exits with an error. */
 export const EXIT_MARKER = 'SBEXIT ERROR';
 const MAX_PROBLEMS = 3;
 /** What SYNBLAST's refusal must say, for each card it must refuse. */
-export const REFUSALS = { 'refuse-opl2': 'needs an OPL3', 'refuse-mpu': 'needs an MPU-401' };
+export const REFUSALS = { 'refuse-opl2': 'needs an OPL3', 'refuse-mpu': 'no MPU-401' };
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
- * Every combination to check, in order: each profile (or just `vm`), then each of its `boots`
- * (narrowed by `boot`). The route is `mpu` when the card has it, else its first route. `expect` is
- * what SYNBLAST must do there: `refuse-opl2` on an OPL2 card, `refuse-mpu` on a card with no MPU-401,
- * else `play`. An empty selection is a `UsageError`.
+ * Every combination to check, in order: each profile (or just `vm`), then each of its `boots` (narrowed
+ * by `boot`), then, on a card that plays, each of its `routes` (narrowed by `route`). `expect` is what
+ * SYNBLAST must do there: `refuse-opl2` on an OPL2 card, which gets one combination per boot on its
+ * first route, else `play`. `setup` marks the `sb` combination of an OPL3 card, which also gets the setup check. An empty selection is a `UsageError`.
  */
-export function enumerateEngineCombinations(repo, { vm, boot } = {}) {
+export function enumerateEngineCombinations(repo, { vm, boot, route } = {}) {
   const names = vm === undefined ? listProfiles(repo) : [vm];
   const combos = [];
   for (const name of names) {
     const profile = loadProfile(repo, name);
-    const route = profile.card.routes.includes('mpu') ? 'mpu' : profile.card.routes[0];
-    let expect = 'play';
-    if (profile.card.fm === 'opl2') expect = 'refuse-opl2';
-    else if (route !== 'mpu') expect = 'refuse-mpu';
+    const opl2 = profile.card.fm === 'opl2';
+    const routes = opl2 ? profile.card.routes.slice(0, 1) : profile.card.routes;
     for (const b of profile.boots) {
-      if (boot === undefined || boot === b) combos.push({ vm: name, boot: b, route, expect, profile });
+      for (const r of routes) {
+        if ((boot === undefined || boot === b) && (route === undefined || route === r)) {
+          combos.push({ vm: name, boot: b, route: r, expect: opl2 ? 'refuse-opl2' : 'play', setup: !opl2 && r === 'sb', profile });
+        }
+      }
     }
   }
   if (combos.length === 0) {
-    const asked = [vm && `vm ${vm}`, boot && `boot ${boot}`].filter(Boolean).join(', ');
+    const asked = [vm && `vm ${vm}`, boot && `boot ${boot}`, route && `route ${route}`].filter(Boolean).join(', ');
     throw new UsageError(`no combination matches${asked ? ` (${asked})` : ''}`, {
-      hint: 'A machine lists its own boots in its profile.json.',
+      hint: 'A machine lists its own boots and card routes in its profile.json.',
     });
   }
   return combos;
 }
 
 /**
- * The run's D: entries: `ENV/FEED.BIN` (the feed, byte for byte), `ENV/RUN.BAT` (SYNBLAST in check mode, then MIDITEST)
+ * The run's D: entries: `ENV/FEED.BIN` (the feed, byte for byte), `ENV/RUN.BAT` (SYNBLAST in check mode on `route`, then MIDITEST)
  * and, for a run that plays (`keys`), `ENV/KEYS.TXT`, the interface walk SYNBLAST plays after its first report.
+ * A `setup` run first runs the floppy's SYNBLAST at its setup screen, into the same `SYNBLAST.OUT`, which the engine run then appends to.
  */
-function runFiles(set, route, { keys }) {
+function runFiles(set, route, { keys, setup }) {
   const text = [
     '@ECHO OFF',
-    `D:\\SYNBLAST\\SYNBLAST.EXE /CHECK /FEED=D:\\ENV\\FEED.BIN${keys ? ' /KEYS=D:\\ENV\\KEYS.TXT' : ''} > D:\\${SYNBLAST_OUT}`,
+    ...(setup
+      ? [`A:\\SYNBLAST.EXE /CHECK /SETUP > D:\\${SYNBLAST_OUT}`, `IF ERRORLEVEL 1 ECHO ${EXIT_MARKER}>> D:\\${SYNBLAST_OUT}`]
+      : []),
+    `D:\\SYNBLAST\\SYNBLAST.EXE /CHECK /${route.toUpperCase()} /FEED=D:\\ENV\\FEED.BIN${keys ? ' /KEYS=D:\\ENV\\KEYS.TXT' : ''} ${setup ? '>>' : '>'} D:\\${SYNBLAST_OUT}`,
     `IF ERRORLEVEL 1 ECHO ${EXIT_MARKER}>> D:\\${SYNBLAST_OUT}`,
     `D:\\LAB\\MIDITEST.EXE /CHECK /${route.toUpperCase()} /ATTACH=D:\\${SYNBLAST_OUT}`,
     '',
@@ -92,9 +110,71 @@ function runFiles(set, route, { keys }) {
   ];
 }
 
-/** The MPU-401 port the screen shows: the `P` field of the profile's BLASTER string. */
-function mpuPort(profile) {
-  return profile.card.blaster.split(/\s+/).find((t) => /^P\d+/i.test(t))?.slice(1) ?? '';
+/** Writes the write-protected floppy of a setup run: the built SYNBLAST.EXE alone, on the release floppy's boot sector. */
+function writeSetupFloppy(ctx, runDir) {
+  const bytes = fs.readFileSync(path.join(ctx.repo.build, 'SYNBLAST.EXE'));
+  const { image } = buildFloppy({ files: [{ path: 'SYNBLAST.EXE', bytes }], label: 'SBSETUP', bootSectorTemplate: floppyBootSector() });
+  const file = path.join(runDir, 'floppy', SETUP_IMG);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, image);
+  fs.chmodSync(file, 0o444);
+}
+
+/**
+ * The setup check's conversation: SYNBLAST's `SETUP` line against the profile, then `quietBursts` of `NOT_A_NOTE`, one every
+ * `noteMs`, which must choose nothing, then a note every `noteMs` until it says `CHOSE` (or `waitMs` pass), and what it chose.
+ * Resolves to `{ route, by, saved }`; throws a `CliError` naming what is wrong. A failed save must be quiet, so `saved` must be 0.
+ */
+async function checkSetup(link, sender, profile, { guard, left, waitMs, settleMs, noteMs, quietBursts }) {
+  let chose = null;
+  const stopHearing = link.onLine((entry) => {
+    if (entry.kind === 'CHOSE') chose = entry.fields;
+  });
+  try {
+    const { fields: screen } = await link.waitFor('SETUP', { timeoutMs: left() });
+    const mpu = profile.card.routes.includes('mpu') ? '1' : '0';
+    const wrong = [
+      ...(screen.mpuok === mpu ? [] : [`SETUP mpuok=${screen.mpuok}, wanted ${mpu}`]),
+      ...(screen.sbok === '1' ? [] : [`SETUP sbok=${screen.sbok}, wanted 1`]),
+    ];
+    if (wrong.length) throw new CliError(`${wrong.join('; ')}; no note was sent`);
+
+    for (let burst = 0; burst < quietBursts; burst++) {
+      guard();
+      await sender.send(NOT_A_NOTE);
+      await sleep(noteMs);
+      if (chose) throw new CliError(`the setup screen chose ${chose.route} by ${chose.by} when it was sent only MIDI clock, active sensing, a note-on with velocity 0 and a note-off`);
+    }
+
+    const end = Date.now() + waitMs;
+    while (!chose) {
+      guard();
+      if (Date.now() >= end) throw new CliError('no note chose an input');
+      await sender.send([NOTE_ON, NOTE_OFF]);
+      const next = Date.now() + noteMs;
+      while (!chose && Date.now() < next) {
+        guard();
+        await sleep(POLL_MS);
+      }
+    }
+
+    const problems = [
+      ...(chose.by === 'note' ? [] : [`the setup screen chose by ${chose.by}, wanted a note`]),
+      ...(chose.route === 'SB' || (chose.route === 'MPU' && screen.mpuok === '1') ? [] : [`the setup screen chose ${chose.route}, which it had not offered`]),
+      ...(chose.saved === '0' ? [] : ['the write-protected floppy took the save (saved=1)']),
+    ];
+    if (problems.length) throw new CliError(summarize(problems));
+    await sleep(settleMs);
+    return { route: chose.route, by: chose.by, saved: chose.saved };
+  } finally {
+    stopHearing();
+  }
+}
+
+/** The port the screen shows for `route`: the `P` field of the profile's BLASTER string for `mpu`, the `A` field for `sb`. */
+function inputPort(profile, route) {
+  const field = route === 'mpu' ? 'P' : 'A';
+  return profile.card.blaster.split(/\s+/).find((t) => t[0].toUpperCase() === field && /^\d+$/.test(t.slice(1)))?.slice(1) ?? '';
 }
 
 /**
@@ -161,17 +241,15 @@ export async function sendAndWait(link, sender, messages, { pauseMs = 0, settleM
   }
 }
 
-/** The problems with MIDITEST's report: its bytes against `tail`, its counters, CRC and `SYNBLAST.OUT` (judged as `outcome` expects). */
-function checkMiditest(report, tail, { noPolling, allowance, outcome }) {
+/** The problems with MIDITEST's report: its bytes against `tail`, its counters (polled up to `allowance`), CRC and `SYNBLAST.OUT` (judged as `outcome` expects). */
+function checkMiditest(report, tail, { allowance, outcome }) {
   const problems = [];
   if (!report.complete) problems.push('the MIDITEST report is incomplete');
   else if (!report.crcOk) problems.push("the MIDITEST report's CRC does not match its bytes");
   const result = report.result;
   if (result) {
     for (const name of ['overrun', 'lost', 'errors']) if (result[name] !== 0) problems.push(`tail ${name} ${result[name]}`);
-    const polled = result.polled;
-    const most = noPolling ? 0 : allowance;
-    if (polled > most) problems.push(`tail: ${polled} bytes were polled, over the ${most} allowed`);
+    if (result.polled > allowance) problems.push(`tail: ${result.polled} bytes were polled, over the ${allowance} allowed`);
   }
   const compared = compareBytes(tail, report.bytes);
   if (!compared.ok) {
@@ -189,11 +267,11 @@ function checkMiditest(report, tail, { noPolling, allowance, outcome }) {
  * `WAIT_LIMIT_US`, except on a machine with an accepted exception (`waitExceptionFor`), which has a ceiling of its own: its
  * waits are still measured, and a row that went over the limit says so (`wait` and `waitException`). The machine's own files are only read. `timeoutMs` covers the whole run, boot included; `sender` is an open
  * MIDI sender; `set` is `engineSet()`. Optional: `stamp`, `pauseMs`, `settleMs`, `tailSettleMs`,
- * `stallMs`, `closeGraceMs`. `ctx.opts.keep` keeps the run folder.
+ * `stallMs`, `closeGraceMs`, `setupWaitMs`, `setupNoteMs`, `setupSettleMs`, `setupQuietBursts`. `ctx.opts.keep` keeps the run folder.
  *
  * Resolves to `{ vm, boot, route, expect, result, stage, ready, problem, stats, wait, waitException, tail, seconds,
- * transcript, events }`. `wait` is `{ a, b }`, the longest MIDI wait of each report in microseconds (null when none came). `result` is `pass` or `fail`; `stage` is the last stage entered (`booting`,
- * `sending`, `reporting`, `tail`) or `done`, and a failure found in a report names the stage of
+ * transcript, events }`, plus `setup` (`{ route, by, saved }`, what the setup screen chose, or null) on a combination with the setup check. `wait` is `{ a, b }`, the longest MIDI wait of each report in microseconds (null when none came). `result` is `pass` or `fail`; `stage` is the last stage entered (`booting`,
+ * `setup`, `sending`, `reporting`, `tail`) or `done`, and a failure found in a report names the stage of
  * its part: `reporting` for SYNBLAST's, `tail` for MIDITEST's. `events` is the engine's decoded log
  * as text lines, or null when no report came.
  */
@@ -210,6 +288,10 @@ export async function runEngineCombination(
     tailSettleMs = TAIL_SETTLE_MS,
     stallMs = STALL_MS,
     closeGraceMs = CLOSE_GRACE_MS,
+    setupWaitMs = SETUP_WAIT_MS,
+    setupNoteMs = SETUP_NOTE_MS,
+    setupSettleMs = SETUP_SETTLE_MS,
+    setupQuietBursts = SETUP_QUIET_BURSTS,
   },
 ) {
   const started = Date.now();
@@ -231,6 +313,7 @@ export async function runEngineCombination(
     waitException: null,
     tail: { expected: set.tail.bytes.length, got: 0 },
     seconds: 0,
+    ...(combo.setup ? { setup: null } : {}),
   };
   let events = null;
 
@@ -242,7 +325,8 @@ export async function runEngineCombination(
     const plays = combo.expect === 'play';
     const keyScript = interfaceScript();
     const load = loadSet({ quiet: keyScript.expect.channels.map((c) => c.ch - 1) });
-    prepareRunFolder(ctx, combo, runDir, runFiles(set, combo.route, { keys: plays }));
+    prepareRunFolder(ctx, combo, runDir, runFiles(set, combo.route, { keys: plays, setup: combo.setup }));
+    if (combo.setup) writeSetupFloppy(ctx, runDir);
     const { listen, cfg } = linkPaths(newLinkId());
     link = await openLink(listen, { log: note });
     let gone = null;
@@ -259,8 +343,14 @@ export async function runEngineCombination(
       if (Date.now() >= deadline) throw new CliError('timed out');
     };
     const midiIn = await inputIndex(ctx, labPortName(ctx));
-    ({ pid } = await launch86Box(ctx, { profile: combo.profile, dir: runDir, pidFile, midiIn, pipePath: cfg }));
+    ({ pid } = await launch86Box(ctx, { profile: combo.profile, dir: runDir, pidFile, midiIn, pipePath: cfg, floppy: combo.setup ? SETUP_IMG : undefined }));
     note(`86Box started (pid ${pid})`);
+
+    if (combo.setup) {
+      row.stage = 'setup';
+      row.setup = await checkSetup(link, sender, combo.profile, { guard, left, waitMs: setupWaitMs, settleMs: setupSettleMs, noteMs: setupNoteMs, quietBursts: setupQuietBursts });
+      row.stage = 'booting';
+    }
 
     // After a refusal SYNBLAST is gone and MIDITEST's READY (which has no prog) comes next, so the first
     // READY tells which program started; a REFUSE line before it says why one did not.
@@ -327,7 +417,8 @@ export async function runEngineCombination(
         report: reportA,
         set,
         version: readVersion(ctx.repo),
-        port: mpuPort(combo.profile),
+        route: combo.route,
+        port: inputPort(combo.profile, combo.route),
         quit: false,
         display: combo.profile.display,
         waitException,
@@ -340,7 +431,6 @@ export async function runEngineCombination(
       if (reportA.bytes.length % 4 === 0) events = decodeEvents(reportA.bytes).map(describeEvent);
     }
     const problemsB = checkMiditest(reportMidi, set.tail.bytes, {
-      noPolling: combo.expect === 'play' && combo.route === 'mpu',
       allowance: pollAllowance({ bytes: set.tail.bytes }),
       outcome: { expect: combo.expect, reason },
     });
@@ -361,7 +451,7 @@ export async function runEngineCombination(
       await link?.close();
       await removeRunFolder(runDir, Boolean(ctx.opts?.keep));
     } catch (err) {
-      ctx.log?.warn(`${combo.vm} ${combo.boot}: cleanup problem: ${err.message}`);
+      ctx.log?.warn(`${combo.vm} ${combo.boot} ${combo.route}: cleanup problem: ${err.message}`);
     }
     row.seconds = Math.round((Date.now() - started) / 100) / 10;
   }
@@ -378,7 +468,8 @@ function waitText(row) {
 function detailOf(row) {
   if (row.result === 'pass') {
     if (row.expect !== 'play') return `refused as expected, ${row.tail.got} tail bytes`;
-    return `${row.stats.events} events, ${row.tail.got} tail bytes, ${waitText(row)}`;
+    const setup = row.setup ? `, setup chose ${row.setup.route} by a note` : '';
+    return `${row.stats.events} events, ${row.tail.got} tail bytes, ${waitText(row)}${setup}`;
   }
   return row.problem ?? 'failed';
 }
@@ -390,6 +481,7 @@ export function renderEngineReport(report, log) {
     [
       { key: 'vm', label: 'VM' },
       { key: 'boot', label: 'BOOT' },
+      { key: 'route', label: 'ROUTE' },
       { key: 'expect', label: 'EXPECT' },
       { key: 'result', label: 'RESULT' },
       { key: 'detail', label: 'DETAIL' },
@@ -431,7 +523,7 @@ export async function runEngineCheck(ctx, { sensing, timeoutMs = DEFAULT_TIMEOUT
   if (process.platform !== 'win32' && !ctx.env.SYNBLAST_86BOX) {
     throw new CliError('the engine check runs on Windows only so far');
   }
-  const combos = enumerateEngineCombinations(ctx.repo, { vm: ctx.args.vm, boot: ctx.opts.boot });
+  const combos = enumerateEngineCombinations(ctx.repo, { vm: ctx.args.vm, boot: ctx.opts.boot, route: ctx.opts.route });
   await preflight(ctx, combos);
   if (!ctx.opts['skip-build']) {
     ctx.log.step('Building first, so the check runs current programs');
@@ -460,7 +552,7 @@ export async function runEngineCheck(ctx, { sensing, timeoutMs = DEFAULT_TIMEOUT
   const sender = await openSender(ctx, labPortName(ctx));
   try {
     for (const combo of combos) {
-      ctx.log.step(`${combo.vm} ${combo.boot} (${combo.expect})`);
+      ctx.log.step(`${combo.vm} ${combo.boot} ${combo.route} (${combo.expect})`);
       const problem = notReady.get(combo.vm);
       if (problem) {
         report.combinations.push(notReadyRow(combo, set, problem));
@@ -469,7 +561,7 @@ export async function runEngineCheck(ctx, { sensing, timeoutMs = DEFAULT_TIMEOUT
       }
       const { transcript, events, ...row } = await runEngineCombination(ctx, combo, { set, timeoutMs, sender, stamp, ...tuning });
       report.combinations.push(row);
-      const base = path.join(reportDir, `${combo.vm}-${combo.boot}`);
+      const base = path.join(reportDir, `${combo.vm}-${combo.boot}-${combo.route}`);
       fs.writeFileSync(`${base}.log`, `${transcript.join('\n')}\n`);
       if (events) fs.writeFileSync(`${base}.events.txt`, events.length ? `${events.join('\n')}\n` : '');
       const said = row.problem ? `: ${row.problem}` : row.waitException ? `: ${waitText(row)}` : '';

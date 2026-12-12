@@ -1,7 +1,7 @@
 # SynthBlaster reference screen: overview-help, mono
-# the overview with sample data: version X.Y.Z, MPU-401 at 330h, Dropped 0, Errors 0; 16 channels, some sounding with lit activity and voices, two four-op, volumes from 0 to 127 with partial tip cells, all three positions; channel 3 selected with focus on Volume and its sound at octave 0; 11 of 18 voices in use; the piano's C4 and G4 held (names C4 G4); the help window open over it
+# the overview with sample data: version X.Y.Z, Sound Blaster MIDI at 220h, Dropped 0, Errors 0; 16 channels, some sounding with lit activity and voices, two four-op, volumes from 0 to 127 with partial tip cells, all three positions; channel 3 selected with focus on Volume and its sound at octave 0; 11 of 18 voices in use; the piano's C4 and G4 held (names C4 G4); the passed-over notice on row 21 (the saved MPU-401 does not answer: playing from Sound Blaster MIDI); the help window open over it
 glyphs
- SYNTH-BLASTER X.Y.Z  OPL3  MPU-401 at 330h  Dropped 0  Errors 0                
+ SYNTH-BLASTER X.Y.Z  OPL3  Sound Blaster MIDI at 220h  Dropped 0  Errors 0     
  CH SOUND                   VOICES                VOLUME              POSITION  
   1 Grand Piano           • ■■■                 3 ████████████╤░░░ 100  L[C]R   
   2 Electric Piano        ○                     0 ██████████╒░░░░░  86 [L]C R   
@@ -22,7 +22,7 @@ glyphs
                                                                                 
     Voices                  ███████████░░░░░░░ 11/18                            
                                                                                 
-                                                                                
+ The saved MPU-401 does not answer: playing from Sound Blaster MIDI.            
                                                                                 
  F1 Help  Up Down Channel  Tab Field  Left Right Change  Enter Edit  Esc Quit   
  ♫  ▀ ▀▌ ▀ ▀ ▀▌•▀ ▀▌ ▀•▀ ▀▌ ▀ ▀  C4 G4                                          
