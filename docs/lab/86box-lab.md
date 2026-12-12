@@ -174,8 +174,7 @@ arrives the same way. `/CHECK`, `/FEED=<file>` and `/KEYS=<file>` are lab-only o
 holding the built `SYNBLAST.EXE`); its output goes to `SYNBLAST.OUT`, which the engine run then appends to. The host checks the `SETUP` line against the card (`mpuok=1` only with an MPU-401,
 `sbok=1`), then plays MIDI clock, active sensing, a velocity-0 note-on and a note-off for about 1.5 s: none may choose an input. Then it plays a note-on and note-off every 250 ms, and the screen must
 answer `CHOSE` within 15 s: by a note, on an input it offered, with `saved=0`. A write-protected floppy must fail the save quietly; a prompt would hold the run until it timed out. A Vibra 16S
-may choose `MPU` or `SB`, the Pro 2 `SB`. The notes land before the engine run opens its input, so they never reach its counts. Only the `sb` combination plays the check, so a note choosing the
-MPU-401 is not proved in the lab (the real runs choose `SB`).
+may choose `MPU` or `SB`, the Pro 2 `SB`: the screen takes turns between the inputs, so the first to hear a note varies, and the recorded runs show both choices on the Vibra 16S. The notes land before the engine run opens its input, so they never reach its counts.
 
 **Phase B.** With `/KEYS=<file>` (`D:\ENV\KEYS.TXT` here) SYNBLAST keeps running after report A, MIDI still serviced, and plays a
 key script into the live interface: a step a line, `;` a comment; `TAP <combo>`, `CHORD <combo>` (a `TAP` in one pass, so every key event is queued before the interface looks), `DOWN` or

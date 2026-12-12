@@ -14,8 +14,9 @@ SynthBlaster is becoming an FM synthesizer for DOS that plays the FM chip of
 an OPL2 or OPL3 Sound Blaster with MIDI input, from MIDI or from streamed
 register writes.
 
-It has been tested in the 86Box emulator, over the MPU-401 and Sound Blaster
-MIDI, not yet on real hardware.
+It has been tested on a real Sound Blaster Vibra 16, over Sound Blaster MIDI
+with TexElec's SB MIDI & Joystick Adapter, and in the 86Box emulator, over the
+MPU-401 and Sound Blaster MIDI.
 
 
 2. What you need
@@ -24,6 +25,13 @@ MIDI, not yet on real hardware.
 A DOS PC or emulator with a 386 or better, and an OPL3 Sound Blaster, such as
 a Sound Blaster 16. Connect a MIDI keyboard or sequencer to the card's MPU-401
 or its Sound Blaster MIDI input.
+
+A Sound Blaster takes MIDI through its joystick port, so the keyboard or
+sequencer plugs into an adapter there, such as TexElec's SB MIDI & Joystick
+Adapter. TexElec says it is not MPU-401 compatible, so choose Sound Blaster
+MIDI with it.
+
+  https://texelec.com/product/sb-midi-joystick-adapter/
 
 BLASTER must have an A (base port) and an I (IRQ) field. Check it with SET:
 
@@ -141,7 +149,9 @@ exits. The reasons you may see, and one when notes don't arrive:
   Notes don't arrive
       Run SYNBLAST /SETUP and play a key. The input that hears it shows
       "heard a note": choose that one. An MPU-401 can answer and still hear
-      nothing.
+      nothing: TexElec says its adapter is not MPU-401 compatible, and on the
+      Sound Blaster Vibra 16 it was tested on, the notes came in on Sound
+      Blaster MIDI.
 
 
 7. The files

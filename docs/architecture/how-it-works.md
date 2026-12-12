@@ -8,7 +8,7 @@ chip. To run it, read [getting started](../guide/getting-started.md).
 ```mermaid
 flowchart LR
   midi["Keyboard or DAW"] --> mpu["MPU-401 (interrupt)"] --> ring["Ring buffer"]
-  midi --> sb["Sound Blaster MIDI (polled)"] --> ring
+  midi --> sb["Sound Blaster MIDI (interrupt, and polled)"] --> ring
   ring --> parse["MIDI parser"] --> engine["Engine: 16 parts, 18 voices"]
   engine --> fm["FM output"] --> opl["OPL3"]
   engine -.->|reads| ui["Interface"]
@@ -20,7 +20,7 @@ volume, a sound) go in through the engine's own calls, as MIDI's would.
 
 | Stage | What it does |
 |---|---|
-| Input | The MPU-401 runs in UART mode. Each byte raises the card's interrupt, which only stores it in a ring buffer, so nothing is lost while the program is busy. Sound Blaster MIDI is [polled](#the-two-inputs) into the same buffer |
+| Input | The MPU-401 runs in UART mode. Each byte raises the card's interrupt, which only stores it in a ring buffer, so nothing is lost while the program is busy. Sound Blaster MIDI takes the same path on the card's interrupt, and is also [polled](#the-two-inputs) into the same buffer |
 | Parser | Handles running status, steps over clock and other real-time bytes even in the middle of a message, and skips SysEx of any length. Stray or cut-off bytes are counted, never trusted |
 | Engine | Keeps 16 parts, one per MIDI channel, and shares the chip's voices between them |
 | FM output | The only code that touches the chip. It keeps a copy of every register it writes |
@@ -31,8 +31,9 @@ volume, a sound) go in through the engine's own calls, as MIDI's would.
 The card has two MIDI inputs, and a run plays from one: the MPU-401, or Sound Blaster MIDI, the DSP's MIDI read mode.
 Both feed the same parser, so the engine sees one stream of bytes.
 
-- **Sound Blaster MIDI is polled.** Each pass of the main loop reads the bytes the DSP holds and puts them in the
-  ring buffer.
+- **Sound Blaster MIDI runs on the card's interrupt, and is also polled.** The handler puts the DSP's bytes in the
+  ring buffer, as the MPU-401's does. The card raises no interrupt for SysEx, so each pass of the main loop also
+  reads the bytes the DSP holds into the ring buffer.
 - **The setup screen takes turns.** It never listens on an interrupt, so it polls both inputs. With both answering,
   the DSP takes its turn in MIDI mode for about half a second (nine BIOS ticks), then leaves it for the same
   time, so the MPU-401 can be heard. In the emulator a DSP in MIDI mode keeps the MPU-401 from receiving, which is
@@ -151,7 +152,8 @@ pointer is hidden, and the screen gets its font, cursor, blink and video mode ba
 | The slowest of them, a 386SX, under a dense stream of notes | No MIDI bytes lost |
 | Emulated Sound Blaster Pro 2 (OPL3), over Sound Blaster MIDI | Plays |
 | Emulated Sound Blaster 1.5 and 2.0 (OPL2) | Refused with a message |
-| Real hardware | SYNBLAST not yet run on a real card. Sound Blaster MIDI input has been seen working with `MIDITEST /SB` on one card |
+| A real Sound Blaster Vibra 16 (Yamaha OPL3) with TexElec's [SB MIDI & Joystick Adapter](https://texelec.com/product/sb-midi-joystick-adapter/) | Plays over Sound Blaster MIDI. The card's MPU-401 acknowledges UART mode but receives no bytes from the same keyboard through the adapter, which TexElec says is not MPU-401 compatible |
+| Other real cards | Not yet run |
 
 An automated check plays the same set of MIDI into each machine and compares every note the engine
 reports with a second model of these rules. It also compares the chip's registers with a model of what the

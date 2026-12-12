@@ -4,7 +4,7 @@ Changes to SynthBlaster that players notice, in [Keep a Changelog](https://keepa
 
 ## [Unreleased]
 
-## [0.3.0] - 2026-12-11
+## [0.3.0] - 2026-12-12
 
 <p align="center">
 <a href="https://github.com/MetalHexx/synth-blaster/blob/main/docs/images/interface/overview.png"><img src="https://raw.githubusercontent.com/MetalHexx/synth-blaster/main/docs/images/interface/overview.png" width="360" alt="The overview: 16 channels with their sounds, voices, volume bars and positions, with the MIDI input in use named in the top row"></a>
@@ -33,7 +33,10 @@ Changes to SynthBlaster that players notice, in [Keep a Changelog](https://keepa
   ([playing it](https://github.com/MetalHexx/synth-blaster/blob/main/docs/guide/playing.md#limits)).
 - **OPL2 cards are refused for now:** the program needs an OPL3
   ([getting started](https://github.com/MetalHexx/synth-blaster/blob/main/docs/guide/getting-started.md#when-the-hardware-is-wrong)).
-- **Not yet tested on real hardware**, only in the 86Box emulator: please report what you find
+- **Tried on one real card only:** a Sound Blaster Vibra 16, over Sound Blaster MIDI with TexElec's
+  SB MIDI & Joystick Adapter, which TexElec says is not MPU-401 compatible: the card's MPU-401 heard nothing
+  through it. Please report what
+  you find on other cards
   ([where it has run](https://github.com/MetalHexx/synth-blaster/blob/main/docs/architecture/how-it-works.md#where-it-has-run)).
 
 ## [0.2.0] - 2026-12-06

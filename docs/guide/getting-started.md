@@ -13,7 +13,11 @@ notes). Want to know how? See [how it works](../architecture/how-it-works.md).
 | A 386 or better | The program's code is built for a 386 |
 | An OPL3 Sound Blaster, such as a Sound Blaster 16 | The program plays the OPL3 FM chip |
 | A MIDI keyboard or sequencer, on the card's MPU-401 (a MIDI port) or on Sound Blaster MIDI | The program takes its notes from one of these two inputs. [The first run](#the-first-run) asks which |
+| A MIDI adapter for the card's joystick port, such as TexElec's [SB MIDI & Joystick Adapter](https://texelec.com/product/sb-midi-joystick-adapter/) | A Sound Blaster takes MIDI through its joystick port, so the keyboard or sequencer plugs into an adapter there. TexElec says its adapter is not MPU-401 compatible, so use Sound Blaster MIDI with it |
 | `BLASTER` set with an `A` and an `I` field, such as `SET BLASTER=A220 I5 D1 P330` | The program reads the card from `BLASTER`. The `P` field is the MPU-401's port: leave it out when the card has none |
+
+SynthBlaster has been tested on a real Sound Blaster Vibra 16, over Sound Blaster MIDI with TexElec's adapter, and in
+86Box. See [where it has run](../architecture/how-it-works.md#where-it-has-run).
 
 ## Download it
 
@@ -32,7 +36,7 @@ check a download on Windows, run `certutil -hashfile <file> SHA256` and compare 
 
 1. Unzip the package and copy `SYNBLAST.EXE` into a folder on your DOS machine.
 2. Check `BLASTER`: type `SET` and look for a line such as `BLASTER=A220 I5 D1 P330`. It needs an `A` and an `I` field.
-3. Connect your MIDI keyboard or sequencer to the card's MIDI input.
+3. Plug the adapter into the card's joystick port, and connect your MIDI keyboard or sequencer to the adapter's MIDI in.
 4. In that folder, type:
 
    ```
@@ -123,7 +127,7 @@ When the program cannot start, it prints `SYNBLAST:` and the reason, then exits.
 | `BLASTER has no P field, so there is no MPU-401 to play from` | Only with `/MPU`: the card has no MPU-401 port, or `BLASTER` lacks the `P` field. Run `SYNBLAST /SB` to play from Sound Blaster MIDI |
 | `the MPU-401 at 330h does not answer` | No MPU-401 answers at the `P` port. Check the port, or run `SYNBLAST /SB` |
 | `the Sound Blaster at 220h does not answer` | No Sound Blaster MIDI answers at the card's `A` port. Check `A` in `BLASTER` and the card |
-| Notes don't arrive | Run `SYNBLAST /SETUP` and play a key. The input that hears it shows `heard a note`: choose that one. An MPU-401 can answer and still hear nothing |
+| Notes don't arrive | Run `SYNBLAST /SETUP` and play a key. The input that hears it shows `heard a note`: choose that one. An MPU-401 can answer and still hear nothing: TexElec says its adapter is not MPU-401 compatible, and on the Sound Blaster Vibra 16 it was tested on, the notes came in on Sound Blaster MIDI |
 
 ## The sounds
 

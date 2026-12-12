@@ -192,5 +192,6 @@ and the activity light are marked another way too. `SYNBLAST /?` prints the usag
 - **One input per run.** SYNBLAST plays from the input it opened, the MPU-401 or Sound Blaster MIDI. It does not
   merge the two.
 - **OPL3 only.** An OPL2 card is refused: the program needs an OPL3.
-- **Tested in 86Box.** SYNBLAST has been tested in the 86Box emulator. It has not yet been run on a real card.
+- **Tested on one real card.** SYNBLAST has been tested in the 86Box emulator and on a real Sound Blaster Vibra 16,
+  over Sound Blaster MIDI. Other cards are untried ([where it has run](../architecture/how-it-works.md#where-it-has-run)).
 - **PgUp, PgDn, Ctrl+PgUp, Ctrl+PgDn and Ctrl+S** do nothing now.
