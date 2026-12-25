@@ -102,6 +102,8 @@ A layer is a second voice stacked under the same key: every note on the channel 
 thicker sound, for a detuned pair (two voices a little out of tune, so they beat slowly against each other), or
 to put an octave or a fifth on top. Each layer has its own operators, Connection, Feedback and Variant.
 
+![The channel view of Warm Strings, a two-layer program: Layer 2 selected, with its Detune of +4 highlighted beside its Interval](../images/interface/channel-layers.png)
+
 | To | Keys | Mouse |
 |---|---|---|
 | Add layer 2 | Ctrl+Ins | Click `+ Layer 2` |

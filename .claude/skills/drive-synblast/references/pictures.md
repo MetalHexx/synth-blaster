@@ -4,12 +4,13 @@
 |---|---|
 | `overview.png` (the overview, notes sounding) | The README and the changelog |
 | `setup.png` (the setup screen, both inputs, the MPU-401 chosen) | The changelog and the guide |
+| `channel-layers.png` (a layered program, layer 2 selected) | The changelog and the guide |
 | `channel-2op.png`, `channel-4op.png` (a rolled sound each) | Ready for the guide and the site |
 | `random.gif` (8 rolls, 2-OP and 4-OP in turn) | The README and the changelog |
 | `site/img/interface/overview.webp`, `rolls.webp` (lossless; the first rolls, frames padded with 8 black rows) | The page's TV |
 
-**Bump the version first** (`synblast version bump`, then `build run --deploy`): the headers show it, so the pictures
-must read the version being released. Retake the set whenever a screen changes.
+**Bump the version first** (`synblast version bump`, then `build run --deploy`): the overview and setup headers show it,
+so they must read the version being released. Retake the set whenever a screen changes.
 
 ## Shoot
 
@@ -25,17 +26,17 @@ must read the version being released. Retake the set whenever a screen changes.
    sleep 5; powershell ... vm-keys.ps1 -Vm mirror-msdos 'shot overview'
    ```
 
-3. **The rolls:** Enter on channel 9, **Alt+2** (the carrier: its envelope draws in cyan, a modulator's in grey),
-   then 30 times `down F12`, `wait 150`, `shot two-NN`, `up F12`, `wait 120`. A held F12 lights the piano key and
-   shows `Random. Ctrl+Z to go back`. For 4-OP: Up four times to Variant, Right, **Alt+4** (a carrier in every
-   connection), the same loop as `four-NN`. About 45 s for 30.
-4. Quit (Esc; `tap Y` if asked), leaving the VM as you found it.
+3. **The layers:** Enter on channel 3 (Warm Strings), Ctrl+Tab, Up five times to Detune, `shot channel-layers`, Esc.
+4. **The rolls:** Enter on channel 9, **Alt+2** (the carrier: its envelope draws in cyan, a modulator's in grey),
+   then 30 times `down F12`, `wait 150`, `shot two-NN`, `up F12`, `wait 120`. A held F12 lights the piano key. For
+   4-OP: Up three times to Variant, Right, **Alt+4** (a carrier in every connection), the same loop as `four-NN`.
+   Then quit (Esc twice; `tap Y` if asked), leaving the VM as you found it.
 
 ## Pick
 
-Contact sheets of the envelope band (rows 297-373, columns 205-705), three to a row:
+Contact sheets of the envelope band (rows 304-383, columns 205-705), three to a row:
 ```sh
-ffmpeg -framerate 1 -i two-%02d.png -vf "crop=500:76:205:297,tile=3x10:padding=8:color=0x303030" -frames:v 1 sheet.png
+ffmpeg -framerate 1 -i two-%02d.png -vf "crop=500:80:205:304,tile=3x10:padding=8:color=0x303030" -frames:v 1 sheet.png
 ```
 
 Choose **four per shape** whose carrier envelopes, connections and waveforms differ (an arch, an attack then a step
@@ -47,7 +48,7 @@ no two plateaus side by side. Look at the whole screens. Two stills: the 2-OP an
 A map of paths (absolute, or relative to it), then `shots.mjs` (Node and ffmpeg):
 
 ```json
-{ "stills": { "overview": "raw/overview.png", "channel-2op": "raw/two-14.png", "channel-4op": "raw/four-13.png" },
+{ "stills": { "overview": "raw/overview.png", "channel-layers": "raw/channel-layers.png", "channel-2op": "raw/two-14.png" },
   "rolls": ["raw/two-21.png", "raw/four-13.png", "raw/two-23.png", "raw/four-30.png"],
   "site": ["overview"], "siteRolls": 2 }
 ```
