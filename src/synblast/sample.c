@@ -27,11 +27,13 @@ static const struct {
     {"Sweep", 120, 'C', 0, 0}
 };
 
-/* The channel view's programs, one layer each, written out so that a change to the built-in table moves no reference.
-   Operator values run AR DR SL RR OL KSL MULT WAVE TREM VIB SUS KSR. The four-op sound is an edited FM-AM voice whose
-   operator 2, the one in focus, is a carrier with a half multiplier; the others have x12 and x10, every KSL and both
-   states of each switch. */
+/* The channel view's programs, written out so that a change to the built-in table moves no reference. Operator values run
+   AR DR SL RR OL KSL MULT WAVE TREM VIB SUS KSR. The one-layer four-op program is an edited FM-AM voice whose operator 2,
+   the one in focus, is a carrier with a half multiplier; the others have x12 and x10, every KSL and both states of each
+   switch. The layered program's operators in focus have the waveform whose name covers its trough (Even-sine, layer 1
+   operator 1) and the longest name (Derived-square, layer 2 operator 2). */
 #define SAMPLE_FOUR_PART 2
+#define SAMPLE_LAYERED_PART 8
 #define SAMPLE_TWO_PART 11
 
 static const program_t four_op = {"Warm Strings", -1, 1, {{4, 0, 0, {2, 3, {
@@ -44,8 +46,18 @@ static const program_t two_op = {"Bell", 1, 1, {{2, 0, 0, {1, 5, {
     {{15, 4, 5, 8, 53, 1, 6, 3, 0, 0, 0, 0}},
     {{13, 2, 11, 5, 51, 2, 1, 6, 1, 0, 0, 1}}}}}}};
 
-static const char *const screens[] = {"overview", "overview-help", "quit-prompt", "channel-4op", "channel-2op", "channel-help",
-                                        "channel-help-2", "setup", "setup-heard"};
+static const program_t layered = {"Glass Choir", 0, 2, {{4, 0, 0, {1, 5, {
+    {{9, 4, 11, 5, 40, 0, 2, 4, 0, 1, 1, 0}},
+    {{6, 2, 13, 4, 52, 0, 1, 0, 0, 1, 1, 0}},
+    {{7, 3, 12, 5, 33, 1, 3, 1, 1, 0, 1, 0}},
+    {{5, 2, 14, 4, 57, 0, 1, 2, 0, 0, 1, 1}}}}},
+    {2, -12, 7, {0, 4, {
+    {{12, 6, 7, 6, 36, 0, 4, 6, 0, 0, 0, 0}},
+    {{4, 3, 12, 3, 50, 0, 1, 7, 0, 1, 1, 0}}}}}}};
+
+static const char *const screens[] = {"overview", "overview-help", "quit-prompt", "channel-4op", "channel-2op",
+                                        "channel-layer1", "channel-layer2", "channel-help", "channel-help-2", "setup",
+                                        "setup-heard"};
 
 /* The overview as `ovw_draw` takes it: Sound Blaster MIDI, with the passed-over notice, channel 3 selected with Volume
    focused, 11 of 18 voices in use. */
@@ -83,16 +95,27 @@ int sample_known(const char *screen)
     return 0;
 }
 
-/* The channel view as chan_draw takes it: the four-op sound on channel 3 with the focus on operator 2's Attack Rate and
-   the piano's C4 and G4 held, the two-op sound on channel 12 with the focus on Connection, the piano's C, E and G held
-   and "Undo" said, or the four-op one with the help's first or second page over it. */
+/* The channel view as chan_draw takes it: the four-op program on channel 3 with the focus on operator 2's Attack Rate and
+   the piano's C4 and G4 held; the two-op one on channel 12 with the focus on Connection and the piano's C, E and G held;
+   the layered one on channel 9, on layer 1 with Waveform focused (channel-layer1) or on layer 2 with Detune focused and
+   operator 2 selected (channel-layer2); or the four-op one with the help's first or second page over it. */
 static void sample_channel(Editor *e, const char *screen)
 {
     if (stricmp(screen, "channel-2op") == 0) {
         editor_open(e, SAMPLE_TWO_PART, &two_op);
         editor_focus(e, F_CONN);
         e->piano = KEY(0) | KEY(4) | KEY(7);
-        strcpy(e->msg, "Undo");
+        return;
+    }
+    if (strnicmp(screen, "channel-layer", 13) == 0) {
+        editor_open(e, SAMPLE_LAYERED_PART, &layered);
+        if (stricmp(screen, "channel-layer2") == 0) {
+            editor_layer(e, 1);
+            editor_op(e, 1);
+            editor_focus(e, F_DETUNE);
+        } else {
+            editor_focus(e, P_WAVE);
+        }
         return;
     }
     editor_open(e, SAMPLE_FOUR_PART, &four_op);

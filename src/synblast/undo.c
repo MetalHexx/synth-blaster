@@ -39,11 +39,6 @@ void undo_done(void)
     memset(have_key, 0, sizeof have_key);
 }
 
-int undo_ready(void)
-{
-    return pool != NULL;
-}
-
 void undo_break(int part)
 {
     have_key[part] = 0;

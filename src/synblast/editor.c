@@ -9,8 +9,6 @@
 #include "keys.h"
 #include "undo.h"
 
-#define FIRST_PARAM_NAV 4   /* the rows before the parameters in the Up/Down order: variant, octave, conn, fb */
-#define NAV_ROWS (FIRST_PARAM_NAV + P_COUNT)
 #define FB_MAX 7
 #define WAVE_MAX 7
 
@@ -28,14 +26,30 @@ static int is_switch(int row)
     return row == P_TREM || row == P_VIB || row == P_SUS || row == P_KSR;
 }
 
-static int nav_index(int row)
+/* The rows Up and Down walk, top to bottom. */
+static const unsigned char WALK[] = {
+    F_DETUNE, F_INTERVAL, F_VARIANT, F_CONN, F_FB,
+    P_AR, P_DR, P_SL, P_RR, P_OL, P_KSL, P_MULT, P_TREM, P_VIB, P_SUS, P_KSR,
+    P_WAVE, F_OCTAVE
+};
+#define WALK_ROWS ((int)sizeof WALK)
+
+/* Whether the view leaves `row` out: Detune and Interval are layer 2's. */
+static int hidden(const Editor *e, int row)
 {
-    return row >= P_COUNT ? row - P_COUNT : FIRST_PARAM_NAV + row;
+    return e->layer == 0 && (row == F_DETUNE || row == F_INTERVAL);
 }
 
-static int nav_row(int i)
+/* Puts the selection right after anything that can change the program under the editor: a layer it lacks becomes layer 1,
+   an operator past the end the last, and a focus on Detune or Interval with layer 1 selected goes to Variant. */
+static void settle(Editor *e)
 {
-    return i < FIRST_PARAM_NAV ? P_COUNT + i : i - FIRST_PARAM_NAV;
+    int ops;
+
+    if (e->layer >= e->prog.layers) e->layer = 0;
+    ops = e->prog.layer[e->layer].ops;
+    if (e->cur >= ops) e->cur = ops - 1;
+    if (hidden(e, e->fk)) e->fk = F_VARIANT;
 }
 
 void editor_open(Editor *e, int part, const program_t *p)
@@ -49,13 +63,16 @@ void editor_open(Editor *e, int part, const program_t *p)
 
 void editor_goto(Editor *e, int part, const program_t *p)
 {
+    int layer = e->layer;
     int fk = e->fk;
     int cur = e->cur;
 
     editor_open(e, part, p);
+    e->layer = layer;
     e->fk = fk;
-    e->cur = cur < p->layer[0].ops ? cur : p->layer[0].ops - 1;
+    e->cur = cur;
     e->lastP = fk < P_COUNT ? fk : P_AR;
+    settle(e);
 }
 
 void editor_focus(Editor *e, int row)
@@ -67,35 +84,83 @@ void editor_focus(Editor *e, int row)
 
 void editor_move(Editor *e, int d)
 {
-    int i = nav_index(e->fk) + d;
+    int i = 0;
 
-    if (i < 0 || i >= NAV_ROWS) return;
-    editor_focus(e, nav_row(i));
+    while (i < WALK_ROWS - 1 && WALK[i] != e->fk) i++;
+    do {
+        i += d;
+        if (i < 0 || i >= WALK_ROWS) return;
+    } while (hidden(e, WALK[i]));
+    editor_focus(e, WALK[i]);
 }
 
 void editor_op(Editor *e, int k)
 {
     undo_break(e->part);
-    if (k < 0 || k >= e->prog.layer[0].ops) return;
+    if (k < 0 || k >= e->prog.layer[e->layer].ops) return;
     e->cur = k;
     if (e->fk >= P_COUNT) editor_focus(e, e->lastP);
 }
 
+void editor_layer(Editor *e, int layer)
+{
+    if (layer < 0 || layer >= e->prog.layers) return;
+    undo_break(e->part);
+    e->layer = layer;
+    settle(e);
+}
+
 /* Gives the channel `e->prog` when it is no longer `before`, recording `before` as an undo step first (a held key or a
-   drag on one cell of one row and operator is one step): the sounding notes and the next ones take it at once. Returns 1
-   when it changed. */
+   drag on one cell of one row, layer and operator is one step): the sounding notes and the next ones take it at once.
+   Returns 1 when it changed. */
 static int commit(Editor *e, const program_t *before, int row, int repeat)
 {
     if (memcmp(before, &e->prog, sizeof *before) == 0) return 0;
-    undo_edit(e->part, before, (unsigned)(row << 2 | e->cur), repeat);
+    undo_edit(e->part, before, (unsigned)(row << 3 | e->layer << 2 | e->cur), repeat);
     engine_set_program(e->part, &e->prog);
     return 1;
+}
+
+/* commit for an edit that is always its own undo step. */
+static int commit_step(Editor *e, const program_t *before)
+{
+    int changed;
+
+    undo_break(e->part);
+    changed = commit(e, before, e->fk, 0);
+    undo_break(e->part);
+    return changed;
+}
+
+void editor_add_layer(Editor *e)
+{
+    program_t before = e->prog;
+
+    if (e->prog.layers == LAYERS) return;
+    program_add_layer(&e->prog);
+    e->layer = 1;
+    commit_step(e, &before);
+}
+
+void editor_remove_layer(Editor *e)
+{
+    program_t before = e->prog;
+
+    if (e->layer != 1) return;
+    program_remove_layer(&e->prog);
+    settle(e);
+    commit_step(e, &before);
+}
+
+static signed char clamped(int v, int min, int max)
+{
+    return (signed char)(v < min ? min : v > max ? max : v);
 }
 
 int editor_change(Editor *e, int d, int repeat)
 {
     program_t before = e->prog;
-    Layer *l = &e->prog.layer[0];
+    Layer *l = &e->prog.layer[e->layer];
     Voice *v = &l->v;
     unsigned char *f;
     int row = e->fk;
@@ -108,8 +173,15 @@ int editor_change(Editor *e, int d, int repeat)
         return commit(e, &before, row, repeat);
     }
     if (row == F_OCTAVE) {
-        nv = e->prog.octave + d;
-        e->prog.octave = (signed char)(nv < OCTAVE_MIN ? OCTAVE_MIN : nv > OCTAVE_MAX ? OCTAVE_MAX : nv);
+        e->prog.octave = clamped(e->prog.octave + d, OCTAVE_MIN, OCTAVE_MAX);
+        return commit(e, &before, row, repeat);
+    }
+    if (row == F_DETUNE) {
+        l->detune = clamped(l->detune + d, DETUNE_MIN, DETUNE_MAX);
+        return commit(e, &before, row, repeat);
+    }
+    if (row == F_INTERVAL) {
+        l->interval = clamped(l->interval + d, INTERVAL_MIN, INTERVAL_MAX);
         return commit(e, &before, row, repeat);
     }
 
@@ -140,12 +212,14 @@ int editor_change(Editor *e, int d, int repeat)
 int editor_bar(Editor *e, int k, int key, int bx, int bw, int x, int repeat)
 {
     program_t before = e->prog;
-    Voice *v = &e->prog.layer[0].v;
+    Layer *l = &e->prog.layer[e->layer];
+    Voice *v = &l->v;
     unsigned char *f;
     int max;
     int at = x < bx ? 0 : x >= bx + bw ? bw - 1 : x - bx;
     int span = bw > 1 ? bw - 1 : 1;
 
+    if (key != F_FB && k >= l->ops) return 0;   /* a drag that outlived a switch of layer or shape */
     if (e->fk != key || (key != F_FB && e->cur != k)) {
         if (key != F_FB) e->cur = k;
         editor_focus(e, key);
@@ -161,13 +235,12 @@ int editor_bar(Editor *e, int k, int key, int bx, int bw, int x, int repeat)
     return commit(e, &before, key, repeat);
 }
 
-/* Ctrl+Up and Ctrl+Down: the sound's own octave by one, as an edit like the Octave row's Left and Right. */
+/* Ctrl+Up and Ctrl+Down: the program's own octave by one, as an edit like the Octave row's Left and Right. */
 static void octave_step(Editor *e, int d, int repeat)
 {
     program_t before = e->prog;
-    int nv = e->prog.octave + d;
 
-    e->prog.octave = (signed char)(nv < OCTAVE_MIN ? OCTAVE_MIN : nv > OCTAVE_MAX ? OCTAVE_MAX : nv);
+    e->prog.octave = clamped(e->prog.octave + d, OCTAVE_MIN, OCTAVE_MAX);
     commit(e, &before, F_OCTAVE, repeat);
 }
 
@@ -260,26 +333,14 @@ int piano_event(int part, int playing, unsigned event)
     return 1;
 }
 
-/* ---- Messages and history ---- */
-
-static void editor_msg(Editor *e, const char *text)
-{
-    strncpy(e->msg, text, sizeof e->msg - 1);
-    e->msg[sizeof e->msg - 1] = '\0';
-}
+/* ---- History and the dice ---- */
 
 /* Ctrl+Z and Ctrl+Y: swaps the working program with the channel's previous or next snapshot, and the chip follows. */
 static void history_step(Editor *e, int redo)
 {
-    if (!undo_ready()) {
-        editor_msg(e, "Undo is unavailable: not enough memory");
-    } else if (redo ? undo_redo(e->part, &e->prog) : undo_undo(e->part, &e->prog)) {
-        if (e->cur >= e->prog.layer[0].ops) e->cur = e->prog.layer[0].ops - 1;
-        engine_set_program(e->part, &e->prog);
-        editor_msg(e, redo ? "Redo" : "Undo");
-    } else {
-        editor_msg(e, redo ? "Nothing to redo" : "Nothing to undo");
-    }
+    if (!(redo ? undo_redo(e->part, &e->prog) : undo_undo(e->part, &e->prog))) return;
+    settle(e);
+    engine_set_program(e->part, &e->prog);
 }
 
 void editor_undo(Editor *e)
@@ -295,17 +356,13 @@ void editor_redo(Editor *e)
 int editor_dice(Editor *e, int mutate)
 {
     program_t before = e->prog;
-    Layer *l = &e->prog.layer[0];
+    Layer *l = &e->prog.layer[e->layer];
     int key = last_key;
     int changed;
 
-    undo_break(e->part);
     if (mutate) dice_mutate(&l->v, l->ops, DICE_WAVMAX);
     else dice_roll(&l->v, l->ops, DICE_WAVMAX);
-    changed = commit(e, &before, e->fk, 0);
-    undo_break(e->part);
-    if (undo_ready()) editor_msg(e, mutate ? "Mutated. Ctrl+Z to go back" : "Random. Ctrl+Z to go back");
-    else editor_msg(e, mutate ? "Mutated" : "Random");
+    changed = commit_step(e, &before);
     if (held >> key & 1) {
         note(0, held_part, key);
         note(1, held_part, key);
@@ -330,7 +387,7 @@ int editor_event(Editor *e, unsigned event)
 {
     int repeat;
     int id;
-    int ops = e->prog.layer[0].ops;
+    int ops = e->prog.layer[e->layer].ops;
 
     if (event & KBD_BREAK) {
         if ((event & ~KBD_BREAK) == e->last_make) e->last_make = 0;
@@ -345,7 +402,6 @@ int editor_event(Editor *e, unsigned event)
         return EA_NONE;
     }
     if ((id == KID_RANDOM || id == KID_MUTATE) && repeat) return EA_NONE;
-    e->msg[0] = '\0';
     switch (id) {
     case KID_UP: editor_move(e, -1); break;
     case KID_DOWN: editor_move(e, 1); break;
@@ -354,6 +410,9 @@ int editor_event(Editor *e, unsigned event)
     case KID_OP1: case KID_OP2: case KID_OP3: case KID_OP4: editor_op(e, id - KID_OP1); break;
     case KID_TAB: editor_op(e, (e->cur + 1) % ops); break;
     case KID_BTAB: editor_op(e, (e->cur + ops - 1) % ops); break;
+    case KID_LAYER: editor_layer(e, !e->layer); break;
+    case KID_LAYER_ADD: editor_add_layer(e); break;
+    case KID_LAYER_DEL: editor_remove_layer(e); break;
     case KID_CH_PREV: return EA_PREV;
     case KID_CH_NEXT: return EA_NEXT;
     case KID_OCT_UP: octave_step(e, 1, repeat); break;
@@ -369,20 +428,28 @@ int editor_event(Editor *e, unsigned event)
     return EA_NONE;
 }
 
-/* A second click on the focused Octave or Waveform: the next value, wrapping to the first after the top. */
+/* The value a second click steps to: one up, or `min` from `max`. */
+static int wrapped(int v, int min, int max)
+{
+    return v >= max ? min : v + 1;
+}
+
+/* A second click on the focused Detune, Interval, Variant, Octave or Waveform. */
 static void click_step(Editor *e)
 {
     program_t before = e->prog;
-    int row = e->fk;
+    Layer *l = &e->prog.layer[e->layer];
+    unsigned char *wave = &l->v.op[e->cur].v[P_WAVE];
 
-    if (row == F_OCTAVE) {
-        e->prog.octave = (signed char)(e->prog.octave >= OCTAVE_MAX ? OCTAVE_MIN : e->prog.octave + 1);
-    } else {
-        unsigned char *f = &e->prog.layer[0].v.op[e->cur].v[P_WAVE];
-
-        *f = (unsigned char)(*f >= WAVE_MAX ? 0 : *f + 1);
+    switch (e->fk) {
+    case F_VARIANT: editor_change(e, 1, 0); return;
+    case F_DETUNE: l->detune = (signed char)wrapped(l->detune, DETUNE_MIN, DETUNE_MAX); break;
+    case F_INTERVAL: l->interval = (signed char)wrapped(l->interval, INTERVAL_MIN, INTERVAL_MAX); break;
+    case F_OCTAVE: e->prog.octave = (signed char)wrapped(e->prog.octave, OCTAVE_MIN, OCTAVE_MAX); break;
+    case P_WAVE: *wave = (unsigned char)wrapped(*wave, 0, WAVE_MAX); break;
+    default: return;
     }
-    commit(e, &before, row, 0);
+    commit(e, &before, e->fk, 0);
 }
 
 int editor_press(Editor *e, const SynthHit *h, int x)
@@ -391,14 +458,13 @@ int editor_press(Editor *e, const SynthHit *h, int x)
     case SH_PREV: return EA_PREV;
     case SH_NEXT: return EA_NEXT;
     case SH_HELP: editor_help(e, 1); break;
-    case SH_VARIANT:
-        if (e->fk == F_VARIANT) editor_change(e, 1, 0);
-        editor_focus(e, F_VARIANT);
-        break;
-    case SH_OCTAVE: {
-        int was = e->fk == F_OCTAVE;
+    case SH_LAYER: editor_layer(e, h->k); break;
+    case SH_ADD: editor_add_layer(e); break;
+    case SH_REMOVE: editor_remove_layer(e); break;
+    case SH_FIELD: {
+        int was = e->fk == h->key;
 
-        editor_focus(e, F_OCTAVE);
+        editor_focus(e, h->key);
         if (was) click_step(e);
         break;
     }
@@ -416,8 +482,7 @@ int editor_press(Editor *e, const SynthHit *h, int x)
 
         e->cur = h->k;
         editor_focus(e, h->key);
-        if (was && is_switch(h->key)) editor_change(e, e->prog.layer[0].v.op[h->k].v[h->key] ? -1 : 1, 0);
-        else if (was && h->key == P_WAVE) click_step(e);
+        if (was && is_switch(h->key)) editor_change(e, e->prog.layer[e->layer].v.op[h->k].v[h->key] ? -1 : 1, 0);
         break;
     }
     case SH_BAR: editor_bar(e, h->k, h->key, h->bx, h->bw, x, 0); break;

@@ -38,6 +38,9 @@
 #define KID_YES 23        /* the prompt: Y quits */
 #define KID_NO 24         /* the prompt: N stays */
 #define KID_PICK 25       /* the prompt and the setup screen: Enter takes the focused button or input */
+#define KID_LAYER 26      /* Ctrl+Tab, with Shift or not: the other layer */
+#define KID_LAYER_ADD 27  /* Ctrl+Ins and Ctrl+Del: add and remove layer 2 */
+#define KID_LAYER_DEL 28
 
 #define KEY_PIANO_KEYS 29 /* the computer keyboard's piano: key 0 is C3, key 28 is E5 */
 

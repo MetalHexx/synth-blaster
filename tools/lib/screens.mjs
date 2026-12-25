@@ -37,12 +37,20 @@ const SETUP_HEARD_SAMPLE =
   'focused and heard (a note chose it); no mouse, not /CHECK';
 
 const CHANNEL_4OP_SAMPLE =
-  'the channel view of channel 3 with sample data: the four-op sound Warm Strings, edited (FM-AM, feedback 3, octave 3), ' +
-  "focus on operator 2's Attack Rate; the piano's C4 and G4 held (names C3 G3 at octave 3)";
+  'the channel view of channel 3 with sample data: the one-layer four-op program Warm Strings, edited (FM-AM, feedback 3, ' +
+  "octave 3), focus on operator 2's Attack Rate; the piano's C4 and G4 held (names C3 G3 at octave 3)";
 
 const CHANNEL_2OP_SAMPLE =
-  'the channel view of channel 12 with sample data: the two-op sound Bell, edited (AM, feedback 5, octave 5), focus on Connection; ' +
-  "the piano's C, E and G held (names C4 E4 G4 at octave 5) and 'Undo' said";
+  'the channel view of channel 12 with sample data: the one-layer two-op program Bell, edited (AM, feedback 5, octave 5), ' +
+  "focus on Connection; the piano's C, E and G held (names C4 E4 G4 at octave 5)";
+
+const LAYERED_BASE = 'the channel view of channel 9 with sample data: the two-layer program Glass Choir, octave 4, no piano key held';
+
+const CHANNEL_LAYER1_SAMPLE = `${LAYERED_BASE}; layer 1 selected (four-op, AM-FM, feedback 5), Waveform focused (operator 1's Even-sine)`;
+
+const CHANNEL_LAYER2_SAMPLE =
+  `${LAYERED_BASE}; layer 2 selected (two-op, FM, feedback 4, operator 2 selected, on Derived-square), Detune focused at -12, ` +
+  'Interval +7';
 
 /**
  * The reference screens, the one list: `name` is what `SYNBLAST /DUMP=` draws, `views` the views checked ('vga' is the
@@ -54,6 +62,8 @@ export const SCREENS = [
   { name: 'quit-prompt', views: ['vga', 'mono'], sample: `${UNSAVED_SAMPLE}; the quit prompt open over it, with Stay focused` },
   { name: 'channel-4op', views: ['vga', 'mono'], sample: CHANNEL_4OP_SAMPLE },
   { name: 'channel-2op', views: ['vga', 'mono'], sample: CHANNEL_2OP_SAMPLE },
+  { name: 'channel-layer1', views: ['vga', 'mono'], sample: CHANNEL_LAYER1_SAMPLE },
+  { name: 'channel-layer2', views: ['vga', 'mono'], sample: CHANNEL_LAYER2_SAMPLE },
   { name: 'channel-help', views: ['vga', 'mono'], sample: `${CHANNEL_4OP_SAMPLE}; the help window open over it, on its first page` },
   { name: 'channel-help-2', views: ['vga', 'mono'], sample: `${CHANNEL_4OP_SAMPLE}; the help window open over it, on its second page` },
   { name: 'setup', views: ['vga', 'mono'], sample: SETUP_SAMPLE },

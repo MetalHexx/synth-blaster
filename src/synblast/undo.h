@@ -15,9 +15,6 @@ int undo_init(void);
 /* Releases the histories. Safe when undo_init never ran or failed. */
 void undo_done(void);
 
-/* Is there a history to record in (undo_init returned 1)? */
-int undo_ready(void);
-
 /* Records an edit of channel `part` about to happen: pushes `before` unless `repeat` is set and `key` equals the last
    edit's key (a held key, or a drag along a bar, is one step). A push clears redo. */
 void undo_edit(int part, const program_t *before, unsigned key, int repeat);

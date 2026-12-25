@@ -20,6 +20,8 @@
 #define SCAN_LEFT 0x4B
 #define SCAN_RIGHT 0x4D
 #define SCAN_DOWN 0x50
+#define SCAN_INS 0x52
+#define SCAN_DEL 0x53
 
 const KeyBinding key_table[] = {
     {KID_UP, K_OVERVIEW, SCAN_UP, 0},
@@ -48,6 +50,10 @@ const KeyBinding key_table[] = {
     {KID_OP4, K_CHANNEL, SCAN_1 + 3, MOD_ALT},
     {KID_TAB, K_CHANNEL, SCAN_TAB, 0},
     {KID_BTAB, K_CHANNEL, SCAN_TAB, MOD_SHIFT},
+    {KID_LAYER, K_CHANNEL, SCAN_TAB, MOD_CTRL},
+    {KID_LAYER, K_CHANNEL, SCAN_TAB, MOD_CTRL | MOD_SHIFT},
+    {KID_LAYER_ADD, K_CHANNEL, SCAN_INS, MOD_CTRL},
+    {KID_LAYER_DEL, K_CHANNEL, SCAN_DEL, MOD_CTRL},
     {KID_CH_PREV, K_CHANNEL, SCAN_LEFT, MOD_CTRL},
     {KID_CH_NEXT, K_CHANNEL, SCAN_RIGHT, MOD_CTRL},
     {KID_OCT_UP, K_CHANNEL, SCAN_UP, MOD_CTRL},
@@ -96,18 +102,21 @@ static const unsigned char IDS_UNDO[] = {KID_UNDO, 0};
 static const unsigned char IDS_REDO[] = {KID_REDO, 0};
 static const unsigned char IDS_RANDOM[] = {KID_RANDOM, 0};
 static const unsigned char IDS_MUTATE[] = {KID_MUTATE, 0};
+static const unsigned char IDS_LAYER[] = {KID_LAYER, 0};
+static const unsigned char IDS_LAYER_ADD[] = {KID_LAYER_ADD, 0};
+static const unsigned char IDS_LAYER_DEL[] = {KID_LAYER_DEL, 0};
 
 /* The right column's text starts 16 cells in, after the longest key text, "Ctrl+Left Right". */
 static const HelpRow HELP_OVERVIEW[] = {
     {0, HR_HEADING, "CHANNELS", "", 0},
     {0, HR_KEYS, "Up Down", "previous / next", IDS_UPDOWN},
     {0, HR_KEYS, "Ctrl+Left Right", "same, wrapping", IDS_WRAP},
-    {0, HR_KEYS, "Enter", "edit the sound", IDS_OPEN},
+    {0, HR_KEYS, "Enter", "edit the program", IDS_OPEN},
     {0, HR_KEYS, "F2", "same", IDS_VIEW},
     {0, HR_INFO, "Mouse", "click a row", 0},
     {0, HR_INFO, "", "double-click: edit", 0},
     {0, HR_INFO, "", "", 0},
-    {0, HR_HEADING, "PROGRAM", "", 0},
+    {0, HR_HEADING, "GENERAL", "", 0},
     {0, HR_KEYS, "F1", "this help", IDS_HELP},
     {0, HR_KEYS, "Esc", "quit", IDS_ESC},
     {1, HR_HEADING, "VALUES", "", 0},
@@ -141,14 +150,20 @@ static const HelpRow HELP_CHANNEL[] = {
     {0, HR_INFO, "Z to M", "lower white keys", 0},
     {0, HR_INFO, "Q to P", "upper white keys", 0},
     {0, HR_INFO, "Black keys", "S D G H J, digits", 0},
-    {1, HR_HEADING, "SOUND", "", 0},
+    {1, HR_HEADING, "PROGRAM", "", 0},
     {1, HR_KEYS, "Ctrl+Up Down", "octave up / down", IDS_OCT},
     {1, HR_KEYS, "Ctrl+Z", "undo", IDS_UNDO},
     {1, HR_KEYS, "Ctrl+Y", "redo", IDS_REDO},
     {1, HR_KEYS, "F12", "random voice", IDS_RANDOM},
     {1, HR_KEYS, "F11", "nudge the voice", IDS_MUTATE},
     {1, HR_INFO, "", "", 0},
-    {1, HR_HEADING, "PROGRAM", "", 0},
+    {1, HR_HEADING, "LAYERS", "", 0},
+    {1, HR_KEYS, "Ctrl+Tab", "other layer", IDS_LAYER},
+    {1, HR_KEYS, "Ctrl+Ins", "add layer 2", IDS_LAYER_ADD},
+    {1, HR_KEYS, "Ctrl+Del", "remove layer 2", IDS_LAYER_DEL},
+    {1, HR_INFO, "Mouse", "click a tab or x", 0},
+    {1, HR_INFO, "", "", 0},
+    {1, HR_HEADING, "GENERAL", "", 0},
     {1, HR_KEYS, "F2", "the overview", IDS_VIEW},
     {1, HR_KEYS, "Esc", "back to the overview", IDS_ESC},
     {1, HR_KEYS, "F1", "this help", IDS_HELP}

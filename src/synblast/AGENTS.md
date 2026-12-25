@@ -10,7 +10,7 @@
 | `config.c` `setup.c` | `SYNBLAST.CFG` and the quiet disk-error handler; the setup screen's loop (its listening, keys and mouse) |
 | `video.c` `roles.c` `meter.c` | The screen layer (far back buffer and shadow, row flush, mono, soft font); the one colour table; the wait meter |
 | `kbd.c` `keys.c` `mouse.c` | The INT 9 hook and its ring; the one key-binding table, with the help rows; the INT 33h mouse |
-| `editor.c` `undo.c` `dice.c` | The channel view's editor (no drawing), per-channel undo, Random and Mutate |
+| `editor.c` `undo.c` `dice.c` | The channel view's editor (no drawing; `settle` keeps its selected layer and operator on what the program has), per-channel undo, Random and Mutate |
 | `ui.c` `scr_*.c` `screens.h` | The loop's interface pass; one screen each (state and drawing; `scr_midi.c` is the setup screen). `sample.c` holds the sample state `/DUMP=` draws: a new screen goes there and in `SCREENS` (`tools/lib/screens.mjs`) |
 
 ## Rules
@@ -26,7 +26,7 @@
   compose calls `ui_yield()` at least once per row, and `video_flush` between rows: a region loop without it breaks the wait budget.
 - **Open, leave and move never cut a note:** no `engine_silence` or release in `editor.c` or the channel paths of `ui.c`. Every edit ends in `engine_set_program`.
 - **Undo is keyed by the channel, never the editor.** An edit pushes the program it replaces (`undo_edit`, before
-  `engine_set_program`); a held key or one drag is one step; every focus or operator move is an `undo_break`.
+  `engine_set_program`); a held key or one drag is one step; every focus, operator or layer move is an `undo_break`.
 - **Hand changes go through `engine_message`** (the piano, controllers 7 and 10), never into engine state: the last change wins.
   `piano_release` ends held piano keys, on their own channel, before a view or channel change and before the help or prompt.
 - **Keys come from the one table in `keys.c`:** a new `K_OVERVIEW` or `K_CHANNEL` binding is a table row and a help row; the
@@ -38,7 +38,7 @@
 - **Roles, not colours:** colour never carries a meaning alone; focus and selection also have a symbol or reverse video.
 - **Soft-font codes `C7 CA CB CC CE CF D0`-`D8` are the 15 sixteenth blocks** (`VIDEO_BLOCK`), loaded on EGA and VGA; without
   them (`video_block_lines() == 0`) draw half blocks. No screen draws those codes as text.
-- **The 64 KB data group must hold:** the back buffer, shadow and undo are far (`_fmalloc`). `DGROUP` is 7790h in
+- **The 64 KB data group must hold:** the back buffer, shadow and undo are far (`_fmalloc`). `DGROUP` is 78B0h in
   `build/SYNBLAST.MAP`. A program is 125 bytes, so the undo history costs 40,000 bytes of far memory.
 
 ## Pitfalls
@@ -50,7 +50,7 @@
 
 ```sh
 synblast build run
-synblast test run --suite dos   # keys-hook, hand-set, the setup-* and refuse-usage cases and the 18 reference screens (--write-screens rewrites them)
+synblast test run --suite dos   # keys-hook, hand-set, the setup-* and refuse-usage cases and the 22 reference screens (--write-screens rewrites them)
 synblast engine check           # SCREEN rows, the screen read-back and wait, on every machine
 # By hand: Esc restores font, cursor, blink and clock; Ctrl+C and Ctrl+Break leave at once; a held note follows an edit.
 ```

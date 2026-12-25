@@ -1,31 +1,31 @@
 # SynthBlaster reference screen: channel-help, mono
-# the channel view of channel 3 with sample data: the four-op sound Warm Strings, edited (FM-AM, feedback 3, octave 3), focus on operator 2's Attack Rate; the piano's C4 and G4 held (names C3 G3 at octave 3); the help window open over it, on its first page
+# the channel view of channel 3 with sample data: the one-layer four-op program Warm Strings, edited (FM-AM, feedback 3, octave 3), focus on operator 2's Attack Rate; the piano's C4 and G4 held (names C3 G3 at octave 3); the help window open over it, on its first page
 glyphs
- Channel ◄  3 ►  Warm Strings                            Variant 4-OP  Octave 3 
-┌ ┌─ Help · Channel ──────────────────────────────────────────────── 1 of 2 ─┐┐ 
-│ │                                                                          ││ 
-│ │ MOVING AND EDITING                   SOUND                               ││ 
+ Channel ◄  3 ►  Program Warm Strings                                           
+  ┌─ Help · Channel ──────────────────────────────────────────────── 1 of 2 ─┐  
+┌ │                                                                          │┐ 
+│ │ MOVING AND EDITING                   PROGRAM                             ││ 
 │ │ Up Down         previous / next row  Ctrl+Up Down    octave up / down    ││ 
-├ │ Left Right      value down / up      Ctrl+Z          undo                │┤ 
-│►│ Alt+1 to 4      operator 1 to 4      Ctrl+Y          redo                ││ 
-│ │ Tab             next operator        F12             random voice        ││ 
+│ │ Left Right      value down / up      Ctrl+Z          undo                ││ 
+├ │ Alt+1 to 4      operator 1 to 4      Ctrl+Y          redo                │┤ 
+│►│ Tab             next operator        F12             random voice        ││ 
 │ │ Shift+Tab       previous operator    F11             nudge the voice     ││ 
 │ │ Mouse           click to focus, set                                      ││ 
-│ │                                      PROGRAM                             ││ 
-│ │ CHANNELS                             F2              the overview        ││ 
-│ │ Ctrl+Left Right previous / next      Esc             back to the overview││ 
-│ │ Mouse           click ◄ or ►         F1              this help           ││ 
-│ │                                                                          ││ 
+│ │                                      LAYERS                              ││ 
+│ │ CHANNELS                             Ctrl+Tab        other layer         ││ 
+│ │ Ctrl+Left Right previous / next      Ctrl+Ins        add layer 2         ││ 
+│ │ Mouse           click ◄ or ►         Ctrl+Del        remove layer 2      ││ 
+│ │                                      Mouse           click a tab or x    ││ 
 │ │ PLAYING                                                                  ││ 
-│ │ Z to M          lower white keys                                         ││ 
-│ │ Q to P          upper white keys                                         ││ 
-├ │ Black keys      S D G H J, digits                                        │┤ 
-│ │                                                                          ││ 
+│ │ Z to M          lower white keys     GENERAL                             ││ 
+│ │ Q to P          upper white keys     F2              the overview        ││ 
+│ │ Black keys      S D G H J, digits    Esc             back to the overview│┤ 
+│ │                                      F1              this help           ││ 
 │ │                                                                          ││ 
 │ │                                                                          ││ 
 │ └─────────────────────────── ◄ ► page   F1 or Esc closes ──────────────────┘│ 
-└─────────────────────┴───────────────────────────────────────────────────────┘ 
- ♫  ▀ ▀▌ ▀ ▀ ▀▌•▀ ▀▌ ▀•▀ ▀▌ ▀ ▀  C3 G3                                  F1 Help 
+│ Even-abs-sine       │╬╫                 ╫╓╘╥╨╬╠╩____________________________│ 
+ ♫  ▀ ▀▌ ▀ ▀ ▀▌•▀ ▀▌ ▀•▀ ▀▌ ▀ ▀  C3 G3                        Octave 3  F1 Help 
 fg
 88888888888888888888888888888888888888888888888888888888888888888888888888888887
 88FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF87
@@ -51,7 +51,7 @@ fg
 88FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF87
 88FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF87
 88888888888888888888888888888888888888888888888888888888888888888888888888888887
-7F7707077070707007077000707707077FFFFF7777777777777777777777777777777777FF777777
+7F7707077070707007077000707707077FFFFF7777777777777777777777777777777F77FF777777
 bg
 00000000000000000000000000000000000000000000000000000000000000000000000000000000
 00000000000000000000000000000000000000000000000000000000000000000000000000000000
