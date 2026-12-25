@@ -6,7 +6,7 @@ Changes to SynthBlaster that players notice, in [Keep a Changelog](https://keepa
 
 <p align="center">
 <a href="https://github.com/MetalHexx/synth-blaster/blob/main/docs/images/interface/channel-layers.png"><img src="https://raw.githubusercontent.com/MetalHexx/synth-blaster/main/docs/images/interface/channel-layers.png" width="360" alt="The channel view of Warm Strings, a two-layer program, with Layer 2 selected and its Detune and Interval showing"></a>
-<a href="https://github.com/MetalHexx/synth-blaster/blob/main/docs/images/interface/random.gif"><img src="https://raw.githubusercontent.com/MetalHexx/synth-blaster/main/docs/images/interface/random.gif" width="360" alt="The new channel view rolling random sounds with F12, two-operator and four-operator in turn, each with its own envelope"></a>
+<a href="https://github.com/MetalHexx/synth-blaster/blob/main/docs/images/interface/random.gif"><img src="https://raw.githubusercontent.com/MetalHexx/synth-blaster/main/docs/images/interface/random.gif" width="360" alt="The new channel view rolling random voices with F12, two-operator and four-operator in turn, each with its own envelope"></a>
 </p>
 
 ### Added

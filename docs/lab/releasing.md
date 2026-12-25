@@ -11,7 +11,10 @@ this order, on the release branch: the checks run on the final files.
    [changelog rules](../../.claude/skills/release/references/changelog.md)).
 3. `synblast version bump <major|minor|patch|X.Y.Z>`. It moves `[Unreleased]` under the new version,
    dated today, and sets `package.json`. `--preview` shows the change first. An exact `X.Y.Z` equal to
-   the current version is the first release, allowed while it has no dated entry.
+   the current version is the first release, allowed while it has no dated entry. Then retake the
+   changelog's pictures and the overview (`overview.png`, and `overview.webp` on the site: the README
+   and the page show it, and its header carries the version) on the bumped build, and check their alt
+   text ([drive-synblast](../../.claude/skills/drive-synblast/SKILL.md)).
 4. Commit, push, and open the release PR as a draft.
 
 `0.0.x` versions publish as GitHub pre-releases: `version show` reports `prerelease`, and the release
@@ -53,7 +56,8 @@ These gate the merge. A failed check means a fix on the branch, then section 2 a
   sounds, and none sticks.
 - [ ] The hand test, on your own PC and card, from a copy with no `SYNBLAST.CFG`: the first run
   asks; playing a key on the Sound Blaster MIDI input picks it; the next run starts straight in; `SYNBLAST /SETUP`
-  asks again; notes, bends and the sustain pedal play.
+  asks again; notes, bends and the sustain pedal play. SYNBLAST finds the card's OPL3 and no note is
+  wrong or missing: either would point to the write delays in `src/synblast/fm.c`, which no emulator proves.
 - [ ] Quit with <kbd>Esc</kbd>, <kbd>Ctrl</kbd>+<kbd>C</kbd> and <kbd>Ctrl</kbd>+<kbd>Break</kbd>: each leaves
   a usable prompt, and a second run starts.
 - [ ] Read `README.TXT` from the package: its title carries the version, and its steps match

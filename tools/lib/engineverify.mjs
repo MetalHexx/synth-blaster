@@ -18,10 +18,10 @@ export const WAIT_LIMIT_US = 10000;
 
 /**
  * Machines whose wait the operator accepted over `WAIT_LIMIT_US`: `why`, and `maxUs`, the most the accepted wait may
- * reach. `slow-386sx` measures about 6 ms in report A and 15.4 ms in report B (the meter counts only the time the
+ * reach. `slow-386sx` is under the limit in report A and over it in report B (the meter counts only the time the
  * program is away from MIDI, not the service's own run time), so one drawing piece of the interface walk is slower than
- * the limit on a 16 MHz 386SX. The ceiling holds the exception to about that figure: a wait over it fails. The engine
- * check still measures and prints its wait.
+ * the limit on a 16 MHz 386SX; `docs/lab/86box-lab.md` has the measured figures. The ceiling holds the exception close
+ * to them: a wait over it fails. The engine check still measures and prints its wait.
  */
 export const WAIT_EXCEPTIONS = { 'slow-386sx': { why: 'a drawing piece takes over 10 ms on the 386SX', maxUs: 20_000 } };
 
