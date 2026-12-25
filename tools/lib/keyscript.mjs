@@ -38,6 +38,13 @@ function layeredByWalk() {
   return program;
 }
 
+/** The program the walk makes of channel `WALK.restored`'s built-in one: the layer it adds, edits, removes and brings back. */
+function restoredByWalk() {
+  const program = addLayer(cloneProgram(PROGRAMS[WALK.restored - 1]));
+  program.layers[1].op[0].WAVE += 1;
+  return program;
+}
+
 /**
  * The interface walk the lab runs, as script text and what its report B must show. The walk, from every channel on its
  * built-in program with the overview showing:
@@ -45,10 +52,11 @@ function layeredByWalk() {
  * operators' envelope rows, then undo and redo, F2 to the overview and back, and Ctrl+Right to channel 2, where a held
  * piano key, Random and an undo (a CHORD of Ctrl+Z, its four events queued at once) leave its built-in sound; Mutate on channel 3, left edited; channel 4's Variant switched
  * and undone; the help (SHOT `help`). Then channel 7, opened from the overview, gets a second layer, whose detune,
- * interval and operators are changed (SHOT `layer2`), and on layer 1 its waveform and the octave (SHOT `octave`). On
- * channel 8 a layer is added under a held piano key, removed, and both edits undone, which leaves its built-in sound, and
- * Ctrl+Tab then has no other layer to go to. Then in the overview channel 5 set to L, channel 6's volume lowered five
- * steps (SHOT `overview`), the fades waited out, the second AWAIT, and Esc (SHOT `prompt`) and Y to quit.
+ * interval and operators are changed (SHOT `layer2`), and on layer 1, where Up from Variant has nowhere to go, its
+ * waveform and the octave (SHOT `octave`). On channel 8 a layer is added under a held piano key, its waveform changed and
+ * the layer removed, after which Ctrl+Tab has no other layer to go to (SHOT `removed`), and one undo brings the edited
+ * layer back. Then in the overview channel 5 set to L, channel 6's volume lowered five steps (SHOT `overview`), the fades
+ * waited out, the second AWAIT, and Esc (SHOT `prompt`) and Y to quit.
  *
  * `expect`: `shots` (each shot's `rows`: its row number and the text it must hold), `programs` (each channel's program
  * `is` its 'built-in' one, 'edited', or the 'program' given with it) and `channels` (the hand-set CHAN values: `pan`
@@ -82,17 +90,17 @@ export function interfaceScript() {
   times(WALK.layered - WALK.variant, 'TAP DOWN');
   add('TAP ENTER', 'TAP CTRL+INS');
   times(AR_TO_DETUNE, 'TAP UP');
-  add('TAP RIGHT', 'TAP DOWN', 'TAP RIGHT', 'TAP DOWN', 'TAP RIGHT', 'SHOT layer2', '; Layer 1: waveform and octave, then back to layer 2.', 'TAP CTRL+TAB');
+  add('TAP RIGHT', 'TAP DOWN', 'TAP RIGHT', 'TAP DOWN', 'TAP RIGHT', 'SHOT layer2', '; Layer 1: Up stays on Variant; waveform and octave, then back to layer 2.', 'TAP CTRL+TAB', 'TAP UP');
   times(VARIANT_TO_WAVE, 'TAP DOWN');
   add('TAP RIGHT', 'TAP DOWN', 'TAP RIGHT', 'SHOT octave', 'TAP CTRL+SHIFT+TAB');
 
-  add('; Channel 8: a layer added under a held note, removed, and both undone; then there is no layer to switch to.', 'TAP CTRL+RIGHT');
-  add('DOWN X', 'WAIT 2', 'TAP CTRL+INS', 'WAIT 2', 'UP X', 'TAP CTRL+DEL', 'TAP CTRL+Z', 'TAP CTRL+Z', 'TAP CTRL+TAB', 'TAP ESC');
+  add('; Channel 8: add a layer under a held note, change its waveform, remove it (none left to switch to), undo once.', 'TAP CTRL+RIGHT');
+  add('DOWN X', 'WAIT 2', 'TAP CTRL+INS', 'WAIT 2', 'UP X', 'TAP UP', 'TAP RIGHT', 'TAP CTRL+DEL', 'TAP CTRL+TAB', 'SHOT removed', 'TAP CTRL+Z', 'TAP ESC');
   times(WALK.restored - WALK.variant, 'TAP UP');
 
   add('; The overview: channel 5 to L, channel 6 quieter by a counted number of steps.', 'TAP DOWN', 'TAP TAB', 'TAP LEFT', 'TAP LEFT', 'TAP TAB', 'TAP DOWN');
   times(VOLUME_PRESSES, 'TAP LEFT');
-  add('SHOT overview', `WAIT ${FADE_TICKS}`, 'AWAIT', '; Quit: channels 3 and 7 are edited, so the prompt asks.', 'TAP ESC', 'SHOT prompt', 'TAP Y');
+  add('SHOT overview', `WAIT ${FADE_TICKS}`, 'AWAIT', '; Quit: channels 3, 7 and 8 are edited, so the prompt asks.', 'TAP ESC', 'SHOT prompt', 'TAP Y');
 
   const name = (ch) => PROGRAMS[ch - 1].name;
   return {
@@ -109,6 +117,7 @@ export function interfaceScript() {
           ],
         },
         { name: 'octave', rows: [{ row: 24, includes: 'Octave 5' }] },
+        { name: 'removed', rows: [{ row: 1, includes: '+ Layer 2' }] },
         {
           name: 'overview',
           rows: [
@@ -125,6 +134,7 @@ export function interfaceScript() {
       programs: PROGRAMS.map((_, i) => {
         const ch = i + 1;
         if (ch === WALK.layered) return { ch, is: 'program', program: layeredByWalk() };
+        if (ch === WALK.restored) return { ch, is: 'program', program: restoredByWalk() };
         return { ch, is: ch === WALK.mutated ? 'edited' : 'built-in' };
       }),
       channels: [{ ch: WALK.panned, pan: 'L' }, { ch: WALK.quieter, volDelta: -VOLUME_PRESSES }],

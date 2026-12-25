@@ -50,8 +50,8 @@
 #define TAB1_X 1
 #define TAB2_X 11
 #define TAB_W 9
-#define ADD_W 11
 #define REMOVE_X 21
+#define ADD_W (REMOVE_X - TAB2_X)   /* stops short of the x: a second click there must not add the layer back */
 #define DETUNE_X 40
 #define DETUNE_VALUE_X 47
 #define INTERVAL_X 52
@@ -646,7 +646,8 @@ static void part_voice(const Editor *e, void (*yield)(void))
     step(yield);
 }
 
-/* Row ROW_HEAD: the rule over the table, its title, the operator rules' tops and the operator headers. */
+/* Row ROW_HEAD: the rule over the table, its title, the operator rules' tops and the operator headers, a pointer in the
+   selected operator's. */
 static void grid_head(const Editor *e)
 {
     int n = ops_of(e);
@@ -668,6 +669,7 @@ static void grid_head(const Editor *e)
         int cx = L0 + k * slot + 1;
 
         pill_n(e, cx, ROW_HEAD, k);
+        if (k == e->cur) scr_put(cx + 3, ROW_HEAD, "\x10", role(R_ACCENT), SCR_KEEP);
         scr_put(cx + 4, ROW_HEAD, is_carrier(e, k) ? "CARRIER" : "MODULATOR",
                 role(k == e->cur ? R_VALUE : is_carrier(e, k) ? R_LIT : R_TEXT), SCR_KEEP);
     }

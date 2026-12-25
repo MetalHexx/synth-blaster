@@ -219,7 +219,7 @@ int editor_bar(Editor *e, int k, int key, int bx, int bw, int x, int repeat)
     int at = x < bx ? 0 : x >= bx + bw ? bw - 1 : x - bx;
     int span = bw > 1 ? bw - 1 : 1;
 
-    if (key != F_FB && k >= l->ops) return 0;   /* a drag that outlived a switch of layer or shape */
+    if (key != F_FB && k >= l->ops) return 0;   /* a drag that outlived a change of shape */
     if (e->fk != key || (key != F_FB && e->cur != k)) {
         if (key != F_FB) e->cur = k;
         editor_focus(e, key);

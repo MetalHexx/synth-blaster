@@ -48,6 +48,7 @@ static Editor ed_shown;
 static int ed_have_shown;
 static SynthHit drag_hit;    /* the channel view's bar a held button drags (kind SH_BAR), or SH_NONE */
 static int drag_x;           /* the cell the drag last set */
+static int drag_layer;       /* the layer that bar belongs to: selecting another ends the drag */
 static int click_chan = -1;  /* the overview row last clicked, for a double-click, or -1 */
 static unsigned long click_tick;
 
@@ -287,6 +288,7 @@ static void press_channel(int x, int y)
     chan_hit(&ed, x, y, &drag_hit);
     channel_action(editor_press(&ed, &drag_hit, x));
     drag_x = x;
+    drag_layer = ed.layer;
 }
 
 /* A press of the left button at cell (x, y) in the overview. Returns QUIT_ESC when it picks Quit on the prompt. */
@@ -348,6 +350,7 @@ static int mouse_pass(int *quit)
 
     if (!have_mouse) return 0;
     down = mouse_read(&x, &y) & 1;
+    if (drag_hit.kind == SH_BAR && ed.layer != drag_layer) drag_hit.kind = SH_NONE;
     if (down && !button_was_down) {
         if (view == VIEW_CHANNEL) press_channel(x, y);
         else *quit = press_overview(x, y);

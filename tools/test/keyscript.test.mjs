@@ -58,8 +58,10 @@ describe('interfaceScript', () => {
     assert.deepEqual([...down], []);
   });
 
-  test('expects channel 3 edited, channel 7 as the walk makes it and the rest built-in, channel 5 at L and channel 6 five steps quieter', () => {
-    assert.deepEqual(expect.programs.filter((p) => p.is !== 'built-in').map((p) => [p.ch, p.is]), [[3, 'edited'], [7, 'program']]);
+  test('expects channel 3 edited, channels 7 and 8 as the walk makes them and the rest built-in, channel 5 at L and channel 6 five steps quieter', () => {
+    assert.deepEqual(expect.programs.filter((p) => p.is !== 'built-in').map((p) => [p.ch, p.is]), [[3, 'edited'], [7, 'program'], [8, 'program']]);
+    const restored = expect.programs[7].program;
+    assert.deepEqual(restored.layers.map((layer) => layer.op[0].WAVE), [3, 4], 'the layer the undo brings back holds the edit made before its removal');
     assert.equal(expect.programs.length, 16);
     const { program } = expect.programs[6];
     const [first, second] = program.layers;
