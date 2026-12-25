@@ -4,7 +4,7 @@ import path from 'node:path';
 import { describe, test } from 'node:test';
 import { createModel, firstCandidate } from '../lib/enginemodel.mjs';
 import { ATT, BEND, FNUM, KEY_ON, OP_BASES, chReg, createRegisterModel, describeRegister, opReg } from '../lib/engineregs.mjs';
-import { SOUNDS, cloneSound, setOps } from '../lib/sounds.mjs';
+import { SHAPE_FOUR, SHAPE_LAYERED, addLayer, cloneProgram, programShape, setOps } from '../lib/sounds.mjs';
 
 const channel = (status, d0, d1 = 0) => ({ kind: 'channel', status, d0, d1 });
 const on = (p, n, velocity = 100) => channel(0x90 | p, n, velocity);
@@ -17,10 +17,23 @@ const WARM_STRINGS = 2;
 const ORGAN = 4;
 const SUB_BASS = 11;
 
-/** The event model and the register model driven together, as the verifier does. */
-function rig() {
-  const model = createModel();
-  const regs = createRegisterModel();
+/** One operator's values in the order AR DR SL RR OL KSL MULT WAVE TREM VIB SUS KSR. */
+const op = (...values) => Object.fromEntries(['AR', 'DR', 'SL', 'RR', 'OL', 'KSL', 'MULT', 'WAVE', 'TREM', 'VIB', 'SUS', 'KSR'].map((field, i) => [field, values[i]]));
+const oneLayer = (name, ops, octave, conn, fb, ...operators) => ({ name, octave, layers: [{ ops, detune: 0, interval: 0, conn, fb, op: operators }] });
+
+/** The bank these tests play, one layer each, so that the built-in programs can change: every part is the piano but the three the tests name. */
+const PIANO = oneLayer('Piano', 2, 0, 0, 3, op(15, 6, 8, 6, 40, 1, 1, 0, 0, 0, 0, 1), op(15, 4, 4, 6, 63, 1, 1, 0, 0, 0, 0, 1));
+const OTHERS = {
+  [WARM_STRINGS]: oneLayer('Strings', 4, 0, 1, 2, op(7, 2, 13, 4, 45, 0, 1, 0, 0, 1, 1, 0), op(8, 3, 12, 4, 28, 0, 1, 0, 0, 1, 1, 0), op(8, 3, 12, 5, 30, 0, 2, 0, 0, 0, 1, 0), op(8, 2, 14, 4, 58, 0, 1, 0, 0, 1, 1, 0)),
+  [ORGAN]: oneLayer('Organ', 2, 0, 1, 1, op(15, 0, 15, 6, 50, 0, 1, 0, 0, 0, 1, 0), op(15, 0, 15, 6, 50, 0, 2, 0, 0, 1, 1, 0)),
+  [SUB_BASS]: oneLayer('Sub', 2, -1, 1, 1, op(9, 0, 3, 6, 51, 0, 0, 0, 0, 0, 1, 1), op(6, 6, 5, 8, 58, 0, 1, 5, 1, 0, 1, 0)),
+};
+const BANK = Array.from({ length: 16 }, (_, part) => OTHERS[part] ?? PIANO);
+
+/** The event model and the register model driven together, as the verifier does, on `programs`. */
+function rig(programs = BANK) {
+  const model = createModel({ shapes: programs.map(programShape) });
+  const regs = createRegisterModel({ programs });
   return {
     model,
     regs,
@@ -68,7 +81,7 @@ describe('the lookup tables', () => {
 });
 
 describe('the start image', () => {
-  const image = createRegisterModel().image();
+  const image = createRegisterModel({ programs: BANK }).image();
 
   test("is fm_init's: OPL3 mode on, no pairs, every TL at 3Fh, every other operator and channel register 0", () => {
     assert.deepEqual([image[0x105], image[0x104], image[0x01], image[0x08], image[0xbd]], [0x01, 0x00, 0x20, 0x00, 0x00]);
@@ -82,7 +95,7 @@ describe('the start image', () => {
   });
 
   test('is a copy each time', () => {
-    const regs = createRegisterModel();
+    const regs = createRegisterModel({ programs: BANK });
     regs.image()[0x105] = 0xff;
     assert.equal(regs.image()[0x105], 0x01);
   });
@@ -265,7 +278,7 @@ describe('a steal and a cut', () => {
     r.send(on(WARM_STRINGS, 60));
     for (let i = 0; i < 16; i++) r.send(on(GRAND_PIANO, 30 + i));
     const events = r.send(on(GRAND_PIANO, 99));
-    assert.deepEqual(events.map((e) => [e.kind, e.four]), [[4, true], [1, false]]);
+    assert.deepEqual(events.map((e) => [e.kind, e.shape]), [[4, SHAPE_FOUR], [1, 0]]);
     assert.equal(r.reg(0x104), 0x00);
     assert.deepEqual([r.reg(opReg(0x80, 3, 0)) & 0x0f, r.reg(opReg(0x80, 3, 1)) & 0x0f], [0x0f, 0x0f]);
     assert.equal(r.reg(chReg(0xb0, 3)) & KEY_ON, 0);
@@ -375,10 +388,11 @@ describe('describeRegister', () => {
 });
 
 describe('the pitch lift', () => {
-  /** A0h and B0h of `note` on part 0 once its sound has `octave` and the part is bent by `value`. */
+  /** A0h and B0h of `note` on part 0 once its program has `octave` and the part is bent by `value`. */
   const pitch = (octave, note, value) => {
-    const regs = createRegisterModel({ sounds: SOUNDS.map((s) => ({ ...s, octave })) });
-    const model = createModel();
+    const programs = BANK.map((p) => ({ ...p, octave }));
+    const regs = createRegisterModel({ programs });
+    const model = createModel({ shapes: programs.map(programShape) });
     for (const msg of [bend(GRAND_PIANO, value), on(GRAND_PIANO, note)]) regs.step(msg, model.message(msg, firstCandidate), model);
     return [regs.image()[chReg(0xa0, 6)], regs.image()[chReg(0xb0, 6)]];
   };
@@ -425,12 +439,12 @@ describe('the pitch lift', () => {
   });
 });
 
-describe('a sound edit', () => {
-  /** The sound of `part` with `change` applied. */
+describe('a program edit', () => {
+  /** The program of `part` with `change` applied. */
   const edited = (part, change) => {
-    const sound = cloneSound(SOUNDS[part]);
-    change(sound);
-    return sound;
+    const program = cloneProgram(BANK[part]);
+    change(program);
+    return program;
   };
   const opRegs = (r, v) => OP_BASES.flatMap((base) => [r.reg(opReg(base, v, 0)), r.reg(opReg(base, v, 1))]);
   const voiceRegs = (r, v) => [...opRegs(r, v), r.reg(chReg(0xa0, v)), r.reg(chReg(0xb0, v)), r.reg(chReg(0xc0, v))];
@@ -459,7 +473,7 @@ describe('a sound edit', () => {
     const r = chord();
     const before = r.regs.image();
     assert.equal(r.reg(opReg(0x40, 8, 0)), 0x80 | (63 - 40));
-    edit(r, GRAND_PIANO, edited(GRAND_PIANO, (s) => { s.op[0].OL = 20; s.op[1].RR = 3; s.fb = 6; s.op[1].WAVE = 4; }));
+    edit(r, GRAND_PIANO, edited(GRAND_PIANO, (s) => { s.layers[0].op[0].OL = 20; s.layers[0].op[1].RR = 3; s.layers[0].fb = 6; s.layers[0].op[1].WAVE = 4; }));
     for (const v of [6, 7, 8]) {
       assert.equal(r.reg(opReg(0x40, v, 0)), 0x80 | (63 - 20), `voice ${v}: operator 1 level`);
       assert.equal(r.reg(opReg(0x80, v, 1)) & 0x0f, 3, `voice ${v}: operator 2 release`);
@@ -475,7 +489,7 @@ describe('a sound edit', () => {
     r.send(on(1, 50));
     r.model.free(6);
     const before = r.regs.image();
-    edit(r, GRAND_PIANO, edited(GRAND_PIANO, (s) => { s.op[0].OL = 20; }));
+    edit(r, GRAND_PIANO, edited(GRAND_PIANO, (s) => { s.layers[0].op[0].OL = 20; }));
     const touched = changed(before, r.regs.image());
     assert.equal(touched.length, 2, touched.join('; '));
     assert.ok(touched.every((text) => /voice [78],/.test(text)), touched.join('; '));
@@ -495,7 +509,7 @@ describe('a sound edit', () => {
     const r = rig();
     r.send(on(WARM_STRINGS, 60, 127));
     const second = [r.reg(chReg(0xa0, 3)), r.reg(chReg(0xb0, 3))];
-    edit(r, WARM_STRINGS, edited(WARM_STRINGS, (s) => { s.op[2].OL = 10; s.op[3].WAVE = 6; s.octave = -1; }));
+    edit(r, WARM_STRINGS, edited(WARM_STRINGS, (s) => { s.layers[0].op[2].OL = 10; s.layers[0].op[3].WAVE = 6; s.octave = -1; }));
     assert.equal(r.reg(opReg(0x40, 3, 0)), 63 - 10, 'operator 3 level');
     assert.equal(r.reg(opReg(0xe0, 3, 1)), 6, 'operator 4 wave');
     assert.deepEqual([r.reg(chReg(0xa0, 3)), r.reg(chReg(0xb0, 3))], second, "the second voice's pitch is left alone");
@@ -505,8 +519,8 @@ describe('a sound edit', () => {
   /** `chord()` switched to four operators: its sustained and held notes are released with OFF edit, and nothing else changes. */
   function switched() {
     const r = chord();
-    const sound = edited(GRAND_PIANO, (s) => setOps(s, 4));
-    r.regs.step(cc(GRAND_PIANO, 103, 8), r.model.edit(GRAND_PIANO, 4), r.model);
+    const sound = edited(GRAND_PIANO, (s) => setOps(s.layers[0], 4));
+    r.regs.step(cc(GRAND_PIANO, 103, 8), r.model.edit(GRAND_PIANO, SHAPE_FOUR), r.model);
     r.regs.edit(GRAND_PIANO, sound, r.model);
     return { r, sound };
   }
@@ -514,8 +528,8 @@ describe('a sound edit', () => {
   test('a switch of shape writes nothing but the key-offs of the notes it releases', () => {
     const r = chord();
     const before = r.regs.image();
-    const sound = edited(GRAND_PIANO, (s) => setOps(s, 4));
-    r.regs.step(cc(GRAND_PIANO, 103, 8), r.model.edit(GRAND_PIANO, 4), r.model);
+    const sound = edited(GRAND_PIANO, (s) => setOps(s.layers[0], 4));
+    r.regs.step(cc(GRAND_PIANO, 103, 8), r.model.edit(GRAND_PIANO, SHAPE_FOUR), r.model);
     r.regs.edit(GRAND_PIANO, sound, r.model);
     const after = r.regs.image();
     assert.deepEqual(changed(before, after), [describeRegister(chReg(0xb0, 7)), describeRegister(chReg(0xb0, 8))]);
@@ -527,7 +541,7 @@ describe('a sound edit', () => {
     r.send(on(GRAND_PIANO, 72));
     const old = [6, 7, 8].map((v) => voiceRegs(r, v));
     for (const msg of [cc(GRAND_PIANO, 7, 20), cc(GRAND_PIANO, 10, 127), bend(GRAND_PIANO, -3000), cc(GRAND_PIANO, 121, 0)]) r.send(msg);
-    sound.op[0].OL = 10;
+    sound.layers[0].op[0].OL = 10;
     edit(r, GRAND_PIANO, sound);
     assert.deepEqual([6, 7, 8].map((v) => voiceRegs(r, v)), old);
     assert.equal(r.reg(opReg(0x40, 0, 0)), 0x80 | (63 - 10), 'the new four-op note took the edit');
@@ -538,8 +552,8 @@ describe('a sound edit', () => {
     const { r } = switched();
     r.send(on(GRAND_PIANO, 72));
     const four = voiceRegs(r, 0);
-    r.regs.step(cc(GRAND_PIANO, 103, 9), r.model.edit(GRAND_PIANO, 2), r.model);
-    r.regs.edit(GRAND_PIANO, cloneSound(SOUNDS[GRAND_PIANO]), r.model);
+    r.regs.step(cc(GRAND_PIANO, 103, 9), r.model.edit(GRAND_PIANO, 0), r.model);
+    r.regs.edit(GRAND_PIANO, cloneProgram(BANK[GRAND_PIANO]), r.model);
     r.send(cc(GRAND_PIANO, 7, 20));
     assert.equal(r.reg(opReg(0x40, 8, 1)), 0x80 | (3 + 43), 'voice 8 again: velocity 110 costs 3, volume 20 costs 43');
     assert.deepEqual(voiceRegs(r, 0).slice(0, 8), four.slice(0, 8), 'the four-op note, now in the old shape, is left alone');
@@ -547,10 +561,10 @@ describe('a sound edit', () => {
 
   test('a switch back to a different two-op sound rewrites the notes still fading, so a note-on for one of their keys sounds the new sound', () => {
     const { r, sound } = switched();
-    sound.op[0].OL = 10;
+    sound.layers[0].op[0].OL = 10;
     edit(r, GRAND_PIANO, sound);
-    const back = edited(GRAND_PIANO, (s) => { s.op[0].OL = 20; s.op[1].RR = 3; s.fb = 6; s.op[1].WAVE = 4; });
-    r.regs.step(cc(GRAND_PIANO, 103, 9), r.model.edit(GRAND_PIANO, 2), r.model);
+    const back = edited(GRAND_PIANO, (s) => { s.layers[0].op[0].OL = 20; s.layers[0].op[1].RR = 3; s.layers[0].fb = 6; s.layers[0].op[1].WAVE = 4; });
+    r.regs.step(cc(GRAND_PIANO, 103, 9), r.model.edit(GRAND_PIANO, 0), r.model);
     r.regs.edit(GRAND_PIANO, back, r.model);
     const check = (label) => {
       for (const v of [6, 7, 8]) {
@@ -566,5 +580,109 @@ describe('a sound edit', () => {
     assert.equal(events[0].cause, 0, 'key 64 was still fading: the same voice sounds again');
     assert.equal(r.reg(chReg(0xb0, 7)) & KEY_ON, KEY_ON);
     check('after the note-on');
+  });
+});
+
+describe('a layered note', () => {
+  /** `change` applied to a second layer on every part of the bank named in `parts`. */
+  const bank = (parts, change = () => {}) => BANK.map((program, part) => {
+    if (!parts.includes(part)) return program;
+    const two = addLayer(cloneProgram(program));
+    two.layers[1].detune = 0;
+    change(two.layers[1], two);
+    return two;
+  });
+  const pitchOf = (r, v) => [r.reg(chReg(0xa0, v)), r.reg(chReg(0xb0, v))];
+  const released = (r, v) => [0, 1].map((o) => r.reg(opReg(0x80, v, o)) & 0x0f);
+
+  test('writes each layer on its own voices, with its own operators and pitch', () => {
+    const r = rig(bank([GRAND_PIANO], (second) => {
+      second.interval = 12;
+      second.op[0].OL = 30;
+    }));
+    r.send(on(GRAND_PIANO, 60, 127));
+    assert.deepEqual([pitchOf(r, 6), pitchOf(r, 7)], [[0xb2, 0x2e], [0xb2, 0x32]], 'layer 2 an octave up, one block');
+    assert.deepEqual([r.reg(opReg(0x40, 6, 0)), r.reg(opReg(0x40, 7, 0))], [0x80 | (63 - 40), 0x80 | (63 - 30)]);
+    assert.deepEqual([r.reg(chReg(0xc0, 6)), r.reg(chReg(0xc0, 7))], [0x36, 0x36]);
+  });
+
+  test('the detune is in the same steps as the bend: 16 of them raise a note as a bend of half a semitone does', () => {
+    const detuned = rig(bank([GRAND_PIANO], (second) => { second.detune = 16; }));
+    detuned.send(on(GRAND_PIANO, 60, 127));
+    const bent = rig();
+    bent.send(bend(GRAND_PIANO, 2048));
+    bent.send(on(GRAND_PIANO, 60, 127));
+    assert.deepEqual(pitchOf(detuned, 7), pitchOf(bent, 6));
+    assert.deepEqual(pitchOf(detuned, 6), [0xb2, 0x2e], 'layer 1 is not moved');
+  });
+
+  test('a layer reaches both ends of the range: the lowest pitch halves into block 0, the highest stays at block 7', () => {
+    const at = (octave, note, value, interval, detune) => {
+      const r = rig(bank([GRAND_PIANO], (second, program) => {
+        program.octave = octave;
+        second.interval = interval;
+        second.detune = detune;
+      }));
+      r.send(bend(GRAND_PIANO, value));
+      r.send(on(GRAND_PIANO, note, 127));
+      return pitchOf(r, 7);
+    };
+    assert.deepEqual(at(-4, 0, -8192, -24, -16), [0x02, KEY_ON]);
+    assert.deepEqual(at(3, 127, 8191, 24, 16), [0x55, KEY_ON | 0x1e]);
+  });
+
+  test('a bend, a level and a position reach both layers, on the pair of a four-op one too', () => {
+    const r = rig(bank([GRAND_PIANO], (second) => { setOps(second, 4); }));
+    const events = r.send(on(GRAND_PIANO, 60, 127));
+    assert.deepEqual([events[0].voice, events[0].voice2, events[0].shape], [6, 0, SHAPE_LAYERED | (SHAPE_FOUR << 1)]);
+    assert.equal(r.reg(0x104), 0x01);
+    r.send(cc(GRAND_PIANO, 10, 0));
+    assert.deepEqual([6, 0, 3].map((v) => r.reg(chReg(0xc0, v)) & 0x30), [0x10, 0x10, 0x10]);
+    r.send(bend(GRAND_PIANO, 8191));
+    assert.deepEqual([pitchOf(r, 6), pitchOf(r, 0)], [[0x06, 0x2f], [0x06, 0x2f]]);
+    assert.deepEqual(pitchOf(r, 3), [0, 0], "the partner's pitch is left alone");
+    const before = [r.reg(opReg(0x40, 6, 1)), r.reg(opReg(0x40, 0, 1))];
+    r.send(cc(GRAND_PIANO, 7, 20));
+    assert.ok(r.reg(opReg(0x40, 6, 1)) > before[0] && r.reg(opReg(0x40, 0, 1)) > before[1], 'both heard operators get quieter');
+    r.send(off(GRAND_PIANO, 60));
+    assert.deepEqual([6, 0].map((v) => r.reg(chReg(0xb0, v)) & KEY_ON), [0, 0]);
+  });
+
+  test('a cut note is damped on every voice, and only the voices the new note takes are programmed again', () => {
+    const r = rig(bank([GRAND_PIANO], (second) => { setOps(second, 4); }));
+    r.send(on(GRAND_PIANO, 60));
+    for (let i = 0; i < 15; i++) r.send(on(1, 30 + i));
+    const events = r.send(on(1, 90));
+    assert.deepEqual(events.map((e) => e.kind), [4, 1]);
+    assert.equal(events[1].voice, 6);
+    for (const v of [0, 3]) {
+      assert.deepEqual(released(r, v), [0x0f, 0x0f], `voice ${v}: the fastest release`);
+      assert.equal(r.reg(chReg(0xb0, v)) & KEY_ON, 0, `voice ${v}: key off`);
+    }
+    assert.deepEqual(released(r, 6), [0x06, 0x06], "the new note's release rate");
+  });
+
+  test('struck again rewrites both layers', () => {
+    const r = rig(bank([GRAND_PIANO]));
+    r.send(on(GRAND_PIANO, 60, 127));
+    r.send(off(GRAND_PIANO, 60));
+    const events = r.send(on(GRAND_PIANO, 60, 20));
+    assert.equal(events[0].cause, 0);
+    assert.deepEqual([6, 7].map((v) => [r.reg(opReg(0x40, v, 1)), r.reg(chReg(0xb0, v)) & KEY_ON]), [[0x80 | 49, KEY_ON], [0x80 | 49, KEY_ON]]);
+  });
+
+  test('a one-layer note fading after a layer was added is left alone, though it looks like layer 1 of the new notes', () => {
+    const r = rig();
+    r.send(on(GRAND_PIANO, 60));
+    const program = addLayer(cloneProgram(PIANO));
+    r.regs.step(cc(GRAND_PIANO, 103, 12), r.model.edit(GRAND_PIANO, programShape(program)), r.model);
+    r.regs.edit(GRAND_PIANO, program, r.model);
+    const old = [r.reg(opReg(0x40, 6, 1)), r.reg(chReg(0xa0, 6)), r.reg(chReg(0xc0, 6))];
+    r.send(on(GRAND_PIANO, 72));
+    for (const msg of [bend(GRAND_PIANO, 3000), cc(GRAND_PIANO, 7, 20), cc(GRAND_PIANO, 10, 0)]) r.send(msg);
+    program.layers[0].fb = 7;
+    r.regs.edit(GRAND_PIANO, program, r.model);
+    assert.deepEqual([r.reg(opReg(0x40, 6, 1)), r.reg(chReg(0xa0, 6)), r.reg(chReg(0xc0, 6))], old);
+    assert.deepEqual([7, 8].map((v) => r.reg(chReg(0xc0, v))), [0x10 | 14, 0x10 | 6], 'the new note follows: layer 1 has the new feedback');
   });
 });

@@ -345,7 +345,7 @@ void ovw_fill(ovw_state_t *st)
     st->selected = selected;
     st->focus = focus;
     st->piano = piano_held();
-    st->octave = engine_sound(selected)->octave;
+    st->octave = engine_program(selected)->octave;
     for (i = 0; i < OVW_CHANNELS; i++) {
         c = &st->chan[i];
         engine_part_state(i, &part);
@@ -353,8 +353,8 @@ void ovw_fill(ovw_state_t *st)
         c->pan = part.pan;
         c->voices = (unsigned char)engine_part_voices(i);
         c->active = c->voices > 0;
-        c->four = engine_sound(i)->ops == 4;
-        strncpy(c->name, engine_sound(i)->name, sizeof c->name - 1);
+        c->four = engine_program(i)->layer[0].ops == 4;
+        strncpy(c->name, engine_program(i)->name, sizeof c->name - 1);
         c->name[sizeof c->name - 1] = '\0';
     }
 }

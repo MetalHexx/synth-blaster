@@ -1,6 +1,6 @@
 import { quitProblems, waitProblem } from './engineverify.mjs';
 import { DISPLAYS, monoCardCells } from './screens.mjs';
-import { SOUNDS } from './sounds.mjs';
+import { PROGRAMS } from './sounds.mjs';
 
 // The key script check mode runs in phase B (`SYNBLAST /CHECK /KEYS=`): the interface walk the lab runs, as the script
 // text SYNBLAST reads and what its report B must show. The grammar is in `src/synblast/keyscr.h`.
@@ -24,18 +24,18 @@ const WALK = { bass: 2, mutated: 3, variant: 4, panned: 5, quieter: 6 };
 
 /**
  * The interface walk the lab runs, as script text and what its report B must show. The walk, from every channel on its
- * built-in sound with the overview showing:
+ * built-in program with the overview showing:
  * after the first AWAIT, in the channel view of channel 1 (the heaviest screen) ten seconds of Left and Right on both
  * operators' envelope rows, then undo and redo, F2 to the overview and back, and Ctrl+Right to channel 2, where a held
  * piano key, Random and an undo (a CHORD of Ctrl+Z, its four events queued at once) leave its built-in sound; Mutate on channel 3, left edited; channel 4's Variant switched
  * and undone; the help (SHOT `help`); then in the overview channel 5 set to L, channel 6's volume lowered five steps
  * (SHOT `overview`), the fades waited out, the second AWAIT, and Esc (SHOT `prompt`) and Y to quit.
  *
- * `expect`: `shots` (each shot's `rows`: its row number and the text it must hold), `sounds` (each channel's sound `is`
- * its 'built-in' one or 'edited') and `channels` (the hand-set CHAN values: `pan` absolute, `volDelta` the change from
+ * `expect`: `shots` (each shot's `rows`: its row number and the text it must hold), `programs` (each channel's program
+ * `is` its 'built-in' one or 'edited') and `channels` (the hand-set CHAN values: `pan` absolute, `volDelta` the change from
  * report A's volume, clamped to 0-127).
  *
- * @returns {{ text: string, expect: { shots: { name: string, rows: { row: number, includes: string }[] }[], sounds: { ch: number, is: 'built-in' | 'edited' }[], channels: { ch: number, volDelta?: number, pan?: 'L' | 'C' | 'R' }[] } }}
+ * @returns {{ text: string, expect: { shots: { name: string, rows: { row: number, includes: string }[] }[], programs: { ch: number, is: 'built-in' | 'edited' }[], channels: { ch: number, volDelta?: number, pan?: 'L' | 'C' | 'R' }[] } }}
  */
 export function interfaceScript() {
   const lines = [];
@@ -63,7 +63,7 @@ export function interfaceScript() {
   times(VOLUME_PRESSES, 'TAP LEFT');
   add('SHOT overview', `WAIT ${FADE_TICKS}`, 'AWAIT', '; Quit: channel 3 is edited, so the prompt asks.', 'TAP ESC', 'SHOT prompt', 'TAP Y');
 
-  const name = (ch) => SOUNDS[ch - 1].name;
+  const name = (ch) => PROGRAMS[ch - 1].name;
   return {
     text: `${lines.join('\r\n')}\r\n`,
     expect: {
@@ -80,24 +80,37 @@ export function interfaceScript() {
         },
         { name: 'prompt', rows: [{ row: 10, includes: 'Quit? Your edits will be lost.' }] },
       ],
-      sounds: SOUNDS.map((_, i) => ({ ch: i + 1, is: i + 1 === WALK.mutated ? 'edited' : 'built-in' })),
+      programs: PROGRAMS.map((_, i) => ({ ch: i + 1, is: i + 1 === WALK.mutated ? 'edited' : 'built-in' })),
       channels: [{ ch: WALK.panned, pan: 'L' }, { ch: WALK.quieter, volDelta: -VOLUME_PRESSES }],
     },
   };
 }
 
-/** Where `sound` (a SOUND line's fields) differs from `builtin`, as short phrases. */
-function differences(sound, builtin) {
+/**
+ * Where a channel's program (`lines`, its PROGRAM lines' fields) differs from `builtin`, as short phrases: the octave, the
+ * number of layers, and each layer's operators, detune, interval, connection, feedback and operator values.
+ */
+function differences(lines, builtin) {
   const found = [];
-  for (const field of ['ops', 'octave', 'conn', 'fb']) {
-    if (sound[field] !== builtin[field]) found.push(`${field} is ${sound[field]}, built-in ${builtin[field]}`);
-  }
-  for (let k = 0; k < builtin.ops; k++) {
-    OP_FIELDS.forEach((field, i) => {
-      const want = builtin.op[k][field];
-      if (sound.op?.[k]?.[i] !== want) found.push(`operator ${k + 1} ${field} is ${sound.op?.[k]?.[i]}, built-in ${want}`);
-    });
-  }
+  const [first] = lines;
+  const check = (label, got, want) => {
+    if (got !== want) found.push(`${label} is ${got}, built-in ${want}`);
+  };
+  check('octave', first.octave, builtin.octave);
+  check('layers', first.layers, builtin.layers.length);
+  if (lines.length !== first.layers) found.push(`${lines.length} PROGRAM lines came for ${first.layers} layers`);
+  builtin.layers.forEach((layer, j) => {
+    const sent = lines.find((line) => line.layer === j + 1);
+    if (!sent) {
+      found.push(`layer ${j + 1} has no PROGRAM line`);
+      return;
+    }
+    const prefix = j ? `layer ${j + 1} ` : '';
+    for (const field of ['ops', 'detune', 'interval', 'conn', 'fb']) check(`${prefix}${field}`, sent[field], layer[field]);
+    for (let k = 0; k < layer.ops; k++) {
+      OP_FIELDS.forEach((field, i) => check(`${prefix}operator ${k + 1} ${field}`, sent.op?.[k]?.[i], layer.op[k][field]));
+    }
+  });
   return found;
 }
 
@@ -131,7 +144,8 @@ function shotProblems({ name, rows }, cells, display) {
  * Judges report B of a run with the key script against `expect` (see `interfaceScript`). `report` is report B decoded
  * (`decodeReport` of its lines), `before` report A decoded, for the counters and the CHAN volumes the walk changes;
  * `display` (`vga`, `ega` or `mono`) is the machine's. Each expected shot's card cells must equal its back cells (a mono
- * card's conversion of them) and hold its rows' text; each channel's sound is its built-in one or not as expected; the hand-set
+ * card's conversion of them) and hold its rows' text; each channel's program, every layer of it, is its built-in one or not as
+ * expected; the hand-set
  * CHAN values are what the keys give; held notes, voices in use and keys on are 0, with no overrun and no more
  * parse errors than report A; its longest MIDI wait is under `WAIT_LIMIT_US` (a machine with a `waitException` may reach its ceiling); report B logs no events or snapshot of its own; and the quit snapshot is a silent chip.
  *
@@ -158,20 +172,22 @@ export function verifyKeys({ report, before, expect, display, waitException = nu
 
   for (const shot of expect.shots) problems.push(...shotProblems(shot, report.cells, display));
 
-  const sounds = report.sounds ?? [];
-  if (sounds.length !== SOUNDS.length) fail(`the report has ${sounds.length} SOUND lines, expected ${SOUNDS.length}`);
-  for (const { ch, is } of expect.sounds) {
-    const sound = sounds.find((s) => s.ch === ch);
-    if (!sound) {
-      fail(`sound ${ch}: the report has no SOUND line for it`);
+  const programs = report.programs ?? [];
+  const reported = new Set(programs.map((line) => line.ch)).size;
+  if (reported !== PROGRAMS.length) fail(`the report has PROGRAM lines for ${reported} channels, expected ${PROGRAMS.length}`);
+  for (const { ch, is } of expect.programs) {
+    const lines = programs.filter((line) => line.ch === ch);
+    if (!lines.length) {
+      fail(`program ${ch}: the report has no PROGRAM line for it`);
       continue;
     }
-    const found = differences(sound, SOUNDS[ch - 1]);
+    const builtin = PROGRAMS[ch - 1];
+    const found = differences(lines, builtin);
     if (is === 'built-in' && found.length) {
       const more = found.length > MAX_DIFFERENCES ? `; and ${found.length - MAX_DIFFERENCES} more` : '';
-      fail(`sound ${ch}: expected its built-in sound (${SOUNDS[ch - 1].name}), but ${found.slice(0, MAX_DIFFERENCES).join('; ')}${more}`);
+      fail(`program ${ch}: expected its built-in program (${builtin.name}), but ${found.slice(0, MAX_DIFFERENCES).join('; ')}${more}`);
     } else if (is === 'edited' && !found.length) {
-      fail(`sound ${ch}: expected an edited sound, but it is its built-in ${SOUNDS[ch - 1].name}`);
+      fail(`program ${ch}: expected an edited program, but it is its built-in ${builtin.name}`);
     }
   }
 

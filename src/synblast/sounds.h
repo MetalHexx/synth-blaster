@@ -1,4 +1,4 @@
-/* The patch model and the 16 sounds, from ReBeep Studio's patch.h.
+/* The patch model and the 16 built-in programs, the voices from ReBeep Studio's patch.h.
    SPDX-License-Identifier: MIT */
 #ifndef SYNBLAST_SOUNDS_H
 #define SYNBLAST_SOUNDS_H
@@ -11,24 +11,50 @@ typedef struct { unsigned char v[P_COUNT]; } Op;   /* editor values, never regis
 /* conn: 2-op 0 = FM, 1 = AM; 4-op 0 = FM-FM, 1 = AM-FM, 2 = FM-AM, 3 = AM-AM. A 2-op voice uses op[0] and op[1]. */
 typedef struct { unsigned char conn, fb; Op op[4]; } Voice;
 
-#define SOUNDS 16
+#define LAYERS 2
+#define DETUNE_MIN (-16)     /* steps of 1/32 semitone, the pitch bend's own step: half a semitone each way */
+#define DETUNE_MAX 16
+#define INTERVAL_MIN (-24)   /* semitones */
+#define INTERVAL_MAX 24
+#define DETUNE_ADDED 3       /* what a layer just added is detuned by */
 
 typedef struct {
-    char name[17];            /* at most 16 characters: the overview's SOUND column */
-    unsigned char ops;        /* 2 or 4 */
-    signed char octave;       /* whole octaves added to every note, -4 to +3 */
+    unsigned char ops;       /* 2 or 4 */
+    signed char detune;      /* both added to this layer's pitch; 0 on layer 1 of every program today */
+    signed char interval;
     Voice v;
-} sound_t;
+} Layer;
 
-/* The built-in sounds: channel n (0-15) starts with sounds[n], which the engine copies into its working sounds. */
-extern const sound_t sounds[SOUNDS];
+/* What a channel plays: a sound of one or two layers. */
+typedef struct {
+    char name[17];           /* at most 16 characters: the overview's SOUND column */
+    signed char octave;      /* whole octaves, -4 to +3, for both layers */
+    unsigned char layers;    /* 1 or 2 */
+    Layer layer[LAYERS];     /* layer[1] is all zero while `layers` is 1: programs are compared with memcmp */
+} program_t;                 /* 125 bytes, no padding */
 
-/* Switches s between two and four operators. 2 -> 4 builds the four-op voice as ReBeep Studio's make_variant does
+#define PROGRAMS 16
+
+/* The built-in programs: channel n (0-15) starts with programs[n], which the engine copies into its working programs. */
+extern const program_t programs[PROGRAMS];
+
+/* A note's shape is fixed when it starts; a note is "in shape" while its channel's program still has it. */
+#define SHAPE_FOUR 1         /* layer 1 is four-operator; layer 2's bit is SHAPE_FOUR << 1 */
+#define SHAPE_LAYERED 4
+unsigned program_shape(const program_t *p);
+
+/* Switches a layer between two and four operators. 2 -> 4 builds the four-op voice as ReBeep Studio's make_variant does
    (FM becomes FM-AM with operators 3 and 4 silent; AM becomes AM-AM with operator 2 moved to 4 and operators 2
    and 3 silent). 4 -> 2: AM-AM keeps operators 1 and 4 as AM; FM-AM and FM-FM keep operators 1 and 2 as FM; AM-FM
    keeps operators 1 and 2 as AM; operators 3 and 4 are then zeroed, as a two-op built-in holds them.
-   Does nothing when s already has `ops` operators. */
-void sound_set_ops(sound_t *s, int ops);
+   Does nothing when l already has `ops` operators. */
+void layer_set_ops(Layer *l, int ops);
+
+/* Layer 2 becomes a copy of layer 1, detuned by DETUNE_ADDED, at interval 0. Nothing when p has two layers. */
+void program_add_layer(program_t *p);
+
+/* Zeroes layer 2. Nothing when p has one layer. */
+void program_remove_layer(program_t *p);
 
 /* m,c of 20h 40h 60h 80h E0h, then C0h's FB*2+CNT (no output bits). */
 void sound_regs2(const Voice *v, unsigned char rec[11]);
@@ -39,10 +65,10 @@ void sound_regs4(const Voice *v, unsigned char rec[22]);
 /* Bit k set when op[k] of a voice of `ops` (2 or 4) operators is heard. */
 unsigned voice_carriers(const Voice *v, int ops);
 
-/* Bit k set when op[k] is heard. */
-unsigned sound_carriers(const sound_t *s);
+/* Bit k set when op[k] of the layer is heard. */
+unsigned layer_carriers(const Layer *l);
 
-/* BIOS ticks a released note takes to fade: the slowest carrier's release to 48 dB down, 1 to 55. */
-unsigned sound_fade_ticks(const sound_t *s);
+/* BIOS ticks a released note takes to fade: the slowest carrier's release to 48 dB down, of either layer, 1 to 55. */
+unsigned program_fade_ticks(const program_t *p);
 
 #endif

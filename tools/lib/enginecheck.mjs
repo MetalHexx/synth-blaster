@@ -23,7 +23,7 @@ import {
 import { listProfiles, loadProfile } from './profiles.mjs';
 import { readVersion } from './version.mjs';
 import { engineSet, loadSet } from './engineset.mjs';
-import { WAIT_LIMIT_US, decodeEvents, describeEvent, verifyEngine, waitExceptionFor } from './engineverify.mjs';
+import { RECORD_BYTES, WAIT_LIMIT_US, decodeEvents, describeEvent, verifyEngine, waitExceptionFor } from './engineverify.mjs';
 import { interfaceScript, verifyKeys } from './keyscript.mjs';
 
 const DEFAULT_TIMEOUT_S = 300;
@@ -428,7 +428,7 @@ export async function runEngineCombination(
       problemsA.push(...verifyKeys({ report: reportB, before: reportA, expect: keyScript.expect, display: combo.profile.display, waitException }).problems);
       const cableBytes = set.bytes.length + load.bytes.length;
       if (reportB.result?.bytes !== cableBytes) problemsA.push(`key script report: result.bytes: expected ${cableBytes}, got ${reportB.result?.bytes}`);
-      if (reportA.bytes.length % 4 === 0) events = decodeEvents(reportA.bytes).map(describeEvent);
+      if (reportA.bytes.length % RECORD_BYTES === 0) events = decodeEvents(reportA.bytes).map(describeEvent);
     }
     const problemsB = checkMiditest(reportMidi, set.tail.bytes, {
       allowance: pollAllowance({ bytes: set.tail.bytes }),

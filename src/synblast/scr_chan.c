@@ -82,14 +82,20 @@ static const signed char WAVE_PIXELS[8][WAVE_W] = {
     { 3, 2, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0,-1,-1,-1,-1,-2,-3}
 };
 
+/* The layer the view draws: layer 1. */
+static const Layer *layer_of(const Editor *e)
+{
+    return &e->prog.layer[0];
+}
+
 static int ops_of(const Editor *e)
 {
-    return e->sound.ops == 4 ? 4 : 2;
+    return layer_of(e)->ops == 4 ? 4 : 2;
 }
 
 static int is_carrier(const Editor *e, int k)
 {
-    return (sound_carriers(&e->sound) >> k) & 1;
+    return (layer_carriers(layer_of(e)) >> k) & 1;
 }
 
 /* An operator's rim colour: the ones you hear stand out. */
@@ -163,7 +169,7 @@ static void conn_out(int x, int y)
 /* The routing graphic, up to three rows from (x, y): the current connection only. */
 static void conn_draw(const Editor *e, int x, int y)
 {
-    int m = e->sound.v.conn;
+    int m = layer_of(e)->v.conn;
 
     if (ops_of(e) == 4) {
         if (m == 0) {
@@ -234,14 +240,14 @@ static void top_bar(const Editor *e)
     sprintf(text, "%2d", e->part + 1);
     scr_put(TB_NUMBER, 0, text, role(R_VALUE), SCR_KEEP);
     scr_put(TB_NEXT, 0, "\x10", role(R_ACCENT), SCR_KEEP);
-    sprintf(text, "%-*.*s", TB_NAME_W, TB_NAME_W, e->sound.name);
+    sprintf(text, "%-*.*s", TB_NAME_W, TB_NAME_W, e->prog.name);
     scr_put(TB_NAME, 0, text, role(R_VALUE), SCR_KEEP);
 
     scr_put(TB_VARIANT, 0, "Variant ", role(R_TEXT), SCR_KEEP);
     scr_put(TB_VARIANT + 8, 0, ops_of(e) == 4 ? "4-OP" : "2-OP", role(variant_focus ? R_FOCUSTEXT : R_VALUE),
             variant_focus ? role(R_FOCUS) : SCR_KEEP);
 
-    sprintf(oct, "%d", 4 + e->sound.octave);
+    sprintf(oct, "%d", 4 + e->prog.octave);
     scr_put(TB_OCTAVE, 0, "Octave ", role(R_TEXT), SCR_KEEP);
     scr_put(TB_OCTAVE + 7, 0, oct, role(octave_focus ? R_FOCUSTEXT : R_VALUE), octave_focus ? role(R_FOCUS) : SCR_KEEP);
 }
@@ -298,7 +304,7 @@ int piano_draw(int y, unsigned long held, int octave)
 static void bottom_bar(const Editor *e)
 {
     int y = ROW_KEYS;
-    int msg_x = piano_draw(y, e->piano, e->sound.octave) ? MSG_X : HELD_X;
+    int msg_x = piano_draw(y, e->piano, e->prog.octave) ? MSG_X : HELD_X;
     char msg[sizeof e->msg];
 
     strncpy(msg, e->msg, MSG_END - msg_x);
@@ -311,7 +317,7 @@ static void bottom_bar(const Editor *e)
 /* Connection and Feedback, two titled panels on one rule. */
 static void voice_block(const Editor *e)
 {
-    const Voice *v = &e->sound.v;
+    const Voice *v = &layer_of(e)->v;
     int conn_focus = e->fk == F_CONN;
     int fb_focus = e->fk == F_FB;
     const char *mode = ops_of(e) == 4 ? MODE_4[v->conn & 3] : MODE_2[v->conn & 1];
@@ -349,7 +355,7 @@ static void wave_name(int v, int width, char *out)
    2-OP): the cell is 13 or 27 wide and the bar 8 or 22 cells, ending one cell before the slot's rule; text stays put. */
 static void cell(const Editor *e, int k, int key, int cx, int y, int z)
 {
-    const Op *op = &e->sound.v.op[k];
+    const Op *op = &layer_of(e)->v.op[k];
     int v = op->v[key];
     int focused = e->fk == key && e->cur == k;
     int col = rim_colour(e, k);
@@ -686,8 +692,8 @@ static void part_band(const Editor *e, void (*yield)(void))
     int j;
     int r;
 
-    wave_grid(wave, e->sound.v.op[e->cur].v[P_WAVE], rim);
-    env_levels(&e->sound.v.op[e->cur], lines != 0 ? BAND_ROWS * lines - 1 : BAND_PIXELS - 1, hs);
+    wave_grid(wave, layer_of(e)->v.op[e->cur].v[P_WAVE], rim);
+    env_levels(&layer_of(e)->v.op[e->cur], lines != 0 ? BAND_ROWS * lines - 1 : BAND_PIXELS - 1, hs);
 
     ground(ROW_BAND, ROW_BAND);
     scr_fill(0, ROW_BAND, WIDTH, 1, H_LINE[0], frame, SCR_KEEP);
@@ -740,16 +746,16 @@ static int param_focus(const Editor *e)
 
 unsigned chan_parts(const Editor *before, const Editor *after)
 {
-    const Voice *a = &before->sound.v;
-    const Voice *b = &after->sound.v;
+    const Voice *a = &layer_of(before)->v;
+    const Voice *b = &layer_of(after)->v;
     unsigned parts = 0;
     int n = ops_of(after);
     unsigned i;
 
     if (ops_of(before) != n || before->help != after->help) return SD_ALL;
 
-    if (before->part != after->part || strcmp(before->sound.name, after->sound.name) != 0 ||
-        before->sound.octave != after->sound.octave || (before->fk == F_VARIANT) != (after->fk == F_VARIANT) ||
+    if (before->part != after->part || strcmp(before->prog.name, after->prog.name) != 0 ||
+        before->prog.octave != after->prog.octave || (before->fk == F_VARIANT) != (after->fk == F_VARIANT) ||
         (before->fk == F_OCTAVE) != (after->fk == F_OCTAVE)) {
         parts |= SD_TOP;
     }
@@ -771,7 +777,7 @@ unsigned chan_parts(const Editor *before, const Editor *after)
             if (a->op[after->cur].v[BAND_KEYS[i]] != b->op[after->cur].v[BAND_KEYS[i]]) parts |= SD_BAND;
         }
     }
-    if (before->piano != after->piano || before->sound.octave != after->sound.octave ||
+    if (before->piano != after->piano || before->prog.octave != after->prog.octave ||
         strcmp(before->msg, after->msg) != 0) {
         parts |= SD_BOTTOM;
     }

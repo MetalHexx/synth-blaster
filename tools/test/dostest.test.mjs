@@ -292,7 +292,7 @@ describe('runDosSuite with a fake DOSBox-X', () => {
     ['badsteal@engine', /event \d+: message \d+ .*expected \[.*CUT.*\], got \[/],
     ['badregs@engine', /snapshot 2 differs from the register model: [0-9A-F]{3}h \(voice \d+, C0h\) is /],
     ['stuck@engine', /engine\.keyon: expected 0, got 1/],
-    ['unrestored@engine', /sound 2: expected its built-in sound \(Finger Bass\), but fb is 5, built-in 4/],
+    ['unrestored@engine', /program 2: expected its built-in program \(Finger Bass\), but fb is 5, built-in 4/],
     ['noshot@engine', /shot prompt: the report lacks prompt\.back and prompt\.card/],
     ['badcard@engine', /shot help: the card's screen differs from what was drawn at row 3 col 10/],
     ['keyheld@engine', /key script report: engine\.held: expected 0, got 1; key script report: engine\.keyon: expected 0, got 1/],
@@ -333,11 +333,11 @@ describe('runDosSuite with a fake DOSBox-X', () => {
     });
   }
 
-  test("a failed case's printout leaves out the bulk lines: DATA, SCREEN, CHAN, SOUND, COUNT, SNAP, REGS, CELLS and VIDEO", async () => {
+  test("a failed case's printout leaves out the bulk lines: DATA, SCREEN, CHAN, PROGRAM, COUNT, SNAP, REGS, CELLS and VIDEO", async () => {
     ctx.env.FAKEDOSBOX_SCRIPT = 'badsteal@engine';
     await runDosSuite(ctx);
     assert.match(streams.out(), /guest: SBLAB RESULT /);
-    assert.doesNotMatch(streams.out(), / SBLAB (DATA|SCREEN|CHAN|SOUND|COUNT|SNAP|REGS|CELLS|VIDEO) /);
+    assert.doesNotMatch(streams.out(), / SBLAB (DATA|SCREEN|CHAN|PROGRAM|COUNT|SNAP|REGS|CELLS|VIDEO) /);
   });
 
   const stalls = [

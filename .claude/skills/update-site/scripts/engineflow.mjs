@@ -10,6 +10,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createModel, firstCandidate, KIND, PAIRS, VOICES } from '../../../../tools/lib/enginemodel.mjs';
+import { SHAPE_FOUR } from '../../../../tools/lib/sounds.mjs';
 
 const repo = path.resolve(import.meta.dirname, '..', '..', '..', '..');
 
@@ -49,9 +50,13 @@ const CAPTIONS = [
   [14.6, 'WAITING FOR A NOTE'],
 ];
 
+// The phrase's own one-layer sounds, so that the built-in ones can change without moving the picture: channels 3 and 4
+// are four-operator, the rest two-operator.
+const SHAPES = Array.from({ length: 16 }, (_, i) => (i === 2 || i === 3 ? SHAPE_FOUR : 0));
+
 // ---------- run it through the engine ----------
 function run() {
-  const model = createModel();
+  const model = createModel({ shapes: SHAPES });
   const queue = PHRASE.map(([t, kind, channel, key], i) => ({ t, kind, channel, key, i }));
   const log = [];
   const owner = new Array(VOICES).fill(null);
@@ -71,9 +76,10 @@ function run() {
     const status = (item.kind === 'on' ? 0x90 : 0x80) | (item.channel - 1);
     const events = model.message({ kind: 'channel', status, d0: item.key, d1: item.kind === 'on' ? 100 : 0 }, firstCandidate);
     for (const e of events) {
-      const pair = e.four ? PAIRS.find(([a]) => a === e.voice) : [e.voice];
+      const four = e.shape === SHAPE_FOUR;
+      const pair = four ? PAIRS.find(([a]) => a === e.voice) : [e.voice];
       if (e.kind === KIND.ON) {
-        const n = { channel: e.part + 1, key: e.note, four: e.four, voices: pair };
+        const n = { channel: e.part + 1, key: e.note, four, voices: pair };
         for (const v of pair) owner[v] = n;
         log.push({ t: item.t, type: 'on', note: n });
       } else if (e.kind === KIND.OFF) {

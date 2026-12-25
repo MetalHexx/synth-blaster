@@ -5,7 +5,7 @@ import { DOSBOX_LOG, READ_ONLY_DIR, dosboxConf, startDosbox } from './dosbox.mjs
 import { EXIT_MARKER, REFUSALS, SYNBLAST_OUT, outProblems, summarize } from './enginecheck.mjs';
 import { createModel } from './enginemodel.mjs';
 import { engineSet } from './engineset.mjs';
-import { decodeEvents, describeEvent, verifyEngine } from './engineverify.mjs';
+import { RECORD_BYTES, decodeEvents, describeEvent, verifyEngine } from './engineverify.mjs';
 import { decodeReport, openLink, splitReports } from './guestlink.mjs';
 import { interfaceScript, verifyKeys } from './keyscript.mjs';
 import { resolveBinary } from './run.mjs';
@@ -378,7 +378,7 @@ function judge(spec, { dir, link, set, version, reason, refs, writeScreens, conf
   const reports = splitReports(link.transcript());
   const [reportA, reportB] = [reports[0] ?? [], reports[1] ?? []].map((lines) => decodeReport(lines));
   const verified = verifyEngine({ report: reportA, set, version, route: input.route, port: input.port, quit: !spec.keyScript });
-  if (reportA.bytes.length % 4 === 0) {
+  if (reportA.bytes.length % RECORD_BYTES === 0) {
     fs.writeFileSync(path.join(dir, 'events.txt'), `${decodeEvents(reportA.bytes).map(describeEvent).join('\n')}\n`);
   }
   const keys = spec.keyScript ? verifyKeys({ report: reportB, before: reportA, expect: interfaceScript().expect, display: 'vga' }) : null;
@@ -393,7 +393,7 @@ function showFailure(ctx, dir, lines) {
   const section = (title, list) => (list.length ? [`${title}:`, ...list.slice(-SHOWN_LINES).map((line) => `  ${line}`)] : []);
   const textLines = (file) => readText(path.join(dir, file)).split(/\r?\n/).filter(Boolean);
   const shown = [
-    ...section('the link', lines.filter((line) => !/ SBLAB (DATA|SCREEN|CHAN|SOUND|COUNT|SNAP|REGS|CELLS|VIDEO) /.test(line))),
+    ...section('the link', lines.filter((line) => !/ SBLAB (DATA|SCREEN|CHAN|PROGRAM|COUNT|SNAP|REGS|CELLS|VIDEO) /.test(line))),
     ...section(SYNBLAST_OUT, textLines(SYNBLAST_OUT)),
     ...section("DOSBox-X's log", textLines(DOSBOX_LOG)),
     `run folder: ${dir}`,

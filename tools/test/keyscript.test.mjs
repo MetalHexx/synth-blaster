@@ -45,7 +45,7 @@ describe('interfaceScript', () => {
     assert.deepEqual(chords.map((step) => step.keys), [[0x1d, 0x2c]]);
     const at = index((step) => step.kind === 'CHORD');
     assert.deepEqual(steps.slice(at - 6, at).map((step) => step.kind), ['TAP', 'DOWN', 'WAIT', 'TAP', 'WAIT', 'UP'], 'right after the piano key is released');
-    assert.deepEqual(expect.sounds.find((s) => s.ch === 2), { ch: 2, is: 'built-in' });
+    assert.deepEqual(expect.programs.find((p) => p.ch === 2), { ch: 2, is: 'built-in' });
   });
 
   test('every key it presses it releases, and it leaves no modifier down', () => {
@@ -57,9 +57,9 @@ describe('interfaceScript', () => {
     assert.deepEqual([...down], []);
   });
 
-  test('expects channel 3 edited and the other fifteen on their built-in sounds, channel 5 at L and channel 6 five steps quieter', () => {
-    assert.deepEqual(expect.sounds.filter((s) => s.is === 'edited').map((s) => s.ch), [3]);
-    assert.equal(expect.sounds.length, 16);
+  test('expects channel 3 edited and the other fifteen on their built-in programs, channel 5 at L and channel 6 five steps quieter', () => {
+    assert.deepEqual(expect.programs.filter((p) => p.is === 'edited').map((p) => p.ch), [3]);
+    assert.equal(expect.programs.length, 16);
     assert.deepEqual(expect.channels, [{ ch: 5, pan: 'L' }, { ch: 6, volDelta: -5 }]);
     const shot = index((step) => step.kind === 'SHOT' && step.name === 'overview');
     const isLeft = (step) => step.kind === 'TAP' && step.keys.length === 1 && step.keys[0] === 0x4b + EXT;
@@ -171,15 +171,38 @@ describe('verifyKeys', () => {
     assert.match(verify(report(), { display: 'amber' }).problems.join(), /display: expected one of vga, ega, mono, got amber/);
   });
 
-  test('fails a sound that is not back on its built-in one, and names what differs', () => {
+  test('fails a program that is not back on its built-in one, and names what differs', () => {
     const { problems } = verify(report({ script: 'unrestored' }));
-    assert.deepEqual(problems, ['sound 2: expected its built-in sound (Finger Bass), but fb is 5, built-in 4']);
+    assert.deepEqual(problems, ['program 2: expected its built-in program (Finger Bass), but fb is 5, built-in 4']);
   });
 
-  test('fails an edited channel that is still on its built-in sound', () => {
+  test('fails an edited channel that is still on its built-in program', () => {
     const given = report();
-    given.sounds[2] = { ...given.sounds[2], fb: 2 };
-    assert.deepEqual(verify(given).problems, ['sound 3: expected an edited sound, but it is its built-in Warm Strings']);
+    given.programs[2] = { ...given.programs[2], fb: 2 };
+    assert.deepEqual(verify(given).problems, ['program 3: expected an edited program, but it is its built-in Warm Strings']);
+  });
+
+  test('compares the whole program: a layer too many, a detune and an interval', () => {
+    const given = report();
+    given.programs[0] = { ...given.programs[0], detune: 3, interval: -7 };
+    assert.deepEqual(verify(given).problems, ['program 1: expected its built-in program (Grand Piano), but detune is 3, built-in 0; interval is -7, built-in 0']);
+
+    const layered = report();
+    layered.programs[1] = { ...layered.programs[1], layers: 2 };
+    layered.programs.splice(2, 0, { ...layered.programs[1], layer: 2 });
+    assert.deepEqual(verify(layered).problems, ['program 2: expected its built-in program (Finger Bass), but layers is 2, built-in 1']);
+  });
+
+  test('fails a channel without its lines, and one whose lines are not as many as its layers', () => {
+    const missing = report();
+    missing.programs.splice(4, 1);
+    assert.deepEqual(verify(missing).problems, ['the report has PROGRAM lines for 15 channels, expected 16', 'program 5: the report has no PROGRAM line for it']);
+
+    const short = report();
+    short.programs[2] = { ...short.programs[2], layers: 2 };
+    assert.deepEqual(verify(short).problems, []);
+    short.programs[0] = { ...short.programs[0], layers: 2 };
+    assert.match(verify(short).problems.join(), /program 1: .*layers is 2, built-in 1; 1 PROGRAM lines came for 2 layers/);
   });
 
   test('fails a missing shot, and a shot without its card or back cells', () => {

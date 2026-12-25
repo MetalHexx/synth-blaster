@@ -135,12 +135,12 @@ static void select_channel(int channel)
     ovw_select(channel);
 }
 
-/* Opens channel `part` in the channel view, from its working sound. The piano's held keys are released first; no other
+/* Opens channel `part` in the channel view, from its working program. The piano's held keys are released first; no other
    note is touched. */
 static void open_channel(int part)
 {
     piano_release();
-    editor_open(&ed, part, engine_sound(part));
+    editor_open(&ed, part, engine_program(part));
     view = VIEW_CHANNEL;
     ed_have_shown = 0;
     drag_hit.kind = SH_NONE;
@@ -157,7 +157,7 @@ static void leave_channel(void)
     drag_hit.kind = SH_NONE;
 }
 
-/* What an editor key or click asked of the view: leave, or another channel (wrapping) loaded from its working sound. */
+/* What an editor key or click asked of the view: leave, or another channel (wrapping) loaded from its working program. */
 static void channel_action(int act)
 {
     int part;
@@ -167,17 +167,17 @@ static void channel_action(int act)
     } else if (act == EA_PREV || act == EA_NEXT) {
         part = (ed.part + (act == EA_NEXT ? 1 : PARTS - 1)) % PARTS;
         piano_release();
-        editor_goto(&ed, part, engine_sound(part));
+        editor_goto(&ed, part, engine_program(part));
     }
 }
 
-/* Has any channel's working sound been edited from its built-in one? */
+/* Has any channel's working program been edited from its built-in one? */
 static int edited(void)
 {
     int part;
 
     for (part = 0; part < PARTS; part++) {
-        if (memcmp(engine_sound(part), &sounds[part], sizeof sounds[part]) != 0) return 1;
+        if (memcmp(engine_program(part), &programs[part], sizeof programs[part]) != 0) return 1;
     }
     return 0;
 }

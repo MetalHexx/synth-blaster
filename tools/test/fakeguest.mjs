@@ -2,11 +2,11 @@
 // mode: its refusals, its report and, with a key script, the script's grammar and report B.
 import { KIND, MARK_CAUSE, VOICES, createModel, firstCandidate } from '../lib/enginemodel.mjs';
 import { EDIT_CC, QUIT_TAG, SNAP_CC, chReg, createRegisterModel, opReg } from '../lib/engineregs.mjs';
-import { INPUT_NAMES, WAIT_LIMIT_US, encodeEvents } from '../lib/engineverify.mjs';
+import { INPUT_NAMES, WAIT_LIMIT_US, encodeEvents, shapeMasks } from '../lib/engineverify.mjs';
 import { interfaceScript } from '../lib/keyscript.mjs';
 import { parseMidi } from '../lib/midiparse.mjs';
 import { monoCardCells } from '../lib/screens.mjs';
-import { SOUNDS, applyEdit, cloneSound } from '../lib/sounds.mjs';
+import { PROGRAMS, applyEdit, cloneProgram, programShape } from '../lib/sounds.mjs';
 import { crc32 } from '../lib/zip.mjs';
 
 export const OPL2_REFUSAL = 'the FM chip is an OPL2: SYNTH-BLASTER needs an OPL3 for now';
@@ -93,47 +93,60 @@ export const WAIT_US = 1800;
 
 export const hex = (buf) => buf.toString('hex').toUpperCase();
 
+/** A MARK event of SYNBLAST's event log: the channel and the tag or edit number, no shape and no voice. */
+const mark = (cause, m) => ({ kind: KIND.MARK, cause, part: m.status & 0x0f, note: m.d1, voice: 0, shape: 0, voice2: -1 });
+
 /** The MARK a CC 102 message makes in SYNBLAST's event log, or null for any other message. */
 export function markFor(m) {
   if (m.kind !== 'channel' || (m.status & 0xf0) !== 0xb0 || m.d0 !== SNAP_CC) return null;
-  return { kind: KIND.MARK, cause: MARK_CAUSE.SNAPSHOT, part: m.status & 0x0f, note: m.d1, voice: 0, four: false };
+  return mark(MARK_CAUSE.SNAPSHOT, m);
 }
 
 /**
  * What SYNBLAST does with one message, as its event model and register model do it: the events, in log order, and
  * the snapshot MARK when the message asks for one. A CC 103 logs its edit MARK, then the OFF edit events of a change
- * of shape, and the register model follows the edited sound. `working` is the 16 working sounds, updated in place.
+ * of shape, and the register model follows the edited program. `working` is the 16 working programs, updated in place.
  *
  * @param {object} m A parsed message.
- * @param {{ model: ReturnType<typeof createModel>, regs: ReturnType<typeof createRegisterModel>, working: typeof SOUNDS }} guest
+ * @param {{ model: ReturnType<typeof createModel>, regs: ReturnType<typeof createRegisterModel>, working: typeof PROGRAMS }} guest
  */
 export function playMessage(m, { model, regs, working }) {
   const events = model.message(m, firstCandidate);
-  const mark = markFor(m);
-  if (mark) events.push(mark);
+  const snapshot = markFor(m);
+  if (snapshot) events.push(snapshot);
   const part = m.status & 0x0f;
   let edited = null;
   if (m.kind === 'channel' && (m.status & 0xf0) === 0xb0 && m.d0 === EDIT_CC) {
-    events.push({ kind: KIND.MARK, cause: MARK_CAUSE.EDIT, part, note: m.d1, voice: 0, four: false });
-    edited = applyEdit(working[part], m.d1, SOUNDS[part]);
+    events.push(mark(MARK_CAUSE.EDIT, m));
+    edited = applyEdit(working[part], m.d1, PROGRAMS[part]);
     if (edited) {
       working[part] = edited;
-      events.push(...model.edit(part, edited.ops));
+      events.push(...model.edit(part, programShape(edited)));
     }
   }
   regs.step(m, events, model);
   if (edited) regs.edit(part, edited, model);
-  return { events, mark };
+  return { events, mark: snapshot };
+}
+
+/** Frees every released note of `model`, as SYNBLAST does when their fades end, and returns the FREE events. */
+export function freeReleased(model) {
+  const voices = model.voices();
+  return voices.flatMap((v, i) => {
+    if (v.state !== 'released' || v.layer !== 0 || model.free(i) !== null) return [];
+    const voice2 = voices.findIndex((other) => other.layer === 1 && other.part === v.part && other.note === v.note && other.shape === v.shape);
+    return [{ kind: KIND.FREE, cause: 0, part: v.part, note: v.note, voice: i, shape: v.shape, voice2 }];
+  });
 }
 
 const POSITION_CELLS = { L: '[L]C R ', C: ' L[C]R ', R: ' L C[R]' };
 
 /**
  * The 25 rows of the overview SYNBLAST shows once a run is over, as the check reports them: what the card's memory holds,
- * a byte outside 20h-7Eh sent as '.', trailing spaces dropped. `parts` is the model's, `sounds` the 16 working sounds. Every
+ * a byte outside 20h-7Eh sent as '.', trailing spaces dropped. `parts` is the model's, `programs` the 16 working programs. Every
  * channel is silent, and the first is the selected one. A row's cells follow `src/synblast/scr_ovw.c`.
  */
-export function overviewRows({ version, route = 'mpu', port, parts, sounds }) {
+export function overviewRows({ version, route = 'mpu', port, parts, programs }) {
   const rows = Array.from({ length: 25 }, () => Array(80).fill(' '));
   const put = (y, x, text) => [...text].forEach((ch, k) => { rows[y][x + k] = ch; });
   put(0, 1, `SYNTH-BLASTER ${version}  OPL3  ${INPUT_NAMES[route]} at ${port}h  Dropped 0  Errors 0`);
@@ -142,8 +155,8 @@ export function overviewRows({ version, route = 'mpu', port, parts, sounds }) {
     const y = 2 + i;
     if (i === 0) put(y, 0, '.');
     put(y, 1, String(i + 1).padStart(2));
-    put(y, 4, sounds[i].name);
-    if (sounds[i].ops === 4) put(y, 21, '4-OP');
+    put(y, 4, programs[i].name);
+    if (programs[i].layers[0].ops === 4) put(y, 21, '4-OP');
     put(y, 26, '.');
     put(y, 47, ' 0');
     put(y, 50, '.'.repeat(16));
@@ -190,8 +203,8 @@ export function videoLines({ video, back, card }) {
   return [`VIDEO ${fields}`, ...cellLines('back', back), ...cellLines('card', card)];
 }
 
-/** The 16 working sounds a guest starts with: the built-in ones. */
-export const startSounds = () => SOUNDS.map(cloneSound);
+/** The 16 working programs a guest starts with: the built-in ones. */
+export const startPrograms = () => PROGRAMS.map(cloneProgram);
 
 /** The register image once SYNBLAST has silenced the chip and shut it down, from the image it had running. */
 export function quitImage(image) {
@@ -228,7 +241,7 @@ const snapshotLines = (snapshots) =>
 export function engineReport({ feed, cable, script, route = 'mpu', port, polled = 0, version, display = 'vga', quit = true }) {
   const model = createModel();
   const regs = createRegisterModel();
-  const working = startSounds();
+  const working = startPrograms();
   const snapshots = [];
   const { messages, errors } = parseMidi(Buffer.concat([feed, cable]));
   const sensingAt = feed.includes(0xfe) ? parseMidi(feed).messages.length - 1 : messages.length - 1;
@@ -248,9 +261,7 @@ export function engineReport({ feed, cable, script, route = 'mpu', port, polled 
     }
   });
   if (quit) snapshots.push({ tag: QUIT_TAG, regs: quitImage(regs.image()) });
-  model.voices().forEach((v, i) => {
-    if (v.state === 'released' && model.free(i) === null) events.push({ kind: KIND.FREE, cause: 0, part: v.part, note: v.note, voice: i, four: v.four });
-  });
+  events.push(...freeReleased(model));
   if (script === 'badsteal') {
     const cut = events.find((e) => e.kind === KIND.CUT);
     if (cut) cut.note = (cut.note + 1) & 0x7f;
@@ -258,16 +269,16 @@ export function engineReport({ feed, cable, script, route = 'mpu', port, polled 
   const log = encodeEvents(events);
 
   const notes = messages.filter((m) => m.kind === 'channel' && (m.status & 0xf0) === 0x90 && m.d1 > 0).length;
-  const four = model.fourOpParts().reduce((mask, p) => mask | (1 << p), 0);
+  const { four, four2, layered } = shapeMasks(model.shapes());
   const parts = model.parts();
-  const rows = overviewRows({ version, route, port, parts, sounds: working });
+  const rows = overviewRows({ version, route, port, parts, programs: working });
   const screen = screenCells(rows, display);
   if (script === 'badvideo') screen.video.blocks = screen.video.blocks === 0 ? 16 : 0;
   if (script === 'badcells') screen.card[2 * (3 * 80 + 10)] ^= 0x01;
 
   return [
     `RESULT bytes=${cable.length} overrun=0 lost=0 errors=${errors} polled=${polled}`,
-    `ENGINE notes=${notes} voices=0 held=0 keyon=${script === 'stuck' ? 1 : 0} sensing=1 feed=${feed.length} four=${four} wait=${script === 'slowa' ? WAIT_LIMIT_US : WAIT_US}`,
+    `ENGINE notes=${notes} voices=0 held=0 keyon=${script === 'stuck' ? 1 : 0} sensing=1 feed=${feed.length} four=${four} four2=${four2} layered=${layered} wait=${script === 'slowa' ? WAIT_LIMIT_US : WAIT_US}`,
     ...parts.map((p, i) => `CHAN ch=${i + 1} vol=${p.vol} expr=${p.expr} pan=${p.pan} bend=${p.bend} sus=${p.sus}`),
     ...rows.map((row) => `SCREEN ${row}`),
     ...videoLines(screen),
@@ -375,16 +386,24 @@ export function parseKeyScript(text) {
   return { steps };
 }
 
-/** A sound as the 52-byte SOUND record: ops, octave, conn, fb, then 12 values for each of 4 operators. */
-function soundRecord(sound) {
-  const record = Buffer.alloc(52);
-  record.writeUInt8(sound.ops, 0);
-  record.writeInt8(sound.octave, 1);
-  record.writeUInt8(sound.conn, 2);
-  record.writeUInt8(sound.fb, 3);
-  sound.op.forEach((o, k) => Object.values(o).forEach((value, i) => record.writeUInt8(value, 4 + k * 12 + i)));
+/** Layer `k` of a program as the 55-byte PROGRAM record: octave, layers, ops, detune, interval, conn, fb, then 12 values for each of 4 operators. */
+function layerRecord(program, k) {
+  const layer = program.layers[k];
+  const record = Buffer.alloc(55);
+  record.writeInt8(program.octave, 0);
+  record.writeUInt8(program.layers.length, 1);
+  record.writeUInt8(layer.ops, 2);
+  record.writeInt8(layer.detune, 3);
+  record.writeInt8(layer.interval, 4);
+  record.writeUInt8(layer.conn, 5);
+  record.writeUInt8(layer.fb, 6);
+  layer.op.forEach((o, j) => Object.values(o).forEach((value, i) => record.writeUInt8(value, 7 + j * 12 + i)));
   return record;
 }
+
+/** The PROGRAM lines of `programs`, channel 1's first: one for each layer a program has. */
+export const programLines = (programs) =>
+  programs.flatMap((program, i) => program.layers.map((_, k) => `PROGRAM ${i + 1}.${k + 1} ${hex(layerRecord(program, k))}`));
 
 /** A shot's screen: light grey on black, `rows` (`{ row, includes }`) written into their rows, one after another from column 1. */
 function shotScreen(rows, display) {
@@ -419,11 +438,11 @@ export function keysReport({ before, shotNames, script, display = 'vga', bytes =
     if (volDelta !== undefined) channels[ch - 1].vol = Math.min(127, Math.max(0, channels[ch - 1].vol + volDelta));
     if (pan !== undefined) channels[ch - 1].pan = pan;
   }
-  const edited = new Set([...expect.sounds.filter((s) => s.is === 'edited').map((s) => s.ch), ...(script === 'unrestored' ? [2] : [])]);
-  const sounds = SOUNDS.map((built, i) => {
-    const sound = cloneSound(built);
-    if (edited.has(i + 1)) sound.fb = (sound.fb + 1) & 7;
-    return sound;
+  const edited = new Set([...expect.programs.filter((p) => p.is === 'edited').map((p) => p.ch), ...(script === 'unrestored' ? [2] : [])]);
+  const programs = PROGRAMS.map((built, i) => {
+    const program = cloneProgram(built);
+    if (edited.has(i + 1)) program.layers[0].fb = (program.layers[0].fb + 1) & 7;
+    return program;
   });
   const shots = (script === 'noshot' ? shotNames.slice(0, -1) : shotNames).flatMap((name) => {
     const { back, card } = shotScreen(expect.shots.find((s) => s.name === name)?.rows ?? [], display);
@@ -436,9 +455,9 @@ export function keysReport({ before, shotNames, script, display = 'vga', bytes =
   const keyOn = script === 'keyheld' ? 1 : 0;
   return [
     `RESULT bytes=${bytes} overrun=0 lost=0 errors=${result.errors} polled=0`,
-    `ENGINE notes=${engine.notes} voices=0 held=${keyOn} keyon=${keyOn} sensing=${engine.sensing} feed=${engine.feed} four=${engine.four} wait=${script === 'slowb' ? WAIT_LIMIT_US : WAIT_US}`,
+    `ENGINE notes=${engine.notes} voices=0 held=${keyOn} keyon=${keyOn} sensing=${engine.sensing} feed=${engine.feed} four=${engine.four} four2=${engine.four2} layered=${engine.layered} wait=${script === 'slowb' ? WAIT_LIMIT_US : WAIT_US}`,
     ...channels.map((p, i) => `CHAN ch=${i + 1} vol=${p.vol} expr=${p.expr} pan=${p.pan} bend=${p.bend} sus=${p.sus}`),
-    ...sounds.map((sound, i) => `SOUND ${i + 1} ${hex(soundRecord(sound))}`),
+    ...programLines(programs),
     ...shots,
     ...snapshotLines([{ tag: QUIT_TAG, regs: quit }]),
     'END crc=00000000',

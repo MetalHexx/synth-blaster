@@ -7,18 +7,18 @@
 #include "undo.h"
 
 /* Channel p's undo snapshots are pool[p * 2 * UNDO_MAX ...] and its redo snapshots the UNDO_MAX after them. */
-static sound_t __far *pool;
+static program_t __far *pool;
 static int undo_count[PARTS];
 static int redo_count[PARTS];
 static unsigned last_key[PARTS];
 static int have_key[PARTS];
 
-static sound_t __far *undo_of(int part)
+static program_t __far *undo_of(int part)
 {
     return pool + part * 2 * UNDO_MAX;
 }
 
-static sound_t __far *redo_of(int part)
+static program_t __far *redo_of(int part)
 {
     return undo_of(part) + UNDO_MAX;
 }
@@ -26,7 +26,7 @@ static sound_t __far *redo_of(int part)
 int undo_init(void)
 {
     undo_done();
-    pool = (sound_t __far *)_fmalloc(sizeof(sound_t) * PARTS * 2 * UNDO_MAX);
+    pool = (program_t __far *)_fmalloc(sizeof(program_t) * PARTS * 2 * UNDO_MAX);
     return pool != NULL;
 }
 
@@ -49,10 +49,10 @@ void undo_break(int part)
     have_key[part] = 0;
 }
 
-void undo_edit(int part, const sound_t *before, unsigned key, int repeat)
+void undo_edit(int part, const program_t *before, unsigned key, int repeat)
 {
     int same = repeat && have_key[part] && last_key[part] == key;
-    sound_t __far *u;
+    program_t __far *u;
 
     if (pool == NULL) return;
     last_key[part] = key;
@@ -60,14 +60,14 @@ void undo_edit(int part, const sound_t *before, unsigned key, int repeat)
     if (same) return;
     u = undo_of(part);
     if (undo_count[part] == UNDO_MAX) {
-        _fmemmove(u, u + 1, sizeof(sound_t) * (UNDO_MAX - 1));
+        _fmemmove(u, u + 1, sizeof(program_t) * (UNDO_MAX - 1));
         undo_count[part]--;
     }
     u[undo_count[part]++] = *before;
     redo_count[part] = 0;
 }
 
-int undo_undo(int part, sound_t *cur)
+int undo_undo(int part, program_t *cur)
 {
     if (pool == NULL || undo_count[part] == 0) return 0;
     redo_of(part)[redo_count[part]++] = *cur;
@@ -76,7 +76,7 @@ int undo_undo(int part, sound_t *cur)
     return 1;
 }
 
-int undo_redo(int part, sound_t *cur)
+int undo_redo(int part, program_t *cur)
 {
     if (pool == NULL || redo_count[part] == 0) return 0;
     undo_of(part)[undo_count[part]++] = *cur;

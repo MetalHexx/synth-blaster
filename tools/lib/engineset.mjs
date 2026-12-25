@@ -234,6 +234,106 @@ function editsPart(b) {
   b.send(...clearAll());
 }
 
+/** The channel the `layers` part gives a second layer: a two-op program with a slow fade. */
+const LAYERED = SLOW;
+/** The one-layer two-op channel that shares the pool with it in the `layers` part: a slow fade too. */
+const HELPER = 15;
+
+/**
+ * Layered notes on `LAYERED`, sharing the pool with `HELPER` and a four-op channel, with a snapshot where the registers
+ * tell. It starts with every voice free. A layer is added under a held and a sustained note; layered notes fill the pool
+ * and steal, held and released ones, from each other; a one-layer note and a four-op note take voices from them; a
+ * layered note takes two one-layer notes; edits of layer 2, controllers, the pedal and a struck-again key reach held
+ * layered notes; layer 2 and then layer 1 go four-op; and all sound off, all notes off, the removal of the layer and the
+ * built-in program end it.
+ */
+function layersPart(b) {
+  b.part('layers');
+  const [four] = FOUR_OP_PARTS;
+  const on = (ch, ...keys) => b.send(...keys.map((key) => noteOn(ch, key)));
+  const off = (ch, ...keys) => b.send(...keys.map((key) => noteOff(ch, key)));
+  const edit = (k) => b.send(control(LAYERED, EDIT_CC, k));
+  const silence = (...channels) => b.send(...channels.map((ch) => control(ch, 120, 0)));
+  const run = (ch, from, count) => on(ch, ...Array.from({ length: count }, (_, i) => from + i));
+
+  silence(...Array.from({ length: 16 }, (_, ch) => ch));
+  b.send(control(LAYERED, 121, 0));
+
+  // A layer added under a held and a sustained note releases both; the next notes take both layers.
+  b.send(control(LAYERED, 64, 127));
+  on(LAYERED, 60, 62);
+  off(LAYERED, 62);
+  edit(12);
+  on(LAYERED, 60, 64);
+  b.snapshot();
+  b.send(control(LAYERED, 64, 0));
+
+  // Nine layered notes fill the pool; the tenth cuts the oldest held one; released ones go first, in release order.
+  silence(LAYERED);
+  run(LAYERED, 40, 9);
+  on(LAYERED, 49);
+  b.snapshot();
+  off(LAYERED, 44, 42);
+  on(LAYERED, 50, 51);
+
+  // A one-layer note cuts a layered one, leaving a voice free for the next.
+  on(HELPER, 70);
+  b.snapshot();
+  on(HELPER, 72);
+
+  // With five lone voices taken, layered notes straddle the pairs: a four-op note cuts two of them whole.
+  silence(LAYERED, HELPER);
+  run(HELPER, 30, 5);
+  run(LAYERED, 40, 6);
+  on(four, 55);
+  b.snapshot();
+
+  // A layered note takes two one-layer notes, held ones and then released ones.
+  silence(LAYERED, HELPER, four);
+  run(HELPER, 30, VOICES);
+  on(LAYERED, 60);
+  off(HELPER, 35, 33);
+  on(LAYERED, 61);
+  b.snapshot();
+
+  // Edits of layer 2 and the controllers reach held layered notes, then the pedal, and keys struck again.
+  silence(LAYERED, HELPER);
+  on(LAYERED, 60, 67);
+  for (const k of [14, 15, 17]) {
+    edit(k);
+    b.snapshot();
+  }
+  b.send(bend(LAYERED, 3000), control(LAYERED, 7, 90), control(LAYERED, 11, 80), control(LAYERED, 10, 0));
+  b.snapshot();
+  b.send(control(LAYERED, 64, 127));
+  off(LAYERED, 60, 67);
+  on(LAYERED, 67);
+  b.send(control(LAYERED, 64, 0));
+  on(LAYERED, 60);
+  b.snapshot();
+
+  // Layer 2 four-op, then both: three notes fill the six pairs and a fourth cuts one whole.
+  edit(16);
+  on(LAYERED, 62);
+  b.snapshot();
+  edit(8);
+  silence(LAYERED);
+  run(LAYERED, 40, 4);
+  b.snapshot();
+
+  silence(LAYERED);
+  on(LAYERED, 60, 64);
+  b.send(control(LAYERED, 123, 0));
+  on(LAYERED, 62, 65);
+  edit(13);
+  on(LAYERED, 62);
+  b.snapshot();
+  edit(11);
+  on(LAYERED, 67);
+  b.snapshot();
+  b.send(...clearAll());
+}
+
 /** The `load` part of the cable set: about 5 seconds of cable time. */
 const LOAD_BYTES = 5 * CABLE_BYTES_PER_SECOND;
 /** The phase-B load: about 20 seconds of cable time. */
@@ -361,7 +461,7 @@ const LAYOUTS = ['cable', 'feed', 'feed-only'];
  *   running status, real-time bytes inside messages, one 4,096-byte SysEx, and an end that leaves
  *   nothing held.
  * - `parts`, `messages`, `bytes`: the cable set, back to back, in the order `channels`, `steal`,
- *   `sustain`, `controllers`, `registers`, `edits`, `load` (every
+ *   `sustain`, `controllers`, `registers`, `edits`, `layers` (layered notes on channel 7), `load` (every
  *   channel busy for about 5 seconds of cable time), `sysex` and, in the default layout, `sensing`. Each message is one
  *   full-status message of at most 3 bytes or a SysEx; a clock runs through all of it.
  * - `allChannelsAt`: the index, into `parseMidi(feed ++ bytes).messages`, of the message just after
@@ -391,6 +491,7 @@ export function engineSet({ sensing = 'cable' } = {}) {
   controllersPart(b);
   registersPart(b);
   editsPart(b);
+  layersPart(b);
   loadPart(b);
   sysexPart(b);
   if (sensing === 'cable') sensingPart(b);

@@ -27,21 +27,22 @@ static const struct {
     {"Sweep", 120, 'C', 0, 0}
 };
 
-/* The channel view's sounds, written out so that a change to the built-in table moves no reference. Operator values run
-   AR DR SL RR OL KSL MULT WAVE TREM VIB SUS KSR. The four-op sound is an edited FM-AM voice whose operator 2, the one in
-   focus, is a carrier with a half multiplier; the others have x12 and x10, every KSL and both states of each switch. */
+/* The channel view's programs, one layer each, written out so that a change to the built-in table moves no reference.
+   Operator values run AR DR SL RR OL KSL MULT WAVE TREM VIB SUS KSR. The four-op sound is an edited FM-AM voice whose
+   operator 2, the one in focus, is a carrier with a half multiplier; the others have x12 and x10, every KSL and both
+   states of each switch. */
 #define SAMPLE_FOUR_PART 2
 #define SAMPLE_TWO_PART 11
 
-static const sound_t four_op = {"Warm Strings", 4, -1, {2, 3, {
+static const program_t four_op = {"Warm Strings", -1, 1, {{4, 0, 0, {2, 3, {
     {{7, 2, 13, 4, 45, 0, 1, 0, 0, 1, 1, 0}},
     {{11, 5, 9, 6, 28, 2, 0, 5, 0, 1, 0, 1}},
     {{8, 3, 12, 5, 30, 1, 13, 7, 1, 0, 1, 0}},
-    {{15, 8, 14, 12, 58, 3, 11, 3, 1, 0, 0, 1}}}}};
+    {{15, 8, 14, 12, 58, 3, 11, 3, 1, 0, 0, 1}}}}}}};
 
-static const sound_t two_op = {"Bell", 2, 1, {1, 5, {
+static const program_t two_op = {"Bell", 1, 1, {{2, 0, 0, {1, 5, {
     {{15, 4, 5, 8, 53, 1, 6, 3, 0, 0, 0, 0}},
-    {{13, 2, 11, 5, 51, 2, 1, 6, 1, 0, 0, 1}}}}};
+    {{13, 2, 11, 5, 51, 2, 1, 6, 1, 0, 0, 1}}}}}}};
 
 static const char *const screens[] = {"overview", "overview-help", "quit-prompt", "channel-4op", "channel-2op", "channel-help",
                                         "channel-help-2", "setup", "setup-heard"};

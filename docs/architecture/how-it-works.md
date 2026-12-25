@@ -66,7 +66,7 @@ Channel 10 is an ordinary channel: there is no drum kit.
 ## Working sounds
 
 The 16 built-in sounds above are each channel's start. The engine copies them into 16 working sounds, which every
-note and sounding voice reads, and the channel view replaces a channel's with `engine_set_sound`.
+note and sounding voice reads, and the channel view replaces a channel's with `engine_set_program`.
 
 - **An edit reaches every voice the channel owns in its current shape:** held notes, notes the sustain pedal holds
   and fading notes get the new operator values, pitch and stereo bits at once. They keep their key state and their

@@ -163,7 +163,7 @@ For each machine, boot choice and MIDI route (37 combinations), it copies the ma
 | OPL2 (`sb15-msdos`, `sb20-msdos`), on its first route | 6 | refuse, with a reason that says it needs an OPL3 |
 
 To play, SYNBLAST replays the feed, `D:\ENV\FEED.BIN`, and reports READY. The host then sends the cable set
-through the lab port: notes on all 16 channels, voice stealing, sustain, controllers, register snapshots, scripted edits,
+through the lab port: notes on all 16 channels, voice stealing, sustain, controllers, register snapshots, scripted edits, layered notes,
 a load (every channel busy for about 5 s, the pool near its 18 voices and stealing), a SysEx and active sensing. SYNBLAST reports its voice events, controllers and screen over COM1 (report A), and
 they must match the reference model. It also reads back the screen: the BIOS mode, the soft-font block lines the card gave
 (16 on VGA, 14 on the EGA, none on Hercules) and the back buffer beside the card's screen memory, which must be the same
@@ -202,7 +202,7 @@ the chip's register copy as snapshot `n` (32 at most), which the host compares w
 hold its operator registers, pitch, stereo bits and, for four-op notes, the pair bit `104h` (the pitch of a four-op note's second voice is not
 compared: the engine writes it on the first voice only, so the second keeps what an earlier note left); a free voice its key bit alone.
 SYNBLAST then silences the chip and sends a last snapshot (tag 255): every key off, every level at its floor. A 103 with a
-number `k` applies scripted edit `k` (0-11) to that channel's working sound after logging a MARK (`SCRIPTED_EDITS`,
+number `k` applies scripted edit `k` (0-17) to that channel's working program after logging a MARK (`SCRIPTED_EDITS`,
 `tools/lib/sounds.mjs`): the engine rewrites its voices, or on a switch of shape releases its held notes (OFF edit).
 
 The feed carries what the lab cable cannot send: running status, real-time bytes inside a message, malformed

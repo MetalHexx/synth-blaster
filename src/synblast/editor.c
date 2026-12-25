@@ -38,23 +38,23 @@ static int nav_row(int i)
     return i < FIRST_PARAM_NAV ? P_COUNT + i : i - FIRST_PARAM_NAV;
 }
 
-void editor_open(Editor *e, int part, const sound_t *s)
+void editor_open(Editor *e, int part, const program_t *p)
 {
     memset(e, 0, sizeof *e);
     e->part = part;
-    e->sound = *s;
+    e->prog = *p;
     e->fk = P_AR;
     e->lastP = P_AR;
 }
 
-void editor_goto(Editor *e, int part, const sound_t *s)
+void editor_goto(Editor *e, int part, const program_t *p)
 {
     int fk = e->fk;
     int cur = e->cur;
 
-    editor_open(e, part, s);
+    editor_open(e, part, p);
     e->fk = fk;
-    e->cur = cur < s->ops ? cur : s->ops - 1;
+    e->cur = cur < p->layer[0].ops ? cur : p->layer[0].ops - 1;
     e->lastP = fk < P_COUNT ? fk : P_AR;
 }
 
@@ -76,45 +76,46 @@ void editor_move(Editor *e, int d)
 void editor_op(Editor *e, int k)
 {
     undo_break(e->part);
-    if (k < 0 || k >= e->sound.ops) return;
+    if (k < 0 || k >= e->prog.layer[0].ops) return;
     e->cur = k;
     if (e->fk >= P_COUNT) editor_focus(e, e->lastP);
 }
 
-/* Gives the channel `e->sound` when it is no longer `before`, recording `before` as an undo step first (a held key or a
+/* Gives the channel `e->prog` when it is no longer `before`, recording `before` as an undo step first (a held key or a
    drag on one cell of one row and operator is one step): the sounding notes and the next ones take it at once. Returns 1
    when it changed. */
-static int commit(Editor *e, const sound_t *before, int row, int repeat)
+static int commit(Editor *e, const program_t *before, int row, int repeat)
 {
-    if (memcmp(before, &e->sound, sizeof *before) == 0) return 0;
+    if (memcmp(before, &e->prog, sizeof *before) == 0) return 0;
     undo_edit(e->part, before, (unsigned)(row << 2 | e->cur), repeat);
-    engine_set_sound(e->part, &e->sound);
+    engine_set_program(e->part, &e->prog);
     return 1;
 }
 
 int editor_change(Editor *e, int d, int repeat)
 {
-    sound_t before = e->sound;
-    Voice *v = &e->sound.v;
+    program_t before = e->prog;
+    Layer *l = &e->prog.layer[0];
+    Voice *v = &l->v;
     unsigned char *f;
     int row = e->fk;
     int nv;
     int max;
 
     if (row == F_VARIANT) {
-        sound_set_ops(&e->sound, e->sound.ops == 4 ? 2 : 4);
-        if (e->cur >= e->sound.ops) e->cur = e->sound.ops - 1;
+        layer_set_ops(l, l->ops == 4 ? 2 : 4);
+        if (e->cur >= l->ops) e->cur = l->ops - 1;
         return commit(e, &before, row, repeat);
     }
     if (row == F_OCTAVE) {
-        nv = e->sound.octave + d;
-        e->sound.octave = (signed char)(nv < OCTAVE_MIN ? OCTAVE_MIN : nv > OCTAVE_MAX ? OCTAVE_MAX : nv);
+        nv = e->prog.octave + d;
+        e->prog.octave = (signed char)(nv < OCTAVE_MIN ? OCTAVE_MIN : nv > OCTAVE_MAX ? OCTAVE_MAX : nv);
         return commit(e, &before, row, repeat);
     }
 
     if (row == F_CONN) {
         f = &v->conn;
-        max = e->sound.ops == 4 ? 3 : 1;
+        max = l->ops == 4 ? 3 : 1;
     } else if (row == F_FB) {
         f = &v->fb;
         max = FB_MAX;
@@ -138,7 +139,8 @@ int editor_change(Editor *e, int d, int repeat)
 
 int editor_bar(Editor *e, int k, int key, int bx, int bw, int x, int repeat)
 {
-    sound_t before = e->sound;
+    program_t before = e->prog;
+    Voice *v = &e->prog.layer[0].v;
     unsigned char *f;
     int max;
     int at = x < bx ? 0 : x >= bx + bw ? bw - 1 : x - bx;
@@ -149,10 +151,10 @@ int editor_bar(Editor *e, int k, int key, int bx, int bw, int x, int repeat)
         editor_focus(e, key);
     }
     if (key == F_FB) {
-        f = &e->sound.v.fb;
+        f = &v->fb;
         max = FB_MAX;
     } else {
-        f = &e->sound.v.op[k].v[key];
+        f = &v->op[k].v[key];
         max = P_MAX[key];
     }
     *f = (unsigned char)((2L * at * max + span) / (2L * span));
@@ -162,10 +164,10 @@ int editor_bar(Editor *e, int k, int key, int bx, int bw, int x, int repeat)
 /* Ctrl+Up and Ctrl+Down: the sound's own octave by one, as an edit like the Octave row's Left and Right. */
 static void octave_step(Editor *e, int d, int repeat)
 {
-    sound_t before = e->sound;
-    int nv = e->sound.octave + d;
+    program_t before = e->prog;
+    int nv = e->prog.octave + d;
 
-    e->sound.octave = (signed char)(nv < OCTAVE_MIN ? OCTAVE_MIN : nv > OCTAVE_MAX ? OCTAVE_MAX : nv);
+    e->prog.octave = (signed char)(nv < OCTAVE_MIN ? OCTAVE_MIN : nv > OCTAVE_MAX ? OCTAVE_MAX : nv);
     commit(e, &before, F_OCTAVE, repeat);
 }
 
@@ -266,14 +268,14 @@ static void editor_msg(Editor *e, const char *text)
     e->msg[sizeof e->msg - 1] = '\0';
 }
 
-/* Ctrl+Z and Ctrl+Y: swaps the working sound with the channel's previous or next snapshot, and the chip follows. */
+/* Ctrl+Z and Ctrl+Y: swaps the working program with the channel's previous or next snapshot, and the chip follows. */
 static void history_step(Editor *e, int redo)
 {
     if (!undo_ready()) {
         editor_msg(e, "Undo is unavailable: not enough memory");
-    } else if (redo ? undo_redo(e->part, &e->sound) : undo_undo(e->part, &e->sound)) {
-        if (e->cur >= e->sound.ops) e->cur = e->sound.ops - 1;
-        engine_set_sound(e->part, &e->sound);
+    } else if (redo ? undo_redo(e->part, &e->prog) : undo_undo(e->part, &e->prog)) {
+        if (e->cur >= e->prog.layer[0].ops) e->cur = e->prog.layer[0].ops - 1;
+        engine_set_program(e->part, &e->prog);
         editor_msg(e, redo ? "Redo" : "Undo");
     } else {
         editor_msg(e, redo ? "Nothing to redo" : "Nothing to undo");
@@ -292,13 +294,14 @@ void editor_redo(Editor *e)
 
 int editor_dice(Editor *e, int mutate)
 {
-    sound_t before = e->sound;
+    program_t before = e->prog;
+    Layer *l = &e->prog.layer[0];
     int key = last_key;
     int changed;
 
     undo_break(e->part);
-    if (mutate) dice_mutate(&e->sound.v, e->sound.ops, DICE_WAVMAX);
-    else dice_roll(&e->sound.v, e->sound.ops, DICE_WAVMAX);
+    if (mutate) dice_mutate(&l->v, l->ops, DICE_WAVMAX);
+    else dice_roll(&l->v, l->ops, DICE_WAVMAX);
     changed = commit(e, &before, e->fk, 0);
     undo_break(e->part);
     if (undo_ready()) editor_msg(e, mutate ? "Mutated. Ctrl+Z to go back" : "Random. Ctrl+Z to go back");
@@ -327,7 +330,7 @@ int editor_event(Editor *e, unsigned event)
 {
     int repeat;
     int id;
-    int ops = e->sound.ops;
+    int ops = e->prog.layer[0].ops;
 
     if (event & KBD_BREAK) {
         if ((event & ~KBD_BREAK) == e->last_make) e->last_make = 0;
@@ -369,13 +372,13 @@ int editor_event(Editor *e, unsigned event)
 /* A second click on the focused Octave or Waveform: the next value, wrapping to the first after the top. */
 static void click_step(Editor *e)
 {
-    sound_t before = e->sound;
+    program_t before = e->prog;
     int row = e->fk;
 
     if (row == F_OCTAVE) {
-        e->sound.octave = (signed char)(e->sound.octave >= OCTAVE_MAX ? OCTAVE_MIN : e->sound.octave + 1);
+        e->prog.octave = (signed char)(e->prog.octave >= OCTAVE_MAX ? OCTAVE_MIN : e->prog.octave + 1);
     } else {
-        unsigned char *f = &e->sound.v.op[e->cur].v[P_WAVE];
+        unsigned char *f = &e->prog.layer[0].v.op[e->cur].v[P_WAVE];
 
         *f = (unsigned char)(*f >= WAVE_MAX ? 0 : *f + 1);
     }
@@ -413,7 +416,7 @@ int editor_press(Editor *e, const SynthHit *h, int x)
 
         e->cur = h->k;
         editor_focus(e, h->key);
-        if (was && is_switch(h->key)) editor_change(e, e->sound.v.op[h->k].v[h->key] ? -1 : 1, 0);
+        if (was && is_switch(h->key)) editor_change(e, e->prog.layer[0].v.op[h->k].v[h->key] ? -1 : 1, 0);
         else if (was && h->key == P_WAVE) click_step(e);
         break;
     }
