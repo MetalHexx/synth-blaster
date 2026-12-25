@@ -27,7 +27,7 @@ typedef struct {
 
 /* What a channel plays: a sound of one or two layers. */
 typedef struct {
-    char name[17];           /* at most 16 characters: the overview's SOUND column */
+    char name[17];           /* at most 16 characters: the overview's PROGRAM column */
     signed char octave;      /* whole octaves, -4 to +3, for both layers */
     unsigned char layers;    /* 1 or 2 */
     Layer layer[LAYERS];     /* layer[1] is all zero while `layers` is 1: programs are compared with memcmp */

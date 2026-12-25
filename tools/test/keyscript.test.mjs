@@ -4,6 +4,7 @@ import { engineSet } from '../lib/engineset.mjs';
 import { waitExceptionFor } from '../lib/engineverify.mjs';
 import { decodeReport } from '../lib/guestlink.mjs';
 import { interfaceScript, verifyKeys } from '../lib/keyscript.mjs';
+import { PROGRAMS } from '../lib/sounds.mjs';
 import { engineReport, keysReport, parseKeyScript } from './fakeguest.mjs';
 
 const prefixed = (lines) => lines.map((text) => `SBLAB ${text}`);
@@ -20,7 +21,7 @@ describe('interfaceScript', () => {
     assert.ok(text.endsWith('\r\n') && !/[^\r]\n/.test(text));
   });
 
-  test('waits for the host at its start and again before it quits, and takes the three shots the expectations name', () => {
+  test('waits for the host at its start and again before it quits, and takes the shots the expectations name', () => {
     assert.equal(steps[0].kind, 'AWAIT');
     assert.equal(kinds('AWAIT').length, 2);
     assert.deepEqual(kinds('SHOT').map((step) => step.name), expect.shots.map((shot) => shot.name));
@@ -35,7 +36,7 @@ describe('interfaceScript', () => {
     const ticks = steps.slice(open, leave).filter((step) => step.kind === 'WAIT').reduce((sum, step) => sum + step.ticks, 0);
     assert.ok(ticks >= 182, `${ticks} ticks of redraws`);
 
-    const lastRelease = steps.findLastIndex((step) => step.kind === 'TAP' && step.keys.at(-1) === 0x57);
+    const lastRelease = steps.findLastIndex((step) => step.kind === 'UP' || (step.kind === 'TAP' && step.keys.at(-1) === 0x57));
     const fade = index((step, i) => i > lastRelease && step.kind === 'WAIT' && step.ticks > 55);
     assert.ok(fade > lastRelease && fade < steps.findLastIndex((step) => step.kind === 'AWAIT'));
   });
@@ -57,9 +58,13 @@ describe('interfaceScript', () => {
     assert.deepEqual([...down], []);
   });
 
-  test('expects channel 3 edited and the other fifteen on their built-in programs, channel 5 at L and channel 6 five steps quieter', () => {
-    assert.deepEqual(expect.programs.filter((p) => p.is === 'edited').map((p) => p.ch), [3]);
+  test('expects channel 3 edited, channel 7 as the walk makes it and the rest built-in, channel 5 at L and channel 6 five steps quieter', () => {
+    assert.deepEqual(expect.programs.filter((p) => p.is !== 'built-in').map((p) => [p.ch, p.is]), [[3, 'edited'], [7, 'program']]);
     assert.equal(expect.programs.length, 16);
+    const { program } = expect.programs[6];
+    const [first, second] = program.layers;
+    assert.deepEqual([program.octave, first.ops, first.op[0].WAVE, second.detune, second.interval, second.ops], [1, 2, 1, 4, 1, 4]);
+    assert.equal(PROGRAMS[6].layers.length, 1, 'the built-in table is left alone');
     assert.deepEqual(expect.channels, [{ ch: 5, pan: 'L' }, { ch: 6, volDelta: -5 }]);
     const shot = index((step) => step.kind === 'SHOT' && step.name === 'overview');
     const isLeft = (step) => step.kind === 'TAP' && step.keys.length === 1 && step.keys[0] === 0x4b + EXT;
@@ -191,6 +196,26 @@ describe('verifyKeys', () => {
     layered.programs[1] = { ...layered.programs[1], layers: 2 };
     layered.programs.splice(2, 0, { ...layered.programs[1], layer: 2 });
     assert.deepEqual(verify(layered).problems, ['program 2: expected its built-in program (Finger Bass), but layers is 2, built-in 1']);
+  });
+
+  test('names the layer of a wrong detune, interval or shape in a program the walk made, and of an edit on the wrong layer', () => {
+    const problems = (layer, change) => {
+      const given = report();
+      const at = given.programs.findIndex((line) => line.ch === 7 && line.layer === layer);
+      given.programs[at] = { ...given.programs[at], ...change };
+      return verify(given).problems;
+    };
+    const wrong = (what) => [`program 7: expected the program the walk makes of Soft Pad, but ${what}`];
+    assert.deepEqual(problems(2, { detune: 3 }), wrong('layer 2 detune is 3, expected 4'));
+    assert.deepEqual(problems(2, { interval: 0 }), wrong('layer 2 interval is 0, expected 1'));
+    assert.deepEqual(problems(2, { ops: 2 }), wrong('layer 2 ops is 2, expected 4'));
+    assert.deepEqual(problems(1, { detune: 4 }), wrong('layer 1 detune is 4, expected 0'));
+  });
+
+  test('names a layer the program the walk made has lost', () => {
+    const given = report();
+    given.programs = given.programs.filter((line) => line.ch !== 7 || line.layer === 1).map((line) => (line.ch === 7 ? { ...line, layers: 1 } : line));
+    assert.deepEqual(verify(given).problems, ['program 7: expected the program the walk makes of Soft Pad, but layers is 1, expected 2; layer 2 has no PROGRAM line']);
   });
 
   test('fails a channel without its lines, and one whose lines are not as many as its layers', () => {

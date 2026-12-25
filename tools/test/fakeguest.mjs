@@ -150,13 +150,14 @@ export function overviewRows({ version, route = 'mpu', port, parts, programs }) 
   const rows = Array.from({ length: 25 }, () => Array(80).fill(' '));
   const put = (y, x, text) => [...text].forEach((ch, k) => { rows[y][x + k] = ch; });
   put(0, 1, `SYNTH-BLASTER ${version}  OPL3  ${INPUT_NAMES[route]} at ${port}h  Dropped 0  Errors 0`);
-  for (const [x, head] of [[1, 'CH'], [4, 'SOUND'], [28, 'VOICES'], [50, 'VOLUME'], [70, 'POSITION']]) put(1, x, head);
+  for (const [x, head] of [[1, 'CH'], [4, 'PROGRAM'], [28, 'VOICES'], [50, 'VOLUME'], [70, 'POSITION']]) put(1, x, head);
   parts.forEach((p, i) => {
     const y = 2 + i;
     if (i === 0) put(y, 0, '.');
     put(y, 1, String(i + 1).padStart(2));
     put(y, 4, programs[i].name);
-    if (programs[i].layers[0].ops === 4) put(y, 21, '4-OP');
+    if (programs[i].layers.length > 1) put(y, 20, '.');
+    if (programs[i].layers.some((layer) => layer.ops === 4)) put(y, 21, '4-OP');
     put(y, 26, '.');
     put(y, 47, ' 0');
     put(y, 50, '.'.repeat(16));
@@ -439,8 +440,9 @@ export function keysReport({ before, shotNames, script, display = 'vga', bytes =
     if (pan !== undefined) channels[ch - 1].pan = pan;
   }
   const edited = new Set([...expect.programs.filter((p) => p.is === 'edited').map((p) => p.ch), ...(script === 'unrestored' ? [2] : [])]);
+  const made = new Map(expect.programs.filter((p) => p.is === 'program').map((p) => [p.ch, p.program]));
   const programs = PROGRAMS.map((built, i) => {
-    const program = cloneProgram(built);
+    const program = cloneProgram(made.get(i + 1) ?? built);
     if (edited.has(i + 1)) program.layers[0].fb = (program.layers[0].fb + 1) & 7;
     return program;
   });

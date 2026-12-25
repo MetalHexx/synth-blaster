@@ -13,18 +13,19 @@
 #define KEY(k) (1UL << (k))
 
 /* The overview's channels. Some sound (lit activity, voices), channels 4 and 9 are four-op, the volumes run from 0 to
-   127 with every partial tip cell but one, all three positions appear, and the voices add up to SAMPLE_VOICES. The
-   selected channel's sound has octave 0, with the piano's C4 and G4 held. */
+   127 with every partial tip cell but one, all three positions appear, and the voices add up to SAMPLE_VOICES. Two
+   programs are layered, each sounding one note: channel 1's has a four-op and a two-op layer (3 voices) and channel
+   11's two two-op layers (2 voices). The selected channel's sound has octave 0, with the piano's C4 and G4 held. */
 static const struct {
     const char *name;
-    unsigned char vol, pan, voices, four;
+    unsigned char vol, pan, voices, four, layered;
 } chans[OVW_CHANNELS] = {
-    {"Grand Piano", 100, 'C', 3, 0}, {"Electric Piano", 86, 'L', 0, 0}, {"Organ", 127, 'R', 1, 0},
-    {"Strings", 64, 'C', 2, 1},      {"Brass", 45, 'L', 0, 0},          {"Flute", 33, 'R', 1, 0},
-    {"Synth Lead", 0, 'C', 0, 0},    {"Warm Pad", 21, 'L', 0, 0},       {"Choir", 90, 'C', 2, 1},
-    {"Drums", 77, 'C', 0, 0},        {"Bass", 110, 'R', 2, 0},          {"Harp", 12, 'L', 0, 0},
-    {"Clavinet", 54, 'C', 0, 0},     {"Marimba", 3, 'R', 0, 0},         {"Bells", 70, 'L', 0, 0},
-    {"Sweep", 120, 'C', 0, 0}
+    {"Grand Piano", 100, 'C', 3, 1, 1}, {"Electric Piano", 86, 'L', 0, 0, 0}, {"Organ", 127, 'R', 1, 0, 0},
+    {"Strings", 64, 'C', 2, 1, 0},      {"Brass", 45, 'L', 0, 0, 0},          {"Flute", 33, 'R', 1, 0, 0},
+    {"Synth Lead", 0, 'C', 0, 0, 0},    {"Warm Pad", 21, 'L', 0, 0, 0},       {"Choir", 90, 'C', 2, 1, 0},
+    {"Drums", 77, 'C', 0, 0, 0},        {"Bass", 110, 'R', 2, 0, 1},          {"Harp", 12, 'L', 0, 0, 0},
+    {"Clavinet", 54, 'C', 0, 0, 0},     {"Marimba", 3, 'R', 0, 0, 0},         {"Bells", 70, 'L', 0, 0, 0},
+    {"Sweep", 120, 'C', 0, 0, 0}
 };
 
 /* The channel view's programs, written out so that a change to the built-in table moves no reference. Operator values run
@@ -81,6 +82,7 @@ static void sample_state(ovw_state_t *st)
         c->voices = chans[i].voices;
         c->active = chans[i].voices > 0;
         c->four = chans[i].four;
+        c->layered = chans[i].layered;
         strcpy(c->name, chans[i].name);
     }
 }

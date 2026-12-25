@@ -1,9 +1,9 @@
 # SynthBlaster reference screen: overview-help, mono
-# the overview with sample data: version X.Y.Z, Sound Blaster MIDI at 220h, Dropped 0, Errors 0; 16 channels, some sounding with lit activity and voices, two four-op, volumes from 0 to 127 with partial tip cells, all three positions; channel 3 selected with focus on Volume and its sound at octave 0; 11 of 18 voices in use; the piano's C4 and G4 held (names C4 G4); the passed-over notice on row 21 (the saved MPU-401 does not answer: playing from Sound Blaster MIDI); the help window open over it
+# the overview with sample data: version X.Y.Z, Sound Blaster MIDI at 220h, Dropped 0, Errors 0; 16 channels, some sounding with lit activity and voices, channels 4 and 9 four-op, channel 1 layered with a four-op layer and channel 11 layered with two two-op layers, volumes from 0 to 127 with partial tip cells, all three positions; channel 3 selected with focus on Volume and its sound at octave 0; 11 of 18 voices in use; the piano's C4 and G4 held (names C4 G4); the passed-over notice on row 21 (the saved MPU-401 does not answer: playing from Sound Blaster MIDI); the help window open over it
 glyphs
  SYNTH-BLASTER X.Y.Z  OPL3  Sound Blaster MIDI at 220h  Dropped 0  Errors 0     
- CH SOUND                   VOICES                VOLUME              POSITION  
-  1 Grand Piano           • ■■■                 3 ████████████╤░░░ 100  L[C]R   
+ CH PROGRAM                 VOICES                VOLUME              POSITION  
+  1 Grand Piano     ≡4-OP • ■■■                 3 ████████████╤░░░ 100  L[C]R   
   2 Electric Piano        ○                     0 ██████████╒░░░░░  86 [L]C R   
 ► ┌─ Help · Overview ────────────────────────────────────────────────────────┐  
   │                                                                          │  

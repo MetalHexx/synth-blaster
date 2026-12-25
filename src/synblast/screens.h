@@ -10,7 +10,8 @@
 #define OVW_VOLUME_MAX 127
 
 typedef struct {
-    unsigned char vol, pan, voices, active, four;   /* pan 'L' 'C' 'R'; active: the channel sounds (voices > 0) */
+    unsigned char vol, pan, voices, active;   /* pan 'L' 'C' 'R'; active: the channel sounds (voices > 0) */
+    unsigned char four, layered;              /* the program: a layer of it is four-operator; it has two layers */
     char name[17];
 } ovw_chan_t;
 
