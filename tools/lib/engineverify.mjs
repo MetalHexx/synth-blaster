@@ -18,7 +18,7 @@ export const WAIT_LIMIT_US = 10000;
 
 /**
  * Machines whose wait the operator accepted over `WAIT_LIMIT_US`: `why`, and `maxUs`, the most the accepted wait may
- * reach. `slow-386sx` measures about 9.5 ms in report A and 15.3 ms in report B (the meter counts only the time the
+ * reach. `slow-386sx` measures about 6 ms in report A and 15.4 ms in report B (the meter counts only the time the
  * program is away from MIDI, not the service's own run time), so one drawing piece of the interface walk is slower than
  * the limit on a 16 MHz 386SX. The ceiling holds the exception to about that figure: a wait over it fails. The engine
  * check still measures and prints its wait.
@@ -303,14 +303,15 @@ function replay({ log, set, stats, fail, snapshots }) {
     if (!applyFrees()) return null;
     const label = `message ${i} (${describeMessage(messages[i])})`;
 
-    if (i === set.allChannelsAt) {
+    const mark = set.heldAt.find((h) => h.at === i);
+    if (mark) {
       const byPart = new Map();
       model.voices().forEach((v) => {
         if (v.state === 'held') byPart.set(v.part, new Set([...(byPart.get(v.part) ?? []), v.note]));
       });
-      const ok = byPart.size === 16 && [...byPart.values()].every((notes) => notes.size === 1);
+      const ok = byPart.size === mark.parts.length && mark.parts.every((part) => byPart.get(part)?.size === 1);
       if (!ok) {
-        return fail(`event ${cursor}: before ${label}: expected one held note on each of 16 parts, the model has ${model.heldNotes()} held on ${byPart.size} parts`);
+        return fail(`event ${cursor}: before ${label}: expected one held note on each of parts ${mark.parts.join(',')}, the model has ${model.heldNotes()} held on parts ${[...byPart.keys()].sort((a, b) => a - b).join(',') || 'none'}`);
       }
     }
 

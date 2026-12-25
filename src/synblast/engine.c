@@ -43,6 +43,11 @@ static const unsigned op_bases[5] = {0x20, REG_KSLTL, 0x60, REG_SLRR, 0xE0};
 static const unsigned char lone[6] = {6, 7, 8, 15, 16, 17};
 static const signed char partner[FM_VOICES] = {3, 4, 5, 0, 1, 2, -1, -1, -1, 12, 13, 14, 9, 10, 11, -1, -1, -1};
 static const signed char pair_of[FM_VOICES] = {0, 1, 2, 0, 1, 2, -1, -1, -1, 3, 4, 5, 3, 4, 5, -1, -1, -1};
+/* Voice x's bit in a mask of voices: a 32-bit shift by a variable is a loop here. */
+static const unsigned long voice_bit[FM_VOICES] = {
+    0x00001UL, 0x00002UL, 0x00004UL, 0x00008UL, 0x00010UL, 0x00020UL, 0x00040UL, 0x00080UL, 0x00100UL,
+    0x00200UL, 0x00400UL, 0x00800UL, 0x01000UL, 0x02000UL, 0x04000UL, 0x08000UL, 0x10000UL, 0x20000UL
+};
 
 /* Attenuation in TL steps of 0.75 dB: round(40 * log10(127 / x) / 0.75), at most 63; att[0] = 63, att[127] = 0. */
 static const unsigned char att_tab[128] = {
@@ -107,7 +112,9 @@ static void pitch_regs(int part, int note, const Layer *l, unsigned char *lo, un
     int semi = p / 32;
     int key = semi % 12;
     int block = semi / 12 - (key < 7 ? 9 : 8);
-    unsigned long f = ((unsigned long)fnum_tab[key] * bend_tab[p % 32] + 16384UL) >> 15;
+    /* The product over 32768, taken as the high word of twice it: here a long shift by 15 is a 15-pass loop, and this
+       runs for every bend of every sounding layer. */
+    unsigned f = (unsigned)((((unsigned long)fnum_tab[key] * bend_tab[p % 32] + 16384UL) << 1) >> 16);
 
     if (f > FNUM_MAX) {
         f = (f + 1) >> 1;
@@ -116,7 +123,7 @@ static void pitch_regs(int part, int note, const Layer *l, unsigned char *lo, un
     if (block > MAX_BLOCK) {
         block = MAX_BLOCK;
     } else if (block < 0) {
-        f = (f + (1UL << (-block - 1))) >> -block;
+        f = (f + (1U << (-block - 1))) >> -block;
         block = 0;
     }
     *lo = (unsigned char)(f & 0xFF);
@@ -212,6 +219,25 @@ static void put_ops(const note_t *n, int all)
     }
 }
 
+/* The voices of the note at `v`, bit x for voice x: each layer's first, and its partner where that layer is
+   four-operator. Read from the note, not found by scanning owner[]: this runs for every note that is cut or cuts,
+   and a 386SX has to keep up with the cable. */
+static unsigned long note_voices(int v)
+{
+    const note_t *n = &notes[v];
+    unsigned long voices = 0;
+    int k;
+
+    for (k = 0; k < LAYERS; k++) {
+        int x = n->first[k];
+
+        if (x == NO_VOICE) continue;
+        voices |= voice_bit[x];
+        if (n->shape & (SHAPE_FOUR << k)) voices |= voice_bit[partner[x]];
+    }
+    return voices;
+}
+
 /* Swaps the output bits of C0h, keeping FB and CNT. */
 static void set_pan(int v, unsigned char pan)
 {
@@ -224,10 +250,11 @@ static void set_pan(int v, unsigned char pan)
 static void put_pan(int v)
 {
     unsigned char pan = pan_bits(notes[v].part);
+    unsigned long voices = note_voices(v);
     int x;
 
-    for (x = 0; x < FM_VOICES; x++) {
-        if (owner[x] == v) set_pan(x, pan);
+    for (x = 0; voices; x++, voices >>= 1) {
+        if (voices & 1) set_pan(x, pan);
     }
 }
 
@@ -255,20 +282,6 @@ static void damp_voice(int v, int rewritten)
     key_off(v);
 }
 
-/* The voices of the note at `v`, bit x for voice x. The bit is carried along: a 32-bit shift by a variable is a loop
-   here. */
-static unsigned long note_voices(int v)
-{
-    unsigned long voices = 0;
-    unsigned long bit = 1;
-    int x;
-
-    for (x = 0; x < FM_VOICES; x++, bit <<= 1) {
-        if (owner[x] == v) voices |= bit;
-    }
-    return voices;
-}
-
 /* Damps every voice in `cut`; those also in `taken` are rewritten by the note starting now. */
 static void damp(unsigned long cut, unsigned long taken)
 {
@@ -282,20 +295,24 @@ static void damp(unsigned long cut, unsigned long taken)
 /* Frees every voice of the note at `v`. */
 static void evict(int v)
 {
-    int x;
+    const note_t *n = &notes[v];
+    int k;
 
-    for (x = 0; x < FM_VOICES; x++) {
-        if (owner[x] == v) {
-            owner[x] = NO_VOICE;
+    for (k = 0; k < LAYERS; k++) {
+        int x = n->first[k];
+
+        if (x == NO_VOICE) continue;
+        owner[x] = NO_VOICE;
+        free_voices++;
+        if (n->shape & (SHAPE_FOUR << k)) {
+            owner[partner[x]] = NO_VOICE;
             free_voices++;
         }
     }
 }
 
-static int is_free(int v)
-{
-    return owner[v] == NO_VOICE;
-}
+/* A macro: as a function it is a call with a stack check, dozens of times for every note that steals. */
+#define is_free(v) (owner[v] == NO_VOICE)
 
 /* True when the note has the shape its part's program has now. After an edit changes the shape (a layer's operators,
    or the number of layers) a fading note may not: it keeps the old shape, and nothing rewrites it or finds it until a
@@ -532,7 +549,7 @@ static void new_note(int part, int note, int vel)
     int picked;
     int v;
 
-    while (free_pairs() < pairs) {
+    while (pairs && free_pairs() < pairs) {
         v = pick_pair_victim(&picked);
         cut |= cut_voice(v);
         cut |= cut_voice(partner[v]);

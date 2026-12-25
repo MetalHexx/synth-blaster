@@ -192,7 +192,7 @@ higher limit. Longest wait, report B, in microseconds (report A's are 180 to 250
 4,175; `hercules-msdos` 305, 316 and 381.
 
 **Agreed exception: `slow-386sx`.** The meter marks the start and the end of every MIDI service, so a wait is only time the
-program spent away from MIDI. On the 386SX it reads 9,196 to 9,790 us in report A and 15,299 to 15,310 us in report B (three
+program spent away from MIDI. On the 386SX it reads 5,994 to 6,036 us in report A and 15,415 to 15,435 us in report B (two
 runs), so a drawing piece of the interface walk is slower than the limit on that machine. The operator accepted the exception
 earlier (by hand: 7 channels at 999 bpm, random patches, stayed responsive; CC storms not tried). `WAIT_EXCEPTIONS`
 (`engineverify.mjs`) names it with a 20 ms ceiling, over which it fails; the row reads `accepted exception to the 10000 us wait limit` and the closing line counts it. Every other machine keeps the limit.

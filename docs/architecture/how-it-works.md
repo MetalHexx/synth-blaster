@@ -53,7 +53,7 @@ which sounds richer and costs two. The other six voices never join.
 | 5 | Drawbar Organ | 13 | Marimba |
 | 6 | Square Lead | 14 | Flute |
 | 7 | Soft Pad | 15 | Saw Lead |
-| 8 | Bell | 16 | Choir |
+| 8 | Bell | 16 | Choir Pad |
 
 Channel 10 is an ordinary channel: there is no drum kit.
 

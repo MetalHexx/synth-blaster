@@ -5,10 +5,12 @@ import {
 } from '../lib/sounds.mjs';
 
 const WARM_STRINGS = 2;
+const JAZZ_ELECTRIC = 3;
 const SQUARE_LEAD = 5;
 const SOFT_PAD = 6;
 const ORGAN = 4;
 const SUB_BASS = 11;
+const ONE_LAYER = PROGRAMS.filter((p) => p.layers.length === 1);
 
 /** A layer of `ops` operators, whose operators each hold a distinct value in every field. */
 function marked(ops, conn) {
@@ -90,7 +92,7 @@ describe('setOps', () => {
 
 describe('adding and removing a layer', () => {
   test('adds a copy of layer 1, detuned by what a new layer gets, at interval 0', () => {
-    const p = cloneProgram(PROGRAMS[WARM_STRINGS]);
+    const p = cloneProgram(PROGRAMS[JAZZ_ELECTRIC]);
     p.layers[0].interval = 5;
     addLayer(p);
     assert.equal(p.layers.length, 2);
@@ -108,7 +110,7 @@ describe('adding and removing a layer', () => {
   });
 
   test('add then remove leaves the program as it was', () => {
-    for (const p of PROGRAMS) assert.deepEqual(removeLayer(addLayer(cloneProgram(p))), p, p.name);
+    for (const p of ONE_LAYER) assert.deepEqual(removeLayer(addLayer(cloneProgram(p))), p, p.name);
   });
 });
 

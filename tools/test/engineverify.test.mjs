@@ -223,11 +223,11 @@ for (const sensing of ['cable', 'feed']) {
     const editMark = (k) => sim.events.findIndex((e) => e.kind === KIND.MARK && e.cause === MARK_CAUSE.EDIT && e.note === k);
 
     test("fails on a guest that never applied an edit: the edited sound's registers are in the snapshot after it", () => {
-      const index = sim.report.snapshots.findIndex((s) => s.tag === 6);
+      const index = sim.report.snapshots.findIndex((s) => s.tag === 7);
       const voice = sim.atSnapshots[index].findIndex((v) => v.state === 'held' && v.part === 0);
       const r = verdict(withSnapshots(sim.report.snapshots.map((s, i) => (i === index ? { ...s, regs: Object.assign(Buffer.from(s.regs), { [opReg(0x40, voice, 0)]: 0x80 | (63 - 40) }) } : s))));
       assert.equal(r.ok, false);
-      assert.match(r.problems[0], new RegExp(`snapshot 6 differs from the register model: .*\\(voice ${voice}, first operator, 40h\\) is 97h, expected ABh`));
+      assert.match(r.problems[0], new RegExp(`snapshot 7 differs from the register model: .*\\(voice ${voice}, first operator, 40h\\) is 97h, expected ABh`));
     });
 
     test('fails on a missing MARK for an edit, and on a missing OFF edit', () => {
@@ -246,8 +246,8 @@ for (const sensing of ['cable', 'feed']) {
       const withMask = (name, value) => verdict({ ...sim.report, engine: { ...sim.report.engine, [name]: value } }).problems.join('\n');
       assert.match(withMask('four', 0), /engine\.four: expected 12, got 0/);
       assert.match(withMask('four2', 64), /engine\.four2: expected 0, got 64/);
-      assert.match(withMask('layered', 64), /engine\.layered: expected 0, got 64/);
-      assert.match(withMask('layered', undefined), /engine\.layered: expected 0, got undefined/);
+      assert.match(withMask('layered', 64), /engine\.layered: expected 32772, got 64/);
+      assert.match(withMask('layered', undefined), /engine\.layered: expected 32772, got undefined/);
     });
 
     test('fails on a second voice that is not the one the model allows', () => {
@@ -441,9 +441,13 @@ for (const sensing of ['cable', 'feed']) {
       assert.equal(r.stats.events, 0);
     });
 
-    test('fails when the model does not hold one note on every part at allChannelsAt', () => {
-      const r = verifyEngine(args(sim.report, { ...set, allChannelsAt: 0 }));
-      assert.match(r.problems[0], /^event 0: before message 0 .*expected one held note on each of 16 parts/);
+    test("fails when the model does not hold one note on exactly a heldAt mark's parts", () => {
+      const [first, second] = set.heldAt;
+      const problem = (mark) => verifyEngine(args(sim.report, { ...set, heldAt: [mark] })).problems[0];
+      assert.match(problem({ ...first, at: 0 }), /^event 0: before message 0 .*expected one held note on each of parts 0,1,2,3,4,5,6,7, .* on parts none$/);
+      for (const parts of [second.parts.slice(1), [0, ...second.parts]]) {
+        assert.match(problem({ ...second, parts }), /expected one held note on each of parts .*, the model has 8 held on parts 8,9,10,11,12,13,14,15$/);
+      }
     });
   });
 }
@@ -453,7 +457,7 @@ describe('verifyEngine coverage', () => {
     const set = {
       feed: Buffer.alloc(0),
       bytes: Buffer.from([0x90, 60, 100, 0x80, 60, 0]),
-      allChannelsAt: -1,
+      heldAt: [],
       sensingAt: -1,
     };
     const events = [ev(KIND.ON, REASON.FREE, 0, 60, 6), ev(KIND.OFF, OFF_CAUSE.KEY, 0, 60, 6), ev(KIND.FREE, 0, 0, 60, 6)];
@@ -461,7 +465,7 @@ describe('verifyEngine coverage', () => {
       complete: true,
       crcOk: true,
       result: { bytes: 6, overrun: 0, lost: 0, polled: 0, errors: 0 },
-      engine: { four: 12, four2: 0, layered: 0, notes: 1, feed: 0, keyon: 0, held: 0, voices: 0, sensing: 1, wait: 0 },
+      engine: { four: 12, four2: 0, layered: 32772, notes: 1, feed: 0, keyon: 0, held: 0, voices: 0, sensing: 1, wait: 0 },
       channels: Array.from({ length: 16 }, (_, i) => ({ ch: i + 1, vol: 100, expr: 127, pan: 'C', bend: 0, sus: 0 })),
       screen: [],
       bytes: encodeEvents(events),
@@ -506,13 +510,13 @@ describe('verifyEngine where the log cannot place a FREE', () => {
       complete: true,
       crcOk: true,
       result: { bytes: bytes.length, overrun: 0, lost: 0, polled: 0, errors: 0 },
-      engine: { four: 12, four2: 0, layered: 0, notes: 1, feed: 0, keyon: 0, held: 0, voices: 0, sensing: 1, wait: 0 },
+      engine: { four: 12, four2: 0, layered: 32772, notes: 1, feed: 0, keyon: 0, held: 0, voices: 0, sensing: 1, wait: 0 },
       channels: played.model.parts().map((p, i) => ({ ch: i + 1, ...p })),
       screen: [],
       bytes: encodeEvents(played.events),
       snapshots: change(played.snapshots),
     };
-    const set = { feed: Buffer.alloc(0), bytes, allChannelsAt: -1, sensingAt: -1 };
+    const set = { feed: Buffer.alloc(0), bytes, heldAt: [], sensingAt: -1 };
     return verifyEngine({ report, set, version: '0.0.1', port: '330' }).problems.filter((p) => !/^(coverage|screen):/.test(p));
   }
 

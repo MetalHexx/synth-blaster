@@ -195,11 +195,11 @@ describe('verifyKeys', () => {
 
   test('fails a channel without its lines, and one whose lines are not as many as its layers', () => {
     const missing = report();
-    missing.programs.splice(4, 1);
+    missing.programs = missing.programs.filter((line) => line.ch !== 5);
     assert.deepEqual(verify(missing).problems, ['the report has PROGRAM lines for 15 channels, expected 16', 'program 5: the report has no PROGRAM line for it']);
 
     const short = report();
-    short.programs[2] = { ...short.programs[2], layers: 2 };
+    short.programs[2] = { ...short.programs[2], layers: 1 };
     assert.deepEqual(verify(short).problems, []);
     short.programs[0] = { ...short.programs[0], layers: 2 };
     assert.match(verify(short).problems.join(), /program 1: .*layers is 2, built-in 1; 1 PROGRAM lines came for 2 layers/);

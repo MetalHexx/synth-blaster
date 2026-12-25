@@ -2,6 +2,7 @@ import { FOUR_OP_PARTS, VOICES } from './enginemodel.mjs';
 import { EDIT_CC, SNAP_CC } from './engineregs.mjs';
 import { parseMidi } from './midiparse.mjs';
 import { CABLE_BYTES_PER_SECOND, testSet } from './midiset.mjs';
+import { PROGRAMS } from './sounds.mjs';
 
 /** The cable carries one F8h about every this many bytes: about 120 BPM at cable speed. */
 const CLOCK_BYTES = 64;
@@ -12,6 +13,8 @@ const LONG_SYSEX_BYTES = 4096;
 
 /** The channel the `steal` part fills: a two-op sound with a slow fade. */
 const SLOW = 6;
+/** The channels whose built-in programs have two layers. */
+const TWO_LAYER_PARTS = PROGRAMS.flatMap((p, ch) => (p.layers.length > 1 ? [ch] : []));
 const FILL_BASE = 36;
 const CHURN_BASE = 64;
 const CHURN_NOTES = 56;
@@ -88,14 +91,19 @@ function sweep(b, ch) {
   for (let v = 8192 - SWEEP_STEP; v >= -8192; v -= SWEEP_STEP) b.send(bend(ch, v));
 }
 
+/** A note on every channel, in two halves: all sixteen at once would take more voices than the pool has. */
 function channelsPart(b) {
   b.part('channels');
   b.send(START);
-  for (let ch = 0; ch < 16; ch++) b.send(noteOn(ch, 48 + ch));
-  const allChannelsAt = b.count();
-  for (let ch = 0; ch < 16; ch++) b.send(noteOff(ch, 48 + ch));
+  const heldAt = [0, 8].map((from) => {
+    const parts = Array.from({ length: 8 }, (_, i) => from + i);
+    for (const ch of parts) b.send(noteOn(ch, 48 + ch));
+    const at = b.count();
+    for (const ch of parts) b.send(noteOff(ch, 48 + ch));
+    return { at, parts };
+  });
   b.send(...clearAll());
-  return allChannelsAt;
+  return heldAt;
 }
 
 function stealPart(b) {
@@ -170,9 +178,14 @@ function controllersPart(b) {
 const registerNote = (ch) => ({ 11: 30, 15: 120 })[ch] ?? 36 + 4 * ch;
 const registerVelocity = (ch) => 20 + Math.round((ch * 107) / 15);
 
-/** One note on every channel with its controllers set first, then three register snapshots: as struck, retuned while held, and changed while half of them fade. */
+/**
+ * One note on every channel with its controllers set first, then three register snapshots: as struck, retuned while
+ * held, and changed while half of them fade. The two-layer channels lose layer 2 for these, so sixteen notes fit the
+ * pool; a fourth snapshot then holds a note on each of them with their built-in programs back.
+ */
 function registersPart(b) {
   b.part('registers');
+  for (const ch of TWO_LAYER_PARTS) b.send(control(ch, EDIT_CC, 13));
   const pans = [0, 64, 127];
   for (let ch = 0; ch < 16; ch++) b.send(control(ch, 10, pans[ch % 3]));
   for (const [ch, vol, expr] of [[1, 80, 127], [2, 90, 100], [4, 100, 90], [7, 60, 110], [10, 127, 50], [13, 30, 127]]) {
@@ -195,6 +208,15 @@ function registersPart(b) {
     b.send(bend(ch, value), control(ch, 10, pan), control(ch, 7, vol), control(ch, 11, expr));
   }
   b.send(control(4, 121, 0));
+  b.snapshot();
+  b.send(...clearAll());
+
+  for (const ch of TWO_LAYER_PARTS) b.send(control(ch, EDIT_CC, 11));
+  const own = [[90, 0, 3000], [55, 127, -5000]];
+  TWO_LAYER_PARTS.forEach((ch, i) => {
+    const [vol, pan, value] = own[i];
+    b.send(control(ch, 7, vol), control(ch, 10, pan), bend(ch, value), noteOn(ch, registerNote(ch), registerVelocity(ch)));
+  });
   b.snapshot();
   b.send(...clearAll());
 }
@@ -237,19 +259,19 @@ function editsPart(b) {
 /** The channel the `layers` part gives a second layer: a two-op program with a slow fade. */
 const LAYERED = SLOW;
 /** The one-layer two-op channel that shares the pool with it in the `layers` part: a slow fade too. */
-const HELPER = 15;
+const HELPER = 7;
 
 /**
- * Layered notes on `LAYERED`, sharing the pool with `HELPER` and a four-op channel, with a snapshot where the registers
- * tell. It starts with every voice free. A layer is added under a held and a sustained note; layered notes fill the pool
- * and steal, held and released ones, from each other; a one-layer note and a four-op note take voices from them; a
+ * Layered notes on `LAYERED`, sharing the pool with `HELPER` and a one-layer four-op channel, with a snapshot where the
+ * registers tell. It starts with every voice free. A layer is added under a held and a sustained note; layered notes fill
+ * the pool and steal, held and released ones, from each other; a one-layer note and a four-op note take voices from them; a
  * layered note takes two one-layer notes; edits of layer 2, controllers, the pedal and a struck-again key reach held
  * layered notes; layer 2 and then layer 1 go four-op; and all sound off, all notes off, the removal of the layer and the
  * built-in program end it.
  */
 function layersPart(b) {
   b.part('layers');
-  const [four] = FOUR_OP_PARTS;
+  const [, four] = FOUR_OP_PARTS;
   const on = (ch, ...keys) => b.send(...keys.map((key) => noteOn(ch, key)));
   const off = (ch, ...keys) => b.send(...keys.map((key) => noteOff(ch, key)));
   const edit = (k) => b.send(control(LAYERED, EDIT_CC, k));
@@ -464,8 +486,8 @@ const LAYOUTS = ['cable', 'feed', 'feed-only'];
  *   `sustain`, `controllers`, `registers`, `edits`, `layers` (layered notes on channel 7), `load` (every
  *   channel busy for about 5 seconds of cable time), `sysex` and, in the default layout, `sensing`. Each message is one
  *   full-status message of at most 3 bytes or a SysEx; a clock runs through all of it.
- * - `allChannelsAt`: the index, into `parseMidi(feed ++ bytes).messages`, of the message just after
- *   the 16th note-on of `channels`. Sixteen notes are held, one per part, before that message.
+ * - `heldAt`: two `{ at, parts }`. `at` is an index into `parseMidi(feed ++ bytes).messages`: that of the message just
+ *   after the last note-on of a half of `channels`. Before it, exactly `parts` hold a note, one each.
  * - `sensingAt`: the index of the message after which the sensing timeout comes.
  * - `snapshots`: how many register-snapshot markers (CC 102, tagged 1 up) the cable set holds, wherever the layout puts them.
  * - `tail`: MIDITEST's `short` part, sent after SYNBLAST quits.
@@ -485,7 +507,7 @@ export function engineSet({ sensing = 'cable' } = {}) {
 
   const opening = Buffer.concat([malformedPart(), runningStatusPart(), realtimeInsidePart(), longSysexPart(), ...clearAll()]);
   const b = cableBuilder();
-  const allChannelsAt = channelsPart(b);
+  const heldAt = channelsPart(b);
   stealPart(b);
   sustainPart(b);
   controllersPart(b);
@@ -509,7 +531,7 @@ export function engineSet({ sensing = 'cable' } = {}) {
     parts: fed ? [] : b.parts,
     messages,
     bytes: Buffer.concat(messages),
-    allChannelsAt: ahead + allChannelsAt,
+    heldAt: heldAt.map(({ at, parts }) => ({ at: ahead + at, parts })),
     sensingAt: sensing === 'cable' ? feedMessages + messages.length - 1 : feedMessages - 1,
     snapshots: b.snapshots(),
     tail: { messages: short.messages, bytes: Buffer.concat(short.messages) },

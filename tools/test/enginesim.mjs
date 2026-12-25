@@ -10,8 +10,8 @@ import { WAIT_US, freeReleased, overviewRows, playMessage, quitImage, startProgr
  * With `freeEvery` above 0, every released voice is freed after each that many messages.
  * Returns the events in log order (a MARK after each marker message), the model, a transcript
  * report that matches them, with the register model's snapshot at each marker and the quit snapshot
- * last, the model's voices at each marker (`atSnapshots`), and the voices just before message
- * `allChannelsAt` and just before the sensing timeout.
+ * last, the model's voices at each marker (`atSnapshots`), and the voices just before each `heldAt`
+ * message (`atHeld`) and just before the sensing timeout.
  */
 export function simulate(set, { freeEvery = 0, version = '0.0.1', route = 'mpu', port = '330' } = {}) {
   const model = createModel();
@@ -21,12 +21,12 @@ export function simulate(set, { freeEvery = 0, version = '0.0.1', route = 'mpu',
   const atSnapshots = [];
   const { messages, errors } = parseMidi(Buffer.concat([set.feed, set.bytes]));
   const events = [];
-  let atAllChannels = null;
+  const atHeld = [];
   let beforeTimeout = null;
   const free = () => events.push(...freeReleased(model));
   messages.forEach((m, i) => {
     if (freeEvery && i && i % freeEvery === 0) free();
-    if (i === set.allChannelsAt) atAllChannels = model.voices();
+    if (set.heldAt.some((h) => h.at === i)) atHeld.push(model.voices());
     const { events: batch, mark } = playMessage(m, { model, regs, working });
     events.push(...batch);
     if (mark) {
@@ -55,5 +55,5 @@ export function simulate(set, { freeEvery = 0, version = '0.0.1', route = 'mpu',
     bytes: encodeEvents(events),
     snapshots,
   };
-  return { events, model, report, atAllChannels, beforeTimeout, atSnapshots };
+  return { events, model, report, atHeld, beforeTimeout, atSnapshots };
 }

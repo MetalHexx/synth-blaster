@@ -8,18 +8,23 @@ export const SHAPE_FOUR = 1;
 export const SHAPE_LAYERED = 4;
 
 /**
- * A built-in program, of one layer. A program is `{ name, octave, layers }` with one or two layers, each
- * `{ ops, detune, interval, conn, fb, op }`. `octave` (-4 to +3) is added to every note, in whole octaves, on every
- * layer; a layer's `detune` (1/32 semitones) and `interval` (semitones) to that layer's alone. `conn`: 2-op 0 = FM,
- * 1 = AM; 4-op 0 = FM-FM, 1 = AM-FM, 2 = FM-AM, 3 = AM-AM. `ops` is 2 or 4, and `op` holds that many operators.
+ * One layer of a built-in program: `{ ops, detune, interval, conn, fb, op }`. `detune` (1/32 semitones) and `interval`
+ * (semitones) are added to this layer's pitch. `conn`: 2-op 0 = FM, 1 = AM; 4-op 0 = FM-FM, 1 = AM-FM, 2 = FM-AM,
+ * 3 = AM-AM. `ops` is 2 or 4, and `op` holds that many operators.
  */
-const program = (name, ops, octave, conn, fb, ...operators) => ({ name, octave, layers: [{ ops, detune: 0, interval: 0, conn, fb, op: operators }] });
+const layer = (ops, detune, interval, conn, fb, ...operators) => ({ ops, detune, interval, conn, fb, op: operators });
+/** A built-in program, `{ name, octave, layers }` with one or two layers. `octave` (-4 to +3) is added to every note, in whole octaves, on every layer. */
+const layered = (name, octave, ...layers) => ({ name, octave, layers });
+/** A built-in program of one layer, neither detuned nor at an interval. */
+const program = (name, ops, octave, conn, fb, ...operators) => layered(name, octave, layer(ops, 0, 0, conn, fb, ...operators));
 
 /** The 16 built-in programs, a mirror of `src/synblast/sounds.c`: channel n starts with `PROGRAMS[n]`. */
 export const PROGRAMS = [
   program('Grand Piano', 2, 0, 0, 3, op(15, 6, 8, 6, 40, 1, 1, 0, 0, 0, 0, 1), op(15, 4, 4, 6, 63, 1, 1, 0, 0, 0, 0, 1)),
   program('Finger Bass', 2, 0, 0, 4, op(15, 7, 6, 7, 34, 0, 1, 0, 0, 0, 0, 0), op(15, 5, 5, 8, 58, 0, 1, 0, 0, 0, 0, 0)),
-  program('Warm Strings', 4, 0, 1, 2, op(7, 2, 13, 4, 45, 0, 1, 0, 0, 1, 1, 0), op(8, 3, 12, 4, 28, 0, 1, 0, 0, 1, 1, 0), op(8, 3, 12, 5, 30, 0, 2, 0, 0, 0, 1, 0), op(8, 2, 14, 4, 58, 0, 1, 0, 0, 1, 1, 0)),
+  layered('Warm Strings', 0,
+    layer(4, 0, 0, 1, 2, op(7, 2, 13, 4, 45, 0, 1, 0, 0, 1, 1, 0), op(8, 3, 12, 4, 28, 0, 1, 0, 0, 1, 1, 0), op(8, 3, 12, 5, 30, 0, 2, 0, 0, 0, 1, 0), op(8, 2, 14, 4, 58, 0, 1, 0, 0, 1, 1, 0)),
+    layer(2, 4, 0, 0, 1, op(5, 2, 13, 4, 24, 0, 1, 0, 0, 1, 1, 0), op(5, 2, 14, 4, 50, 0, 1, 0, 0, 0, 1, 0))),
   program('Jazz Electric', 4, 0, 2, 5, op(12, 11, 0, 13, 3, 0, 3, 0, 0, 0, 0, 1), op(10, 2, 14, 1, 62, 0, 1, 0, 0, 1, 0, 1), op(11, 5, 7, 4, 32, 2, 5, 5, 0, 0, 1, 1), op(13, 8, 14, 12, 57, 2, 0, 0, 1, 0, 0, 0)),
   program('Drawbar Organ', 2, 0, 1, 1, op(15, 0, 15, 6, 50, 0, 1, 0, 0, 0, 1, 0), op(15, 0, 15, 6, 50, 0, 2, 0, 0, 1, 1, 0)),
   program('Square Lead', 2, 0, 0, 0, op(15, 0, 15, 7, 20, 0, 1, 0, 0, 0, 1, 0), op(15, 0, 15, 7, 52, 0, 1, 6, 0, 1, 1, 0)),
@@ -32,7 +37,10 @@ export const PROGRAMS = [
   program('Marimba', 2, 0, 0, 0, op(15, 10, 0, 9, 30, 0, 4, 0, 0, 0, 0, 0), op(15, 6, 0, 8, 62, 0, 1, 0, 0, 0, 0, 0)),
   program('Flute', 2, 0, 0, 0, op(9, 0, 15, 6, 12, 0, 1, 0, 0, 0, 1, 0), op(10, 0, 15, 6, 56, 0, 1, 0, 0, 1, 1, 0)),
   program('Saw Lead', 2, 0, 0, 7, op(15, 0, 15, 7, 40, 0, 1, 0, 0, 0, 1, 0), op(15, 0, 15, 7, 58, 0, 1, 0, 0, 1, 1, 0)),
-  program('Choir', 2, 0, 0, 0, op(6, 1, 13, 5, 18, 0, 2, 0, 0, 1, 1, 0), op(6, 1, 14, 5, 54, 0, 1, 0, 0, 1, 1, 0)),
+  // "Pad 4 (choir)", instrument 92 of GENMIDI.op2 from DMXOPL by Sneakernets (MIT).
+  layered('Choir Pad', 0,
+    layer(2, 0, 0, 0, 1, op(7, 0, 15, 4, 38, 2, 0, 2, 1, 1, 1, 0), op(8, 1, 14, 4, 60, 0, 1, 1, 0, 1, 1, 0)),
+    layer(2, 5, 0, 0, 3, op(6, 0, 15, 4, 32, 2, 1, 1, 1, 1, 1, 0), op(8, 1, 14, 4, 60, 1, 1, 2, 0, 1, 1, 0))),
 ];
 
 /** A copy of `p` that shares nothing with it. */
