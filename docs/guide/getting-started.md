@@ -1,7 +1,7 @@
 # Getting started
 
-SynthBlaster is a program for Sound Blaster cards that runs on DOS, the command-line operating
-system of early PCs. `SYNBLAST.EXE` plays the card's FM chip (the chip that makes the card's music)
+SynthBlaster turns a Sound Blaster card into a synthesizer. It runs on DOS, the command-line operating
+system of early PCs: `SYNBLAST.EXE` plays the card's FM chip (the chip that makes the card's music)
 as a 16-channel synthesizer, played from MIDI (the language keyboards and music software use to send
 notes). Want to know how? See [how it works](../architecture/how-it-works.md).
 
@@ -9,12 +9,12 @@ notes). Want to know how? See [how it works](../architecture/how-it-works.md).
 
 | You need | Why |
 |---|---|
-| A DOS PC, or an emulator (software that imitates one) | The program is a real-mode DOS program. Of the emulators, you can count on 86Box, where it is tested with MIDI |
-| A 386 or better | The program's code is built for a 386 |
-| An OPL3 Sound Blaster, such as a Sound Blaster 16 | The program plays the OPL3 FM chip |
-| A MIDI keyboard or sequencer, on the card's MPU-401 (a MIDI port) or on Sound Blaster MIDI | The program takes its notes from one of these two inputs. [The first run](#the-first-run) asks which |
+| A DOS PC, or an emulator (software that imitates one) | `SYNBLAST.EXE` is a real-mode DOS executable. Of the emulators, you can count on 86Box, where it is tested with MIDI |
+| A 386 or better | SynthBlaster's code is built for a 386 |
+| An OPL3 Sound Blaster, such as a Sound Blaster 16 | SynthBlaster plays the OPL3 FM chip |
+| A MIDI keyboard or sequencer, on the card's MPU-401 (a MIDI port) or on Sound Blaster MIDI | SynthBlaster takes its notes from one of these two inputs. [The first run](#the-first-run) asks which |
 | A MIDI adapter for the card's joystick port, such as TexElec's [SB MIDI & Joystick Adapter](https://texelec.com/product/sb-midi-joystick-adapter/) | A Sound Blaster takes MIDI through its joystick port, so the keyboard or sequencer plugs into an adapter there. TexElec says its adapter is not MPU-401 compatible, so use Sound Blaster MIDI with it |
-| `BLASTER` set with an `A` and an `I` field, such as `SET BLASTER=A220 I5 D1 P330` | The program reads the card from `BLASTER`. The `P` field is the MPU-401's port: leave it out when the card has none |
+| `BLASTER` set with an `A` and an `I` field, such as `SET BLASTER=A220 I5 D1 P330` | SynthBlaster reads the card from `BLASTER`. The `P` field is the MPU-401's port: leave it out when the card has none |
 
 SynthBlaster has been tested on a real Sound Blaster Vibra 16, over Sound Blaster MIDI with TexElec's adapter, and in
 86Box. See [where it has run](../architecture/how-it-works.md#where-it-has-run).
@@ -59,7 +59,7 @@ The floppy is not a boot disk. If it is left in A: at startup, it hands the boot
 
 ## Choosing the MIDI input
 
-The card has two MIDI inputs, and the program plays from one of them: the **MPU-401**, a MIDI port that
+The card has two MIDI inputs, and SYNBLAST plays from one of them: the **MPU-401**, a MIDI port that
 needs the `P` field in `BLASTER`, or **Sound Blaster MIDI**, which works on a card with no MPU-401.
 
 ### The first run
@@ -72,7 +72,7 @@ A row that cannot be used says why: `not available: BLASTER has no P field`, or 
 
 | To pick | Do |
 |---|---|
-| The input your keyboard plays | Play a note on it. Its row shows `heard a note`, and the program starts on that input |
+| The input your keyboard plays | Play a note on it. Its row shows `heard a note`, and SYNBLAST starts on that input |
 | Any input | Press Up or Down to move to its row, then Enter |
 | Any input, with a mouse | Click its row. The mouse needs a driver loaded before `SYNBLAST` starts |
 
@@ -100,46 +100,49 @@ If the choice cannot be written, for example to a write-protected floppy, the ov
 
 ## The screen
 
-While it runs, the program shows the overview: the 16 channels on one screen, each with its sound, the FM voices
-it holds, its volume and its position. You can set a channel's volume and position by hand, and open a channel to
-shape its sound while it plays.
+While it runs, SYNBLAST shows the overview: the 16 channels on one screen, each with its program (what the channel
+plays), the FM voices it holds, its volume and its position. You can set a channel's volume and position by hand,
+and open a channel to shape its program while it plays.
 
 | Key | Does |
 |---|---|
 | Up and Down | Pick a channel |
-| Enter | Open the channel's sound |
+| Enter | Open the channel's program |
 | `F1` | Show every key |
-| `Esc` | Stop the program. Ctrl+C and Ctrl+Break stop it at once |
+| `Esc` | Stop SYNBLAST. Ctrl+C and Ctrl+Break stop it at once |
 
-[Playing it](playing.md) has every key, the piano on your computer keyboard, undo, the mouse, the setup screen's
-keys and the options. `SYNBLAST /?` prints the usage and exits.
+[Playing it](playing.md) has every key, [layers](playing.md#layers), the piano on your computer keyboard, undo, the
+mouse, the setup screen's keys and the options. `SYNBLAST /?` prints the usage and exits.
 
 ## When the hardware is wrong
 
-When the program cannot start, it prints `SYNBLAST:` and the reason, then exits. The reasons you may see, and one when notes don't arrive:
+When SYNBLAST cannot start, it prints `SYNBLAST:` and the reason, then exits. The reasons you may see, and one when notes don't arrive:
 
 | It says | What to do |
 |---|---|
 | `the BLASTER variable is not set` | Set `BLASTER`, as in the table above |
 | `BLASTER has no A (base port) field` or `BLASTER has no usable I (IRQ) field` | Fix `BLASTER`: it needs `A`, the base port, and `I`, the IRQ |
 | `no FM chip answers at 388h` | The card's FM chip did not answer. Check the card and its setup |
-| `the FM chip is an OPL2: SYNTH-BLASTER needs an OPL3 for now` | The card is an OPL2 Sound Blaster (such as a Sound Blaster 1.5 or 2.0). The program cannot run on it yet |
+| `the FM chip is an OPL2: SYNTH-BLASTER needs an OPL3 for now` | The card is an OPL2 Sound Blaster (such as a Sound Blaster 1.5 or 2.0). SynthBlaster cannot run on it yet |
 | `BLASTER has no P field, so there is no MPU-401 to play from` | Only with `/MPU`: the card has no MPU-401 port, or `BLASTER` lacks the `P` field. Run `SYNBLAST /SB` to play from Sound Blaster MIDI |
 | `the MPU-401 at 330h does not answer` | No MPU-401 answers at the `P` port. Check the port, or run `SYNBLAST /SB` |
 | `the Sound Blaster at 220h does not answer` | No Sound Blaster MIDI answers at the card's `A` port. Check `A` in `BLASTER` and the card |
 | Notes don't arrive | Run `SYNBLAST /SETUP` and play a key. The input that hears it shows `heard a note`: choose that one. An MPU-401 can answer and still hear nothing: TexElec says its adapter is not MPU-401 compatible, and on the Sound Blaster Vibra 16 it was tested on, the notes came in on Sound Blaster MIDI |
 
-## The sounds
+<a id="the-sounds"></a>
 
-The 16 sounds are built-in test sounds, one per channel, and each channel starts with its own. You can edit
-any of them while it plays ([playing it](playing.md#the-channel-view)), but there are no patches yet: edits
-are lost when the program quits, and you cannot save, load or choose sounds.
+## The programs
+
+SynthBlaster has 16 built-in programs, one per channel, and each channel starts with its own. Two are layered
+(two voices under one key): Warm Strings on channel 3 and Choir Pad on channel 16. You can edit any of them while
+it plays ([playing it](playing.md#the-channel-view)), but you cannot save, load or choose programs yet: edits
+last until SYNBLAST quits.
 
 ## The files
 
 | File | What it is |
 |---|---|
-| `SYNBLAST.EXE` | The program |
+| `SYNBLAST.EXE` | SynthBlaster itself |
 | `README.TXT` | The manual: these steps, as a text file |
 | `CHANGES.TXT` | What changed in each release |
 | `SYNBLAST.CFG` | Made beside `SYNBLAST.EXE` by the first run: the saved MIDI input. Delete it to choose again |

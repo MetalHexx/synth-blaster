@@ -4,6 +4,20 @@ Changes to SynthBlaster that players notice, in [Keep a Changelog](https://keepa
 
 ## [Unreleased]
 
+### Added
+
+- **Layers:** stack a second voice under the same key, detuned or at an interval; the overview marks it
+  ([playing it](https://github.com/MetalHexx/synth-blaster/blob/main/docs/guide/playing.md#layers)).
+- **Two layered built-in programs:** Warm Strings on channel 3 and Choir Pad on channel 16
+  ([getting started](https://github.com/MetalHexx/synth-blaster/blob/main/docs/guide/getting-started.md#the-programs)).
+
+### Changed
+
+- **The channel view has a new layout:** Octave and Waveform have moved, and it shows no messages
+  ([playing it](https://github.com/MetalHexx/synth-blaster/blob/main/docs/guide/playing.md#the-channel-view)).
+- **The screen and the guide say "program"** for what a channel plays
+  ([playing it](https://github.com/MetalHexx/synth-blaster/blob/main/docs/guide/playing.md#the-overview)).
+
 ## [0.3.0] - 2026-12-12
 
 <p align="center">
