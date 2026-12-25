@@ -1,6 +1,6 @@
 ---
 name: drive-synblast
-description: Drive SYNBLAST on a lab VM in 86Box with real keystrokes, hold MIDI notes on its channels, and take pixel-exact screenshots of it. Use to look at the interface on the real machine (flows the headless screen check cannot reach), to retake the interface pictures in docs/images/interface (the README and changelog), or to roll random sounds and pick the ones with the best envelopes.
+description: Drive SYNBLAST on a lab VM in 86Box with real keystrokes, hold MIDI notes on its channels, and take pixel-exact screenshots of it. Use to look at the interface on the real machine (flows the headless screen check cannot reach), to retake the interface pictures in docs/images/interface (the README and changelog), or to roll random voices and pick the ones with the best envelopes.
 ---
 
 # drive-synblast

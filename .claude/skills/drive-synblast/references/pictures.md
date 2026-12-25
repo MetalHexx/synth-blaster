@@ -44,12 +44,12 @@ no two plateaus side by side. Look at the whole screens. Two stills: the 2-OP an
 
 ## Make the files
 
-A map of paths (absolute, or relative to it), then `shots.mjs` (Node and ffmpeg):
+A map beside the raw shots (paths relative to it, or absolute), then `shots.mjs` (Node and ffmpeg):
 
 ```json
-{ "stills": { "overview": "raw/overview.png", "channel-layers": "raw/channel-layers.png",
-              "channel-2op": "raw/two-14.png", "channel-4op": "raw/four-13.png" },
-  "rolls": ["raw/two-21.png", "raw/four-13.png", "raw/two-23.png", "raw/four-30.png"], "site": ["overview"], "siteRolls": 2 }
+{ "stills": { "setup": "setup.png", "overview": "overview.png", "channel-layers": "channel-layers.png",
+              "channel-2op": "two-14.png", "channel-4op": "four-13.png" }, "site": ["overview"],
+  "rolls": ["two-21.png", "four-13.png", "two-23.png", "four-30.png", "two-25.png", "four-07.png", "two-28.png", "four-18.png"] }
 ```
 
 It refuses a shot that is not 720x400, 640x350 or 720x348. Every output is 4:3, 960x720 (4x nearest neighbour, then

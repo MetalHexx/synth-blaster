@@ -33,7 +33,7 @@ Pages workflow deploys that build; [releasing](../docs/lab/releasing.md) covers 
   (plus "Blaster" in the name, section numbers and the floor light). Text is white and grey; beige is
   the monitor's plastic only. Accent text keeps 4.5:1 on the desk.
 - The page writes the name **SynthBlaster**. Repo, URLs and file names keep their own spelling.
-- The TV is a carousel: the overview, the channel view rolling random sounds, then the video (last, its poster
+- The TV is a carousel: the overview, the channel view rolling random voices, then the video (last, its poster
   `demo-poster.webp`). Real frames of the program, never a mock-up. No developer tool names in the page text.
 - Claim only what was tested: the hardware it needs, and where it has run.
 - Every asset under 1 MiB (the repo guard); `site check` holds the build to 560 KB, with the TV's eight frames in it: a frame costs bytes
