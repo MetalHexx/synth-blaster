@@ -5,6 +5,9 @@
 #include "fm.h"
 #include "sounds.h"
 
+/* A 386SX has to keep up with the cable: no stack checks on the note path. */
+#pragma off (check_stack)
+
 #define PAIR_COUNT 6
 #define SENSING_TICKS 6      /* active sensing times out after more than 6 BIOS ticks: 330 to 385 ms of silence */
 #define MAX_BLOCK 7
@@ -311,7 +314,7 @@ static void evict(int v)
     }
 }
 
-/* A macro: as a function it is a call with a stack check, dozens of times for every note that steals. */
+/* A macro: as a function it is a call, dozens of times for every note that steals. */
 #define is_free(v) (owner[v] == NO_VOICE)
 
 /* True when the note has the shape its part's program has now. After an edit changes the shape (a layer's operators,

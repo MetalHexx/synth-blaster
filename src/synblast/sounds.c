@@ -2,6 +2,9 @@
 #include <string.h>
 #include "sounds.h"
 
+/* A note-on builds its registers here, and a 386SX has to keep up with the cable: no stack checks. */
+#pragma off (check_stack)
+
 #define FADE_MAX 55
 
 /* Per RR 0-15: a quarter of 39.3 s / 2^(RR-1), in 55 ms ticks rounded up, at most 55. RR 0 never releases. */

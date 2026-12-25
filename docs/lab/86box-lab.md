@@ -187,13 +187,13 @@ report B. The DOS suite plays the walk without the load.
 **The wait limit.** Both reports carry `wait`, the longest time the program was away from MIDI between two MIDI services since READY (report B's is never
 below report A's), and it must be under 10 ms (`WAIT_LIMIT_US`, `tools/lib/engineverify.mjs`). A machine that misses it gets
 smaller drawing pieces (more `ui_yield()` calls, smaller rows in the envelope, the grid and the overview's bars), never a
-higher limit. Longest wait, report B, in microseconds (report A's are 180 to 250 on the Pentium machines): `mirror-msdos`
-1,404, 1,412 and 1,449 (none, emm386, jemm); `mirror-freedos` 1,416 and 1,416 (none, jemm); `ega-msdos` 4,136, 4,124 and
-4,175; `hercules-msdos` 305, 316 and 381.
+higher limit. Longest wait, report B, in microseconds (report A's are 115 to 135 on the Pentium machines): `mirror-msdos`
+1,404, 1,412 and 1,449 (none, emm386, jemm); `mirror-freedos` 1,352 and 1,357 (none, jemm); `ega-msdos` 4,003, 4,012 and
+3,988; `hercules-msdos` 309, 316 and 336.
 
 **Agreed exception: `slow-386sx`.** The meter marks the start and the end of every MIDI service, so a wait is only time the
-program spent away from MIDI. On the 386SX it reads 5,994 to 6,036 us in report A and 15,415 to 15,435 us in report B (two
-runs), so a drawing piece of the interface walk is slower than the limit on that machine. The operator accepted the exception
+program spent away from MIDI. On the 386SX it reads 5,984 to 7,117 us in report A and 15,404 to 17,493 us in report B (none,
+emm386 and jemm, each route), so a drawing piece of the interface walk is slower than the limit on that machine. The operator accepted the exception
 earlier (by hand: 7 channels at 999 bpm, random patches, stayed responsive; CC storms not tried). `WAIT_EXCEPTIONS`
 (`engineverify.mjs`) names it with a 20 ms ceiling, over which it fails; the row reads `accepted exception to the 10000 us wait limit` and the closing line counts it. Every other machine keeps the limit.
 

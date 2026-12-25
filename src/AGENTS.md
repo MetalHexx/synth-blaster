@@ -20,6 +20,8 @@
 - **C89:** declarations at the top of a block.
 - **Shared code lives in `common/`.** A file in `synblast/` or `miditest/` includes it as `"../common/<name>.h"`.
 - **No floating point in the engine.** `synblast/engine.c` stays integer-only.
+- **The note path keeps up with a 386SX:** `common/parse.c` and `synblast/engine.c`, `fm.c` and `sounds.c` are built
+  without stack checks, `fm.c` with inline `inp` and `outp`. After changing them, run `synblast engine check slow-386sx`.
 - **The built-in table is each channel's starting program.** `synblast/sounds.c` holds it, const; the engine copies it into 16 working programs, which every note and sounding voice reads and `engine_set_program` replaces.
 - **The version comes only from `build/gen/version.h`** (`SYNBLAST_VERSION`, `SYNBLAST_VER_MAJOR/MINOR/PATCH`), generated from
   `package.json`. Use the compile-time literal (`"SYNTH-BLASTER " SYNBLAST_VERSION`), never `printf("%s", ...)`, so the

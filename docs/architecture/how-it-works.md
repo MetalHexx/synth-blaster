@@ -120,10 +120,10 @@ measured longest wait, with every channel busy and the interface being driven, i
 
 | Machine | Longest wait |
 |---|---|
-| The 386SX (`slow-386sx`) | About 9.5 ms before the key script and about 15.3 ms during it, over the limit: an agreed exception (see the lab guide) |
-| `ega-msdos` | About 4.1 ms |
+| The 386SX (`slow-386sx`) | About 6 to 7 ms before the key script and about 15.4 to 17.5 ms during it, over the limit: an agreed exception (see the lab guide) |
+| `ega-msdos` | About 4.0 ms |
 | `mirror-msdos`, `mirror-freedos` | About 1.4 ms |
-| `hercules-msdos` | About 0.3 to 0.4 ms |
+| `hercules-msdos` | About 0.3 ms |
 
 [The lab](../lab/86box-lab.md#the-engine-check) has the exact figures per memory manager.
 
