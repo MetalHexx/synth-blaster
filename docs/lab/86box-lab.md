@@ -186,7 +186,7 @@ the interface quits and `verifyKeys` judges report B. The DOS suite plays the wa
 below report A's), and it must be under 10 ms (`WAIT_LIMIT_US`, `tools/lib/engineverify.mjs`). A machine that misses it gets
 smaller drawing pieces (more `ui_yield()` calls, smaller rows in the envelope, the grid and the overview's bars), never a
 higher limit. Longest wait, report B, in microseconds (report A's are 115 to 135 on the Pentium machines): `mirror-msdos`
-1,404 to 1,449; `mirror-freedos` 1,357 to 1,368; `ega-msdos` 3,989 to 4,017; `hercules-msdos` 321 to 407; `sbpro2-msdos`
+1,348 to 1,364; `mirror-freedos` 1,357 to 1,368; `ega-msdos` 3,989 to 4,017; `hercules-msdos` 321 to 407; `sbpro2-msdos`
 1,348 to 1,367.
 
 **Agreed exception: `slow-386sx`.** The meter marks the start and the end of every MIDI service, so a wait is only time

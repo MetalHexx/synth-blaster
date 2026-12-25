@@ -5,7 +5,7 @@
 | `overview.png` (the overview, notes sounding) | The README and the changelog |
 | `setup.png` (the setup screen, both inputs, the MPU-401 chosen) | The changelog and the guide |
 | `channel-layers.png` (a layered program, layer 2 selected) | The changelog and the guide |
-| `channel-2op.png`, `channel-4op.png` (a rolled sound each) | Ready for the guide and the site |
+| `channel-2op.png`, `channel-4op.png` (a rolled voice each) | Ready for the guide and the site |
 | `random.gif` (8 rolls, 2-OP and 4-OP in turn) | The README and the changelog |
 | `site/img/interface/overview.webp`, `rolls.webp` (lossless; the first rolls, frames padded with 8 black rows) | The page's TV |
 
@@ -16,9 +16,9 @@ so they must read the version being released. Retake the set whenever a screen c
 
 1. Quit SYNBLAST, `D:\ENV\CTMOUSE /U`, `SYNBLAST` ([the pointer](86box.md#pitfalls)). A fresh deploy has no
    `SYNBLAST.CFG`, so the setup screen answers: `shot setup` (MPU-401 chosen, no pointer, no "or click one" hint), then
-   Enter: every channel has its built-in sound.
+   Enter: every channel has its built-in program.
 2. **The overview:** hold chords on nine channels, with different volumes (controller 7) and positions (10), and shoot
-   while they sound (`15/18` voices):
+   while they sound (`17/18` voices):
 
    ```sh
    node .claude/skills/drive-synblast/scripts/play.mjs --hold 16 --cc 1:7=112 --cc 2:7=92 --cc 3:7=80 --cc 9:7=60 \
@@ -47,9 +47,9 @@ no two plateaus side by side. Look at the whole screens. Two stills: the 2-OP an
 A map of paths (absolute, or relative to it), then `shots.mjs` (Node and ffmpeg):
 
 ```json
-{ "stills": { "overview": "raw/overview.png", "channel-layers": "raw/channel-layers.png", "channel-2op": "raw/two-14.png" },
-  "rolls": ["raw/two-21.png", "raw/four-13.png", "raw/two-23.png", "raw/four-30.png"],
-  "site": ["overview"], "siteRolls": 2 }
+{ "stills": { "overview": "raw/overview.png", "channel-layers": "raw/channel-layers.png",
+              "channel-2op": "raw/two-14.png", "channel-4op": "raw/four-13.png" },
+  "rolls": ["raw/two-21.png", "raw/four-13.png", "raw/two-23.png", "raw/four-30.png"], "site": ["overview"], "siteRolls": 2 }
 ```
 
 It refuses a shot that is not 720x400, 640x350 or 720x348. Every output is 4:3, 960x720 (4x nearest neighbour, then
