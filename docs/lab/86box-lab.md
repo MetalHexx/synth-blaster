@@ -165,8 +165,8 @@ For each machine, boot choice and MIDI route (37 combinations), it copies the ma
 To play, SYNBLAST replays the feed, `D:\ENV\FEED.BIN` (what the cable, which sends whole messages, cannot carry: running status,
 real-time bytes inside a message, malformed fragments and a 4,096-byte SysEx), and reports READY. The host then sends the cable set
 through the lab port: notes on all 16 channels, voice stealing, sustain, controllers, register snapshots, scripted edits,
-layered notes, a load (every channel busy for about 5 s, the pool near its 18 voices and stealing), a SysEx and active sensing.
-SYNBLAST reports its voice events, controllers and screen over COM1 (report A), and
+layered notes with their crossfader and mutes, a load (every channel busy for about 5 s, the pool stealing), a SysEx and
+active sensing. SYNBLAST reports its voice events, controllers and screen over COM1 (report A), and
 they must match the reference model. It also reads back the screen: the BIOS mode, the soft-font block lines the card gave
 (16 on VGA, 14 on the EGA, none on Hercules) and the back buffer beside the card's screen memory, which must be the same
 (on a mono card, as converted for it). Then MIDITEST receives a short tail, byte for byte. On either route, SYNBLAST's and MIDITEST's polled bytes stay within the SysEx plus 5% of the rest (`pollAllowance`). A refusal passes when SYNBLAST sends `REFUSE` with the expected reason, `SYNBLAST.OUT` holds it, and the tail
@@ -197,7 +197,7 @@ the exception earlier (by hand: 7 channels at 999 bpm, random programs, stayed r
 (`engineverify.mjs`) names it with a 20 ms ceiling, over which it fails; the row reads `accepted exception to the 10000 us wait limit` and the closing line counts it. Every other machine keeps the limit.
 
 The cable set carries lab-only markers too, control changes the engine ignores. A 102 with a number `n` makes `/CHECK` store
-the chip's register copy as snapshot `n` (32 at most), which the host compares with a register model: each layer's voices must
+the chip's register copy as snapshot `n` (64 at most), which the host compares with a register model: each layer's voices must
 hold its operator registers, pitch, stereo bits and, for a four-op layer, the pair bit `104h` (the pitch of its second voice is not
 compared: the engine writes it on the first voice only, so the second keeps what an earlier note left); a free voice its key bit alone.
 SYNBLAST then silences the chip and sends a last snapshot (tag 255): every key off, every level at its floor. A 103 with a

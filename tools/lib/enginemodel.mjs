@@ -18,6 +18,12 @@ export const OFF_CAUSE = { KEY: 0, PEDAL: 1, ALL_NOTES_OFF: 2, SENSING: 3, EDIT:
 export const CUT_CAUSE = { STOLEN: 0, ALL_SOUND_OFF: 1 };
 /** A MARK's cause: a register snapshot (the value is its tag) or an edit (the value is the edit number). */
 export const MARK_CAUSE = { SNAPSHOT: 0, EDIT: 1 };
+/** The controllers of the layer crossfader and of layer 1's and layer 2's mute. */
+export const CC_XFADE = 80;
+export const CC_MUTE1 = 81;
+export const CC_MUTE2 = 82;
+/** The crossfader with both layers full. */
+export const XFADE_CENTRE = 64;
 
 /**
  * @typedef {object} EngineEvent
@@ -81,9 +87,13 @@ const oldest = (list, key) => list.reduce((a, b) => (key(b) < key(a) ? b : a));
  * - `edit(part, shape)` is an edit of the part's program: when `shape` (`programShape`) differs from the part's in any
  *   bit it releases the part's held notes, sustained ones included, as OFF edit events in voice order, and the part's
  *   next notes take the new shape; otherwise it returns `[]`. A note still fading in the old shape is left alone:
- *   `find` skips it, so a note-on for its key starts a new note, and a note-off finds only the new one.
+ *   `find` skips it, so a note-on for its key starts a new note, and a note-off finds only the new one. From two layers
+ *   to one it also clears layer 2's mute, centres the crossfader and marks the layer-2 voices of the part's notes
+ *   `removed`, until a later shape matches theirs again.
+ * - `message` also keeps each part's crossfader (`xfade`) and `mute` bits (bit k for layer k + 1) from controllers 80 to
+ *   82; 80 and 82 are ignored on a one-layer part.
  * - `parts()`, `voices()`, `heldNotes()` and `shapes()` read the state. `voices()` gives each voice
- *   `{ state, part, note, four, vel, layer, shape }`: `layer` 0 or 1, `four` that layer's, `shape` the whole note's;
+ *   `{ state, part, note, four, vel, layer, shape, removed }`: `layer` 0 or 1, `four` that layer's, `shape` the whole note's;
  *   `vel` is the velocity the note last sounded with, -1 on a free voice (whose `layer` is -1).
  *
  * @param {{ shapes?: number[] }} [options] The shape of each of the 16 parts.
@@ -93,7 +103,7 @@ export function createModel({ shapes = PROGRAMS.map(programShape) } = {}) {
   const shapeOf = [...shapes];
   /** The note occupying each voice; a note occupies every voice of its layers. */
   const owner = new Array(VOICES).fill(null);
-  const controls = Array.from({ length: 16 }, () => ({ vol: 100, expr: 127, pan: 'C', bend: 0, sus: 0 }));
+  const controls = Array.from({ length: 16 }, () => ({ vol: 100, expr: 127, pan: 'C', bend: 0, sus: 0, xfade: XFADE_CENTRE, mute: 0 }));
   let seq = 0;
   let sensingSeen = false;
 
@@ -174,7 +184,7 @@ export function createModel({ shapes = PROGRAMS.map(programShape) } = {}) {
     }
 
     const forced = fours.length === 1 && events.length > 0;
-    const n = { part, note, vel, shape, voice: -1, voice2: -1, state: 'held', down: true, started: 0, released: 0 };
+    const n = { part, note, vel, shape, voice: -1, voice2: -1, state: 'held', down: true, started: 0, released: 0, removed: false };
     fours.forEach((four, layer) => {
       const classes = forced ? [[firstCandidate(freeClasses(four))]] : freeClasses(four);
       const voice = pick(classes, layer);
@@ -226,9 +236,22 @@ export function createModel({ shapes = PROGRAMS.map(programShape) } = {}) {
     return events;
   };
 
+  /** Mutes or unmutes layer `k` (0 or 1) of the part: nothing for a layer its program lacks. */
+  const muteLayer = (part, k, on) => {
+    if (k && !(shapeOf[part] & SHAPE_LAYERED)) return;
+    controls[part].mute = on ? controls[part].mute | (1 << k) : controls[part].mute & ~(1 << k);
+  };
+
   const controller = (part, number, value) => {
     const c = controls[part];
     switch (number) {
+      case CC_XFADE:
+        if (shapeOf[part] & SHAPE_LAYERED) c.xfade = value;
+        return [];
+      case CC_MUTE1:
+      case CC_MUTE2:
+        muteLayer(part, number - CC_MUTE1, value >= 64);
+        return [];
       case 7:
         c.vol = value;
         return [];
@@ -300,10 +323,10 @@ export function createModel({ shapes = PROGRAMS.map(programShape) } = {}) {
     parts: () => controls.map((c) => ({ ...c })),
 
     voices: () => owner.map((n, v) => {
-      if (!n) return { state: 'free', part: -1, note: -1, four: false, vel: -1, layer: -1, shape: 0 };
+      if (!n) return { state: 'free', part: -1, note: -1, four: false, vel: -1, layer: -1, shape: 0, removed: false };
       const second = v === n.voice2 || (Boolean(n.shape & (SHAPE_FOUR << 1)) && v === PARTNER[n.voice2]);
       const layer = second ? 1 : 0;
-      return { state: n.state, part: n.part, note: n.note, four: Boolean(n.shape & (SHAPE_FOUR << layer)), vel: n.vel, layer, shape: n.shape };
+      return { state: n.state, part: n.part, note: n.note, four: Boolean(n.shape & (SHAPE_FOUR << layer)), vel: n.vel, layer, shape: n.shape, removed: second && n.removed };
     }),
 
     heldNotes: () => notes().filter((n) => n.state === 'held').length,
@@ -311,7 +334,14 @@ export function createModel({ shapes = PROGRAMS.map(programShape) } = {}) {
     edit(part, shape) {
       if (shape === shapeOf[part]) return [];
       const events = notesOf(part).filter((n) => n.state === 'held').map((n) => release(n, OFF_CAUSE.EDIT));
+      const dropped = Boolean(shapeOf[part] & SHAPE_LAYERED) && !(shape & SHAPE_LAYERED);
       shapeOf[part] = shape;
+      if (dropped) {
+        controls[part].mute &= 1;
+        controls[part].xfade = XFADE_CENTRE;
+        for (const n of notesOf(part)) if (n.voice2 >= 0) n.removed = true;
+      }
+      for (const n of notesOf(part)) if (n.shape === shape) n.removed = false;
       return events;
     },
 

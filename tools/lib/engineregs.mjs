@@ -1,4 +1,4 @@
-import { KIND, PAIRS, REASON, VOICES, layerVoices, noteVoices } from './enginemodel.mjs';
+import { CC_MUTE1, CC_MUTE2, CC_XFADE, KIND, PAIRS, REASON, VOICES, XFADE_CENTRE, layerVoices, noteVoices } from './enginemodel.mjs';
 import { PROGRAMS, SHAPE_FOUR, cloneProgram, programShape } from './sounds.mjs';
 
 /** The control change that makes SYNBLAST (under `/CHECK` only) store its register copy: its value is the snapshot's tag. */
@@ -26,6 +26,7 @@ const KSL_BITS = [0, 2, 1, 3];
 const PITCH = 1;
 const LEVEL = 2;
 const PAN = 4;
+const HEARD = 8;
 
 /** Attenuation, in TL steps, of a velocity or a volume or expression value: att[0] = 63, att[127] = 0. */
 export const ATT = [
@@ -38,6 +39,15 @@ export const ATT = [
   6, 6, 6, 6, 6, 5, 5, 5, 5, 4, 4, 4, 4, 4, 3, 3,
   3, 3, 3, 2, 2, 2, 2, 2, 1, 1, 1, 1, 1, 0, 0, 0,
 ];
+/**
+ * The level, 0 to 127 as channel volume is, of layer `layer` (0 or 1) with the crossfader at `x`: 127 in the centre and
+ * on the layer's own side, falling to 0 at the far end.
+ */
+export function fadeLevel(x, layer) {
+  if (layer === 0) return x > XFADE_CENTRE ? Math.round(((127 - x) * 127) / (127 - XFADE_CENTRE)) : 127;
+  return x < XFADE_CENTRE ? Math.round((x * 127) / XFADE_CENTRE) : 127;
+}
+
 /** The F-number of C to B of MIDI octave 4. */
 export const FNUM = [690, 731, 774, 820, 869, 921, 975, 517, 547, 580, 615, 651];
 /** The F-number's growth over i/32 of a semitone, in 1/32768ths. */
@@ -145,6 +155,7 @@ function startImage() {
  * register image (000h-1FFh) and applies, for each message, the writes the engine makes: the effects of
  * the message's events in log order, then its controller or bend refresh of the part's sounding voices.
  * Each layer of a note is written on its own voices with its own pitch, and a cut damps every voice of the note.
+ * The part's crossfader adds to each layer's attenuation, and a muted or faded-out layer's voices have no output bits.
  * `image()` is a copy of the image; `step(msg, events, model)` takes one message (null for the sensing
  * timeout's batch), the events the event model made for it, and the event model as it stands after them.
  * FREE and MARK events write nothing. The model keeps a working program for each part, starting from `programs`;
@@ -175,11 +186,20 @@ export function createRegisterModel({ programs = PROGRAMS } = {}) {
     regs[chReg(0xb0, v)] = hi | key;
   };
 
-  /** Writes one layer on its voices from `v`: every operator register and C0h (`all`), or only the heard operators' TL, attenuated by velocity, volume and expression. */
+  /**
+   * C0h's output bits on a voice of the part's layer `layer` (0 or 1): its position, or none while the layer is muted or
+   * faded out. A one-layer program's only second voices are a removed layer's, silent when the channel is.
+   */
+  const outBits = (part, layer, ctl) => {
+    const k = working[part].layers.length > 1 ? layer : 0;
+    return ctl.mute & (1 << k) || ctl.xfade === (k ? 0 : 127) ? 0 : PAN_BITS[ctl.pan];
+  };
+
+  /** Writes one layer on its voices from `v`: every operator register and C0h (`all`), or only the heard operators' TL, attenuated by velocity, volume, expression and the crossfader. */
   const writeLayer = (v, part, layer, vel, ctl, all) => {
     const sound = working[part].layers[layer];
     const heard = heardOperators(sound);
-    const attenuation = ATT[vel] + ATT[ctl.vol] + ATT[ctl.expr];
+    const attenuation = ATT[vel] + ATT[ctl.vol] + ATT[ctl.expr] + ATT[fadeLevel(ctl.xfade, layer)];
     sound.op.forEach((o, i) => {
       const values = operatorRegs(o);
       OP_BASES.forEach((base, k) => {
@@ -190,7 +210,7 @@ export function createRegisterModel({ programs = PROGRAMS } = {}) {
     });
     if (!all) return;
     const feedback = (sound.fb & 7) * 2;
-    const pan = PAN_BITS[ctl.pan];
+    const pan = outBits(part, layer, ctl);
     if (sound.ops === 4) {
       regs[chReg(0xc0, v)] = (feedback + (sound.conn & 1)) | pan;
       regs[chReg(0xc0, PARTNER[v])] = ((sound.conn >> 1) & 1) | pan;
@@ -199,9 +219,20 @@ export function createRegisterModel({ programs = PROGRAMS } = {}) {
     }
   };
 
-  const setPan = (v, pan) => {
-    regs[chReg(0xc0, v)] = (regs[chReg(0xc0, v)] & 0x0f) | PAN_BITS[pan];
+  const setOut = (v, bits) => {
+    regs[chReg(0xc0, v)] = (regs[chReg(0xc0, v)] & 0x0f) | bits;
   };
+
+  /**
+   * A mute or a crossfader end on every voice of the part, those fading in an old shape too: a sounding voice keeps its
+   * position, and a removed layer's is only ever silenced.
+   */
+  const setHeard = (voices, part, ctl) => voices.forEach((voice, v) => {
+    if (voice.state === 'free' || voice.part !== part) return;
+    const bits = outBits(part, voice.layer, ctl);
+    if (bits && (regs[chReg(0xc0, v)] & 0x30 || voice.removed)) return;
+    setOut(v, bits);
+  });
 
   const noteOn = (e, vel, ctl) => {
     const fresh = e.cause !== REASON.REUSE;
@@ -224,13 +255,16 @@ export function createRegisterModel({ programs = PROGRAMS } = {}) {
   const rewritable = (voice, v, part) => voice.state !== 'free' && voice.part === part
     && (!voice.four || FIRST_VOICES.has(v)) && voice.shape === programShape(working[part]);
 
-  /** What a message rewrites for the part's sounding notes, held or fading, on each layer's first voice. */
+  /** What a message rewrites for the part's sounding notes, held or fading: on each layer's first voice, and the output bits of every voice for a mute or the crossfader. */
   const refresh = (msg, voices, parts) => {
     if (!msg || msg.kind !== 'channel') return;
     const part = msg.status & 0x0f;
     let what = 0;
     if ((msg.status & 0xf0) === 0xe0) what = PITCH;
-    else if ((msg.status & 0xf0) === 0xb0) what = { 7: LEVEL, 11: LEVEL, 10: PAN, 121: PITCH | LEVEL }[msg.d0] ?? 0;
+    else if ((msg.status & 0xf0) === 0xb0) {
+      if ((msg.d0 === CC_XFADE || msg.d0 === CC_MUTE2) && working[part].layers.length < 2) return;
+      what = { 7: LEVEL, 11: LEVEL, 10: PAN, [CC_XFADE]: LEVEL | HEARD, [CC_MUTE1]: HEARD, [CC_MUTE2]: HEARD, 121: PITCH | LEVEL }[msg.d0] ?? 0;
+    }
     if (!what) return;
     const ctl = parts[part];
     voices.forEach((voice, v) => {
@@ -238,10 +272,12 @@ export function createRegisterModel({ programs = PROGRAMS } = {}) {
       if (what & PITCH) writePitch(v, part, voice.layer, voice.note, ctl.bend, regs[chReg(0xb0, v)] & KEY_ON);
       if (what & LEVEL) writeLayer(v, part, voice.layer, voice.vel, ctl, false);
       if (what & PAN) {
-        setPan(v, ctl.pan);
-        if (voice.four) setPan(PARTNER[v], ctl.pan);
+        const bits = outBits(part, voice.layer, ctl);
+        setOut(v, bits);
+        if (voice.four) setOut(PARTNER[v], bits);
       }
     });
+    if (what & HEARD) setHeard(voices, part, ctl);
   };
 
   return {
@@ -259,6 +295,7 @@ export function createRegisterModel({ programs = PROGRAMS } = {}) {
     },
 
     edit(part, program, model) {
+      const dropped = working[part].layers.length > 1 && program.layers.length < 2;
       working[part] = cloneProgram(program);
       const voices = model.voices();
       const ctl = model.parts()[part];
@@ -267,6 +304,8 @@ export function createRegisterModel({ programs = PROGRAMS } = {}) {
         writeLayer(v, part, voice.layer, voice.vel, ctl, true);
         writePitch(v, part, voice.layer, voice.note, ctl.bend, regs[chReg(0xb0, v)] & KEY_ON);
       });
+      // The crossfader went back to the centre and a muted channel silences the removed layer's voices too.
+      if (dropped) setHeard(voices, part, ctl);
     },
   };
 }

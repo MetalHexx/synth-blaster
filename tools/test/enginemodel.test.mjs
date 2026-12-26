@@ -99,7 +99,7 @@ describe('choosing a free voice', () => {
     const events = m.message(on(FOUR, 61), (c) => (seen = c, 10));
     assert.deepEqual(seen, [[1, 2, 9, 10, 11]]);
     assert.deepEqual(events, [ON(REASON.FREE, FOUR, 61, 10, true)]);
-    assert.deepEqual(m.voices()[13], { state: 'held', part: FOUR, note: 61, four: true, vel: 100, layer: 0, shape: SHAPE_FOUR });
+    assert.deepEqual(m.voices()[13], { state: 'held', part: FOUR, note: 61, four: true, vel: 100, layer: 0, shape: SHAPE_FOUR, removed: false });
     assert.throws(() => m.message(on(FOUR, 62), () => 4), ModelError, 'a pair is named by its first voice');
   });
 });
@@ -256,7 +256,7 @@ describe('stealing', () => {
     assert.equal(m.voices().filter((v) => v.state === 'free').length, 0);
     assert.deepEqual(m.message(off(FOUR, 20)), [OFF(OFF_CAUSE.KEY, FOUR, 20, 0, true)]);
     assert.deepEqual(m.message(on(0, 99)), [CUT(CUT_CAUSE.STOLEN, FOUR, 20, 0, true), ON(REASON.RELEASED, 0, 99, 0)]);
-    assert.deepEqual(m.voices()[0], { state: 'held', part: 0, note: 99, four: false, vel: 100, layer: 0, shape: 0 });
+    assert.deepEqual(m.voices()[0], { state: 'held', part: 0, note: 99, four: false, vel: 100, layer: 0, shape: 0, removed: false });
     assert.equal(m.voices()[3].state, 'free');
     let seen;
     assert.deepEqual(m.message(on(0, 100), (c) => (seen = c, 3)), [ON(REASON.FREE, 0, 100, 3)]);
@@ -393,7 +393,7 @@ describe('CC120 and CC121', () => {
     m.message(on(0, 62), () => 7);
     m.message(off(0, 60));
     assert.deepEqual(m.message(cc(0, 121, 0)), [OFF(OFF_CAUSE.PEDAL, 0, 60, 6)]);
-    assert.deepEqual(m.parts()[0], { vol: 50, expr: 127, pan: 'L', bend: 0, sus: 0 });
+    assert.deepEqual(m.parts()[0], { vol: 50, expr: 127, pan: 'L', bend: 0, sus: 0, xfade: 64, mute: 0 });
     assert.equal(m.voices()[7].state, 'held');
   });
 });
@@ -412,7 +412,7 @@ describe('controllers', () => {
     const m = fresh();
     m.message(cc(1, 7, 33));
     m.message(cc(1, 11, 44));
-    assert.deepEqual(m.parts()[1], { vol: 33, expr: 44, pan: 'C', bend: 0, sus: 0 });
+    assert.deepEqual(m.parts()[1], { vol: 33, expr: 44, pan: 'C', bend: 0, sus: 0, xfade: 64, mute: 0 });
     assert.equal(m.parts()[0].vol, 100);
   });
 
@@ -634,7 +634,7 @@ describe('layered notes', () => {
     });
     assert.deepEqual(events, [two(KIND.ON, REASON.FREE, TWOS, 60, 6, 7)]);
     assert.deepEqual(asked, [[0, 6], [1, 5]]);
-    assert.deepEqual(m.voices()[7], { state: 'held', part: TWOS, note: 60, four: false, vel: 100, layer: 1, shape: SHAPE_LAYERED });
+    assert.deepEqual(m.voices()[7], { state: 'held', part: TWOS, note: 60, four: false, vel: 100, layer: 1, shape: SHAPE_LAYERED, removed: false });
     assert.equal(m.heldNotes(), 1);
   });
 
@@ -811,5 +811,53 @@ describe('layered notes', () => {
     assert.deepEqual([event.cause, event.shape], [REASON.FREE, SHAPE_LAYERED]);
     assert.deepEqual(m.edit(PLAIN, SHAPE_LAYERED | (SHAPE_FOUR << 1)).map((e) => e.cause), [OFF_CAUSE.EDIT], 'layer 2 alone changing its operators');
     assert.equal(m.edit(PLAIN, 0).length, 0, 'the released notes are not released again');
+  });
+});
+
+describe('the crossfader and the mutes', () => {
+  /** Part 0 has two layers, the rest one. */
+  const two = () => createModel({ shapes: SHAPES.map((shape, part) => (part === 0 ? SHAPE_LAYERED : shape)) });
+  const mixOf = (m, part) => [m.parts()[part].xfade, m.parts()[part].mute];
+  const send = (m, part, ...controllers) => controllers.forEach(([number, value]) => m.message(cc(part, number, value)));
+
+  test('CC 80 sets the crossfader, and CC 81 and 82 mute layer 1 and layer 2 with 64 or more and unmute them with less', () => {
+    const m = two();
+    assert.deepEqual(mixOf(m, 0), [64, 0]);
+    send(m, 0, [80, 3], [81, 64], [82, 127]);
+    assert.deepEqual(mixOf(m, 0), [3, 3]);
+    send(m, 0, [81, 63]);
+    assert.deepEqual(mixOf(m, 0), [3, 2]);
+    send(m, 0, [82, 0]);
+    assert.deepEqual(mixOf(m, 0), [3, 0]);
+  });
+
+  test('a one-layer part ignores CC 80 and CC 82, and CC 81 mutes it', () => {
+    const m = two();
+    send(m, 1, [80, 0], [82, 127]);
+    assert.deepEqual(mixOf(m, 1), [64, 0]);
+    send(m, 1, [81, 127]);
+    assert.deepEqual(mixOf(m, 1), [64, 1]);
+  });
+
+  test('CC 121 leaves them', () => {
+    const m = two();
+    send(m, 0, [80, 20], [81, 127], [121, 0]);
+    assert.deepEqual(mixOf(m, 0), [20, 1]);
+  });
+
+  test('from two layers to one, layer 2\'s mute is cleared and the crossfader centred; its layer-2 voices are removed until a later shape matches theirs', () => {
+    const m = two();
+    m.message(on(0, 60), (classes) => classes.find((c) => c.length)[0]);
+    send(m, 0, [80, 20], [81, 127], [82, 127]);
+    const removed = () => m.voices().flatMap((v, i) => (v.removed ? [i] : []));
+    assert.deepEqual(removed(), []);
+    m.edit(0, 0);
+    assert.deepEqual(mixOf(m, 0), [64, 1], 'layer 1 stays muted');
+    const second = m.voices().findIndex((v) => v.layer === 1);
+    assert.deepEqual(removed(), [second]);
+    m.edit(0, SHAPE_LAYERED | (SHAPE_FOUR << 1));
+    assert.deepEqual(removed(), [second], 'another shape of two layers is not its layer 2');
+    m.edit(0, SHAPE_LAYERED);
+    assert.deepEqual(removed(), []);
   });
 });

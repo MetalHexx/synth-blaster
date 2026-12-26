@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, test } from 'node:test';
 import { createModel, firstCandidate } from '../lib/enginemodel.mjs';
-import { ATT, BEND, FNUM, KEY_ON, OP_BASES, chReg, createRegisterModel, describeRegister, opReg } from '../lib/engineregs.mjs';
+import { ATT, BEND, FNUM, KEY_ON, OP_BASES, chReg, createRegisterModel, describeRegister, fadeLevel, opReg } from '../lib/engineregs.mjs';
 import { SHAPE_FOUR, SHAPE_LAYERED, addLayer, cloneProgram, programShape, setOps } from '../lib/sounds.mjs';
 
 const channel = (status, d0, d1 = 0) => ({ kind: 'channel', status, d0, d1 });
@@ -684,5 +684,161 @@ describe('a layered note', () => {
     r.regs.edit(GRAND_PIANO, program, r.model);
     assert.deepEqual([r.reg(opReg(0x40, 6, 1)), r.reg(chReg(0xa0, 6)), r.reg(chReg(0xc0, 6))], old);
     assert.deepEqual([7, 8].map((v) => r.reg(chReg(0xc0, v))), [0x10 | 14, 0x10 | 6], 'the new note follows: layer 1 has the new feedback');
+  });
+});
+
+describe('the crossfader and the mutes', () => {
+  /** The piano of this bank with a second two-op layer on part 0; `four` makes its first layer four-operator. */
+  const layered = ({ four = false } = {}) => BANK.map((program, part) => {
+    if (part !== GRAND_PIANO) return program;
+    const two = addLayer(cloneProgram(program));
+    if (four) setOps(two.layers[0], 4);
+    return two;
+  });
+  const bits = (r, ...voices) => voices.map((v) => r.reg(chReg(0xc0, v)) & 0x30);
+  const send = (r, part, ...controllers) => controllers.forEach(([number, value]) => r.send(cc(part, number, value)));
+  /** Makes `program` part's, as SYNBLAST's scripted edit does. */
+  const edit = (r, part, program) => {
+    r.regs.step(cc(part, 103, 0), r.model.edit(part, programShape(program)), r.model);
+    r.regs.edit(part, program, r.model);
+  };
+
+  test('the fading layer falls from 127 to nothing at the far end and never rises; both are full at 64', () => {
+    const second = Array.from({ length: 128 }, (_, x) => fadeLevel(x, 1));
+    const first = Array.from({ length: 128 }, (_, x) => fadeLevel(x, 0));
+    assert.deepEqual([first[64], second[64], second[0], first[127]], [127, 127, 0, 0]);
+    assert.ok(second.every((level, x) => x === 0 || level >= second[x - 1]));
+    assert.ok(first.every((level, x) => x === 0 || level <= first[x - 1]));
+    assert.ok(second.slice(64).every((level) => level === 127) && first.slice(0, 65).every((level) => level === 127));
+  });
+
+  test('CC 80 at 64 changes nothing, and elsewhere attenuates the far layer as channel volume or expression would', () => {
+    const r = rig(layered());
+    r.send(on(GRAND_PIANO, 60, 127));
+    const centre = r.regs.image();
+    send(r, GRAND_PIANO, [80, 64]);
+    assert.deepEqual(r.regs.image(), centre);
+    send(r, GRAND_PIANO, [80, 32]);
+    const faded = r.reg(opReg(0x40, 7, 1));
+    assert.equal(r.reg(opReg(0x40, 6, 1)), centre[opReg(0x40, 6, 1)], 'layer 1 keeps its level');
+    send(r, GRAND_PIANO, [80, 64], [11, fadeLevel(32, 1)]);
+    assert.equal(faded, r.reg(opReg(0x40, 7, 1)));
+  });
+
+  test('at the far end a layer has no output bits on any voice, held, sustained or fading, and a pan leaves it so', () => {
+    const r = rig(layered({ four: true }));
+    r.send(on(GRAND_PIANO, 60));
+    r.send(off(GRAND_PIANO, 60));
+    send(r, GRAND_PIANO, [64, 127]);
+    r.send(on(GRAND_PIANO, 62));
+    r.send(off(GRAND_PIANO, 62));
+    r.send(on(GRAND_PIANO, 64));
+    const first = [0, 3, 1, 4, 2, 5];
+    const second = [6, 7, 8];
+    send(r, GRAND_PIANO, [80, 127]);
+    assert.deepEqual(bits(r, ...first), Array(6).fill(0));
+    assert.deepEqual(bits(r, ...second), Array(3).fill(0x30));
+    send(r, GRAND_PIANO, [10, 0]);
+    assert.deepEqual(bits(r, ...first), Array(6).fill(0));
+    assert.deepEqual(bits(r, ...second), Array(3).fill(0x10));
+    send(r, GRAND_PIANO, [80, 126]);
+    assert.deepEqual(bits(r, ...first), Array(6).fill(0x10), 'one step in from the end it sounds, at the position the part has now');
+    send(r, GRAND_PIANO, [80, 0]);
+    assert.deepEqual(bits(r, ...first, ...second), [...Array(6).fill(0x10), ...Array(3).fill(0)]);
+  });
+
+  test('a muted layer stays silent through pan, level, CC 121, a retrigger, a later note and an edit, until its own controller', () => {
+    const programs = layered();
+    const r = rig(programs);
+    r.send(on(GRAND_PIANO, 60));
+    send(r, GRAND_PIANO, [81, 127]);
+    send(r, GRAND_PIANO, [10, 127], [7, 50], [121, 0]);
+    r.send(on(GRAND_PIANO, 60));
+    r.send(on(GRAND_PIANO, 62));
+    const changed = cloneProgram(programs[GRAND_PIANO]);
+    changed.layers[0].fb = 6;
+    edit(r, GRAND_PIANO, changed);
+    assert.deepEqual(bits(r, 6, 8), [0, 0]);
+    assert.deepEqual(bits(r, 7, 15), [0x20, 0x20]);
+    assert.equal(r.reg(chReg(0xc0, 6)) & 0x0f, 12, 'the edit still reached its feedback');
+    send(r, GRAND_PIANO, [82, 127]);
+    assert.deepEqual(bits(r, 6, 8, 7, 15), [0, 0, 0, 0], 'both muted is silence');
+    send(r, GRAND_PIANO, [81, 0]);
+    assert.deepEqual(bits(r, 6, 8, 7, 15), [0x20, 0x20, 0, 0]);
+  });
+
+  test('a one-layer part writes nothing for CC 80 and CC 82, and CC 81 silences it', () => {
+    const r = rig();
+    r.send(on(GRAND_PIANO, 60));
+    const before = r.regs.image();
+    send(r, GRAND_PIANO, [80, 0], [80, 127], [82, 127]);
+    assert.deepEqual(r.regs.image(), before);
+    send(r, GRAND_PIANO, [81, 127]);
+    r.send(on(GRAND_PIANO, 62));
+    assert.deepEqual(bits(r, 6, 7), [0, 0]);
+  });
+
+  /** A held layered note on voices 6 and 7 of part 0, then layer 2 removed: its voice 7 is left fading. */
+  function removed(...controllers) {
+    const r = rig(layered());
+    r.send(on(GRAND_PIANO, 60));
+    send(r, GRAND_PIANO, ...controllers);
+    edit(r, GRAND_PIANO, PIANO);
+    return r;
+  }
+
+  for (const [what, controller] of [['muted', [82, 127]], ['faded out', [80, 0]]]) {
+    test(`a layer 2 removed while ${what} stays silent through every later pan, mute and crossfader message`, () => {
+      const r = removed(controller);
+      assert.deepEqual(bits(r, 6, 7), [0x30, 0]);
+      for (const message of [[10, 0], [81, 127], [81, 0], [82, 127], [82, 0], [80, 0], [80, 127]]) {
+        send(r, GRAND_PIANO, message);
+        assert.equal(bits(r, 7)[0], 0, `after CC ${message.join(' ')}`);
+      }
+      assert.equal(bits(r, 6)[0], 0x10, 'layer 1 was muted and unmuted since, so its old note is back where the part is now');
+    });
+  }
+
+  test('a layer 1 faded out when layer 2 is removed sounds again, the crossfader being centred', () => {
+    const r = removed([80, 127]);
+    assert.deepEqual(bits(r, 6, 7), [0x30, 0x30]);
+    assert.equal(r.model.parts()[GRAND_PIANO].xfade, 64);
+  });
+
+  test('a removed layer 2 that could be heard fades on; CC 81 silences it with the channel and never brings it back', () => {
+    const r = removed();
+    assert.deepEqual(bits(r, 6, 7), [0x30, 0x30]);
+    send(r, GRAND_PIANO, [81, 127]);
+    assert.deepEqual(bits(r, 6, 7), [0, 0]);
+    send(r, GRAND_PIANO, [81, 0]);
+    assert.deepEqual(bits(r, 6, 7), [0x30, 0]);
+  });
+
+  test('a channel muted on layer 1 that loses layer 2 is silent, the removed layer too', () => {
+    const r = removed([81, 127]);
+    assert.deepEqual(bits(r, 6, 7), [0, 0]);
+  });
+
+  test('a layer added again in the old notes\' shape brings their second voices back with it', () => {
+    const r = removed([82, 127]);
+    edit(r, GRAND_PIANO, addLayer(cloneProgram(PIANO)));
+    assert.deepEqual(bits(r, 6, 7), [0x30, 0x30]);
+    send(r, GRAND_PIANO, [82, 127], [82, 0]);
+    assert.deepEqual(bits(r, 6, 7), [0x30, 0x30], 'they are layer 2 again');
+  });
+
+  test('a mute reaches a note fading in an old shape, which keeps its own position while it sounds', () => {
+    const programs = layered();
+    const r = rig(programs);
+    r.send(on(GRAND_PIANO, 60));
+    const switched = cloneProgram(programs[GRAND_PIANO]);
+    setOps(switched.layers[1], 4);
+    edit(r, GRAND_PIANO, switched);
+    send(r, GRAND_PIANO, [10, 0], [81, 0]);
+    assert.deepEqual(bits(r, 6, 7), [0x30, 0x30], 'neither the pan nor an unmute of a sounding voice moves it');
+    send(r, GRAND_PIANO, [81, 127], [82, 127]);
+    assert.deepEqual(bits(r, 6, 7), [0, 0]);
+    send(r, GRAND_PIANO, [81, 0], [82, 0]);
+    assert.deepEqual(bits(r, 6, 7), [0x10, 0x10]);
   });
 });

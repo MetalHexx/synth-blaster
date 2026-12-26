@@ -93,6 +93,9 @@ export const WAIT_US = 1800;
 
 export const hex = (buf) => buf.toString('hex').toUpperCase();
 
+/** The CHAN line of channel `i` (from 0), whose controllers are `p`. */
+const chanLine = (i, p) => `CHAN ch=${i + 1} vol=${p.vol} expr=${p.expr} pan=${p.pan} bend=${p.bend} sus=${p.sus} xfade=${p.xfade} mute=${p.mute}`;
+
 /** A MARK event of SYNBLAST's event log: the channel and the tag or edit number, no shape and no voice. */
 const mark = (cause, m) => ({ kind: KIND.MARK, cause, part: m.status & 0x0f, note: m.d1, voice: 0, shape: 0, voice2: -1 });
 
@@ -280,7 +283,7 @@ export function engineReport({ feed, cable, script, route = 'mpu', port, polled 
   return [
     `RESULT bytes=${cable.length} overrun=0 lost=0 errors=${errors} polled=${polled}`,
     `ENGINE notes=${notes} voices=0 held=0 keyon=${script === 'stuck' ? 1 : 0} sensing=1 feed=${feed.length} four=${four} four2=${four2} layered=${layered} wait=${script === 'slowa' ? WAIT_LIMIT_US : WAIT_US}`,
-    ...parts.map((p, i) => `CHAN ch=${i + 1} vol=${p.vol} expr=${p.expr} pan=${p.pan} bend=${p.bend} sus=${p.sus}`),
+    ...parts.map((p, i) => chanLine(i, p)),
     ...rows.map((row) => `SCREEN ${row}`),
     ...videoLines(screen),
     ...Array.from({ length: Math.ceil(log.length / 64) }, (_, k) => `DATA ${hex(log.subarray(k * 64, k * 64 + 64))}`),
@@ -459,7 +462,7 @@ export function keysReport({ before, shotNames, script, display = 'vga', bytes =
   return [
     `RESULT bytes=${bytes} overrun=0 lost=0 errors=${result.errors} polled=0`,
     `ENGINE notes=${engine.notes} voices=0 held=${keyOn} keyon=${keyOn} sensing=${engine.sensing} feed=${engine.feed} four=${engine.four} four2=${engine.four2} layered=${engine.layered} wait=${script === 'slowb' ? WAIT_LIMIT_US : WAIT_US}`,
-    ...channels.map((p, i) => `CHAN ch=${i + 1} vol=${p.vol} expr=${p.expr} pan=${p.pan} bend=${p.bend} sus=${p.sus}`),
+    ...channels.map((p, i) => chanLine(i, p)),
     ...programLines(programs),
     ...shots,
     ...snapshotLines([{ tag: QUIT_TAG, regs: quit }]),

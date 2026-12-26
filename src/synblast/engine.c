@@ -24,21 +24,32 @@
 #define RELEASE_FASTEST 0x0F   /* 80h low nibble */
 #define TL_ROW 1               /* index of 40h in op_bases */
 #define TL_MAX 63
+#define ALL_LAYERS ((1u << LAYERS) - 1u)
 
 enum { EV_ON = 1, EV_OFF, EV_FREE, EV_CUT };
 enum { ON_REUSE, ON_FREE, ON_RELEASED, ON_HELD };
 enum { OFF_KEY, OFF_PEDAL, OFF_ALL_NOTES, OFF_SENSING, OFF_EDIT };
 enum { CUT_STOLEN, CUT_ALL_SOUND };
 enum { V_HELD = 1, V_RELEASED };
-enum { R_PITCH = 1, R_LEVEL = 2, R_PAN = 4 };
+/* What a refresh rewrites. R_LEVEL << k is the loudness of layer k. */
+enum { R_PITCH = 1, R_PAN = 2, R_LEVEL = 4 };
+#define R_LEVELS (ALL_LAYERS * R_LEVEL)
 
 /* A note, kept at its first voice. Every voice it holds, of both layers and both halves of a pair, has that voice as
    its owner. */
 typedef struct {
     unsigned char state, part, note, vel, shape, down, fade;
+    unsigned char removed;   /* its layer 2 has left the program: that may be silenced, never sounded again */
     unsigned char first[LAYERS];   /* each layer's first voice, NO_VOICE for a layer the note lacks */
     unsigned long started, released, off_tick;
 } note_t;
+
+/* What a part's position, crossfader and mutes give each layer, worked out when one of them changes so that a note only
+   reads it. */
+typedef struct {
+    unsigned char att[LAYERS];   /* the crossfader's attenuation, in TL steps */
+    unsigned char out[LAYERS];   /* C0h's output bits: none while the layer is silent */
+} mix_t;
 
 void (*engine_on_event)(const engine_event_t *e);
 
@@ -76,6 +87,7 @@ static const unsigned bend_tab[32] = {
 
 static engine_part_t part_state[PARTS];
 static program_t working[PARTS];
+static mix_t mixes[PARTS];
 static note_t notes[FM_VOICES];
 static unsigned char owner[FM_VOICES];   /* NO_VOICE for a free voice */
 static unsigned free_voices;
@@ -156,11 +168,25 @@ static unsigned char key_bit(int v)
     return (unsigned char)(fm_reg(fm_ch_reg(REG_KEYBLK, v)) & FM_KEY_ON);
 }
 
-static unsigned char pan_bits(int part)
+/* The fading layer's level, 0 to 127 as channel volume is, `way` of the `span` crossfader steps short of its end. */
+static unsigned fade_level(unsigned way, unsigned span)
 {
-    if (part_state[part].pan == 'L') return FM_LEFT;
-    if (part_state[part].pan == 'R') return FM_RIGHT;
-    return FM_CENTRE;
+    return (way * 127 + span / 2) / span;
+}
+
+static void set_mix(int part)
+{
+    const engine_part_t *p = &part_state[part];
+    mix_t *m = &mixes[part];
+    unsigned x = p->xfade;
+    unsigned char pan = p->pan == 'L' ? FM_LEFT : (p->pan == 'R' ? FM_RIGHT : FM_CENTRE);
+
+    m->att[0] = att_tab[x > XFADE_CENTRE ? fade_level(127 - x, 127 - XFADE_CENTRE) : 127];
+    m->att[1] = att_tab[x < XFADE_CENTRE ? fade_level(x, XFADE_CENTRE) : 127];
+    m->out[0] = (p->mute & 1) || x == 127 ? 0 : pan;
+    /* On a one-layer program the only second voices are a removed layer's: silent when the channel is. */
+    if (working[part].layers < LAYERS) m->out[1] = m->out[0];
+    else m->out[1] = (p->mute & 2) || x == 0 ? 0 : pan;
 }
 
 /* One voice's operator registers from a sound record. `all` writes every register, otherwise only the
@@ -187,7 +213,7 @@ static void write_ops(int v, const unsigned char *rec, int stride, unsigned carr
 }
 
 /* One layer on its voices, from `v`: every operator register and C0h (`all`), or only its carriers' loudness. */
-static void put_layer(int v, const Layer *l, unsigned att, unsigned char pan, int all)
+static void put_layer(int v, const Layer *l, unsigned att, unsigned char out, int all)
 {
     unsigned char rec[22];
     unsigned carriers = layer_carriers(l);
@@ -199,26 +225,28 @@ static void put_layer(int v, const Layer *l, unsigned att, unsigned char pan, in
         write_ops(v, rec, 4, carriers & 3, att, all);
         write_ops(second, rec + 2, 4, carriers >> 2, att, all);
         if (all) {
-            fm_write(fm_ch_reg(REG_FBCNT, v), (unsigned char)(rec[20] | pan));
-            fm_write(fm_ch_reg(REG_FBCNT, second), (unsigned char)(rec[21] | pan));
+            fm_write(fm_ch_reg(REG_FBCNT, v), (unsigned char)(rec[20] | out));
+            fm_write(fm_ch_reg(REG_FBCNT, second), (unsigned char)(rec[21] | out));
         }
     } else {
         sound_regs2(&l->v, rec);
         write_ops(v, rec, 2, carriers, att, all);
-        if (all) fm_write(fm_ch_reg(REG_FBCNT, v), (unsigned char)(rec[10] | pan));
+        if (all) fm_write(fm_ch_reg(REG_FBCNT, v), (unsigned char)(rec[10] | out));
     }
 }
 
-/* The sound of a note: each layer on its voices, as `put_layer` writes it. */
-static void put_ops(const note_t *n, int all)
+/* The sound of a note: each layer in `layers` (bit k for layer k) on its voices, as `put_layer` writes it. */
+static void put_ops(const note_t *n, int all, unsigned layers)
 {
     const program_t *p = &working[n->part];
+    const mix_t *m = &mixes[n->part];
     unsigned att = (unsigned)att_tab[n->vel] + att_tab[part_state[n->part].vol] + att_tab[part_state[n->part].expr];
-    unsigned char pan = pan_bits(n->part);
     int k;
 
     for (k = 0; k < LAYERS; k++) {
-        if (n->first[k] != NO_VOICE) put_layer(n->first[k], &p->layer[k], att, pan, all);
+        if (n->first[k] != NO_VOICE && (layers & (1u << k))) {
+            put_layer(n->first[k], &p->layer[k], att + m->att[k], m->out[k], all);
+        }
     }
 }
 
@@ -242,22 +270,52 @@ static unsigned long note_voices(int v)
 }
 
 /* Swaps the output bits of C0h, keeping FB and CNT. */
-static void set_pan(int v, unsigned char pan)
+static void set_out(int v, unsigned char out)
 {
     unsigned reg = fm_ch_reg(REG_FBCNT, v);
 
-    fm_write(reg, (unsigned char)((fm_reg(reg) & 0x0F) | pan));
+    fm_write(reg, (unsigned char)((fm_reg(reg) & 0x0F) | out));
 }
 
-/* The part's position on every voice of the note at `v`. */
+/* The output bits of layer `k`'s voices of a note: its first, and the partner where that layer is four-operator. */
+static void set_layer_out(const note_t *n, int k, unsigned char out)
+{
+    int x = n->first[k];
+
+    set_out(x, out);
+    if (n->shape & (SHAPE_FOUR << k)) set_out(partner[x], out);
+}
+
+/* The part's position on every voice of the note at `v`, none on a silent layer's. */
 static void put_pan(int v)
 {
-    unsigned char pan = pan_bits(notes[v].part);
-    unsigned long voices = note_voices(v);
-    int x;
+    const note_t *n = &notes[v];
+    int k;
 
-    for (x = 0; voices; x++, voices >>= 1) {
-        if (voices & 1) set_pan(x, pan);
+    for (k = 0; k < LAYERS; k++) {
+        if (n->first[k] != NO_VOICE) set_layer_out(n, k, mixes[n->part].out[k]);
+    }
+}
+
+/* A mute or a crossfader end, on every voice of the part, those of notes fading in an old shape too. A voice already
+   sounding keeps its position, and a removed layer's is only ever silenced. */
+static void refresh_out(int part)
+{
+    int v;
+    int k;
+
+    for (v = 0; v < FM_VOICES; v++) {
+        const note_t *n = &notes[v];
+
+        if (owner[v] != v || n->part != part) continue;
+        for (k = 0; k < LAYERS; k++) {
+            unsigned char out = mixes[part].out[k];
+            int x = n->first[k];
+
+            if (x == NO_VOICE) continue;
+            if (out && ((fm_reg(fm_ch_reg(REG_FBCNT, x)) & FM_CENTRE) || (k && n->removed))) continue;
+            set_layer_out(n, k, out);
+        }
     }
 }
 
@@ -318,8 +376,9 @@ static void evict(int v)
 #define is_free(v) (owner[v] == NO_VOICE)
 
 /* True when the note has the shape its part's program has now. After an edit changes the shape (a layer's operators,
-   or the number of layers) a fading note may not: it keeps the old shape, and nothing rewrites it or finds it until a
-   later edit makes the shapes match again, when `engine_set_program` rewrites it as it does any note of the part. */
+   or the number of layers) a fading note may not: it keeps the old shape, and nothing finds it or rewrites more than its
+   output bits (`refresh_out`) until a later edit makes the shapes match again, when `engine_set_program` rewrites it as
+   it does any note of the part. */
 static int in_shape(const note_t *n)
 {
     return n->shape == program_shape(&working[n->part]);
@@ -505,6 +564,7 @@ static void start_note(int part, int note, int vel, unsigned long cut, int cause
     n->vel = (unsigned char)vel;
     n->shape = (unsigned char)shape;
     n->down = 1;
+    n->removed = 0;
     n->started = ++seq;
     n->released = 0;
     n->first[0] = (unsigned char)v;
@@ -520,7 +580,7 @@ static void start_note(int part, int note, int vel, unsigned long cut, int cause
 
         if (x != NO_VOICE && pair_of[x] >= 0) fm_set_pair(pair_of[x], shape & (SHAPE_FOUR << k));
     }
-    put_ops(n, 1);
+    put_ops(n, 1, ALL_LAYERS);
     write_pitch(n, FM_KEY_ON);
     emit(EV_ON, cause, v);
 }
@@ -534,7 +594,7 @@ static void retrigger(int v, int vel)
     n->down = 1;
     n->vel = (unsigned char)vel;
     n->started = ++seq;
-    put_ops(n, 0);
+    put_ops(n, 0, ALL_LAYERS);
     write_pitch(n, 0);
     write_pitch(n, FM_KEY_ON);
     emit(EV_ON, ON_REUSE, v);
@@ -592,7 +652,7 @@ static void refresh_part(int part, unsigned what)
     for (v = 0; v < FM_VOICES; v++) {
         if (owner[v] != v || notes[v].part != part || !in_shape(&notes[v])) continue;
         if (what & R_PITCH) write_pitch(&notes[v], key_bit(v));
-        if (what & R_LEVEL) put_ops(&notes[v], 0);
+        if (what & R_LEVELS) put_ops(&notes[v], 0, what / R_LEVEL);
         if (what & R_PAN) put_pan(v);
     }
 }
@@ -627,6 +687,34 @@ static void all_sound_off(int part)
     }
 }
 
+/* The crossfader of a two-layer part. */
+static void crossfade(int part, int value)
+{
+    mix_t before = mixes[part];
+    const mix_t *m = &mixes[part];
+    unsigned what = 0;
+
+    part_state[part].xfade = (unsigned char)value;
+    set_mix(part);
+    /* Neighbouring positions often attenuate alike: only the layers whose loudness moved are rewritten. */
+    if (m->att[0] != before.att[0]) what |= R_LEVEL;
+    if (m->att[1] != before.att[1]) what |= R_LEVEL << 1;
+    if (what) refresh_part(part, what);
+    if (m->out[0] != before.out[0] || m->out[1] != before.out[1]) refresh_out(part);
+}
+
+/* Mutes or unmutes layer `k` of the part: nothing for a layer its program lacks. */
+static void mute_layer(int part, int k, int mute)
+{
+    unsigned char bit = (unsigned char)(1 << k);
+    engine_part_t *p = &part_state[part];
+
+    if (k >= working[part].layers) return;
+    p->mute = (unsigned char)(mute ? p->mute | bit : p->mute & ~bit);
+    set_mix(part);
+    refresh_out(part);
+}
+
 static void controller(int part, int number, int value)
 {
     engine_part_t *p = &part_state[part];
@@ -634,15 +722,16 @@ static void controller(int part, int number, int value)
     switch (number) {
     case 7:
         p->vol = (unsigned char)value;
-        refresh_part(part, R_LEVEL);
+        refresh_part(part, R_LEVELS);
         break;
     case 10:
         p->pan = (unsigned char)(value < 32 ? 'L' : value < 96 ? 'C' : 'R');
+        set_mix(part);
         refresh_part(part, R_PAN);
         break;
     case 11:
         p->expr = (unsigned char)value;
-        refresh_part(part, R_LEVEL);
+        refresh_part(part, R_LEVELS);
         break;
     case 64:
         p->sus = (unsigned char)(value >= 64);
@@ -656,7 +745,14 @@ static void controller(int part, int number, int value)
         p->expr = 127;
         p->sus = 0;
         release_sustained(part);
-        refresh_part(part, R_PITCH | R_LEVEL);
+        refresh_part(part, R_PITCH | R_LEVELS);
+        break;
+    case CC_XFADE:
+        if (working[part].layers == LAYERS) crossfade(part, value);
+        break;
+    case CC_MUTE1:
+    case CC_MUTE2:
+        mute_layer(part, number - CC_MUTE1, value >= 64);
         break;
     case 123:
         all_notes_off(part);
@@ -675,8 +771,11 @@ void engine_init(void)
         part_state[i].expr = 127;
         part_state[i].pan = 'C';
         part_state[i].sus = 0;
+        part_state[i].xfade = XFADE_CENTRE;
+        part_state[i].mute = 0;
         part_state[i].bend = 0;
         working[i] = programs[i];
+        set_mix(i);
     }
     for (i = 0; i < FM_VOICES; i++) owner[i] = NO_VOICE;
     free_voices = FM_VOICES;
@@ -695,6 +794,7 @@ const program_t *engine_program(int part)
 
 void engine_set_program(int part, const program_t *p)
 {
+    int dropped = working[part].layers == LAYERS && p->layers < LAYERS;
     int v;
 
     if (program_shape(&working[part]) != program_shape(p)) {   /* released before the swap: each fades by the old program */
@@ -703,11 +803,23 @@ void engine_set_program(int part, const program_t *p)
         }
     }
     working[part] = *p;
+    if (dropped) {
+        /* A layer that appears later must be heard, so layer 2's mute and the crossfader go back; the voices of the one
+           that left are marked, so that nothing sounds them again. */
+        part_state[part].mute &= 1;
+        part_state[part].xfade = XFADE_CENTRE;
+        for (v = 0; v < FM_VOICES; v++) {
+            if (owner[v] == v && notes[v].part == part && notes[v].first[1] != NO_VOICE) notes[v].removed = 1;
+        }
+    }
+    set_mix(part);
+    if (dropped) refresh_out(part);   /* a muted channel silences the removed layer's voices too */
     /* After a change of shape the notes just released are out of shape and skipped; a note that has faded since an earlier
        change and matches again is brought to the new program, or a note-on for its key would find it with the old one. */
     for (v = 0; v < FM_VOICES; v++) {
         if (owner[v] != v || notes[v].part != part || !in_shape(&notes[v])) continue;
-        put_ops(&notes[v], 1);
+        notes[v].removed = 0;
+        put_ops(&notes[v], 1, ALL_LAYERS);
         write_pitch(&notes[v], key_bit(v));
         if (notes[v].state == V_RELEASED) notes[v].fade = (unsigned char)program_fade_ticks(&working[part]);
     }

@@ -354,6 +354,14 @@ for (const sensing of ['cable', 'feed']) {
       assert.deepEqual(r.problems, ['CHAN 4: vol is 0, expected ' + sim.report.channels[3].vol, `CHAN 10: pan is ${channels[9].pan}, expected ` + sim.report.channels[9].pan]);
     });
 
+    test('fails on a CHAN line with another crossfader or mute', () => {
+      const channels = sim.report.channels.map((c) => ({ ...c }));
+      channels[2].xfade += 1;
+      channels[13].mute = 0;
+      const r = verdict({ ...sim.report, channels });
+      assert.deepEqual(r.problems, [`CHAN 3: xfade is ${channels[2].xfade}, expected ${sim.report.channels[2].xfade}`, `CHAN 14: mute is 0, expected ${sim.report.channels[13].mute}`]);
+    });
+
     test('fails on CHAN entries that are not the 16 channels in order', () => {
       assert.match(verdict({ ...sim.report, channels: sim.report.channels.slice(1) }).problems[0], /expected 16 entries/);
       const swapped = [...sim.report.channels];
@@ -466,7 +474,7 @@ describe('verifyEngine coverage', () => {
       crcOk: true,
       result: { bytes: 6, overrun: 0, lost: 0, polled: 0, errors: 0 },
       engine: { four: 12, four2: 0, layered: 32772, notes: 1, feed: 0, keyon: 0, held: 0, voices: 0, sensing: 1, wait: 0 },
-      channels: Array.from({ length: 16 }, (_, i) => ({ ch: i + 1, vol: 100, expr: 127, pan: 'C', bend: 0, sus: 0 })),
+      channels: Array.from({ length: 16 }, (_, i) => ({ ch: i + 1, vol: 100, expr: 127, pan: 'C', bend: 0, sus: 0, xfade: 64, mute: 0 })),
       screen: [],
       bytes: encodeEvents(events),
     };
