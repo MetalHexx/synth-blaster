@@ -58,8 +58,15 @@ describe('interfaceScript', () => {
     assert.deepEqual([...down], []);
   });
 
-  test('expects both layers of channel 3 and layer 2 of channel 16 revoiced, channels 7 and 8 as the walk makes them and the rest built-in, channel 5 at L and channel 6 five steps quieter', () => {
-    assert.deepEqual(expect.programs.filter((p) => p.is !== 'built-in').map((p) => [p.ch, p.is, p.layers]), [[3, 'edited', [1, 2]], [7, 'program', undefined], [8, 'program', undefined], [16, 'edited', [2]]]);
+  test('expects channels 3, 9, 10 and 16 revoiced in their layers, 7 and 8 as the walk makes them and the rest built-in, channel 5 at L and channel 6 five steps quieter', () => {
+    assert.deepEqual(expect.programs.filter((p) => p.is !== 'built-in').map((p) => [p.ch, p.is, p.layers]), [
+      [3, 'edited', [1, 2]],
+      [7, 'program', undefined],
+      [8, 'program', undefined],
+      [9, 'edited', [1, 2]],
+      [10, 'edited', [1]],
+      [16, 'edited', [2]],
+    ]);
     const restored = expect.programs[7].program;
     assert.deepEqual(restored.layers.map((layer) => layer.op[0].WAVE), [3, 4], 'the layer the undo brings back holds the edit made before its removal');
     assert.equal(expect.programs.length, 16);
@@ -193,12 +200,27 @@ describe('verifyKeys', () => {
     };
     const asBuilt = (layer) => ({ fb: layer.fb });
     const wrong = (name, layers, what) => [`program ${name === 'Warm Strings' ? 3 : 16}: expected its built-in program (${name}) with a new voice in layer ${layers}, but ${what}`];
-    assert.deepEqual(problems(3, 2, asBuilt), wrong('Warm Strings', '1 and 2', 'layer 2 still has its built-in voice'));
-    assert.deepEqual(problems(16, 2, asBuilt), wrong('Choir Pad', '2', 'layer 2 still has its built-in voice'));
+    assert.deepEqual(problems(3, 2, asBuilt), wrong('Warm Strings', '1 and 2', 'layer 2 has no new voice'));
+    assert.deepEqual(problems(16, 2, asBuilt), wrong('Choir Pad', '2', 'layer 2 has no new voice'));
     const { fb } = PROGRAMS[15].layers[0];
     assert.deepEqual(problems(16, 1, () => ({ fb: fb ^ 1 })), wrong('Choir Pad', '2', `layer 1 fb is ${fb ^ 1}, built-in ${fb}`));
     const { detune } = PROGRAMS[2].layers[1];
     assert.deepEqual(problems(3, 2, () => ({ detune: detune + 1 })), wrong('Warm Strings', '1 and 2', `layer 2 detune is ${detune + 1}, built-in ${detune}`));
+  });
+
+  test('judges a layer the walk added and revoiced against the program it added it to', () => {
+    const { program } = expect.programs.find((p) => p.ch === 10);
+    const [, added] = program.layers;
+    const given = report();
+    const at = given.programs.findIndex((line) => line.ch === 10 && line.layer === 2);
+    given.programs[at] = { ...given.programs[at], fb: added.fb ^ 1 };
+    assert.deepEqual(verify(given).problems, [`program 10: expected the program the walk makes of ${PROGRAMS[9].name} with a new voice in layer 1, but layer 2 fb is ${added.fb ^ 1}, expected ${added.fb}`]);
+  });
+
+  test('fails a shot whose row still holds the text it must lack', () => {
+    const given = report();
+    for (const tag of ['released.back', 'released.card']) given.cells[tag].write('C\x074\x07', (24 * 80 + 40) * 2, 'latin1');
+    assert.match(verify(given).problems.join(), /^shot released: row 24 still has 'C4': '.*C4'$/);
   });
 
   test('compares the whole program: a layer too many, a detune and an interval', () => {
@@ -252,7 +274,7 @@ describe('verifyKeys', () => {
   });
 
   test('fails a card that differs from the back buffer, and a row without its text', () => {
-    assert.match(verify(report({ script: 'badcard' })).problems[0], /^shot help: the card's screen differs from what was drawn at row 3 col 10$/);
+    assert.match(verify(report({ script: 'badcard' })).problems[0], /^shot held: the card's screen differs from what was drawn at row 3 col 10$/);
     const given = report();
     for (const tag of ['prompt.back', 'prompt.card']) given.cells[tag].fill(0x20, 0, 4000);
     assert.match(verify(given).problems.join(), /shot prompt: row 10 lacks 'Quit\? Your edits will be lost\.': ''/);

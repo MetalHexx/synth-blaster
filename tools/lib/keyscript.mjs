@@ -24,11 +24,14 @@ const AR_TO_DETUNE = 5;
 const VARIANT_TO_WAVE = 14;
 
 /** The channel (1-based) the walk edits and the sounds it leaves behind: see `interfaceScript`. */
-const WALK = { bass: 2, mutated: 3, variant: 4, panned: 5, quieter: 6, layered: 7, restored: 8, rolled: 16 };
+const WALK = { bass: 2, mutated: 3, variant: 4, panned: 5, quieter: 6, layered: 7, restored: 8, rolled: 9, layerNudged: 10, layerRolled: 16 };
+
+/** Channel `ch`'s built-in program with the layer Shift+Ins adds. */
+const withLayerAdded = (ch) => addLayer(cloneProgram(PROGRAMS[ch - 1]));
 
 /** The program the walk makes of channel `WALK.layered`'s built-in one. */
 function layeredByWalk() {
-  const program = addLayer(cloneProgram(PROGRAMS[WALK.layered - 1]));
+  const program = withLayerAdded(WALK.layered);
   const [first, second] = program.layers;
   second.detune += 1;
   second.interval += 1;
@@ -40,7 +43,7 @@ function layeredByWalk() {
 
 /** The program the walk makes of channel `WALK.restored`'s built-in one: the layer it adds, edits, removes and brings back. */
 function restoredByWalk() {
-  const program = addLayer(cloneProgram(PROGRAMS[WALK.restored - 1]));
+  const program = withLayerAdded(WALK.restored);
   program.layers[1].op[0].WAVE += 1;
   return program;
 }
@@ -49,23 +52,26 @@ function restoredByWalk() {
  * The interface walk the lab runs, as script text and what its report B must show. The walk, from every channel on its
  * built-in program with the overview showing:
  * after the first AWAIT, in the channel view of channel 1 (the heaviest screen) ten seconds of Left and Right on both
- * operators' envelope rows, then undo and redo, F2 to the overview and back, and Ctrl+Left round to channel 16, where
- * Random and one undo take both layers there and back and Shift+F12 then rolls layer 2 alone. Ctrl+Right twice goes to
+ * operators' envelope rows, then undo and redo, and F2 to the overview and back. Still on channel 1, Shift+F12 and then
+ * Shift+F11 are each held into a repeat and taken back by one undo; F12 is let go before Shift, and the piano strip names
+ * the note before that (SHOT `held`) and not after (SHOT `released`). Ctrl+Left goes round to channel 16, where one undo
+ * takes back an F12 and Shift+F12 then rolls layer 2 alone. Ctrl+Right twice goes to
  * channel 2, where a held piano key, Random and an undo (a CHORD of Ctrl+Z, its four events queued at once) leave its
  * built-in sound; Mutate on channel 3 changes both layers; channel 4's Variant switched and undone; the help (SHOT
  * `help`). Then channel 7, opened from the overview, gets a second layer (Shift+Ins), whose detune, interval and operators
  * are changed (SHOT `layer2`, after Ctrl+Tab and Ctrl+Del, which must do nothing), and on layer 1, where Up from Variant
  * has nowhere to go, its waveform and the octave (SHOT `octave`). On channel 8 a layer is added under a held piano key, its
- * waveform changed and the layer removed, after which neither Shift+Tab nor Ctrl+Ins has anything to do (SHOT `removed`),
- * and one undo brings the edited layer back. Then in the overview channel 5 set to L, channel 6's volume lowered five
- * steps (SHOT `overview`), the fades waited out, the second AWAIT, and Esc (SHOT `prompt`) and Y to quit.
+ * waveform changed and the layer removed, after which Ctrl+Ins adds none (SHOT `removed`), and one undo brings the edited
+ * layer back. Channel 9 gets a second layer and F12, which rolls both; channel 10 gets one and Shift+F11 on layer 1,
+ * which nudges that layer alone. Then in the overview channel 5 set to L, channel 6's volume lowered five steps (SHOT
+ * `overview`), the fades waited out, the second AWAIT, and Esc (SHOT `prompt`) and Y to quit.
  *
- * `expect`: `shots` (each shot's `rows`: its row number and the text it must hold), `programs` (each channel's program
- * `is` its 'built-in' one, 'edited' (the built-in one with a new voice in each of `layers`, 1-based, and nothing else
- * changed), or the 'program' given with it) and `channels` (the hand-set CHAN values: `pan` absolute, `volDelta` the change
- * from report A's volume, clamped to 0-127).
+ * `expect`: `shots` (each shot's `rows`: a row number and the text it must hold, `includes`, or must not, `lacks`),
+ * `programs` (each channel's program `is` its 'built-in' one; 'edited', which is `program` (the built-in one when there is
+ * none) with a new voice in each of `layers`, 1-based, and nothing else changed; or the 'program' given with it) and
+ * `channels` (the hand-set CHAN values: `pan` absolute, `volDelta` the change from report A's volume, clamped to 0-127).
  *
- * @returns {{ text: string, expect: { shots: { name: string, rows: { row: number, includes: string }[] }[], programs: ({ ch: number, is: 'built-in' } | { ch: number, is: 'edited', layers: number[] } | { ch: number, is: 'program', program: typeof PROGRAMS[number] })[], channels: { ch: number, volDelta?: number, pan?: 'L' | 'C' | 'R' }[] } }}
+ * @returns {{ text: string, expect: { shots: { name: string, rows: { row: number, includes?: string, lacks?: string }[] }[], programs: ({ ch: number, is: 'built-in' } | { ch: number, is: 'edited', layers: number[], program?: typeof PROGRAMS[number] } | { ch: number, is: 'program', program: typeof PROGRAMS[number] })[], channels: { ch: number, volDelta?: number, pan?: 'L' | 'C' | 'R' }[] } }}
  */
 export function interfaceScript() {
   const lines = [];
@@ -84,7 +90,11 @@ export function interfaceScript() {
   }
   add('TAP CTRL+Z', 'TAP CTRL+Y', 'TAP F2', 'TAP F2');
 
-  add('; Channel 16: F12 rolls both layers, one undo takes both back, then Shift+F12 rolls layer 2 alone.', 'TAP CTRL+LEFT', 'TAP F12', 'TAP CTRL+Z', 'TAP SHIFT+TAB', 'TAP SHIFT+F12', 'TAP CTRL+RIGHT');
+  add('; Channel 1: Shift+F12 held into a repeat is one undo step, and its note ends when F12 goes up before Shift.');
+  add('DOWN SHIFT', 'DOWN F12', 'DOWN F12', 'SHOT held', 'UP F12', 'UP SHIFT', 'SHOT released', 'TAP CTRL+Z');
+  add('; Shift+F11 held into a repeat is one undo step too.', 'DOWN SHIFT', 'DOWN F11', 'DOWN F11', 'UP F11', 'UP SHIFT', 'TAP CTRL+Z');
+
+  add('; Channel 16: one Ctrl+Z takes back all of an F12; then Shift+F12 on layer 2 revoices that layer alone.', 'TAP CTRL+LEFT', 'TAP F12', 'TAP CTRL+Z', 'TAP SHIFT+TAB', 'TAP SHIFT+F12', 'TAP CTRL+RIGHT');
   add('; Channel 2: a held piano key, Random, release, and an undo whose events all arrive before the interface looks.', 'TAP CTRL+RIGHT', 'DOWN Z', 'WAIT 2', 'TAP F12', 'WAIT 2', 'UP Z', 'CHORD CTRL+Z');
   add('; Channel 3: Mutate changes both layers, left edited. Channel 4: Variant switched and undone.', 'TAP CTRL+RIGHT', 'TAP F11', 'TAP CTRL+RIGHT');
   times(4, 'TAP UP');
@@ -100,18 +110,22 @@ export function interfaceScript() {
   add('TAP RIGHT', 'TAP DOWN', 'TAP RIGHT', 'SHOT octave', 'TAP SHIFT+TAB');
 
   add('; Channel 8: add a layer under a held note, change its waveform, remove it, undo once. Ctrl+Ins adds nothing.', 'TAP CTRL+RIGHT');
-  add('DOWN X', 'WAIT 2', 'TAP SHIFT+INS', 'WAIT 2', 'UP X', 'TAP UP', 'TAP RIGHT', 'TAP SHIFT+DEL', 'TAP SHIFT+TAB', 'TAP CTRL+INS', 'SHOT removed', 'TAP CTRL+Z', 'TAP ESC');
-  times(WALK.restored - WALK.variant, 'TAP UP');
+  add('DOWN X', 'WAIT 2', 'TAP SHIFT+INS', 'WAIT 2', 'UP X', 'TAP UP', 'TAP RIGHT', 'TAP SHIFT+DEL', 'TAP SHIFT+TAB', 'TAP CTRL+INS', 'SHOT removed', 'TAP CTRL+Z');
+  add('; Channel 9: add a layer, then F12 revoices both, left edited.', 'TAP CTRL+RIGHT', 'TAP SHIFT+INS', 'TAP F12');
+  add('; Channel 10: add a layer, then Shift+F11 on layer 1 nudges that one alone, left edited.', 'TAP CTRL+RIGHT', 'TAP SHIFT+INS', 'TAP SHIFT+TAB', 'TAP SHIFT+F11', 'TAP ESC');
+  times(WALK.layerNudged - WALK.variant, 'TAP UP');
 
   add('; The overview: channel 5 to L, channel 6 quieter by a counted number of steps.', 'TAP DOWN', 'TAP TAB', 'TAP LEFT', 'TAP LEFT', 'TAP TAB', 'TAP DOWN');
   times(VOLUME_PRESSES, 'TAP LEFT');
-  add('SHOT overview', `WAIT ${FADE_TICKS}`, 'AWAIT', '; Quit: channels 3, 7, 8 and 16 are edited, so the prompt asks.', 'TAP ESC', 'SHOT prompt', 'TAP Y');
+  add('SHOT overview', `WAIT ${FADE_TICKS}`, 'AWAIT', '; Quit: channels 3, 7 to 10 and 16 are edited, so the prompt asks.', 'TAP ESC', 'SHOT prompt', 'TAP Y');
 
   const name = (ch) => PROGRAMS[ch - 1].name;
   return {
     text: `${lines.join('\r\n')}\r\n`,
     expect: {
       shots: [
+        { name: 'held', rows: [{ row: 24, includes: 'C4' }] },
+        { name: 'released', rows: [{ row: 24, includes: 'Octave 4' }, { row: 24, lacks: 'C4' }] },
         { name: 'help', rows: [{ row: 0, includes: name(WALK.variant) }, { row: 1, includes: 'Help' }, { row: 1, includes: 'Channel' }] },
         {
           name: 'layer2',
@@ -141,7 +155,9 @@ export function interfaceScript() {
         if (ch === WALK.layered) return { ch, is: 'program', program: layeredByWalk() };
         if (ch === WALK.restored) return { ch, is: 'program', program: restoredByWalk() };
         if (ch === WALK.mutated) return { ch, is: 'edited', layers: [1, 2] };
-        if (ch === WALK.rolled) return { ch, is: 'edited', layers: [2] };
+        if (ch === WALK.layerRolled) return { ch, is: 'edited', layers: [2] };
+        if (ch === WALK.rolled) return { ch, is: 'edited', layers: [1, 2], program: withLayerAdded(ch) };
+        if (ch === WALK.layerNudged) return { ch, is: 'edited', layers: [1], program: withLayerAdded(ch) };
         return { ch, is: 'built-in' };
       }),
       channels: [{ ch: WALK.panned, pan: 'L' }, { ch: WALK.quieter, volDelta: -VOLUME_PRESSES }],
@@ -178,7 +194,7 @@ function differences(lines, program, wanted, revoiced = []) {
       OP_FIELDS.forEach((field, i) => check(`${prefix}operator ${k + 1} ${field}`, sent.op?.[k]?.[i], layer.op[k][field], voice));
     }
     if (!revoiced.includes(j + 1)) found.push(...voice);
-    else if (!voice.length) found.push(`layer ${j + 1} still has its ${wanted} voice`);
+    else if (!voice.length) found.push(`layer ${j + 1} has no new voice`);
   });
   return found;
 }
@@ -190,7 +206,7 @@ const rowText = (cells, row) =>
     return ch >= 0x20 && ch <= 0x7e ? String.fromCharCode(ch) : '.';
   }).join('');
 
-/** What is wrong with shot `name`: missing, of the wrong size, a card that differs from the back buffer, or a row without its text. */
+/** What is wrong with shot `name`: missing, of the wrong size, a card that differs from the back buffer, or a row without the text it must hold or with the text it must not. */
 function shotProblems({ name, rows }, cells, display) {
   const back = cells?.[`${name}.back`];
   const card = cells?.[`${name}.card`];
@@ -202,9 +218,10 @@ function shotProblems({ name, rows }, cells, display) {
   const want = display === 'mono' ? monoCardCells(back) : back;
   const at = card.findIndex((byte, i) => byte !== want[i]);
   if (at >= 0) problems.push(`shot ${name}: the card's screen differs from what was drawn at row ${Math.floor(at / (COLS * 2))} col ${Math.floor((at % (COLS * 2)) / 2)}`);
-  for (const { row, includes } of rows) {
+  for (const { row, includes, lacks } of rows) {
     const text = rowText(back, row);
-    if (!text.includes(includes)) problems.push(`shot ${name}: row ${row} lacks '${includes}': '${text.trimEnd()}'`);
+    if (includes !== undefined && !text.includes(includes)) problems.push(`shot ${name}: row ${row} lacks '${includes}': '${text.trimEnd()}'`);
+    if (lacks !== undefined && text.includes(lacks)) problems.push(`shot ${name}: row ${row} still has '${lacks}': '${text.trimEnd()}'`);
   }
   return problems;
 }
@@ -213,8 +230,8 @@ function shotProblems({ name, rows }, cells, display) {
  * Judges report B of a run with the key script against `expect` (see `interfaceScript`). `report` is report B decoded
  * (`decodeReport` of its lines), `before` report A decoded, for the counters and the CHAN volumes the walk changes;
  * `display` (`vga`, `ega` or `mono`) is the machine's. Each expected shot's card cells must equal its back cells (a mono
- * card's conversion of them) and hold its rows' text; each channel's program, every layer of it, is its built-in one, another,
- * or the one given, as expected; the hand-set
+ * card's conversion of them) and pass its rows' text checks; each channel's program, every layer of it, is its built-in one,
+ * revoiced in the expected layers, or the one given, as expected; the hand-set
  * CHAN values are what the keys give; held notes, voices in use and keys on are 0, with no overrun and no more
  * parse errors than report A; its longest MIDI wait is under `WAIT_LIMIT_US` (a machine with a `waitException` may reach its ceiling); report B logs no events or snapshot of its own; and the quit snapshot is a silent chip.
  *
@@ -251,11 +268,11 @@ export function verifyKeys({ report, before, expect, display, waitException = nu
       continue;
     }
     const builtin = PROGRAMS[ch - 1];
-    const made = is === 'program';
+    const made = program !== undefined;
     const found = differences(lines, made ? program : builtin, made ? 'expected' : 'built-in', layers);
     if (found.length) {
       const revoiced = layers ? ` with a new voice in layer ${layers.join(' and ')}` : '';
-      const want = made ? `the program the walk makes of ${builtin.name}` : `its built-in program (${builtin.name})${revoiced}`;
+      const want = `${made ? `the program the walk makes of ${builtin.name}` : `its built-in program (${builtin.name})`}${revoiced}`;
       const more = found.length > MAX_DIFFERENCES ? `; and ${found.length - MAX_DIFFERENCES} more` : '';
       fail(`program ${ch}: expected ${want}, but ${found.slice(0, MAX_DIFFERENCES).join('; ')}${more}`);
     }

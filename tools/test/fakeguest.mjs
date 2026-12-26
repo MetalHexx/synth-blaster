@@ -414,7 +414,7 @@ function shotScreen(rows, display) {
     back[at + 1] = 0x07;
   }
   const next = new Map();
-  for (const { row, includes } of rows) {
+  for (const { row, includes = '' } of rows) {
     const from = next.get(row) ?? 1;
     [...includes].forEach((ch, k) => {
       back[(row * 80 + from + k) * 2] = ch.charCodeAt(0);
@@ -441,7 +441,7 @@ export function keysReport({ before, shotNames, script, display = 'vga', bytes =
   }
   const edited = new Map(expect.programs.filter((p) => p.is === 'edited').map((p) => [p.ch, p.layers]));
   if (script === 'unrestored') edited.set(2, [1]);
-  const made = new Map(expect.programs.filter((p) => p.is === 'program').map((p) => [p.ch, p.program]));
+  const made = new Map(expect.programs.filter((p) => p.program).map((p) => [p.ch, p.program]));
   const programs = PROGRAMS.map((built, i) => {
     const program = cloneProgram(made.get(i + 1) ?? built);
     for (const layer of edited.get(i + 1) ?? []) program.layers[layer - 1].fb = (program.layers[layer - 1].fb + 1) & 7;
