@@ -30,9 +30,9 @@ people read writes **SynthBlaster**; the program's output, the repo and file nam
 
 Skills: [`synblast-dev`](.claude/skills/synblast-dev/SKILL.md) drives the CLI: environment, tools, the build, tests,
 adding a command · [`update-docs`](.claude/skills/update-docs/SKILL.md) keeps the docs true before a commit ·
-[`release`](.claude/skills/release/SKILL.md) cuts a release · [`update-site`](.claude/skills/update-site/SKILL.md)
-edits and previews the page and remakes the wordmark images · [`drive-synblast`](.claude/skills/drive-synblast/SKILL.md)
-drives SYNBLAST on a lab VM and takes its pictures · [`demo-video`](.claude/skills/demo-video/SKILL.md) cuts a demo video and fills in its YouTube draft.
+[`release`](.claude/skills/release/SKILL.md) cuts a release · [`update-site`](.claude/skills/update-site/SKILL.md) edits and previews the page and remakes the
+wordmark images · [`drive-synblast`](.claude/skills/drive-synblast/SKILL.md) drives SYNBLAST on a lab VM and takes its pictures ·
+[`test-midi`](.claude/skills/test-midi/SKILL.md) tries MIDI by hand from a browser panel · [`demo-video`](.claude/skills/demo-video/SKILL.md) cuts a demo video and fills in its YouTube draft.
 
 ## 3. Orient fast
 

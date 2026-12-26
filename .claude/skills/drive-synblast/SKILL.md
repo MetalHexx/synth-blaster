@@ -50,5 +50,6 @@ and pictures come out of 86Box's own **raw** screenshot: the card's pixels, not 
 ## Related
 
 - [synblast-dev](../synblast-dev/SKILL.md): the CLI, the build and the lab
+- [test-midi](../test-midi/SKILL.md): controllers and notes by hand, from a browser panel
 - [update-site](../update-site/SKILL.md): the product page, which may show the same pictures
 - [release](../release/SKILL.md): the pictures are retaken after the bump

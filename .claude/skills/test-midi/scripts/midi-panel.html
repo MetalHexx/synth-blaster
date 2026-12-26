@@ -1,0 +1,204 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: MIT -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SynthBlaster MIDI test panel</title>
+<style>
+  body { font: 16px system-ui, sans-serif; background: #111; color: #eee; max-width: 640px; margin: 24px auto; padding: 0 16px; }
+  h1 { font-size: 20px; margin: 0 0 16px; }
+  fieldset { border: 1px solid #444; border-radius: 8px; margin: 0 0 14px; padding: 12px 14px; }
+  legend { padding: 0 6px; color: #aaa; }
+  label { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin: 6px 0; }
+  select, button { font: inherit; background: #222; color: #eee; border: 1px solid #555; border-radius: 6px; padding: 6px 10px; }
+  select { min-width: 260px; }
+  button { cursor: pointer; }
+  button.on { background: #e055e0; color: #000; border-color: #e055e0; }
+  input[type=range] { width: 100%; accent-color: #e055e0; height: 36px; }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; }
+  .ends { display: flex; justify-content: space-between; color: #aaa; font-size: 13px; }
+  #value { font-size: 28px; text-align: center; margin: 4px 0; font-variant-numeric: tabular-nums; }
+  #log { color: #8c8; font-family: ui-monospace, monospace; min-height: 1.4em; }
+  small { color: #999; }
+</style>
+</head>
+<body>
+<h1>SynthBlaster MIDI test panel</h1>
+
+<fieldset>
+  <legend>MIDI</legend>
+  <label>Send to <select id="out"></select></label>
+  <label>Pass keyboard through from <select id="in"></select></label>
+  <label>Channel <select id="ch"></select></label>
+  <small>The keyboard and every control below play on this channel.</small>
+</fieldset>
+
+<fieldset>
+  <legend>Crossfader (CC 80)</legend>
+  <div id="value">64</div>
+  <input id="fader" type="range" min="0" max="127" value="64">
+  <div class="ends"><span>0 = layer 1 only</span><span>64 = both</span><span>127 = layer 2 only</span></div>
+  <div class="row" style="margin-top:10px">
+    <button data-x="0">0</button>
+    <button data-x="64">64</button>
+    <button data-x="127">127</button>
+    <button id="sweep">Sweep back and forth</button>
+  </div>
+</fieldset>
+
+<fieldset>
+  <legend>Mutes</legend>
+  <div class="row">
+    <button id="m1">Mute layer 1 (CC 81)</button>
+    <button id="m2">Mute layer 2 (CC 82)</button>
+  </div>
+</fieldset>
+
+<fieldset>
+  <legend>Notes</legend>
+  <div class="row">
+    <button id="chord">Hold a test chord</button>
+    <button id="panic">All notes off</button>
+  </div>
+</fieldset>
+
+<div id="log">Waiting for MIDI permission...</div>
+<p><small>The buttons show what this page last sent. They don't follow changes made inside SynthBlaster.
+Keep this page visible next to the emulator, or the browser slows the sweep down.</small></p>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const CHORD = [60, 64, 67];
+const state = Array.from({ length: 16 }, () => ({ x: 64, m1: false, m2: false }));
+let access, out = null, input = null, chordOn = false, sweep = null, direction = 1;
+
+const ch = () => Number($('ch').value);
+const log = (text) => { $('log').textContent = text; };
+
+function send(bytes) {
+  if (!out) { log('No output selected'); return false; }
+  out.send(bytes);
+  return true;
+}
+
+function cc(number, value) {
+  if (send([0xB0 | ch(), number, value])) log(`sent CC ${number} = ${value} on channel ${ch() + 1}`);
+}
+
+function show() {
+  const s = state[ch()];
+  $('fader').value = s.x;
+  $('value').textContent = s.x;
+  for (const layer of [1, 2]) {
+    const muted = s['m' + layer];
+    const button = $('m' + layer);
+    button.classList.toggle('on', muted);
+    button.textContent = `${muted ? 'Unmute' : 'Mute'} layer ${layer} (CC ${80 + layer})`;
+  }
+  $('chord').classList.toggle('on', chordOn);
+  $('chord').textContent = chordOn ? 'Release the chord' : 'Hold a test chord';
+  $('sweep').classList.toggle('on', sweep !== null);
+}
+
+function setFader(x) {
+  state[ch()].x = x;
+  cc(80, x);
+  show();
+}
+
+function stopSweep() {
+  clearInterval(sweep);
+  sweep = null;
+}
+
+function release(channel) {
+  for (const note of CHORD) if (out) out.send([0x80 | channel, note, 0]);
+  if (out) out.send([0xB0 | channel, 123, 0]);
+  chordOn = false;
+}
+
+function passThrough(event) {
+  const [status, ...data] = event.data;
+  if (status >= 0xF0 || !out) return;
+  out.send([(status & 0xF0) | ch(), ...data]);
+}
+
+function pick() {
+  out = access.outputs.get($('out').value) || null;
+  if (input) input.onmidimessage = null;
+  input = access.inputs.get($('in').value) || null;
+  if (input) input.onmidimessage = passThrough;
+  log(out ? `Sending to ${out.name}${input ? ', passing ' + input.name + ' through' : ''}` : 'No output selected');
+}
+
+function fill(select, ports, preferred, none) {
+  const previous = select.value;
+  select.replaceChildren(...(none ? [new Option(none, '')] : []), ...ports.map((p) => new Option(p.name, p.id)));
+  if (ports.some((p) => p.id === previous)) { select.value = previous; return; }
+  for (const name of preferred) {
+    const port = ports.find((p) => p.name === name || (name === 'SYNBLAST' && p.name.startsWith(name)));
+    if (port) { select.value = port.id; return; }
+  }
+}
+
+// The keyboard's input is remembered: its name differs from PC to PC, and from router port to router port.
+function refresh() {
+  fill($('out'), [...access.outputs.values()], ['SYNBLAST']);
+  // The lab port is left out of the inputs: passing it through to itself would loop for ever.
+  const inputs = [...access.inputs.values()].filter((p) => !p.name.startsWith('SYNBLAST'));
+  fill($('in'), inputs, [localStorage.getItem('input')], 'nothing');
+  pick();
+}
+
+$('ch').replaceChildren(...Array.from({ length: 16 }, (_, i) => new Option(String(i + 1), i)));
+let lastChannel = 0;
+$('ch').onchange = () => { stopSweep(); release(lastChannel); lastChannel = ch(); show(); };
+$('out').onchange = pick;
+$('in').onchange = () => {
+  release(ch());
+  show();
+  pick();
+  localStorage.setItem('input', input ? input.name : '');
+};
+$('fader').oninput = () => { stopSweep(); setFader(Number($('fader').value)); };
+for (const button of document.querySelectorAll('[data-x]')) {
+  button.onclick = () => { stopSweep(); setFader(Number(button.dataset.x)); };
+}
+for (const layer of [1, 2]) {
+  $('m' + layer).onclick = () => {
+    const s = state[ch()];
+    s['m' + layer] = !s['m' + layer];
+    cc(80 + layer, s['m' + layer] ? 127 : 0);
+    show();
+  };
+}
+$('sweep').onclick = () => {
+  if (sweep !== null) { stopSweep(); show(); return; }
+  sweep = setInterval(() => {
+    let x = state[ch()].x + direction * 2;
+    if (x >= 127) { x = 127; direction = -1; }
+    if (x <= 0) { x = 0; direction = 1; }
+    setFader(x);
+  }, 10);
+  show();
+};
+$('chord').onclick = () => {
+  if (chordOn) release(ch());
+  else {
+    for (const note of CHORD) send([0x90 | ch(), note, 100]);
+    chordOn = true;
+  }
+  show();
+};
+$('panic').onclick = () => { stopSweep(); release(ch()); show(); log('All notes off'); };
+window.onbeforeunload = () => { release(ch()); };
+
+navigator.requestMIDIAccess().then((granted) => {
+  access = granted;
+  access.onstatechange = (e) => { if (e.port.state === 'disconnected' || e.port.connection === 'closed') refresh(); };
+  refresh();
+}).catch((error) => log('MIDI access refused: ' + error.message));
+show();
+</script>
+</body>
+</html>
