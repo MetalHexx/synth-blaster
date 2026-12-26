@@ -15,6 +15,8 @@ Changes to SynthBlaster that players notice, in [Keep a Changelog](https://keepa
   ([playing it](https://github.com/MetalHexx/synth-blaster/blob/main/docs/guide/playing.md#layers)).
 - **Two layered built-in programs:** Warm Strings on channel 3 and Choir Pad on channel 16
   ([getting started](https://github.com/MetalHexx/synth-blaster/blob/main/docs/guide/getting-started.md#the-programs)).
+- **Mute and crossfade the layers,** with Shift+Space, the mouse or MIDI controllers 80 to 82
+  ([playing it](https://github.com/MetalHexx/synth-blaster/blob/main/docs/guide/playing.md#mute-and-crossfader)).
 
 ### Changed
 

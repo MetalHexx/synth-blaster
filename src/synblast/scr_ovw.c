@@ -28,6 +28,7 @@
 #define COL_NAME_END 20     /* the selection's reverse video covers the number and the name, up to here */
 #define COL_LAYERED 20
 #define COL_FOUR 21
+#define COL_MUTED 25
 #define COL_LIGHT 26
 #define COL_BLOCKS 28
 #define COL_COUNT 47
@@ -168,6 +169,7 @@ static void draw_channel(const ovw_state_t *st, int i)
     if (is_selected) scr_paint(COL_NUMBER, y, COL_NAME_END - COL_NUMBER, 1, role(R_FOCUSTEXT), role(R_SELECT));
     if (c->layered) put(COL_LAYERED, y, "\xF0", R_BODY);
     if (c->four) put(COL_FOUR, y, "4-OP", R_BODY);
+    if (c->muted) put(COL_MUTED, y, "M", R_VALUE);   /* bright, to read apart from the mark before it */
     if (c->active) scr_put(COL_LIGHT, y, "\x07", role(R_MIDI), role(R_GROUND));
     else scr_put(COL_LIGHT, y, "\x09", role(R_DIM), role(R_GROUND));
     if (voices) scr_fill(COL_BLOCKS, y, (int)voices, 1, '\xFE', role(R_BODY), role(R_GROUND));
@@ -354,6 +356,7 @@ void ovw_fill(ovw_state_t *st)
         engine_part_state(i, &part);
         c->vol = part.vol;
         c->pan = part.pan;
+        c->muted = part.mute != 0;
         c->voices = (unsigned char)engine_part_voices(i);
         c->active = c->voices > 0;
         shape = program_shape(engine_program(i));

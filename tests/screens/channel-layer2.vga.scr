@@ -1,8 +1,8 @@
 # SynthBlaster reference screen: channel-layer2, vga
-# the channel view of channel 9 with sample data: the two-layer program Glass Choir, octave 4, no piano key held; layer 2 selected (two-op, FM, feedback 4, operator 2 selected, on Derived-square), Detune focused at -12, Interval +7
+# the channel view of channel 9 with sample data: the two-layer program Glass Choir, octave 4, no piano key held; layer 2 selected (two-op, FM, feedback 4, operator 2 selected, on Derived-square), Detune focused at -12, Interval +7; the crossfader at its centre, nothing muted
 glyphs
  Channel ◄  9 ►  Program Glass Choir                                            
-  Layer 1   Layer 2  x                  Detune -12  Interval +7   Variant 2-OP  
+  Layer 1  ──────█──────  Layer 2  x    Detune -12  Interval +7   Variant 2-OP  
 ┌ Connection ─────────────────────────────────────┬ Feedback ─────────────────┐ 
 │                        FM                       │ ┌─◄─┐                     │ 
 │ ▐1▌─▐2▌──────────►     1 shapes the tone of 2   │ └▐1▌┘   4 ▄▄▄▄___         │ 
@@ -28,7 +28,7 @@ glyphs
  ♫  ▀ ▀▌ ▀ ▀ ▀▌ ▀ ▀▌ ▀ ▀ ▀▌ ▀ ▀                               Octave 4  F1 Help 
 fg
 777777777B7FF7B7777777777FFFFFFFFFFFFFFFF777777777777777777777777777777777777777
-777777777770000000007B777777777777777777777777700077777777777FF77777777777FFFF77
+77777777777111111D11111170000000007B7777777777700077777777777FF77777777777FFFF77
 87777777777778888888888888888888888888888888888888877777777778888888888888888887
 8777777777777777777777777FF77777777777777777777777878888877777777777777777777787
 877078B0B8888888888F777777777777777777777777777777878707877FF7777788877777777787
@@ -54,7 +54,7 @@ fg
 7B7707077070707707077070707707077777777777777777777777777777777777777F77BB777777
 bg
 00000000000000000000000000000000000000000000000000000000000000000000000000000000
-08888888880BBBBBBBBB000000000000000000000000000BBB000000000000000000000000000000
+0888888888000000000000000BBBBBBBBB0000000000000BBB000000000000000000000000000000
 00000000000000000000000000000000000000000000000000000000000000000000000000000000
 00000000000000000000000000000000000000000000000000000000000000000000000000000000
 0007000B000000000000000000000000000000000000000000000070000000000000000000000000

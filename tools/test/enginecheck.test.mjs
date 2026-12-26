@@ -24,7 +24,8 @@ let midiLog;
 let sender;
 const set = engineSet();
 /** The phase-B load a run sends after the cable set: quiet on the channels the key script sets by hand. */
-const load = loadSet({ quiet: interfaceScript().expect.channels.map((c) => c.ch - 1) });
+const byHand = interfaceScript().expect.channels.filter((c) => c.volDelta !== undefined || c.pan !== undefined);
+const load = loadSet({ quiet: byHand.map((c) => c.ch - 1) });
 
 /** Puts a created machine in the home: a C: with the real CONFIG.SYS, BIOS settings and a D: of its own. */
 function makeMachine(name, { nvr = true } = {}) {

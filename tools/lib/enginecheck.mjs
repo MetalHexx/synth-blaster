@@ -324,7 +324,8 @@ export async function runEngineCombination(
   try {
     const plays = combo.expect === 'play';
     const keyScript = interfaceScript();
-    const load = loadSet({ quiet: keyScript.expect.channels.map((c) => c.ch - 1) });
+    const byHand = keyScript.expect.channels.filter((c) => c.volDelta !== undefined || c.pan !== undefined);
+    const load = loadSet({ quiet: byHand.map((c) => c.ch - 1) });
     prepareRunFolder(ctx, combo, runDir, runFiles(set, combo.route, { keys: plays, setup: combo.setup }));
     if (combo.setup) writeSetupFloppy(ctx, runDir);
     const { listen, cfg } = linkPaths(newLinkId());

@@ -171,7 +171,7 @@ static int parse_shot(char *name, step_t *s)
     for (i = 0; i < shots; i++) {
         if (strcmp(names[i], name) == 0) return bad("a shot name can be used once");
     }
-    if (shots == CHECK_MAX_SHOTS) return bad("at most 8 shots");
+    if (shots == CHECK_MAX_SHOTS) return bad("at most 10 shots");
     strcpy(names[shots], name);
     s->kind = STEP_SHOT;
     s->count = 1;

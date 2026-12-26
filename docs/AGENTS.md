@@ -7,8 +7,8 @@
 | Path | Level | Role |
 |---|---|---|
 | `guide/getting-started.md` | Guide | What you need, downloading it, running it from the zip or the floppy image, choosing the MIDI input, the screen in brief. `release/README.TXT` mirrors it |
-| `guide/playing.md` | Guide | The overview and the channel view, every key, layers, the piano, undo, the mouse, `/MONO`, the limits |
-| `architecture/how-it-works.md` | Architecture | The path of a note, the voices and stealing, working programs, the controllers, drawing and its measured waits, quitting, where it has run |
+| `guide/playing.md` | Guide | The overview and the channel view, every key, layers, the piano, undo, the mouse, the MIDI messages it answers, `/MONO`, the limits |
+| `architecture/how-it-works.md` | Architecture | The path of a note, the voices and stealing, working programs, the layer crossfader and mutes, drawing and its measured waits, quitting, where it has run |
 | `lab/setup.md` | Lab | Clone to a built `SYNBLAST.EXE`, the home folder, the Verified-on table |
 | `lab/86box-setup.md` | Lab | The one-time lab setup, from a fresh clone to a passing MIDI check: floppies, MS-DOS install, first boots, redo and recover |
 | `lab/86box-lab.md` | Lab | The eight 86Box machines: disks, boot choices, MIDI input, `MIDITEST.EXE`, the automated MIDI check |

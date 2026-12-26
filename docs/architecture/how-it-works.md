@@ -24,7 +24,7 @@ volume, a program) go in through the engine's own calls, as MIDI's would.
 | Parser | Handles running status, steps over clock and other real-time bytes even in the middle of a message, and skips SysEx of any length. Stray or cut-off bytes are counted, never trusted |
 | Engine | Keeps 16 parts, one per MIDI channel, and shares the chip's voices between them |
 | FM output | The only code that touches the chip. It keeps a copy of every register it writes |
-| Interface | The overview and the channel view ([playing it](../guide/playing.md)). It reads the engine from the side and [draws](#drawing) a piece at a time, and never holds up a note. Its volume and position keys send the engine the same messages as MIDI's volume and pan, so the last change wins; the computer keyboard's piano sends note messages the same way |
+| Interface | The overview and the channel view ([playing it](../guide/playing.md)). It reads the engine from the side and [draws](#drawing) a piece at a time, and never holds up a note. Its volume, position, crossfader and mute controls send the engine the same messages MIDI does, so the last change wins; the computer keyboard's piano sends note messages the same way |
 
 ## The two inputs
 
@@ -106,21 +106,11 @@ can free more voices than the new note needs.
 
 ## What it answers to
 
-| Message | Behaviour |
-|---|---|
-| Note on and off | Note on with velocity 0 is a note off. Release velocity is ignored |
-| Velocity | Harder is louder |
-| Pitch bend | Up to 2 semitones each way, on sounding and new notes |
-| Sustain (CC 64) | Notes keep sounding until the pedal lifts |
-| Volume (CC 7), expression (CC 11) | Both set the channel's loudness |
-| Pan (CC 10) | Left, centre or right, the three places the OPL3 offers |
-| All sound off (CC 120) | Silences the channel at once |
-| Reset controllers (CC 121) | Bend, sustain and expression return to their defaults |
-| All notes off (CC 123) | Releases the channel's notes; the sustain pedal still holds them |
-| Active sensing | Once seen, about a third of a second of silence releases the held notes |
-| Program change, modulation, other messages | Ignored: a channel keeps its program |
+The messages are listed in [the guide](../guide/playing.md#what-it-answers-to).
 
-A channel starts at volume 100, expression 127, centre, no bend and the pedal up.
+**The crossfader and mutes** act on a layer's voices, and like volume and position are not part of the program. The
+crossfader lowers a layer's carriers on channel volume's curve. A level alone is not silent, so a muted or faded-out
+layer also loses its output bits. It keeps its voices, and their envelopes run on.
 
 ## Drawing
 
@@ -134,7 +124,7 @@ measured longest wait, with every channel busy and the interface being driven, i
 
 | Machine | Longest wait |
 |---|---|
-| The 386SX (`slow-386sx`) | About 6.0 to 7.0 ms before the key script and about 15.7 to 17.1 ms during it, over the limit: an agreed exception (see the lab guide) |
+| The 386SX (`slow-386sx`) | About 6.0 to 7.0 ms before the key script and about 15.5 to 17.1 ms during it, over the limit: an agreed exception (see the lab guide) |
 | `ega-msdos` | About 4.0 ms |
 | `mirror-msdos`, `mirror-freedos` | About 1.4 ms |
 | `hercules-msdos` | About 0.3 to 0.4 ms |

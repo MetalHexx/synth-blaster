@@ -22,8 +22,9 @@ export const DISPLAYS = {
 const OVERVIEW_BASE =
   'the overview with sample data: version X.Y.Z, Sound Blaster MIDI at 220h, Dropped 0, Errors 0; 16 channels, some sounding with ' +
   'lit activity and voices, channels 4 and 9 four-op, channel 1 layered with a four-op layer and channel 11 layered with two ' +
-  'two-op layers, volumes from 0 to 127 with partial tip cells, all three positions; channel 3 ' +
-  "selected with focus on Volume and its sound at octave 0; 11 of 18 voices in use; the piano's C4 and G4 held (names C4 G4)";
+  'two-op layers, channels 1 and 11 with a muted layer, volumes from 0 to 127 with partial tip cells, all three positions; ' +
+  "channel 3 selected with focus on Volume and its sound at octave 0; 11 of 18 voices in use; the piano's C4 and G4 held " +
+  '(names C4 G4)';
 
 const OVERVIEW_SAMPLE = `${OVERVIEW_BASE}; the passed-over notice on row 21 (the saved MPU-401 does not answer: playing from Sound Blaster MIDI)`;
 
@@ -47,11 +48,15 @@ const CHANNEL_2OP_SAMPLE =
 
 const LAYERED_BASE = 'the channel view of channel 9 with sample data: the two-layer program Glass Choir, octave 4, no piano key held';
 
-const CHANNEL_LAYER1_SAMPLE = `${LAYERED_BASE}; layer 1 selected (four-op, AM-FM, feedback 5), Waveform focused (operator 1's Even-sine)`;
+const CHANNEL_LAYER1_SAMPLE =
+  `${LAYERED_BASE}; layer 1 selected (four-op, AM-FM, feedback 5), Waveform focused (operator 1's Even-sine); layer 2 muted, ` +
+  'the crossfader at 32 (toward layer 1)';
 
 const CHANNEL_LAYER2_SAMPLE =
   `${LAYERED_BASE}; layer 2 selected (two-op, FM, feedback 4, operator 2 selected, on Derived-square), Detune focused at -12, ` +
-  'Interval +7';
+  'Interval +7; the crossfader at its centre, nothing muted';
+
+const CHANNEL_FADER_SAMPLE = `${LAYERED_BASE}; layer 1 selected and muted, the crossfader focused at 96 (toward layer 2)`;
 
 /**
  * The reference screens, the one list: `name` is what `SYNBLAST /DUMP=` draws, `views` the views checked ('vga' is the
@@ -65,6 +70,7 @@ export const SCREENS = [
   { name: 'channel-2op', views: ['vga', 'mono'], sample: CHANNEL_2OP_SAMPLE },
   { name: 'channel-layer1', views: ['vga', 'mono'], sample: CHANNEL_LAYER1_SAMPLE },
   { name: 'channel-layer2', views: ['vga', 'mono'], sample: CHANNEL_LAYER2_SAMPLE },
+  { name: 'channel-fader', views: ['vga', 'mono'], sample: CHANNEL_FADER_SAMPLE },
   { name: 'channel-help', views: ['vga', 'mono'], sample: `${CHANNEL_4OP_SAMPLE}; the help window open over it, on its first page` },
   { name: 'channel-help-2', views: ['vga', 'mono'], sample: `${CHANNEL_4OP_SAMPLE}; the help window open over it, on its second page` },
   { name: 'setup', views: ['vga', 'mono'], sample: SETUP_SAMPLE },

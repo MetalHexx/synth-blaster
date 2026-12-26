@@ -11,7 +11,7 @@
  */
 
 /* The most shots a key script may take. */
-#define CHECK_MAX_SHOTS 8
+#define CHECK_MAX_SHOTS 10
 
 /* Opens COM1, allocates the 64,000-byte event log (12,800 records of 5 bytes), the store of 64 register snapshots and the
    8,000 bytes for the screen read-back, and hooks the engine's events and the input's messages into them. A control change

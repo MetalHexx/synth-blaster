@@ -1,3 +1,4 @@
+import { XFADE_CENTRE } from './enginemodel.mjs';
 import { quitProblems, waitProblem } from './engineverify.mjs';
 import { DISPLAYS, monoCardCells } from './screens.mjs';
 import { PROGRAMS, addLayer, cloneProgram, setOps } from './sounds.mjs';
@@ -22,6 +23,14 @@ const MAX_DIFFERENCES = 3;
 const AR_TO_DETUNE = 5;
 /** The rows Down takes from Variant to Waveform: Connection, Feedback, the eleven parameters, Waveform. */
 const VARIANT_TO_WAVE = 14;
+/** The rows Up takes from Variant to the crossfader on layer 2: Interval, Detune, the crossfader. */
+const VARIANT_TO_FADER = 3;
+/** The rows Up takes from Waveform to the crossfader on layer 1, which has no Interval or Detune. */
+const WAVE_TO_FADER = 15;
+/** The crossfader's cells on each side of its middle one. */
+const FADER_HALF = 6;
+/** The crossfader's value two cells short of its layer 1 end. */
+const TWO_CELLS_IN = 21;
 
 /** The channel (1-based) the walk edits and the sounds it leaves behind: see `interfaceScript`. */
 const WALK = { bass: 2, mutated: 3, variant: 4, panned: 5, quieter: 6, layered: 7, restored: 8, rolled: 9, layerNudged: 10, layerRolled: 16 };
@@ -60,19 +69,24 @@ function restoredByWalk() {
  * built-in sound; Mutate on channel 3 changes both layers; channel 4's Variant switched and undone; the help (SHOT
  * `help`). Then channel 7, opened from the overview, gets a second layer (Shift+Ins), whose detune, interval and operators
  * are changed (SHOT `layer2`, after Ctrl+Tab and Ctrl+Del, which must do nothing), and on layer 1, where Up from Variant
- * has nowhere to go, its waveform and the octave (SHOT `octave`). On channel 8 a layer is added under a held piano key, its
- * waveform changed and the layer removed, after which Ctrl+Ins adds none (SHOT `removed`), and one undo brings the edited
- * layer back. Channel 9 gets a second layer and F12, which revoices both; channel 10 gets one and Shift+F11 on layer 1,
+ * reaches the crossfader and stops there, its waveform and the octave (SHOT `octave`). On channel 8 a layer is added under
+ * a held piano key and its waveform changed; both layers are muted (Shift+Space) and the crossfader run past its layer 2
+ * end, which a layer switch keeps (SHOT `muted`); removing layer 2 clears its mute and centres the crossfader, after
+ * which Ctrl+Ins adds no layer (SHOT `removed`), and one undo brings the edited layer back with neither. Channel 9 gets a
+ * second layer and F12, which revoices both; then its crossfader is run past the layer 1 end and two cells back, and both
+ * layers muted, layer 1's with a Shift+Space held into a repeat, which toggles once; Space alone does nothing, and an undo
+ * and a redo take back the F12 and no mute or crossfader (SHOT `faded`). Channel 10 gets a layer and Shift+F11 on layer 1,
  * which revoices that layer alone. Then in the overview channel 5 set to L, channel 6's volume lowered five steps (SHOT
- * `overview`), the fades waited out, the second AWAIT, and Esc (SHOT `prompt`) and Y to quit. A new voice is all the
- * walk sees of F12 or F11, so it does not tell a roll from a nudge.
+ * `overview`, with its mute marks), the fades waited out, the second AWAIT, and Esc (SHOT `prompt`) and Y to quit. A new
+ * voice is all the walk sees of F12 or F11, so it does not tell a roll from a nudge. It has no mouse.
  *
  * `expect`: `shots` (each shot's `rows`: a row number and the text it must hold, `includes`, or must not, `lacks`),
  * `programs` (each channel's program `is` its 'built-in' one; 'edited', which is `program` (the built-in one when there is
  * none) with a new voice in each of `layers`, 1-based, and nothing else changed; or the 'program' given with it) and
- * `channels` (the hand-set CHAN values: `pan` absolute, `volDelta` the change from report A's volume, clamped to 0-127).
+ * `channels` (the hand-set CHAN values: `pan`, `xfade` and `mute` absolute, `volDelta` the change from report A's volume,
+ * clamped to 0-127).
  *
- * @returns {{ text: string, expect: { shots: { name: string, rows: { row: number, includes?: string, lacks?: string }[] }[], programs: ({ ch: number, is: 'built-in' } | { ch: number, is: 'edited', layers: number[], program?: typeof PROGRAMS[number] } | { ch: number, is: 'program', program: typeof PROGRAMS[number] })[], channels: { ch: number, volDelta?: number, pan?: 'L' | 'C' | 'R' }[] } }}
+ * @returns {{ text: string, expect: { shots: { name: string, rows: { row: number, includes?: string, lacks?: string }[] }[], programs: ({ ch: number, is: 'built-in' } | { ch: number, is: 'edited', layers: number[], program?: typeof PROGRAMS[number] } | { ch: number, is: 'program', program: typeof PROGRAMS[number] })[], channels: { ch: number, volDelta?: number, pan?: 'L' | 'C' | 'R', xfade?: number, mute?: number }[] } }}
  */
 export function interfaceScript() {
   const lines = [];
@@ -107,13 +121,24 @@ export function interfaceScript() {
   add('TAP ENTER', 'TAP SHIFT+INS');
   times(AR_TO_DETUNE, 'TAP UP');
   add('TAP RIGHT', 'TAP DOWN', 'TAP RIGHT', 'TAP DOWN', 'TAP RIGHT', '; Ctrl+Tab, Ctrl+Del and Ctrl+Shift+Tab are bound to nothing.', 'TAP CTRL+TAB', 'TAP CTRL+DEL', 'SHOT layer2');
-  add('TAP CTRL+SHIFT+TAB', '; Layer 1: Up stays on Variant; waveform and octave, then back to layer 2.', 'TAP SHIFT+TAB', 'TAP UP');
+  add('TAP CTRL+SHIFT+TAB', '; Layer 1: Up reaches the crossfader, the top row; waveform and octave, then back to layer 2.', 'TAP SHIFT+TAB', 'TAP UP', 'TAP UP', 'TAP DOWN');
   times(VARIANT_TO_WAVE, 'TAP DOWN');
   add('TAP RIGHT', 'TAP DOWN', 'TAP RIGHT', 'SHOT octave', 'TAP SHIFT+TAB');
 
-  add('; Channel 8: add a layer under a held note, change its waveform, remove it, undo once. Ctrl+Ins adds nothing.', 'TAP CTRL+RIGHT');
-  add('DOWN X', 'WAIT 2', 'TAP SHIFT+INS', 'WAIT 2', 'UP X', 'TAP UP', 'TAP RIGHT', 'TAP SHIFT+DEL', 'TAP SHIFT+TAB', 'TAP CTRL+INS', 'SHOT removed', 'TAP CTRL+Z');
+  add('; Channel 8: add a layer under a held note and change its waveform. Ctrl+Ins adds nothing.', 'TAP CTRL+RIGHT');
+  add('DOWN X', 'WAIT 2', 'TAP SHIFT+INS', 'WAIT 2', 'UP X', 'TAP UP', 'TAP RIGHT');
+  add('; Mute both layers and run the crossfader past the layer 2 end; a layer switch keeps them.', 'TAP SHIFT+SPACE', 'TAP SHIFT+TAB', 'TAP SHIFT+SPACE');
+  times(WAVE_TO_FADER, 'TAP UP');
+  times(FADER_HALF + 1, 'TAP RIGHT');
+  add('TAP SHIFT+TAB', 'SHOT muted');
+  add("; Removing layer 2 clears its mute and centres the crossfader, and one undo brings back neither.", 'TAP SHIFT+DEL', 'TAP SHIFT+TAB', 'TAP CTRL+INS', 'SHOT removed', 'TAP CTRL+Z');
   add('; Channel 9: add a layer, then F12 revoices both, left edited.', 'TAP CTRL+RIGHT', 'TAP SHIFT+INS', 'TAP F12');
+  add('; The crossfader past the layer 1 end and two cells back, and layer 2 muted.');
+  times(VARIANT_TO_FADER, 'TAP UP');
+  times(FADER_HALF + 1, 'TAP LEFT');
+  add('TAP RIGHT', 'TAP RIGHT', 'TAP SHIFT+SPACE');
+  add('; Shift+Space held into a repeat mutes layer 1 once, and Space alone does nothing.', 'TAP SHIFT+TAB', 'DOWN SHIFT', 'DOWN SPACE', 'DOWN SPACE', 'UP SPACE', 'UP SHIFT', 'TAP SPACE');
+  add('; Undo and redo take back the F12, and no mute or crossfader.', 'TAP CTRL+Z', 'TAP CTRL+Y', 'SHOT faded');
   add('; Channel 10: add a layer, then Shift+F11 on layer 1 revoices that one alone, left edited.','TAP CTRL+RIGHT', 'TAP SHIFT+INS', 'TAP SHIFT+TAB', 'TAP SHIFT+F11', 'TAP ESC');
   times(WALK.layerNudged - WALK.variant, 'TAP UP');
 
@@ -138,7 +163,23 @@ export function interfaceScript() {
           ],
         },
         { name: 'octave', rows: [{ row: 24, includes: 'Octave 5' }] },
-        { name: 'removed', rows: [{ row: 1, includes: '+ Layer 2' }] },
+        {
+          name: 'muted',
+          rows: [
+            { row: 1, includes: 'Muted 1' },
+            { row: 1, includes: 'Muted 2' },
+            { row: 1, includes: '------------|' },
+          ],
+        },
+        { name: 'removed', rows: [{ row: 1, includes: '+ Layer 2' }, { row: 1, includes: 'Muted 1' }, { row: 1, lacks: '---' }] },
+        {
+          name: 'faded',
+          rows: [
+            { row: 1, includes: 'Muted 1' },
+            { row: 1, includes: 'Muted 2' },
+            { row: 1, includes: '--|----------' },
+          ],
+        },
         {
           name: 'overview',
           rows: [
@@ -148,6 +189,9 @@ export function interfaceScript() {
             { row: 1 + WALK.panned, includes: '[L]' },
             { row: 1 + WALK.quieter, includes: name(WALK.quieter) },
             { row: 1 + WALK.layered, includes: '4-OP' },
+            { row: 1 + WALK.restored, includes: ' M.' },
+            { row: 1 + WALK.rolled, includes: ' M.' },
+            { row: 1 + WALK.layerNudged, lacks: 'M.' },
           ],
         },
         { name: 'prompt', rows: [{ row: 10, includes: 'Quit? Your edits will be lost.' }] },
@@ -162,7 +206,13 @@ export function interfaceScript() {
         if (ch === WALK.layerNudged) return { ch, is: 'edited', layers: [1], program: withLayerAdded(ch) };
         return { ch, is: 'built-in' };
       }),
-      channels: [{ ch: WALK.panned, pan: 'L' }, { ch: WALK.quieter, volDelta: -VOLUME_PRESSES }],
+      channels: [
+        { ch: WALK.panned, pan: 'L' },
+        { ch: WALK.quieter, volDelta: -VOLUME_PRESSES },
+        { ch: WALK.restored, xfade: XFADE_CENTRE, mute: 1 },
+        { ch: WALK.rolled, xfade: TWO_CELLS_IN, mute: 3 },
+        { ch: WALK.layerNudged, xfade: XFADE_CENTRE, mute: 0 },
+      ],
     },
   };
 }
@@ -201,11 +251,14 @@ function differences(lines, program, wanted, revoiced = []) {
   return found;
 }
 
-/** Row `row` of 80 cells (character, attribute) as text: a byte outside 20h-7Eh is '.'. */
+/** The crossfader's glyphs as `rowText` shows them, so a shot can tell where the handle stands: line, handle, focused handle. */
+const FADER_GLYPHS = { 0xc4: '-', 0xdb: '#', 0xb3: '|' };
+
+/** Row `row` of 80 cells (character, attribute) as text: `FADER_GLYPHS` as they say, any other byte outside 20h-7Eh is '.'. */
 const rowText = (cells, row) =>
   Array.from({ length: COLS }, (_, col) => {
     const ch = cells[(row * COLS + col) * 2];
-    return ch >= 0x20 && ch <= 0x7e ? String.fromCharCode(ch) : '.';
+    return FADER_GLYPHS[ch] ?? (ch >= 0x20 && ch <= 0x7e ? String.fromCharCode(ch) : '.');
   }).join('');
 
 /** What is wrong with shot `name`: missing, of the wrong size, a card that differs from the back buffer, or a row without the text it must hold or with the text it must not. */
@@ -280,7 +333,7 @@ export function verifyKeys({ report, before, expect, display, waitException = nu
     }
   }
 
-  for (const { ch, volDelta, pan } of expect.channels) {
+  for (const { ch, volDelta, pan, xfade, mute } of expect.channels) {
     const got = report.channels?.find((c) => c.ch === ch);
     const was = before.channels?.find((c) => c.ch === ch);
     if (!got || !was) {
@@ -289,6 +342,8 @@ export function verifyKeys({ report, before, expect, display, waitException = nu
     }
     if (volDelta !== undefined) expectEqual(`CHAN ${ch}: vol`, got.vol, Math.min(VOLUME_MAX, Math.max(0, was.vol + volDelta)));
     if (pan !== undefined) expectEqual(`CHAN ${ch}: pan`, got.pan, pan);
+    if (xfade !== undefined) expectEqual(`CHAN ${ch}: xfade`, got.xfade, xfade);
+    if (mute !== undefined) expectEqual(`CHAN ${ch}: mute`, got.mute, mute);
   }
 
   if ((report.snapshots?.length ?? 0) > 1) fail(`the key script report has ${report.snapshots.length} snapshots, expected only the quit snapshot`);

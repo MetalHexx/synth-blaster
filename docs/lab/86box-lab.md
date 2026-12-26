@@ -180,21 +180,21 @@ quietly. The host's side is `checkSetup` in `tools/lib/enginecheck.mjs`.
 key script into the live interface (its steps: `src/synblast/keyscr.h`). The walk is `interfaceScript()` in `tools/lib/keyscript.mjs`.
 The host's `S` after report A releases the script's first `AWAIT` and starts `loadSet()`, about 20 s of notes and controllers on
 all 16 channels, so the channel view redraws under load. When every load byte is counted a second `S` releases the last `AWAIT`,
-the interface quits and `verifyKeys` judges report B. The DOS suite plays the walk without the load.
+the interface quits and `verifyKeys` judges report B, the layer mutes and crossfader in its `CHAN` lines among the rest.
+The DOS suite plays the walk without the load. A key script has no mouse, so no check clicks, drags or right-clicks.
 
-**The wait limit.** Both reports carry `wait`, the longest time SYNBLAST was away from MIDI between two MIDI services since READY (report B's is never
-below report A's), and it must be under 10 ms (`WAIT_LIMIT_US`, `tools/lib/engineverify.mjs`). A machine that misses it gets
-smaller drawing pieces (more `ui_yield()` calls, smaller rows in the envelope, the grid and the overview's bars), never a
-higher limit. Longest wait, report B, in microseconds (report A's are 115 to 135 on the Pentium machines): `mirror-msdos`
-1,348 to 1,364; `mirror-freedos` 1,357 to 1,368; `ega-msdos` 3,989 to 4,017; `hercules-msdos` 321 to 407; `sbpro2-msdos`
-1,348 to 1,367.
+**The wait limit.** Both reports carry `wait`, the longest time SYNBLAST was away from MIDI between two MIDI services since READY
+(report B's is never below report A's), and it must be under 10 ms (`WAIT_LIMIT_US`, `tools/lib/engineverify.mjs`). A machine
+that misses it gets smaller drawing pieces (more `ui_yield()` calls, smaller rows in the envelope, the grid and the overview's
+bars), never a higher limit. Longest wait, report B, in microseconds (report A's are 115 to 150 on the Pentium machines):
+`mirror-msdos` 1,341 to 1,364; `mirror-freedos` 1,357 to 1,368; `ega-msdos` 3,989 to 4,017; `hercules-msdos` 321 to 407; `sbpro2-msdos` 1,348 to 1,367.
 
 **Agreed exception: `slow-386sx`.** The meter marks the start and the end of every MIDI service, so a wait is only time
-SYNBLAST spent away from MIDI. On the 386SX it reads 6,025 to 6,975 us in report A and 15,668 to 17,142 us in report B (none,
+SYNBLAST spent away from MIDI. On the 386SX it reads 6,025 to 6,975 us in report A and 15,484 to 17,142 us in report B (none,
 emm386 and jemm, each route), so a drawing piece of the interface walk is slower than the limit there. One report A (none,
-MPU-401) read 15,198 us; three repeats read 6,025 to 6,053. The operator accepted
-the exception earlier (by hand: 7 channels at 999 bpm, random programs, stayed responsive; CC storms not tried). `WAIT_EXCEPTIONS`
-(`engineverify.mjs`) names it with a 20 ms ceiling, over which it fails; the row reads `accepted exception to the 10000 us wait limit` and the closing line counts it. Every other machine keeps the limit.
+MPU-401) read 15,198 us; three repeats read 6,025 to 6,053. The operator accepted the exception earlier (by hand: 7 channels
+at 999 bpm, random programs, stayed responsive; CC storms not tried). `WAIT_EXCEPTIONS` (`engineverify.mjs`) names it with a
+20 ms ceiling, over which it fails; the row reads `accepted exception to the 10000 us wait limit` and the closing line counts it. Every other machine keeps the limit.
 
 The cable set carries lab-only markers too, control changes the engine ignores. A 102 with a number `n` makes `/CHECK` store
 the chip's register copy as snapshot `n` (64 at most), which the host compares with a register model: each layer's voices must
@@ -232,8 +232,7 @@ when the download is gone. Re-pin by the procedure in [env/AGENTS.md](../../env/
 Known and accepted; the detail is in [env/AGENTS.md](../../env/AGENTS.md#pitfalls).
 
 - SysEx reaches the Sound Blaster route by polling, not by interrupt, so those runs report `pass-limit`.
-  The polled count is 1,031 bytes (all the SysEx) on most machines; `hercules-msdos` also polls some
-  other bytes. Nothing is lost.
+  The polled count is 1,031 bytes (all the SysEx), and `hercules-msdos` polls some other bytes too. Nothing is lost.
 - SysEx over 1,024 bytes does not reliably arrive: 86Box b11186 jams its MIDI input or drops bytes.
   The test set's long SysEx is 1,024 bytes, and nothing longer is checked.
 

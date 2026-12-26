@@ -4,7 +4,7 @@ How to use SynthBlaster's screen: see all 16 channels, set a channel's volume an
 its program (what the channel plays) while it plays. You need `SYNBLAST` running: see
 [getting started](getting-started.md).
 
-Press `F1` on either screen to see its keys.
+Press `F1` on either screen to see its keys, the piano's included.
 
 ## The setup screen
 
@@ -14,8 +14,7 @@ from. [Choosing the input](getting-started.md#choosing-the-midi-input) explains 
 | Key | Does |
 |---|---|
 | Play a note | Takes the input that hears it, and starts on that input. Its row shows `heard a note` for a moment |
-| Up and Down | Choose the MPU-401 or Sound Blaster MIDI. Only an input that answers can be chosen |
-| Enter | Use the chosen input |
+| Up and Down, then Enter | Choose the MPU-401 or Sound Blaster MIDI, and use it. Only an input that answers can be chosen |
 | Esc | Quit without starting. Ctrl+C and Ctrl+Break quit too |
 | A click | With a mouse driver loaded, uses the input whose row is clicked |
 
@@ -28,7 +27,7 @@ of the synthesizer, with its own program, volume and position.
 |---|---|
 | Top row | SynthBlaster's name and version (`SYNTH-BLASTER X.Y.Z`), the chip, the MIDI input and its port (`MPU-401 at 330h` or `Sound Blaster MIDI at 220h`), `Dropped` (MIDI bytes lost to a full buffer) and `Errors` (malformed MIDI bytes). Both should stay at 0 |
 | `CH  PROGRAM  VOICES  VOLUME  POSITION` | The header of the channel table |
-| One row per channel, 1 to 16 | Its program (`≡` marks a [layered](#layers) one, `4-OP` one where either layer has four operators), a light that is lit while it plays, a block for each FM voice it holds and their number, its volume as a bar and a number from 0 to 127, and its position in brackets: `L`, `C` or `R` (left, centre, right) |
+| One row per channel, 1 to 16 | Its program (`≡` marks a [layered](#layers) one, `4-OP` one where either layer has four operators, `M` a [muted](#mute-and-crossfader) layer), a light that is lit while it plays, a block for each FM voice it holds and their number, its volume as a bar and a number from 0 to 127, and its position in brackets: `L`, `C` or `R` (left, centre, right) |
 | `Voices` | The chip's voices in use out of 18, as a bar and `n/18`. A voice is one of the chip's note players |
 | Notice row, above the keys | A notice, when there is one: `The saved MPU-401 does not answer: playing from Sound Blaster MIDI.`, or `Could not save the input in SYNBLAST.CFG: SYNBLAST asks again next time.` ([choosing the input](getting-started.md#changing-the-input)) |
 | Bottom two rows | The main keys of this screen, then the piano strip ([the piano](#the-computer-keyboard-as-a-piano)) |
@@ -45,11 +44,10 @@ hand. Left and Right change the focused one of the two, shown highlighted.
 | Enter or F2 | Open the channel's program in [the channel view](#the-channel-view) |
 | F1 | Show every key over the overview. F1 or Esc closes it |
 | Esc | Stop SYNBLAST, after [the quit prompt](#quitting) when a program differs from its built-in one |
-| Mouse | See [the mouse](#the-mouse) |
 
-Your MIDI keyboard's volume and pan messages set the same two values: the last change, from your hand or from
-MIDI, wins. When MIDI sends a new value for a channel you set by hand, it takes over from there. The letter
-and number keys play the selected channel, as [a piano](#the-computer-keyboard-as-a-piano).
+Your MIDI keyboard's volume and pan set the same two values: the last change, from your hand or from MIDI, wins
+([what it answers to](#what-it-answers-to)). The letter and number keys play the selected channel, as
+[a piano](#the-computer-keyboard-as-a-piano).
 
 ## The channel view
 
@@ -60,7 +58,7 @@ a four-operator (`4-OP`) layer has 4. The view shows one layer at a time, and op
 | Where | Shows |
 |---|---|
 | Top row | `Channel ◄ n ►` and the program's name |
-| Layer row | The tabs `Layer 1` and `Layer 2` (`+ Layer 2` while there is one layer), the selected layer's **Variant** (`2-OP` or `4-OP`), and, with layer 2 selected, its **Detune**, its **Interval** and an `x` that removes it |
+| Layer row | The tabs `Layer 1` and `Layer 2` (`Muted 1`, `Muted 2` when muted) with the [crossfader](#mute-and-crossfader) between them (`+ Layer 2` while there is one layer), the selected layer's **Variant** (`2-OP` or `4-OP`), and, with layer 2 selected, its **Detune**, its **Interval** and an `x` that removes it |
 | Connection and Feedback | How the operators feed each other, and how much operator 1 feeds back into itself (0 is a pure tone, 7 is buzzy) |
 | A column for each operator | `CARRIER` operators are heard; `MODULATOR` ones shape a carrier's tone. Each has Attack Rate, Decay Rate, Sustain Level and Release Rate (the envelope: how the note rises, falls, holds and fades), Output Level, Key Scale Level, Frequency Multiplier, Tremolo, Vibrato, Sustained and Key Scale Rate |
 | Waveform and Envelope, under the columns | The wave shape, by name, and the envelope of the operator in focus, drawn |
@@ -78,13 +76,14 @@ channel starts with its built-in program, and **edits last until SYNBLAST quits*
 
 | Key | Does |
 |---|---|
-| Up and Down | Move through the rows, stopping at both ends: Detune and Interval (layer 2 only), Variant, Connection, Feedback, the operator's values, Waveform, Octave |
-| Left and Right | Lower or raise the focused value. Hold the key to repeat. A switch (Tremolo, Vibrato, Sustained, Key Scale Rate) goes off with Left and on with Right |
+| Up and Down | Move through the rows, stopping at both ends: the crossfader (two layers), Detune and Interval (layer 2 only), Variant, Connection, Feedback, the operator's values, Waveform, Octave |
+| Left and Right | Lower or raise the focused value, or move the crossfader's handle. Hold the key to repeat. A switch (Tremolo, Vibrato, Sustained, Key Scale Rate) goes off with Left and on with Right |
 | Alt+1, Alt+2, Alt+3, Alt+4 | Pick operator 1 to 4 |
 | Tab | The next operator, going round |
 | Shift+Tab | The other layer |
 | Shift+Ins | [Add layer 2](#layers) |
 | Shift+Del | Remove layer 2, while it is selected |
+| Shift+Space | [Mute or unmute](#mute-and-crossfader) the selected layer |
 | Ctrl+Up and Ctrl+Down | Raise or lower the octave |
 | Ctrl+Left and Ctrl+Right | The previous or next channel, going round: 16 follows 1. The focused row stays, where that program has it |
 | Ctrl+Z and Ctrl+Y | [Undo and redo](#undo-and-redo) |
@@ -93,7 +92,6 @@ channel starts with its built-in program, and **edits last until SYNBLAST quits*
 | Shift+F12 and Shift+F11 | The same two, for the selected layer only |
 | F1 | Show every key; then Left and Right turn to what each control means. F1 or Esc closes it |
 | F2 or Esc | Back to the overview, with this channel selected |
-| Mouse | See [the mouse](#the-mouse) |
 
 The letter and number keys play this channel, as [a piano](#the-computer-keyboard-as-a-piano).
 
@@ -109,6 +107,8 @@ to put an octave or a fifth on top. Each layer has its own operators, Connection
 |---|---|---|
 | Add layer 2 | Shift+Ins | Click `+ Layer 2` |
 | Switch between the layers | Shift+Tab | Click a tab |
+| Mute or unmute a layer | Select it, then Shift+Space | Right-click its tab |
+| Fade between the layers | Up to the crossfader, then Left and Right | Click or drag along the crossfader |
 | Remove layer 2 | Select `Layer 2`, then Shift+Del | Select `Layer 2`, then click `x` |
 | Bring a removed layer back | Ctrl+Z | |
 
@@ -120,10 +120,18 @@ to put an octave or a fifth on top. Each layer has its own operators, Connection
    step (a cent is a hundredth of a semitone). Further from 0, it beats faster.
 3. Press Down once to `Interval`. Left and Right move layer 2 in semitones, from -24 to +24: +12 is an
    octave up, +7 a fifth.
-4. To go back, press Shift+Del.
+4. To compare, Shift+Space mutes layer 2, and again brings it back. To remove it, press Shift+Del.
 
 Octave moves both layers. Adding or removing a layer lets the channel's held notes go, and they fade as they
 were; the next note you play takes the new program.
+
+### Mute and crossfader
+
+Mute a layer to hear the other alone, or to silence a one-layer channel; a muted layer still takes its voices. On the
+crossfader, the line between the two tabs, the middle plays both layers in full; toward a tab the other fades, and at
+the end it is off. Like volume and position, both are playing controls, not part of the program: undo, Random and
+Mutate leave them alone, and they last until SYNBLAST quits. Removing layer 2 clears its mute and centres the
+crossfader, so a layer you add is heard.
 
 ### What layers cost
 
@@ -143,10 +151,9 @@ older notes are cut off, each one whole. Want to know which? See
 
 ## Undo and redo
 
-In the channel view, Ctrl+Z steps back through the changes to that channel's program, adding and removing a
-layer included, and Ctrl+Y steps forward again. Each channel keeps its last 10 changes, and keeps them when you
-leave it and come back. A key you hold, or a drag along a bar, counts as one change. A new change after an undo
-drops the steps you had undone.
+In the channel view, Ctrl+Z steps back through the changes to that channel's program, adding and removing a layer
+included, and Ctrl+Y forward again. Each channel keeps its last 10 changes, even when you leave it and come back. A
+held key, or a drag along a bar, counts as one change. A new change after an undo drops the steps you had undone.
 
 ## The computer keyboard as a piano
 
@@ -169,28 +176,14 @@ In the channel view, **F12** (Random) makes a new voice for every layer, and **F
 stay. Each press plays the last piano key you pressed (C4 until you press one) until F11 and F12 are both up, so you
 hear the result. Each is one undo step. They do nothing in the overview.
 
-## Help
-
-F1 shows the keys of the screen you are on, over that screen, with a PLAYING section for the piano's keys. In the
-channel view the help has two pages: the keys, then what each control means. Left and Right turn the page. F1 or Esc
-closes it.
-
 ## Quitting
 
-| Key | Does |
-|---|---|
-| Esc in the overview | Stop SYNBLAST. Every note is silenced and the card is given back |
-| Ctrl+C or Ctrl+Break | Stop at once, from any screen, without asking |
+Esc in the overview stops SYNBLAST: every note is silenced and the card is given back. Ctrl+C or Ctrl+Break stops
+at once, from any screen, without asking.
 
 When any channel's program differs from its built-in one, Esc first asks `Quit? Your edits will be lost.`
-The two buttons are Quit and Stay; Stay is focused when it opens.
-
-| Key | Does |
-|---|---|
-| Y | Quit |
-| N or Esc | Stay |
-| Enter | Take the focused button |
-| Left, Right, Tab or Shift+Tab | Move between the buttons |
+The buttons are Quit and Stay; Stay is focused. Y quits, N or Esc stays, and Left, Right, Tab or Shift+Tab move
+between the buttons for Enter to take.
 
 ## The mouse
 
@@ -199,50 +192,58 @@ The mouse works only when a mouse driver is loaded before `SYNBLAST` starts. Wit
 | In | Click | Does |
 |---|---|---|
 | The overview | A channel row | Select it. Twice, quickly: open its program |
-| The overview | A volume bar | Set the volume there; drag along it to follow the pointer |
-| The overview | `L`, `C` or `R` | Set the position |
-| The channel view | A row | Focus it |
-| The channel view | A bar | Set the value there; drag along it to follow the pointer |
+| The overview | A volume bar, or `L`, `C` or `R` | Set the volume (drag along the bar to follow the pointer) or the position |
+| The channel view | A row, a bar or the crossfader | Focus it; a bar or the crossfader takes the value there, and a drag follows the pointer |
 | The channel view | A focused switch, Waveform, Variant, Octave, Detune or Interval | Step it: up one, and from the top back to the bottom. A switch or Variant flips |
-| The channel view | The connection graphic | Cycle the connection |
-| The channel view | An operator's `CARRIER` or `MODULATOR` header | Pick that operator |
-| The channel view | `Layer 1` or `Layer 2` | Select that layer |
-| The channel view | `+ Layer 2` | Add layer 2 |
-| The channel view | `x`, shown while layer 2 is selected | Remove layer 2 |
-| The channel view | `◄` or `►` | The previous or next channel |
-| The channel view | `F1 Help` | Open the help |
-| The help | Inside its window, in the channel view | Turn the page |
-| The help | Outside its window | Close it |
+| The channel view | The connection graphic, or an operator's `CARRIER` or `MODULATOR` header | Cycle the connection, or pick that operator |
+| The channel view | `Layer 1` or `Layer 2` | Select that layer; a right-click mutes or unmutes it |
+| The channel view | `+ Layer 2`, or `x` (shown while layer 2 is selected) | Add or remove layer 2 |
+| The channel view | `◄`, `►` or `F1 Help` | The previous or next channel, or the help |
+| The help | In its window (the channel view's), or outside it | Turn the page, or close it |
 | The quit prompt | A button | Take it |
+
+## What it answers to
+
+Your MIDI keyboard, controller or DAW (a music program) sends these. A `CC` is a control change: a numbered message
+from a knob, a button or a pedal, on one of the 16 channels.
+
+| Message | Behaviour |
+|---|---|
+| Note on and off | Note on with velocity 0 is a note off. Release velocity is ignored |
+| Velocity | Harder is louder |
+| Pitch bend | Up to 2 semitones each way, on sounding and new notes |
+| Sustain (CC 64) | Notes keep sounding until the pedal lifts |
+| Volume (CC 7), expression (CC 11) | Both set the channel's loudness |
+| Pan (CC 10) | Left, centre or right, the three places the OPL3 offers |
+| [Crossfader](#mute-and-crossfader) (CC 80) | 0 is layer 1 alone, 64 both in full, 127 layer 2 alone. Ignored on a one-layer program |
+| Mute layer 1 (CC 81), layer 2 (CC 82) | 64 or more mutes, less unmutes. CC 82 is ignored on a one-layer program |
+| All sound off (CC 120) | Silences the channel at once |
+| Reset controllers (CC 121) | Bend, sustain and expression return to their defaults; the crossfader and mutes stay |
+| All notes off (CC 123) | Releases the channel's notes; the sustain pedal still holds them |
+| Active sensing | Once seen, about a third of a second of silence releases the held notes |
+| Program change, modulation, other messages | Ignored: a channel keeps its program |
+
+A channel starts at volume 100, expression 127, centre, no bend, the pedal up, nothing muted and the crossfader centred.
 
 ## Options
 
-`SYNBLAST` takes these options. `/SB`, `/MPU` and `/SETUP` choose the MIDI input: give one of them, not two.
-[Changing the input](getting-started.md#changing-the-input) has what each does to `SYNBLAST.CFG`.
+Give one of `/SB`, `/MPU` and `/SETUP` at most ([what each does](getting-started.md#changing-the-input)).
 
 | Option | Does |
 |---|---|
 | `/SB` | Plays from Sound Blaster MIDI, for this run |
 | `/MPU` | Plays from the MPU-401, for this run |
 | `/SETUP` | Asks which MIDI input to use, and saves the answer |
-| `/MONO` | Draws the screen as a monochrome display does ([below](#mono)) |
+| `/MONO` | Draws the screen as a monochrome display does, whatever yours: shades of grey, the selection and focus in reverse video. Nothing relies on colour alone |
 | `/?` | Prints the usage and exits |
-
-## `/MONO`
-
-`SYNBLAST /MONO` draws the screen as a monochrome display does, whatever your display: shades of grey, with the
-selection and the focused value in reverse video. Nothing relies on colour alone: the selection, the focused value
-and the activity light are marked another way too. `SYNBLAST /?` prints the usage.
 
 ## Limits
 
-- **Older displays.** A Hercules or other monochrome card shows no colour, and draws envelopes and bars in
-  plainer steps (half blocks, where a VGA or an EGA draws finer ones). [How it works](../architecture/how-it-works.md#drawing)
-  has the measured cost.
+- **Older displays.** A Hercules or other monochrome card shows no colour, and draws envelopes and bars in plainer
+  steps: half blocks, where a VGA or EGA draws finer ones ([what it costs](../architecture/how-it-works.md#drawing)).
 - **Edits last until SYNBLAST quits.** Nothing is saved: you cannot save your own programs yet, so one you shape
   is gone when you leave. Write down the values you want.
-- **One input per run.** SYNBLAST plays from the input it opened, the MPU-401 or Sound Blaster MIDI. It does not
-  merge the two.
+- **One input per run.** SYNBLAST plays from the MPU-401 or Sound Blaster MIDI, never both at once.
 - **OPL3 only.** An OPL2 card is refused: SYNBLAST needs an OPL3.
 - **Tested on one real card.** SYNBLAST has been tested in the 86Box emulator and on a real Sound Blaster Vibra 16,
   over Sound Blaster MIDI. Other cards are untried ([where it has run](../architecture/how-it-works.md#where-it-has-run)).

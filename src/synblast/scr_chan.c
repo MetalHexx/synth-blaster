@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "editor.h"
+#include "engine.h"
 #include "keys.h"
 #include "roles.h"
 #include "screens.h"
@@ -45,13 +46,16 @@
 #define TB_NAME 25
 #define TB_NAME_W 16
 
-/* The layer row: the two tabs (the second is wider while it adds layer 2), the x that removes layer 2, and each field's
-   label and value columns. */
+/* The layer row: the two tabs with the crossfader between them and the x that removes layer 2, or with one layer the
+   first tab and the one that adds layer 2; then each field's label and value columns. */
 #define TAB1_X 1
-#define TAB2_X 11
 #define TAB_W 9
-#define REMOVE_X 21
-#define ADD_W (REMOVE_X - TAB2_X)   /* stops short of the x: a second click there must not add the layer back */
+#define ADD_X 11
+#define ADD_W 11
+#define FADER_X 11
+#define FADER_MIDDLE ((FADER_CELLS - 1) / 2)
+#define TAB2_X (FADER_X + FADER_CELLS + 1)
+#define REMOVE_X 35
 #define DETUNE_X 40
 #define DETUNE_VALUE_X 47
 #define INTERVAL_X 52
@@ -278,15 +282,55 @@ static void tab(int x, const char *label, int selected)
     scr_put(x, ROW_LAYER, label, role(selected ? R_FOCUSTEXT : R_TEXT), role(selected ? R_FOCUS : R_DIM));
 }
 
-/* The layer tabs, and the selected layer's fields: Detune and Interval only on layer 2. */
+int chan_fader_cell(int xfade)
+{
+    int above = xfade > XFADE_CENTRE;
+    int off = above ? xfade - XFADE_CENTRE : XFADE_CENTRE - xfade;   /* how far from the centre */
+    int span = above ? 127 - XFADE_CENTRE : XFADE_CENTRE;
+    int cells;
+
+    if (off == 0) return FADER_MIDDLE;
+    if (off >= span) cells = FADER_MIDDLE;
+    else {
+        cells = (off * FADER_MIDDLE + span / 2) / span;
+        if (cells < 1) cells = 1;
+        if (cells > FADER_MIDDLE - 1) cells = FADER_MIDDLE - 1;
+    }
+    return above ? FADER_MIDDLE + cells : FADER_MIDDLE - cells;
+}
+
+int chan_fader_value(int cell)
+{
+    if (cell < 0) cell = 0;
+    if (cell > FADER_CELLS - 1) cell = FADER_CELLS - 1;
+    if (cell <= FADER_MIDDLE) return (cell * XFADE_CENTRE + FADER_MIDDLE / 2) / FADER_MIDDLE;
+    return XFADE_CENTRE + ((cell - FADER_MIDDLE) * (127 - XFADE_CENTRE) + FADER_MIDDLE / 2) / FADER_MIDDLE;
+}
+
+/* The crossfader: a line with its handle at the channel's value, the handle in reverse video when focused. */
+static void fader(const Editor *e)
+{
+    int x = FADER_X + chan_fader_cell(e->xfade);
+
+    scr_fill(FADER_X, ROW_LAYER, FADER_CELLS, 1, H_LINE[0], role(R_FADER), SCR_KEEP);
+    if (e->fk == F_XFADE) scr_put(x, ROW_LAYER, "\xB3", role(R_FOCUSTEXT), role(R_HANDLEBG));
+    else scr_put(x, ROW_LAYER, "\xDB", role(R_HANDLE), SCR_KEEP);
+}
+
+/* The layer tabs with the crossfader between them, and the selected layer's fields: Detune and Interval only on
+   layer 2. */
 static void layer_bar(const Editor *e)
 {
     const Layer *l = layer_of(e);
     char text[8];
 
-    tab(TAB1_X, " Layer 1 ", e->layer == 0);
-    if (e->prog.layers == 2) tab(TAB2_X, " Layer 2 ", e->layer == 1);
-    else scr_put(TAB2_X, ROW_LAYER, " + Layer 2 ", role(R_DIM), role(R_GROUND));
+    tab(TAB1_X, e->mute & 1 ? " Muted 1 " : " Layer 1 ", e->layer == 0);
+    if (e->prog.layers == 2) {
+        fader(e);
+        tab(TAB2_X, e->mute & 2 ? " Muted 2 " : " Layer 2 ", e->layer == 1);
+    } else {
+        scr_put(ADD_X, ROW_LAYER, " + Layer 2 ", role(R_DIM), role(R_GROUND));
+    }
     if (e->layer == 1) {
         scr_put(REMOVE_X, ROW_LAYER, "x", role(R_ACCENT), SCR_KEEP);
         sprintf(text, "%+d", l->detune);
@@ -812,11 +856,13 @@ unsigned chan_parts(const Editor *before, const Editor *after)
 
     if (before->part != after->part || strcmp(before->prog.name, after->prog.name) != 0) parts |= SD_TOP;
 
-    if (shape || before->layer != after->layer || before->prog.layers != after->prog.layers ||
-        was->detune != now->detune || was->interval != now->interval || focus_differs(before, after, F_DETUNE) ||
+    if (shape || before->layer != after->layer || before->prog.layers != after->prog.layers || was->detune != now->detune ||
+        was->interval != now->interval || focus_differs(before, after, F_XFADE) || focus_differs(before, after, F_DETUNE) ||
         focus_differs(before, after, F_INTERVAL) || focus_differs(before, after, F_VARIANT)) {
         parts |= SD_LAYER;
     }
+    /* MIDI moves these with the help open too, which covers their row: redrawing it all for them would be for nothing. */
+    if (!after->help && (before->xfade != after->xfade || before->mute != after->mute)) parts |= SD_LAYER;
 
     if (shape || a->conn != b->conn || a->fb != b->fb || focus_differs(before, after, F_CONN) ||
         focus_differs(before, after, F_FB)) {
@@ -888,7 +934,9 @@ static void layer_hit(const Editor *e, int x, SynthHit *h)
     int two = e->prog.layers == 2;
 
     if (x >= TAB1_X && x < TAB1_X + TAB_W) hit_set(h, SH_LAYER, 0, 0, 0, 0);
-    else if (x >= TAB2_X && x < TAB2_X + (two ? TAB_W : ADD_W)) hit_set(h, two ? SH_LAYER : SH_ADD, 1, 0, 0, 0);
+    else if (two && x >= FADER_X && x < FADER_X + FADER_CELLS) hit_set(h, SH_FADER, 0, F_XFADE, FADER_X, FADER_CELLS);
+    else if (two && x >= TAB2_X && x < TAB2_X + TAB_W) hit_set(h, SH_LAYER, 1, 0, 0, 0);
+    else if (!two && x >= ADD_X && x < ADD_X + ADD_W) hit_set(h, SH_ADD, 1, 0, 0, 0);
     else if (on_field(x, VARIANT_X, VARIANT_VALUE_X, 4)) hit_set(h, SH_FIELD, 0, F_VARIANT, 0, 0);
     else if (e->layer == 1) {
         if (x == REMOVE_X) hit_set(h, SH_REMOVE, 0, 0, 0, 0);

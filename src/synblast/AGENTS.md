@@ -27,7 +27,7 @@
 - **Open, leave and move never cut a note:** no `engine_silence` or release in `editor.c` or the channel paths of `ui.c`. Every edit ends in `engine_set_program`.
 - **Undo is keyed by the channel, never the editor.** An edit pushes the program it replaces (`undo_edit`, before
   `engine_set_program`); a held key or one drag is one step; every focus, operator or layer move is an `undo_break`.
-- **Hand changes go through `engine_message`** (the piano, controllers 7 and 10), never into engine state: the last change wins.
+- **Hand changes go through `engine_message`** (the piano; controllers 7, 10 and 80-82), never engine state: the last one wins.
   `piano_release` ends held piano keys, on their own channel, before a view or channel change and before the help or prompt.
 - **Keys come from the one table in `keys.c`:** a new `K_OVERVIEW` or `K_CHANNEL` binding is a table row and a help row; the
   piano (`key_piano`) has PLAYING help rows. Key lists: `keys.c` and [the player guide](../../docs/guide/playing.md).
@@ -38,7 +38,7 @@
 - **Roles, not colours:** colour never carries a meaning alone; focus and selection also have a symbol or reverse video.
 - **Soft-font codes `C7 CA CB CC CE CF D0`-`D8` are the 15 sixteenth blocks** (`VIDEO_BLOCK`), loaded on EGA and VGA; without
   them (`video_block_lines() == 0`) draw half blocks. No screen draws those codes as text.
-- **The 64 KB data group must hold:** the back buffer, shadow and undo are far (`_fmalloc`). `DGROUP` is 7980h in
+- **The 64 KB data group must hold:** the back buffer, shadow and undo are far (`_fmalloc`). `DGROUP` is 7A20h in
   `build/SYNBLAST.MAP`. A program is 125 bytes, so the undo history costs 40,000 bytes of far memory.
 
 ## Pitfalls
@@ -50,7 +50,7 @@
 
 ```sh
 synblast build run
-synblast test run --suite dos   # keys-hook, hand-set, the setup-* and refuse-usage cases and the 22 reference screens (--write-screens rewrites them)
+synblast test run --suite dos   # keys-hook, hand-set, the setup-* and refuse-usage cases and the 24 reference screens (--write-screens rewrites them)
 synblast engine check           # SCREEN rows, the screen read-back and wait, on every machine
 # By hand: Esc restores font, cursor, blink and clock; Ctrl+C and Ctrl+Break leave at once; a held note follows an edit.
 ```

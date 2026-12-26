@@ -15,7 +15,8 @@
 /* The overview's channels. Some sound (lit activity, voices), channels 4 and 9 are four-op, the volumes run from 0 to
    127 with every partial tip cell but one, all three positions appear, and the voices add up to SAMPLE_VOICES. Two
    programs are layered, each sounding one note: channel 1's has a four-op and a two-op layer (3 voices) and channel
-   11's two two-op layers (2 voices). The selected channel's sound has octave 0, with the piano's C4 and G4 held. */
+   11's two two-op layers (2 voices); both have a muted layer. The selected channel's sound has octave 0, with the piano's
+   C4 and G4 held. */
 static const struct {
     const char *name;
     unsigned char vol, pan, voices, four, layered;
@@ -57,8 +58,8 @@ static const program_t layered = {"Glass Choir", 0, 2, {{4, 0, 0, {1, 5, {
     {{4, 3, 12, 3, 50, 0, 1, 7, 0, 1, 1, 0}}}}}}};
 
 static const char *const screens[] = {"overview", "overview-help", "quit-prompt", "channel-4op", "channel-2op",
-                                        "channel-layer1", "channel-layer2", "channel-help", "channel-help-2", "setup",
-                                        "setup-heard"};
+                                        "channel-layer1", "channel-layer2", "channel-fader", "channel-help",
+                                        "channel-help-2", "setup", "setup-heard"};
 
 /* The overview as `ovw_draw` takes it: Sound Blaster MIDI, with the passed-over notice, channel 3 selected with Volume
    focused, 11 of 18 voices in use. */
@@ -83,6 +84,7 @@ static void sample_state(ovw_state_t *st)
         c->active = chans[i].voices > 0;
         c->four = chans[i].four;
         c->layered = chans[i].layered;
+        c->muted = i == 0 || i == 10;
         strcpy(c->name, chans[i].name);
     }
 }
@@ -99,8 +101,10 @@ int sample_known(const char *screen)
 
 /* The channel view as chan_draw takes it: the four-op program on channel 3 with the focus on operator 2's Attack Rate and
    the piano's C4 and G4 held; the two-op one on channel 12 with the focus on Connection and the piano's C, E and G held;
-   the layered one on channel 9, on layer 1 with Waveform focused (channel-layer1) or on layer 2 with Detune focused and
-   operator 2 selected (channel-layer2); or the four-op one with the help's first or second page over it. */
+   the layered one on channel 9, on layer 1 with Waveform focused, layer 2 muted and the crossfader toward layer 1
+   (channel-layer1), on layer 2 with Detune focused and operator 2 selected (channel-layer2), or on a muted layer 1 with
+   the crossfader focused toward layer 2 (channel-fader); or the four-op one with the help's first or second page over
+   it. */
 static void sample_channel(Editor *e, const char *screen)
 {
     if (stricmp(screen, "channel-2op") == 0) {
@@ -117,7 +121,16 @@ static void sample_channel(Editor *e, const char *screen)
             editor_focus(e, F_DETUNE);
         } else {
             editor_focus(e, P_WAVE);
+            e->mute = 2;
+            e->xfade = 32;
         }
+        return;
+    }
+    if (stricmp(screen, "channel-fader") == 0) {
+        editor_open(e, SAMPLE_LAYERED_PART, &layered);
+        editor_focus(e, F_XFADE);
+        e->mute = 1;
+        e->xfade = 96;
         return;
     }
     editor_open(e, SAMPLE_FOUR_PART, &four_op);

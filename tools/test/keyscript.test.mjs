@@ -74,7 +74,13 @@ describe('interfaceScript', () => {
     const [first, second] = program.layers;
     assert.deepEqual([program.octave, first.ops, first.op[0].WAVE, second.detune, second.interval, second.ops], [1, 2, 1, 4, 1, 4]);
     assert.equal(PROGRAMS[6].layers.length, 1, 'the built-in table is left alone');
-    assert.deepEqual(expect.channels, [{ ch: 5, pan: 'L' }, { ch: 6, volDelta: -5 }]);
+    assert.deepEqual(expect.channels, [
+      { ch: 5, pan: 'L' },
+      { ch: 6, volDelta: -5 },
+      { ch: 8, xfade: 64, mute: 1 },
+      { ch: 9, xfade: 21, mute: 3 },
+      { ch: 10, xfade: 64, mute: 0 },
+    ]);
     const shot = index((step) => step.kind === 'SHOT' && step.name === 'overview');
     const isLeft = (step) => step.kind === 'TAP' && step.keys.length === 1 && step.keys[0] === 0x4b + EXT;
     let counted = 0;
@@ -146,14 +152,14 @@ describe('the key script grammar, as the fake guest reads it', () => {
     for (const bad of ['WAIT 65536', 'WAIT 000001']) assert.match(error(bad), /^key script line 1: WAIT takes 0 to 65535 ticks$/);
   });
 
-  test('takes shot names of 1 to 8 of a-z and 0-9, each once, and at most eight shots', () => {
+  test('takes shot names of 1 to 8 of a-z and 0-9, each once, and at most ten shots', () => {
     assert.equal(parse('SHOT a', 'SHOT abcdefg8').error, undefined);
     assert.equal(error('SHOT'), 'key script line 1: SHOT needs a name');
     for (const bad of ['SHOT abcdefghi', 'SHOT a-b', 'SHOT a_b']) assert.match(error(bad), /a shot name is 1 to 8 of a-z and 0-9$/);
     assert.equal(error('SHOT one', 'SHOT ONE'), 'key script line 2: a shot name can be used once');
-    const nine = Array.from({ length: 9 }, (_, i) => `SHOT s${i}`);
-    assert.equal(parse(...nine.slice(0, 8)).error, undefined);
-    assert.equal(error(...nine), 'key script line 9: at most 8 shots');
+    const eleven = Array.from({ length: 11 }, (_, i) => `SHOT s${i}`);
+    assert.equal(parse(...eleven.slice(0, 10)).error, undefined);
+    assert.equal(error(...eleven), 'key script line 11: at most 10 shots');
   });
 
   test('takes 1,024 steps at most, counting steps and not lines, and lines of under 127 characters', () => {
@@ -329,6 +335,14 @@ describe('verifyKeys', () => {
     const given = report();
     given.engine.wait = undefined;
     assert.match(verify(given).problems.join(), /key script report: engine\.wait: expected a count of microseconds/);
+  });
+
+  test('judges the crossfader and mutes the walk sets', () => {
+    const given = report();
+    const channel = (ch) => given.channels.find((c) => c.ch === ch);
+    channel(8).mute = 3;
+    channel(9).xfade = 64;
+    assert.deepEqual(verify(given).problems, ['CHAN 8: mute: expected 1, got 3', 'CHAN 9: xfade: expected 21, got 64']);
   });
 
   test('judges the hand-set CHAN values: the position absolutely, the volume against report A, clamped to 0-127', () => {

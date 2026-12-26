@@ -68,8 +68,8 @@ Download the zip or the floppy image from [Releases](https://github.com/MetalHex
 | Doc | What it covers |
 |---|---|
 | [Getting started](docs/guide/getting-started.md) | What you need, downloading it, running it, the screen |
-| [Playing it](docs/guide/playing.md) | The overview, the channel view, layers, every key, the piano, the mouse |
-| [How it works](docs/architecture/how-it-works.md) | The path of a note, the 18 voices, layers, stealing, controllers and drawing |
+| [Playing it](docs/guide/playing.md) | The overview, the channel view, layers, every key, the piano, the mouse, the MIDI it answers |
+| [How it works](docs/architecture/how-it-works.md) | The path of a note, the 18 voices, layers, stealing and drawing |
 
 **The lab and contributing**
 

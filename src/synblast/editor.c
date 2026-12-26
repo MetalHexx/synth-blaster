@@ -28,20 +28,21 @@ static int is_switch(int row)
 
 /* The rows Up and Down walk, top to bottom. */
 static const unsigned char WALK[] = {
-    F_DETUNE, F_INTERVAL, F_VARIANT, F_CONN, F_FB,
+    F_XFADE, F_DETUNE, F_INTERVAL, F_VARIANT, F_CONN, F_FB,
     P_AR, P_DR, P_SL, P_RR, P_OL, P_KSL, P_MULT, P_TREM, P_VIB, P_SUS, P_KSR,
     P_WAVE, F_OCTAVE
 };
 #define WALK_ROWS ((int)sizeof WALK)
 
-/* Whether the view leaves `row` out: Detune and Interval are layer 2's. */
+/* Whether the view leaves `row` out: Detune and Interval are layer 2's, the crossfader is between two layers. */
 static int hidden(const Editor *e, int row)
 {
+    if (row == F_XFADE) return e->prog.layers < LAYERS;
     return e->layer == 0 && (row == F_DETUNE || row == F_INTERVAL);
 }
 
 /* Puts the selection right after anything that can change the program under the editor: a layer it lacks becomes layer 1,
-   an operator past the end the last, and a focus on Detune or Interval with layer 1 selected goes to Variant. */
+   an operator past the end the last, and a focus on a row the view now leaves out goes to Variant. */
 static void settle(Editor *e)
 {
     int ops;
@@ -59,6 +60,7 @@ void editor_open(Editor *e, int part, const program_t *p)
     e->prog = *p;
     e->fk = P_AR;
     e->lastP = P_AR;
+    e->xfade = XFADE_CENTRE;
 }
 
 void editor_goto(Editor *e, int part, const program_t *p)
@@ -167,6 +169,7 @@ int editor_change(Editor *e, int d, int repeat)
     int nv;
     int max;
 
+    if (row == F_XFADE) return 0;   /* not a value of the program: editor_event asks the caller to move it */
     if (row == F_VARIANT) {
         layer_set_ops(l, l->ops == 4 ? 2 : 4);
         if (e->cur >= l->ops) e->cur = l->ops - 1;
@@ -406,12 +409,22 @@ int editor_event(Editor *e, unsigned event)
         help_key(e, id);
         return EA_NONE;
     }
-    if ((id == KID_RANDOM || id == KID_MUTATE || id == KID_RANDOM_LAYER || id == KID_MUTATE_LAYER) && repeat) return EA_NONE;
+    if ((id == KID_RANDOM || id == KID_MUTATE || id == KID_RANDOM_LAYER || id == KID_MUTATE_LAYER ||
+         id == KID_LAYER_MUTE) && repeat) {
+        return EA_NONE;
+    }
     switch (id) {
     case KID_UP: editor_move(e, -1); break;
     case KID_DOWN: editor_move(e, 1); break;
-    case KID_LEFT: editor_change(e, -1, repeat); break;
-    case KID_RIGHT: editor_change(e, 1, repeat); break;
+    case KID_LEFT:
+        if (e->fk == F_XFADE) return EA_FADE_LEFT;
+        editor_change(e, -1, repeat);
+        break;
+    case KID_RIGHT:
+        if (e->fk == F_XFADE) return EA_FADE_RIGHT;
+        editor_change(e, 1, repeat);
+        break;
+    case KID_LAYER_MUTE: return EA_MUTE;
     case KID_OP1: case KID_OP2: case KID_OP3: case KID_OP4: editor_op(e, id - KID_OP1); break;
     case KID_TAB: editor_op(e, (e->cur + 1) % ops); break;
     case KID_LAYER: editor_layer(e, !e->layer); break;
@@ -482,6 +495,7 @@ int editor_press(Editor *e, const SynthHit *h, int x)
         editor_change(e, 1, 0);
         break;
     case SH_FB: editor_focus(e, F_FB); break;
+    case SH_FADER: editor_focus(e, F_XFADE); break;
     case SH_ROW: editor_focus(e, h->key); break;
     case SH_CELL: {
         int was = e->fk == h->key && e->cur == h->k;

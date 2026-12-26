@@ -11,6 +11,7 @@
 #define SCAN_N 0x31
 #define SCAN_Z 0x2C
 #define SCAN_C 0x2E
+#define SCAN_SPACE 0x39
 #define SCAN_BREAK 0x46   /* with E0: Ctrl+Break */
 #define SCAN_F1 0x3B
 #define SCAN_F2 0x3C
@@ -52,6 +53,7 @@ const KeyBinding key_table[] = {
     {KID_LAYER, K_CHANNEL, SCAN_TAB, MOD_SHIFT},
     {KID_LAYER_ADD, K_CHANNEL, SCAN_INS, MOD_SHIFT},
     {KID_LAYER_DEL, K_CHANNEL, SCAN_DEL, MOD_SHIFT},
+    {KID_LAYER_MUTE, K_CHANNEL, SCAN_SPACE, MOD_SHIFT},
     {KID_CH_PREV, K_CHANNEL, SCAN_LEFT, MOD_CTRL},
     {KID_CH_NEXT, K_CHANNEL, SCAN_RIGHT, MOD_CTRL},
     {KID_OCT_UP, K_CHANNEL, SCAN_UP, MOD_CTRL},
@@ -106,6 +108,7 @@ static const unsigned char IDS_DICE_LAYER[] = {KID_MUTATE_LAYER, KID_RANDOM_LAYE
 static const unsigned char IDS_LAYER[] = {KID_LAYER, 0};
 static const unsigned char IDS_LAYER_ADD[] = {KID_LAYER_ADD, 0};
 static const unsigned char IDS_LAYER_DEL[] = {KID_LAYER_DEL, 0};
+static const unsigned char IDS_LAYER_MUTE[] = {KID_LAYER_MUTE, 0};
 
 /* The right column's text starts 16 cells in, after the longest key text, "Ctrl+Left Right". */
 static const HelpRow HELP_OVERVIEW[] = {
@@ -162,6 +165,7 @@ static const HelpRow HELP_CHANNEL[] = {
     {1, HR_KEYS, "Shift+Tab", "other layer", IDS_LAYER},
     {1, HR_KEYS, "Shift+Ins", "add layer 2", IDS_LAYER_ADD},
     {1, HR_KEYS, "Shift+Del", "remove layer 2", IDS_LAYER_DEL},
+    {1, HR_KEYS, "Shift+Space", "mute this layer", IDS_LAYER_MUTE},
     {1, HR_INFO, "Mouse", "click a tab or x", 0},
     {1, HR_INFO, "", "", 0},
     {1, HR_HEADING, "GENERAL", "", 0},

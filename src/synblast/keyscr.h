@@ -10,7 +10,7 @@
  *   CHORD <combo>        the same in one pass: every event is queued before the interface looks at the first (a quick Ctrl+Z)
  *   DOWN <key>, UP <key> press or release one key
  *   WAIT <ticks>         wait at least that many BIOS ticks (0 to 65535)
- *   SHOT <name>          capture the screen as shot <name> (1 to 8 of a-z and 0-9, at most 8 shots, each name once)
+ *   SHOT <name>          capture the screen as shot <name> (1 to 8 of a-z and 0-9, at most 10 shots, each name once)
  *   AWAIT                wait for the host's next S, one S a use
  *
  * Keys: F1-F12, ESC, ENTER, TAB, SPACE, BKSP, UP, DOWN, LEFT, RIGHT, PGUP, PGDN, HOME, END, INS, DEL, A-Z, 0-9 and the

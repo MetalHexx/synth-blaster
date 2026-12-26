@@ -329,7 +329,7 @@ const KEY_CODES = {
 const MODIFIERS = new Set(['CTRL', 'ALT', 'SHIFT']);
 const MAX_STEPS = 1024;
 const MAX_LINE = 127;
-const MAX_SHOTS = 8;
+const MAX_SHOTS = 10;
 
 /**
  * Reads a key script as `src/synblast/keyscr.c` does, with its messages. Returns `{ steps }`, each one of `{ kind: 'TAP' |
@@ -374,7 +374,7 @@ export function parseKeyScript(text) {
       if (!arg) return bad('SHOT needs a name');
       if (!/^[a-z0-9]{1,8}$/.test(name)) return bad('a shot name is 1 to 8 of a-z and 0-9');
       if (shots.includes(name)) return bad('a shot name can be used once');
-      if (shots.length === MAX_SHOTS) return bad('at most 8 shots');
+      if (shots.length === MAX_SHOTS) return bad('at most 10 shots');
       shots.push(name);
       step = { kind: 'SHOT', name };
     } else if (verb === 'DOWN' || verb === 'UP') {
@@ -438,9 +438,11 @@ function shotScreen(rows, display) {
 export function keysReport({ before, shotNames, script, display = 'vga', bytes = before.result.bytes }) {
   const { expect } = interfaceScript();
   const channels = before.channels.map((c) => ({ ...c }));
-  for (const { ch, volDelta, pan } of expect.channels) {
+  for (const { ch, volDelta, pan, xfade, mute } of expect.channels) {
     if (volDelta !== undefined) channels[ch - 1].vol = Math.min(127, Math.max(0, channels[ch - 1].vol + volDelta));
     if (pan !== undefined) channels[ch - 1].pan = pan;
+    if (xfade !== undefined) channels[ch - 1].xfade = xfade;
+    if (mute !== undefined) channels[ch - 1].mute = mute;
   }
   const edited = new Map(expect.programs.filter((p) => p.is === 'edited').map((p) => [p.ch, p.layers]));
   if (script === 'unrestored') edited.set(2, [1]);

@@ -43,6 +43,7 @@
 #define KID_LAYER_DEL 28
 #define KID_RANDOM_LAYER 29   /* Shift+F12 and Shift+F11: as F12 and F11, for the selected layer only */
 #define KID_MUTATE_LAYER 30
+#define KID_LAYER_MUTE 31     /* Shift+Space: mute or unmute the selected layer; Space alone is bound to nothing */
 
 #define KEY_PIANO_KEYS 29 /* the computer keyboard's piano: key 0 is C3, key 28 is E5 */
 

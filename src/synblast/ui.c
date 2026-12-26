@@ -23,6 +23,8 @@
 #define FOCUS_VOLUME 0
 #define FOCUS_POSITION 1
 #define DOUBLE_CLICK_TICKS 9   /* two clicks on a row this close (about half a second) are a double-click */
+#define BUTTON_LEFT 1          /* mouse_read's bits */
+#define BUTTON_RIGHT 2
 
 enum { VIEW_OVERVIEW, VIEW_CHANNEL };
 
@@ -40,13 +42,14 @@ static int prompt_btn_shown;
 static unsigned long checked_at;
 static int have_mouse;
 static int button_was_down;
+static int right_was_down;
 static int drag_chan;        /* the channel whose volume bar a held button drags, or -1 */
 static int drag_column;      /* the bar's cell the drag last set */
 static int view;
 static Editor ed;            /* the channel view's editor, valid while view is VIEW_CHANNEL */
 static Editor ed_shown;
 static int ed_have_shown;
-static SynthHit drag_hit;    /* the channel view's bar a held button drags (kind SH_BAR), or SH_NONE */
+static SynthHit drag_hit;    /* the channel view's bar or crossfader a held button drags (SH_BAR, SH_FADER), or SH_NONE */
 static int drag_x;           /* the cell the drag last set */
 static int drag_layer;       /* the layer that bar belongs to: selecting another ends the drag */
 static int click_chan = -1;  /* the overview row last clicked, for a double-click, or -1 */
@@ -56,6 +59,7 @@ void ui_open(int route, unsigned port, int check, int mouse, int notice)
 {
     int x;
     int y;
+    int buttons;
 
     check_mode = check;
     ovw_open(route, port, check, notice);
@@ -64,7 +68,9 @@ void ui_open(int route, unsigned port, int check, int mouse, int notice)
     drag_hit.kind = SH_NONE;
     have_mouse = mouse;
     if (have_mouse) {
-        button_was_down = mouse_read(&x, &y) & 1;
+        buttons = mouse_read(&x, &y);
+        button_was_down = buttons & BUTTON_LEFT;
+        right_was_down = buttons & BUTTON_RIGHT;
         video_set_pointer_hide(mouse_pause, mouse_resume);
         mouse_show();
     }
@@ -109,6 +115,34 @@ static void set_position(int part, int pan)
 
     engine_part_state(part, &cur);
     if (cur.pan != letter) set_controller(part, CC_PAN, pan);
+}
+
+/* Mutes layer `k` (0 or 1) of the channel, or unmutes it. */
+static void toggle_mute(int part, int k)
+{
+    engine_part_t cur;
+
+    engine_part_state(part, &cur);
+    set_controller(part, CC_MUTE1 + k, (cur.mute >> k & 1) ? 0 : 127);
+}
+
+/* The crossfader to the value of cell `cell` of its line. */
+static void set_fader(int part, int cell)
+{
+    engine_part_t cur;
+    int value = chan_fader_value(cell);
+
+    engine_part_state(part, &cur);
+    if (cur.xfade != value) set_controller(part, CC_XFADE, value);
+}
+
+/* Left or Right on the focused crossfader: the handle one cell over, from wherever MIDI or the hand last left it. */
+static void step_fader(int part, int dir)
+{
+    engine_part_t cur;
+
+    engine_part_state(part, &cur);
+    set_fader(part, chan_fader_cell(cur.xfade) + dir);
 }
 
 /* Left or Right on the focused value: volume one step, or the position one letter toward L or R. */
@@ -158,7 +192,8 @@ static void leave_channel(void)
     drag_hit.kind = SH_NONE;
 }
 
-/* What an editor key or click asked of the view: leave, or another channel (wrapping) loaded from its working program. */
+/* What an editor key or click asked of the view: leave, another channel (wrapping) loaded from its working program, or a
+   mute or crossfader step of this one. */
 static void channel_action(int act)
 {
     int part;
@@ -169,6 +204,11 @@ static void channel_action(int act)
         part = (ed.part + (act == EA_NEXT ? 1 : PARTS - 1)) % PARTS;
         piano_release();
         editor_goto(&ed, part, engine_program(part));
+        if (drag_hit.kind == SH_FADER) drag_hit.kind = SH_NONE;   /* it was the other channel's crossfader */
+    } else if (act == EA_MUTE) {
+        toggle_mute(ed.part, ed.layer);
+    } else if (act == EA_FADE_LEFT || act == EA_FADE_RIGHT) {
+        step_fader(ed.part, act == EA_FADE_LEFT ? -1 : 1);
     }
 }
 
@@ -278,7 +318,8 @@ static int drain_keys(int *acted)
 }
 
 /* A press of the left button at cell (x, y) in the channel view: the help turns its page, or closes when the click is
-   outside it; otherwise the editor takes the click, and a bar pressed is dragged while the button stays down. */
+   outside it; otherwise the editor takes the click, and a bar or the crossfader pressed is dragged while the button stays
+   down. */
 static void press_channel(int x, int y)
 {
     if (ed.help) {
@@ -287,8 +328,20 @@ static void press_channel(int x, int y)
     }
     chan_hit(&ed, x, y, &drag_hit);
     channel_action(editor_press(&ed, &drag_hit, x));
+    if (drag_hit.kind == SH_FADER) set_fader(ed.part, x - drag_hit.bx);
     drag_x = x;
     drag_layer = ed.layer;
+}
+
+/* A press of the right button at cell (x, y) in the channel view: on a layer's tab it mutes or unmutes that layer, and
+   anywhere else, or with the help open, it does nothing. */
+static void right_press_channel(int x, int y)
+{
+    SynthHit hit;
+
+    if (ed.help) return;
+    chan_hit(&ed, x, y, &hit);
+    if (hit.kind == SH_LAYER) toggle_mute(ed.part, hit.k);
 }
 
 /* A press of the left button at cell (x, y) in the overview. Returns QUIT_ESC when it picks Quit on the prompt. */
@@ -345,11 +398,15 @@ static int mouse_pass(int *quit)
 {
     int x;
     int y;
+    int buttons;
     int down;
+    int right;
     int acted = 0;
 
     if (!have_mouse) return 0;
-    down = mouse_read(&x, &y) & 1;
+    buttons = mouse_read(&x, &y);
+    down = buttons & BUTTON_LEFT;
+    right = buttons & BUTTON_RIGHT;
     if (drag_hit.kind == SH_BAR && ed.layer != drag_layer) drag_hit.kind = SH_NONE;
     if (down && !button_was_down) {
         if (view == VIEW_CHANNEL) press_channel(x, y);
@@ -362,12 +419,21 @@ static int mouse_pass(int *quit)
         editor_bar(&ed, drag_hit.k, drag_hit.key, drag_hit.bx, drag_hit.bw, x, 1);
         drag_x = x;
         acted = 1;
+    } else if (down && view == VIEW_CHANNEL && drag_hit.kind == SH_FADER && !ed.help && x != drag_x) {
+        set_fader(ed.part, x - drag_hit.bx);
+        drag_x = x;
+        acted = 1;
+    }
+    if (right && !right_was_down && view == VIEW_CHANNEL) {
+        right_press_channel(x, y);
+        acted = 1;
     }
     if (!down) {
         drag_chan = -1;
         drag_hit.kind = SH_NONE;
     }
     button_was_down = down;
+    right_was_down = right;
     return acted;
 }
 
@@ -404,6 +470,11 @@ static void show_overview(void)
    help is open). */
 static void show_channel(void)
 {
+    engine_part_t cur;
+
+    engine_part_state(ed.part, &cur);
+    ed.xfade = cur.xfade;
+    ed.mute = cur.mute;
     ed.piano = piano_held();
     if (ed_have_shown && chan_parts(&ed_shown, &ed) == 0) return;
     chan_draw(&ed, ed_have_shown ? &ed_shown : NULL, ui_yield);
