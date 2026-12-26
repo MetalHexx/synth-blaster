@@ -190,8 +190,9 @@ higher limit. Longest wait, report B, in microseconds (report A's are 115 to 135
 1,348 to 1,367.
 
 **Agreed exception: `slow-386sx`.** The meter marks the start and the end of every MIDI service, so a wait is only time
-SYNBLAST spent away from MIDI. On the 386SX it reads 6,052 to 6,975 us in report A and 15,668 to 17,142 us in report B (none,
-emm386 and jemm, each route), so a drawing piece of the interface walk is slower than the limit there. The operator accepted
+SYNBLAST spent away from MIDI. On the 386SX it reads 6,025 to 6,975 us in report A and 15,668 to 17,142 us in report B (none,
+emm386 and jemm, each route), so a drawing piece of the interface walk is slower than the limit there. One report A (none,
+MPU-401) read 15,198 us; three repeats read 6,025 to 6,053. The operator accepted
 the exception earlier (by hand: 7 channels at 999 bpm, random programs, stayed responsive; CC storms not tried). `WAIT_EXCEPTIONS`
 (`engineverify.mjs`) names it with a 20 ms ceiling, over which it fails; the row reads `accepted exception to the 10000 us wait limit` and the closing line counts it. Every other machine keeps the limit.
 

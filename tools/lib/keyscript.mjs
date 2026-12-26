@@ -52,19 +52,20 @@ function restoredByWalk() {
  * The interface walk the lab runs, as script text and what its report B must show. The walk, from every channel on its
  * built-in program with the overview showing:
  * after the first AWAIT, in the channel view of channel 1 (the heaviest screen) ten seconds of Left and Right on both
- * operators' envelope rows, then undo and redo, and F2 to the overview and back. Still on channel 1, Shift+F12 and then
- * Shift+F11 are each held into a repeat and taken back by one undo; F12 is let go before Shift, and the piano strip names
- * the note before that (SHOT `held`) and not after (SHOT `released`). Ctrl+Left goes round to channel 16, where one undo
- * takes back an F12 and Shift+F12 then rolls layer 2 alone. Ctrl+Right twice goes to
+ * operators' envelope rows, then undo and redo, and F2 to the overview and back. Still on channel 1, Shift+F12,
+ * Shift+F11, F12 and F11 are each held into a repeat and taken back by one undo; on the first, F12 is let go before
+ * Shift, and the piano strip names the note before that (SHOT `held`) and not after (SHOT `released`). Ctrl+Left goes
+ * round to channel 16, where one undo takes back an F12 and Shift+F12 then revoices layer 2 alone. Ctrl+Right twice goes to
  * channel 2, where a held piano key, Random and an undo (a CHORD of Ctrl+Z, its four events queued at once) leave its
  * built-in sound; Mutate on channel 3 changes both layers; channel 4's Variant switched and undone; the help (SHOT
  * `help`). Then channel 7, opened from the overview, gets a second layer (Shift+Ins), whose detune, interval and operators
  * are changed (SHOT `layer2`, after Ctrl+Tab and Ctrl+Del, which must do nothing), and on layer 1, where Up from Variant
  * has nowhere to go, its waveform and the octave (SHOT `octave`). On channel 8 a layer is added under a held piano key, its
  * waveform changed and the layer removed, after which Ctrl+Ins adds none (SHOT `removed`), and one undo brings the edited
- * layer back. Channel 9 gets a second layer and F12, which rolls both; channel 10 gets one and Shift+F11 on layer 1,
- * which nudges that layer alone. Then in the overview channel 5 set to L, channel 6's volume lowered five steps (SHOT
- * `overview`), the fades waited out, the second AWAIT, and Esc (SHOT `prompt`) and Y to quit.
+ * layer back. Channel 9 gets a second layer and F12, which revoices both; channel 10 gets one and Shift+F11 on layer 1,
+ * which revoices that layer alone. Then in the overview channel 5 set to L, channel 6's volume lowered five steps (SHOT
+ * `overview`), the fades waited out, the second AWAIT, and Esc (SHOT `prompt`) and Y to quit. A new voice is all the
+ * walk sees of F12 or F11, so it does not tell a roll from a nudge.
  *
  * `expect`: `shots` (each shot's `rows`: a row number and the text it must hold, `includes`, or must not, `lacks`),
  * `programs` (each channel's program `is` its 'built-in' one; 'edited', which is `program` (the built-in one when there is
@@ -93,6 +94,7 @@ export function interfaceScript() {
   add('; Channel 1: Shift+F12 held into a repeat is one undo step, and its note ends when F12 goes up before Shift.');
   add('DOWN SHIFT', 'DOWN F12', 'DOWN F12', 'SHOT held', 'UP F12', 'UP SHIFT', 'SHOT released', 'TAP CTRL+Z');
   add('; Shift+F11 held into a repeat is one undo step too.', 'DOWN SHIFT', 'DOWN F11', 'DOWN F11', 'UP F11', 'UP SHIFT', 'TAP CTRL+Z');
+  add('; So are F12 and F11 held into a repeat.', 'DOWN F12', 'DOWN F12', 'UP F12', 'TAP CTRL+Z', 'DOWN F11', 'DOWN F11', 'UP F11', 'TAP CTRL+Z');
 
   add('; Channel 16: one Ctrl+Z takes back all of an F12; then Shift+F12 on layer 2 revoices that layer alone.', 'TAP CTRL+LEFT', 'TAP F12', 'TAP CTRL+Z', 'TAP SHIFT+TAB', 'TAP SHIFT+F12', 'TAP CTRL+RIGHT');
   add('; Channel 2: a held piano key, Random, release, and an undo whose events all arrive before the interface looks.', 'TAP CTRL+RIGHT', 'DOWN Z', 'WAIT 2', 'TAP F12', 'WAIT 2', 'UP Z', 'CHORD CTRL+Z');
@@ -112,7 +114,7 @@ export function interfaceScript() {
   add('; Channel 8: add a layer under a held note, change its waveform, remove it, undo once. Ctrl+Ins adds nothing.', 'TAP CTRL+RIGHT');
   add('DOWN X', 'WAIT 2', 'TAP SHIFT+INS', 'WAIT 2', 'UP X', 'TAP UP', 'TAP RIGHT', 'TAP SHIFT+DEL', 'TAP SHIFT+TAB', 'TAP CTRL+INS', 'SHOT removed', 'TAP CTRL+Z');
   add('; Channel 9: add a layer, then F12 revoices both, left edited.', 'TAP CTRL+RIGHT', 'TAP SHIFT+INS', 'TAP F12');
-  add('; Channel 10: add a layer, then Shift+F11 on layer 1 nudges that one alone, left edited.', 'TAP CTRL+RIGHT', 'TAP SHIFT+INS', 'TAP SHIFT+TAB', 'TAP SHIFT+F11', 'TAP ESC');
+  add('; Channel 10: add a layer, then Shift+F11 on layer 1 revoices that one alone, left edited.','TAP CTRL+RIGHT', 'TAP SHIFT+INS', 'TAP SHIFT+TAB', 'TAP SHIFT+F11', 'TAP ESC');
   times(WALK.layerNudged - WALK.variant, 'TAP UP');
 
   add('; The overview: channel 5 to L, channel 6 quieter by a counted number of steps.', 'TAP DOWN', 'TAP TAB', 'TAP LEFT', 'TAP LEFT', 'TAP TAB', 'TAP DOWN');
