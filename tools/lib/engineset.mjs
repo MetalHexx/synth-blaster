@@ -1,7 +1,8 @@
-import { FOUR_OP_PARTS, VOICES } from './enginemodel.mjs';
+import { CC_MUTE1, CC_MUTE2, CC_XFADE, FOUR_OP_PARTS, VOICES, XFADE_CENTRE } from './enginemodel.mjs';
 import { EDIT_CC, SNAP_CC } from './engineregs.mjs';
 import { parseMidi } from './midiparse.mjs';
 import { CABLE_BYTES_PER_SECOND, testSet } from './midiset.mjs';
+import { PROGRAMS } from './sounds.mjs';
 
 /** The cable carries one F8h about every this many bytes: about 120 BPM at cable speed. */
 const CLOCK_BYTES = 64;
@@ -12,6 +13,8 @@ const LONG_SYSEX_BYTES = 4096;
 
 /** The channel the `steal` part fills: a two-op sound with a slow fade. */
 const SLOW = 6;
+/** The channels whose built-in programs have two layers. */
+const TWO_LAYER_PARTS = PROGRAMS.flatMap((p, ch) => (p.layers.length > 1 ? [ch] : []));
 const FILL_BASE = 36;
 const CHURN_BASE = 64;
 const CHURN_NOTES = 56;
@@ -88,14 +91,19 @@ function sweep(b, ch) {
   for (let v = 8192 - SWEEP_STEP; v >= -8192; v -= SWEEP_STEP) b.send(bend(ch, v));
 }
 
+/** A note on every channel, in two halves: all sixteen at once would take more voices than the pool has. */
 function channelsPart(b) {
   b.part('channels');
   b.send(START);
-  for (let ch = 0; ch < 16; ch++) b.send(noteOn(ch, 48 + ch));
-  const allChannelsAt = b.count();
-  for (let ch = 0; ch < 16; ch++) b.send(noteOff(ch, 48 + ch));
+  const heldAt = [0, 8].map((from) => {
+    const parts = Array.from({ length: 8 }, (_, i) => from + i);
+    for (const ch of parts) b.send(noteOn(ch, 48 + ch));
+    const at = b.count();
+    for (const ch of parts) b.send(noteOff(ch, 48 + ch));
+    return { at, parts };
+  });
   b.send(...clearAll());
-  return allChannelsAt;
+  return heldAt;
 }
 
 function stealPart(b) {
@@ -170,9 +178,14 @@ function controllersPart(b) {
 const registerNote = (ch) => ({ 11: 30, 15: 120 })[ch] ?? 36 + 4 * ch;
 const registerVelocity = (ch) => 20 + Math.round((ch * 107) / 15);
 
-/** One note on every channel with its controllers set first, then three register snapshots: as struck, retuned while held, and changed while half of them fade. */
+/**
+ * One note on every channel with its controllers set first, then three register snapshots: as struck, retuned while
+ * held, and changed while half of them fade. The two-layer channels lose layer 2 for these, so sixteen notes fit the
+ * pool; a fourth snapshot then holds a note on each of them with their built-in programs back.
+ */
 function registersPart(b) {
   b.part('registers');
+  for (const ch of TWO_LAYER_PARTS) b.send(control(ch, EDIT_CC, 13));
   const pans = [0, 64, 127];
   for (let ch = 0; ch < 16; ch++) b.send(control(ch, 10, pans[ch % 3]));
   for (const [ch, vol, expr] of [[1, 80, 127], [2, 90, 100], [4, 100, 90], [7, 60, 110], [10, 127, 50], [13, 30, 127]]) {
@@ -195,6 +208,15 @@ function registersPart(b) {
     b.send(bend(ch, value), control(ch, 10, pan), control(ch, 7, vol), control(ch, 11, expr));
   }
   b.send(control(4, 121, 0));
+  b.snapshot();
+  b.send(...clearAll());
+
+  for (const ch of TWO_LAYER_PARTS) b.send(control(ch, EDIT_CC, 11));
+  const own = [[90, 0, 3000], [55, 127, -5000]];
+  TWO_LAYER_PARTS.forEach((ch, i) => {
+    const [vol, pan, value] = own[i];
+    b.send(control(ch, 7, vol), control(ch, 10, pan), bend(ch, value), noteOn(ch, registerNote(ch), registerVelocity(ch)));
+  });
   b.snapshot();
   b.send(...clearAll());
 }
@@ -234,6 +256,265 @@ function editsPart(b) {
   b.send(...clearAll());
 }
 
+/** The channel the `layers` part gives a second layer: a two-op program with a slow fade. */
+const LAYERED = SLOW;
+/** The one-layer two-op channel that shares the pool with it in the `layers` part: a slow fade too. */
+const HELPER = 7;
+
+/**
+ * Layered notes on `LAYERED`, sharing the pool with `HELPER` and a one-layer four-op channel, with a snapshot where the
+ * registers tell. It starts with every voice free. A layer is added under a held and a sustained note; layered notes fill
+ * the pool and steal, held and released ones, from each other; a one-layer note and a four-op note take voices from them; a
+ * layered note takes two one-layer notes; edits of layer 2, controllers, the pedal and a struck-again key reach held
+ * layered notes; layer 2 and then layer 1 go four-op; and all sound off, all notes off, the removal of the layer and the
+ * built-in program end it.
+ */
+function layersPart(b) {
+  b.part('layers');
+  const [, four] = FOUR_OP_PARTS;
+  const on = (ch, ...keys) => b.send(...keys.map((key) => noteOn(ch, key)));
+  const off = (ch, ...keys) => b.send(...keys.map((key) => noteOff(ch, key)));
+  const edit = (k) => b.send(control(LAYERED, EDIT_CC, k));
+  const silence = (...channels) => b.send(...channels.map((ch) => control(ch, 120, 0)));
+  const run = (ch, from, count) => on(ch, ...Array.from({ length: count }, (_, i) => from + i));
+
+  silence(...Array.from({ length: 16 }, (_, ch) => ch));
+  b.send(control(LAYERED, 121, 0));
+
+  // A layer added under a held and a sustained note releases both; the next notes take both layers.
+  b.send(control(LAYERED, 64, 127));
+  on(LAYERED, 60, 62);
+  off(LAYERED, 62);
+  edit(12);
+  on(LAYERED, 60, 64);
+  b.snapshot();
+  b.send(control(LAYERED, 64, 0));
+
+  // Nine layered notes fill the pool; the tenth cuts the oldest held one; released ones go first, in release order.
+  silence(LAYERED);
+  run(LAYERED, 40, 9);
+  on(LAYERED, 49);
+  b.snapshot();
+  off(LAYERED, 44, 42);
+  on(LAYERED, 50, 51);
+
+  // A one-layer note cuts a layered one, leaving a voice free for the next.
+  on(HELPER, 70);
+  b.snapshot();
+  on(HELPER, 72);
+
+  // With five lone voices taken, layered notes straddle the pairs: a four-op note cuts two of them whole.
+  silence(LAYERED, HELPER);
+  run(HELPER, 30, 5);
+  run(LAYERED, 40, 6);
+  on(four, 55);
+  b.snapshot();
+
+  // A layered note takes two one-layer notes, held ones and then released ones.
+  silence(LAYERED, HELPER, four);
+  run(HELPER, 30, VOICES);
+  on(LAYERED, 60);
+  off(HELPER, 35, 33);
+  on(LAYERED, 61);
+  b.snapshot();
+
+  // Edits of layer 2 and the controllers reach held layered notes, then the pedal, and keys struck again.
+  silence(LAYERED, HELPER);
+  on(LAYERED, 60, 67);
+  for (const k of [14, 15, 17]) {
+    edit(k);
+    b.snapshot();
+  }
+  b.send(bend(LAYERED, 3000), control(LAYERED, 7, 90), control(LAYERED, 11, 80), control(LAYERED, 10, 0));
+  b.snapshot();
+  b.send(control(LAYERED, 64, 127));
+  off(LAYERED, 60, 67);
+  on(LAYERED, 67);
+  b.send(control(LAYERED, 64, 0));
+  on(LAYERED, 60);
+  b.snapshot();
+
+  // Layer 2 four-op, then both: three notes fill the six pairs and a fourth cuts one whole.
+  edit(16);
+  on(LAYERED, 62);
+  b.snapshot();
+  edit(8);
+  silence(LAYERED);
+  run(LAYERED, 40, 4);
+  b.snapshot();
+
+  silence(LAYERED);
+  on(LAYERED, 60, 64);
+  b.send(control(LAYERED, 123, 0));
+  on(LAYERED, 62, 65);
+  edit(13);
+  on(LAYERED, 62);
+  b.snapshot();
+  edit(11);
+  on(LAYERED, 67);
+  b.snapshot();
+  b.send(...clearAll());
+}
+
+/** A one-layer channel of the `mix` part, and the one it leaves muted. */
+const SINGLE = 0;
+const MUTED = 13;
+
+/**
+ * The layer crossfader and mutes on held, sustained and fading notes, with a snapshot where the registers tell: both far
+ * ends, a mute and then a pan, both layers muted, layer 2 removed while muted and while faded out (and then added again,
+ * in the old notes' shape and in another, and muted and unmuted once it is back), a mute after a pan on notes fading in
+ * an old shape, layer 1 faded out or muted when it is removed, and a one-layer channel.
+ */
+function mixPart(b) {
+  b.part('mix');
+  const [strings, choir] = TWO_LAYER_PARTS;
+  const cc = (ch, number, value) => b.send(control(ch, number, value));
+  const on = (ch, ...keys) => b.send(...keys.map((key) => noteOn(ch, key)));
+  const off = (ch, ...keys) => b.send(...keys.map((key) => noteOff(ch, key)));
+  const edit = (ch, k) => cc(ch, EDIT_CC, k);
+  const silence = (...channels) => b.send(...channels.map((ch) => control(ch, 120, 0)));
+  const snapshot = () => b.snapshot();
+  /** A fading, a sustained and a held note, with the pedal left down. */
+  const chord = (ch) => {
+    on(ch, 48);
+    off(ch, 48);
+    cc(ch, 64, 127);
+    on(ch, 52);
+    off(ch, 52);
+    on(ch, 55);
+  };
+  /** Controllers at their defaults, panned to `pan`, with nothing sounding. */
+  const reset = (ch, pan) => {
+    silence(ch);
+    cc(ch, 121, 0);
+    cc(ch, 7, 100);
+    cc(ch, 10, pan);
+  };
+
+  silence(...Array.from({ length: 16 }, (_, ch) => ch));
+
+  // The crossfader on a four-op and a two-op layer.
+  reset(strings, 0);
+  chord(strings);
+  cc(strings, CC_XFADE, 32);
+  snapshot();
+  cc(strings, CC_XFADE, 1);
+  snapshot();
+  cc(strings, CC_XFADE, 0);
+  cc(strings, 10, 127);
+  snapshot();
+  on(strings, 60, 55);
+  snapshot();
+  cc(strings, CC_XFADE, 127);
+  cc(strings, 7, 80);
+  snapshot();
+  cc(strings, CC_XFADE, 126);
+  snapshot();
+  cc(strings, CC_XFADE, 96);
+  snapshot();
+  cc(strings, CC_XFADE, XFADE_CENTRE);
+
+  // The mutes, on the same notes and a later one.
+  cc(strings, CC_MUTE1, 127);
+  snapshot();
+  cc(strings, 10, 64);
+  on(strings, 62);
+  snapshot();
+  cc(strings, CC_MUTE2, 64);
+  snapshot();
+  cc(strings, CC_MUTE1, 63);
+  snapshot();
+  cc(strings, 121, 0);
+  snapshot();
+
+  // Layer 2 removed while muted: its fading voices stay silent whatever follows, a layer added in another shape included.
+  cc(strings, CC_MUTE2, 127);
+  snapshot();
+  edit(strings, 13);
+  snapshot();
+  cc(strings, 10, 0);
+  cc(strings, CC_MUTE1, 127);
+  cc(strings, CC_MUTE1, 0);
+  cc(strings, CC_MUTE2, 127);
+  cc(strings, CC_XFADE, 0);
+  snapshot();
+  edit(strings, 12);
+  on(strings, 64);
+  cc(strings, CC_MUTE2, 127);
+  cc(strings, CC_MUTE2, 0);
+  snapshot();
+  silence(strings);
+  edit(strings, 11);
+
+  // Notes fading in an old shape are not moved by a pan, and another layer's mute leaves a sounding voice where it is.
+  reset(strings, 0);
+  chord(strings);
+  edit(strings, 9);
+  cc(strings, 10, 127);
+  cc(strings, CC_MUTE2, 127);
+  snapshot();
+  silence(strings);
+  edit(strings, 11);
+
+  // Layer 2 removed while faded out, then added again in the old notes' shape.
+  reset(choir, 64);
+  cc(choir, CC_XFADE, 0);
+  chord(choir);
+  edit(choir, 13);
+  snapshot();
+  cc(choir, 10, 0);
+  cc(choir, CC_MUTE1, 127);
+  cc(choir, CC_MUTE1, 0);
+  snapshot();
+  on(choir, 60);
+  edit(choir, 12);
+  on(choir, 62);
+  snapshot();
+  // Back in shape, the old notes' second voices are layer 2 again: unmuting it gives them their output bits back.
+  cc(choir, CC_MUTE2, 127);
+  cc(choir, CC_MUTE2, 0);
+  snapshot();
+
+  // Layer 2 removed with layer 1 faded out: layer 1's old voices get their output bits back, though they stay at full
+  // attenuation; a new note is heard.
+  reset(choir, 64);
+  cc(choir, CC_XFADE, 127);
+  chord(choir);
+  edit(choir, 13);
+  on(choir, 60);
+  snapshot();
+
+  // Layer 2 removed with layer 1 muted: the channel is silent, the removed layer too.
+  edit(choir, 12);
+  reset(choir, 64);
+  cc(choir, CC_MUTE1, 127);
+  chord(choir);
+  edit(choir, 13);
+  snapshot();
+  cc(choir, CC_MUTE1, 0);
+  snapshot();
+  silence(choir);
+  edit(choir, 11);
+
+  // One layer: the crossfader and layer 2's mute are ignored, and layer 1's silences the channel.
+  reset(SINGLE, 64);
+  chord(SINGLE);
+  cc(SINGLE, CC_XFADE, 0);
+  cc(SINGLE, CC_XFADE, 127);
+  cc(SINGLE, CC_MUTE2, 127);
+  snapshot();
+  cc(SINGLE, CC_MUTE1, 127);
+  cc(SINGLE, 10, 0);
+  on(SINGLE, 60);
+  snapshot();
+  cc(SINGLE, CC_MUTE1, 0);
+  snapshot();
+
+  cc(MUTED, CC_MUTE1, 127);
+  b.send(...clearAll());
+}
+
 /** The `load` part of the cable set: about 5 seconds of cable time. */
 const LOAD_BYTES = 5 * CABLE_BYTES_PER_SECOND;
 /** The phase-B load: about 20 seconds of cable time. */
@@ -243,24 +524,56 @@ const LOAD_NOTE_SPAN = 48;
 
 /** Channel-pressure messages after each channel's note in a round of the load. */
 const LOAD_PRESSURE = 3;
+/** Crossfader messages after each layered channel's note in a round of the load, and how far apart their values are. */
+const LOAD_FADES = 4;
+const LOAD_FADE_STEP = 8;
+/** How often the load's opening swings each layered channel's crossfader from end to end and back. */
+const LOAD_SWINGS = 2;
+
+/** Value `i` of a knob turned `step` at a time from 0 to 127 and back, again and again. */
+const knob = (i, step) => {
+  const at = (i * step) % 256;
+  return at < 128 ? at : 255 - at;
+};
 
 /**
- * Rounds of one new note on every channel, the previous round's note on it released after, until the cable has carried
- * `until` bytes: the pool sits near its 18 voices and steals. Each channel also gets one of volume (CC 7), position
- * (CC 10) and expression (CC 11) in turn every round, so bars, markers and lights redraw constantly, and some channel
- * pressure, as a keyboard sends: the slowest machine's engine takes about as long per message as the cable takes to
- * carry it, and a stream of notes and controllers alone fills its input ring. A channel in `quiet` (from 0) gets no
- * volume or position message, so a value set by hand on it stays. Ends with `clearAll()`.
+ * Each layered channel's crossfader swung hard, one message after another, with the channel holding as many notes as the
+ * pool takes: the most voices a crossfader message can rewrite.
+ */
+function swingFaders(b) {
+  for (const ch of TWO_LAYER_PARTS) {
+    const [first, second] = PROGRAMS[ch].layers;
+    const voices = first.ops / 2 + second.ops / 2;
+    const keys = Array.from({ length: Math.floor(VOICES / voices) }, (_, i) => LOAD_NOTE_BASE + 2 * i);
+    b.send(...keys.map((key) => noteOn(ch, key)));
+    for (let i = 0; i < LOAD_SWINGS * 256; i++) b.send(control(ch, CC_XFADE, knob(i, 1)));
+    b.send(...keys.map((key) => noteOff(ch, key)));
+  }
+}
+
+/**
+ * The layered channels' faders swung under full chords (`swingFaders`), then rounds of one new note on every channel, the
+ * previous round's note on it released after, until the cable has carried `until` bytes: the pool sits near its 18 voices
+ * and steals. Each channel also gets one of volume (CC 7), position (CC 10) and expression (CC 11) in turn every round, so
+ * bars, markers and lights redraw constantly; the layered channels a turning crossfader too; and some channel pressure,
+ * as a keyboard sends: the slowest machine's engine takes about as long per message as the cable takes to carry it, and a
+ * stream of notes and controllers alone fills its input ring. A channel in `quiet` (from 0) gets no volume or position
+ * message, so a value set by hand on it stays. Ends with `clearAll()`.
  */
 function playLoad(b, { until, quiet = [] }) {
   const note = (ch, round) => LOAD_NOTE_BASE + ((round * 5 + ch * 3) % LOAD_NOTE_SPAN);
+  let turn = 0;
+  swingFaders(b);
   for (let round = 0; b.bytes() < until; round++) {
     for (let ch = 0; ch < 16; ch++) {
       b.send(noteOn(ch, note(ch, round), 60 + ((round + ch) % 60)));
-      const turn = (round + ch) % 3;
-      if (turn === 0 && !quiet.includes(ch)) b.send(control(ch, 7, 40 + ((round * 3 + ch * 5) % 88)));
-      else if (turn === 1 && !quiet.includes(ch)) b.send(control(ch, 10, (round * 9 + ch * 8) % 128));
+      const which = (round + ch) % 3;
+      if (which === 0 && !quiet.includes(ch)) b.send(control(ch, 7, 40 + ((round * 3 + ch * 5) % 88)));
+      else if (which === 1 && !quiet.includes(ch)) b.send(control(ch, 10, (round * 9 + ch * 8) % 128));
       else b.send(control(ch, 11, 60 + ((round * 5 + ch * 7) % 68)));
+      if (TWO_LAYER_PARTS.includes(ch)) {
+        for (let k = 0; k < LOAD_FADES; k++) b.send(control(ch, CC_XFADE, knob(turn++, LOAD_FADE_STEP)));
+      }
       for (let k = 0; k < LOAD_PRESSURE; k++) b.send(msg(0xd0 | ch, (round * 7 + ch * 3 + k) & 0x7f));
       if (round > 0) b.send(noteOff(ch, note(ch, round - 1)));
     }
@@ -361,11 +674,11 @@ const LAYOUTS = ['cable', 'feed', 'feed-only'];
  *   running status, real-time bytes inside messages, one 4,096-byte SysEx, and an end that leaves
  *   nothing held.
  * - `parts`, `messages`, `bytes`: the cable set, back to back, in the order `channels`, `steal`,
- *   `sustain`, `controllers`, `registers`, `edits`, `load` (every
- *   channel busy for about 5 seconds of cable time), `sysex` and, in the default layout, `sensing`. Each message is one
- *   full-status message of at most 3 bytes or a SysEx; a clock runs through all of it.
- * - `allChannelsAt`: the index, into `parseMidi(feed ++ bytes).messages`, of the message just after
- *   the 16th note-on of `channels`. Sixteen notes are held, one per part, before that message.
+ *   `sustain`, `controllers`, `registers`, `edits`, `layers` (layered notes on channel 7), `mix` (the layer crossfader
+ *   and mutes), `load` (every channel busy for about 5 seconds of cable time), `sysex` and, in the default layout,
+ *   `sensing`. Each message is one full-status message of at most 3 bytes or a SysEx; a clock runs through all of it.
+ * - `heldAt`: two `{ at, parts }`. `at` is an index into `parseMidi(feed ++ bytes).messages`: that of the message just
+ *   after the last note-on of a half of `channels`. Before it, exactly `parts` hold a note, one each.
  * - `sensingAt`: the index of the message after which the sensing timeout comes.
  * - `snapshots`: how many register-snapshot markers (CC 102, tagged 1 up) the cable set holds, wherever the layout puts them.
  * - `tail`: MIDITEST's `short` part, sent after SYNBLAST quits.
@@ -385,12 +698,14 @@ export function engineSet({ sensing = 'cable' } = {}) {
 
   const opening = Buffer.concat([malformedPart(), runningStatusPart(), realtimeInsidePart(), longSysexPart(), ...clearAll()]);
   const b = cableBuilder();
-  const allChannelsAt = channelsPart(b);
+  const heldAt = channelsPart(b);
   stealPart(b);
   sustainPart(b);
   controllersPart(b);
   registersPart(b);
   editsPart(b);
+  layersPart(b);
+  mixPart(b);
   loadPart(b);
   sysexPart(b);
   if (sensing === 'cable') sensingPart(b);
@@ -408,7 +723,7 @@ export function engineSet({ sensing = 'cable' } = {}) {
     parts: fed ? [] : b.parts,
     messages,
     bytes: Buffer.concat(messages),
-    allChannelsAt: ahead + allChannelsAt,
+    heldAt: heldAt.map(({ at, parts }) => ({ at: ahead + at, parts })),
     sensingAt: sensing === 'cable' ? feedMessages + messages.length - 1 : feedMessages - 1,
     snapshots: b.snapshots(),
     tail: { messages: short.messages, bytes: Buffer.concat(short.messages) },

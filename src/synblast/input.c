@@ -105,7 +105,12 @@ void input_service(void)
     unsigned n;
 
     if (open_route == INPUT_SB && installed) dsp_poll();
-    while ((n = ring_take(chunk, sizeof chunk)) != 0) input_bytes(chunk, n, 1);
+    /* Poll between chunks too: while the engine is behind the cable the ring never empties, and faded notes that keep
+       their voices make every bend and controller rewrite more of them. */
+    while ((n = ring_take(chunk, sizeof chunk)) != 0) {
+        input_bytes(chunk, n, 1);
+        engine_poll(clock_now());
+    }
     engine_poll(clock_now());
 }
 

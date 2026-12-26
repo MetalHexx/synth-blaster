@@ -162,54 +162,49 @@ For each machine, boot choice and MIDI route (37 combinations), it copies the ma
 | OPL3, `sb` only (`sbpro2-msdos`) | 3 | play it on Sound Blaster MIDI |
 | OPL2 (`sb15-msdos`, `sb20-msdos`), on its first route | 6 | refuse, with a reason that says it needs an OPL3 |
 
-To play, SYNBLAST replays the feed, `D:\ENV\FEED.BIN`, and reports READY. The host then sends the cable set
+To play, SYNBLAST replays the feed, `D:\ENV\FEED.BIN` (what the cable, which sends whole messages, cannot carry: running status,
+real-time bytes inside a message, malformed fragments and a 4,096-byte SysEx), and reports READY. The host then sends the cable set
 through the lab port: notes on all 16 channels, voice stealing, sustain, controllers, register snapshots, scripted edits,
-a load (every channel busy for about 5 s, the pool near its 18 voices and stealing), a SysEx and active sensing. SYNBLAST reports its voice events, controllers and screen over COM1 (report A), and
+layered notes with their crossfader and mutes, a load (every channel busy for about 5 s, the pool stealing), a SysEx and
+active sensing. SYNBLAST reports its voice events, controllers and screen over COM1 (report A), and
 they must match the reference model. It also reads back the screen: the BIOS mode, the soft-font block lines the card gave
 (16 on VGA, 14 on the EGA, none on Hercules) and the back buffer beside the card's screen memory, which must be the same
 (on a mono card, as converted for it). Then MIDITEST receives a short tail, byte for byte. On either route, SYNBLAST's and MIDITEST's polled bytes stay within the SysEx plus 5% of the rest (`pollAllowance`). A refusal passes when SYNBLAST sends `REFUSE` with the expected reason, `SYNBLAST.OUT` holds it, and the tail
 arrives the same way. `/CHECK`, `/FEED=<file>` and `/KEYS=<file>` are lab-only options, not in `/?`; `/CHECK` ignores Esc.
 
-**The setup check.** The `sb` combination of each OPL3 machine (17 of the 37) first runs `A:\SYNBLAST.EXE /CHECK /SETUP` from a write-protected floppy (`SETUP.IMG`, read-only on the host,
-holding the built `SYNBLAST.EXE`); its output goes to `SYNBLAST.OUT`, which the engine run then appends to. The host checks the `SETUP` line against the card (`mpuok=1` only with an MPU-401,
-`sbok=1`), then plays MIDI clock, active sensing, a velocity-0 note-on and a note-off for about 1.5 s: none may choose an input. Then it plays a note-on and note-off every 250 ms, and the screen must
-answer `CHOSE` within 15 s: by a note, on an input it offered, with `saved=0`. A write-protected floppy must fail the save quietly; a prompt would hold the run until it timed out. A Vibra 16S
-may choose `MPU` or `SB`, the Pro 2 `SB`: the screen takes turns between the inputs, so the first to hear a note varies, and the recorded runs show both choices on the Vibra 16S. The notes land before the engine run opens its input, so they never reach its counts.
+**The setup check.** The `sb` combination of each OPL3 machine (17 of the 37) first runs `A:\SYNBLAST.EXE /CHECK /SETUP` from a write-protected floppy: MIDI that
+is not a note must choose no input, a note must choose one (`MPU` or `SB` on a Vibra 16S: the screen takes turns between them), and the floppy must fail the save
+quietly. The host's side is `checkSetup` in `tools/lib/enginecheck.mjs`.
 
 **Phase B.** With `/KEYS=<file>` (`D:\ENV\KEYS.TXT` here) SYNBLAST keeps running after report A, MIDI still serviced, and plays a
-key script into the live interface: a step a line, `;` a comment; `TAP <combo>`, `CHORD <combo>` (a `TAP` in one pass, so every key event is queued before the interface looks), `DOWN` or
-`UP <key>`, `WAIT <ticks>`, `SHOT <name>` (the screen's cells) and `AWAIT`, which waits for the host's `S`. The walk is `interfaceScript()` in `tools/lib/keyscript.mjs`.
-The host's `S` after report A releases the first `AWAIT` and `loadSet()` starts at once: about 20 s of notes, controllers and
-pressure on all 16 channels (no volume or position on the channels the script sets by hand), so the channel view redraws
-under load. When every load byte is counted a second `S` releases the last `AWAIT`, the interface quits and `verifyKeys` judges
-report B. The DOS suite plays the walk without the load.
+key script into the live interface (its steps: `src/synblast/keyscr.h`). The walk is `interfaceScript()` in `tools/lib/keyscript.mjs`.
+The host's `S` after report A releases the script's first `AWAIT` and starts `loadSet()`, about 20 s of notes and controllers on
+all 16 channels, so the channel view redraws under load. When every load byte is counted a second `S` releases the last `AWAIT`,
+the interface quits and `verifyKeys` judges report B, the layer mutes and crossfader in its `CHAN` lines among the rest.
+The DOS suite plays the walk without the load. A key script has no mouse, so no check clicks, drags or right-clicks.
 
-**The wait limit.** Both reports carry `wait`, the longest time the program was away from MIDI between two MIDI services since READY (report B's is never
-below report A's), and it must be under 10 ms (`WAIT_LIMIT_US`, `tools/lib/engineverify.mjs`). A machine that misses it gets
-smaller drawing pieces (more `ui_yield()` calls, smaller rows in the envelope, the grid and the overview's bars), never a
-higher limit. Longest wait, report B, in microseconds (report A's are 180 to 250 on the Pentium machines): `mirror-msdos`
-1,404, 1,412 and 1,449 (none, emm386, jemm); `mirror-freedos` 1,416 and 1,416 (none, jemm); `ega-msdos` 4,136, 4,124 and
-4,175; `hercules-msdos` 305, 316 and 381.
+**The wait limit.** Both reports carry `wait`, the longest time SYNBLAST was away from MIDI between two MIDI services since READY
+(report B's is never below report A's), and it must be under 10 ms (`WAIT_LIMIT_US`, `tools/lib/engineverify.mjs`). A machine
+that misses it gets smaller drawing pieces (more `ui_yield()` calls, smaller rows in the envelope, the grid and the overview's
+bars), never a higher limit. Longest wait, report B, in microseconds (report A's are 115 to 150 on the Pentium machines):
+`mirror-msdos` 1,341 to 1,367; `mirror-freedos` 1,357 to 1,368; `ega-msdos` 3,989 to 4,017; `hercules-msdos` 321 to 407; `sbpro2-msdos` 1,348 to 1,367.
 
-**Agreed exception: `slow-386sx`.** The meter marks the start and the end of every MIDI service, so a wait is only time the
-program spent away from MIDI. On the 386SX it reads 9,196 to 9,790 us in report A and 15,299 to 15,310 us in report B (three
-runs), so a drawing piece of the interface walk is slower than the limit on that machine. The operator accepted the exception
-earlier (by hand: 7 channels at 999 bpm, random patches, stayed responsive; CC storms not tried). `WAIT_EXCEPTIONS`
-(`engineverify.mjs`) names it with a 20 ms ceiling, over which it fails; the row reads `accepted exception to the 10000 us wait limit` and the closing line counts it. Every other machine keeps the limit.
+**Agreed exception: `slow-386sx`.** The meter marks the start and the end of every MIDI service, so a wait is only time
+SYNBLAST spent away from MIDI. On the 386SX it reads 6,025 to 6,975 us in report A and 15,402 to 17,142 us in report B (none,
+emm386 and jemm, each route), so a drawing piece of the interface walk is slower than the limit there. One report A (none,
+MPU-401) read 15,198 us; three repeats read 6,025 to 6,053. The operator accepted the exception earlier (by hand: 7 channels
+at 999 bpm, random programs, stayed responsive; CC storms not tried). `WAIT_EXCEPTIONS` (`engineverify.mjs`) names it with a
+20 ms ceiling, over which it fails; the row reads `accepted exception to the 10000 us wait limit` and the closing line counts it. Every other machine keeps the limit.
 
 The cable set carries lab-only markers too, control changes the engine ignores. A 102 with a number `n` makes `/CHECK` store
-the chip's register copy as snapshot `n` (32 at most), which the host compares with a register model: a voice a note owns must
-hold its operator registers, pitch, stereo bits and, for four-op notes, the pair bit `104h` (the pitch of a four-op note's second voice is not
+the chip's register copy as snapshot `n` (64 at most), which the host compares with a register model: each layer's voices must
+hold its operator registers, pitch, stereo bits and, for a four-op layer, the pair bit `104h` (the pitch of its second voice is not
 compared: the engine writes it on the first voice only, so the second keeps what an earlier note left); a free voice its key bit alone.
 SYNBLAST then silences the chip and sends a last snapshot (tag 255): every key off, every level at its floor. A 103 with a
-number `k` applies scripted edit `k` (0-11) to that channel's working sound after logging a MARK (`SCRIPTED_EDITS`,
-`tools/lib/sounds.mjs`): the engine rewrites its voices, or on a switch of shape releases its held notes (OFF edit).
+number `k` applies scripted edit `k` (0-17) to that channel's working program after logging a MARK (`SCRIPTED_EDITS`,
+`tools/lib/sounds.mjs`): the engine rewrites its voices, or on a change of shape releases its held notes (OFF edit).
 
-The feed carries what the lab cable cannot send: running status, real-time bytes inside a message, malformed
-fragments and a 4,096-byte SysEx. The cable sends whole messages (`midiOutShortMsg` in `winmidi.ps1`), and its
-SysEx is limited as in [accepted limits](#accepted-limits).
-
-A full run takes about 50 minutes on the lab host (about 85 s per combination that plays, about 90 s with the setup check, 105 s on `slow-386sx`, 19 s per refusal). A machine that
+A full run takes about 50 minutes on the lab host (about 88 s per combination that plays, about 95 s with the setup check, 120 s on `slow-386sx`, 19 s per refusal). A machine that
 still needs its first boot is `not-ready`: it is not run, counts as a failure, and the check exits 1. A combination that never
 sees READY waits the whole `--timeout` (300 s by default). The report is `build/enginecheck/<stamp>/report.json`, with a `.log`
 per combination and an `.events.txt` of the decoded events when a report came. `--keep` keeps each run folder under `runs/`.
@@ -237,8 +232,7 @@ when the download is gone. Re-pin by the procedure in [env/AGENTS.md](../../env/
 Known and accepted; the detail is in [env/AGENTS.md](../../env/AGENTS.md#pitfalls).
 
 - SysEx reaches the Sound Blaster route by polling, not by interrupt, so those runs report `pass-limit`.
-  The polled count is 1,031 bytes (all the SysEx) on most machines; `hercules-msdos` also polls some
-  other bytes. Nothing is lost.
+  The polled count is 1,031 bytes (all the SysEx), and `hercules-msdos` polls some other bytes too. Nothing is lost.
 - SysEx over 1,024 bytes does not reliably arrive: 86Box b11186 jams its MIDI input or drops bytes.
   The test set's long SysEx is 1,024 bytes, and nothing longer is checked.
 

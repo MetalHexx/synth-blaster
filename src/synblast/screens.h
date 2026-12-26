@@ -10,7 +10,9 @@
 #define OVW_VOLUME_MAX 127
 
 typedef struct {
-    unsigned char vol, pan, voices, active, four;   /* pan 'L' 'C' 'R'; active: the channel sounds (voices > 0) */
+    unsigned char vol, pan, voices, active;   /* pan 'L' 'C' 'R'; active: the channel sounds (voices > 0) */
+    unsigned char four, layered;              /* the program: a layer of it is four-operator; it has two layers */
+    unsigned char muted;                      /* a layer of it is muted */
     char name[17];
 } ovw_chan_t;
 
@@ -106,20 +108,22 @@ int prompt_hit(int x, int y);
 /* The overview help's title: "Help", the middle dot (CP437 FAh), "Overview". */
 #define OVW_HELP_TITLE "Help \xFA" " Overview"
 
-/* The channel view of the channel in an Editor: row 0 the top row (the channel and its arrows, the sound's name, Variant and
-   Octave), rows 1 to 4 Connection and Feedback, rows 5 to 17 the parameter grid, rows 18 to 23 the waveform and the
-   envelope of the focused operator, row 24 the piano strip and the help control. It draws from the Editor alone, never
-   the engine, and never in the last column. Drawn in parts that own whole rows, so one part can be drawn over a
-   screen that was right for the old state. */
+/* The channel view of the channel in an Editor, showing its selected layer: row 0 the channel and its arrows and the
+   program's name, row 1 the layer tabs (a muted layer's reads "Muted"), with the crossfader between them while there are
+   two layers, and the layer's Detune, Interval and Variant, rows 2 to 5 Connection and Feedback, rows 6 to 17 the
+   parameter grid, rows 18 to 23 the waveform and the envelope of the focused operator, row 24 the piano strip, Octave and
+   the help control. It draws from the Editor alone, never the engine, and never in the last column. Drawn in parts that
+   own whole rows, so one part can be drawn over a screen that was right for the old state. */
 #define SD_TOP 0x01
-#define SD_VOICE 0x02
-#define SD_GRID 0x04
-#define SD_BAND 0x08
-#define SD_BOTTOM 0x10
-#define SD_ALL 0x1F
+#define SD_LAYER 0x02
+#define SD_VOICE 0x04
+#define SD_GRID 0x08
+#define SD_BAND 0x10
+#define SD_BOTTOM 0x20
+#define SD_ALL 0x3F
 
 /* The parts whose drawing reads a field that differs between the two states, by comparing the fields the drawing reads
-   (not `last_make`): 0 means the screen is the same. SD_ALL when the variant or the help page differs. */
+   (not `last_make`): 0 means the screen is the same. SD_ALL when the help page differs. */
 unsigned chan_parts(const Editor *before, const Editor *after);
 
 /* Draws into the back buffer the parts of `e` that differ from `shown`, or all of them when `shown` is NULL, then the
@@ -128,14 +132,22 @@ unsigned chan_parts(const Editor *before, const Editor *after);
 void chan_draw(const Editor *e, const Editor *shown, void (*yield)(void));
 
 /* What cell (x, y) of the channel view is, for a click: the control, the operator, the row, the bar with its extent. It
-   follows the layout chan_draw uses at the sound's current variant. */
+   follows the layout chan_draw uses for the selected layer. */
 void chan_hit(const Editor *e, int x, int y, SynthHit *h);
+
+/* The crossfader's line is FADER_CELLS cells. chan_fader_cell gives the cell (0 the first) the handle stands on for a
+   crossfader value: the end cells only for 0 and 127, where a layer is off, the middle one only for XFADE_CENTRE, any
+   other value the nearest of the cells between. chan_fader_value gives the value a cell sets; a cell past an end is that
+   end's. */
+#define FADER_CELLS 13
+int chan_fader_cell(int xfade);
+int chan_fader_value(int cell);
 
 /* The piano strip on row y of the back buffer, from column 1 to the held notes' names: 29 keys from C3, those in bit
    order of `held` lit (a bullet on a mono view, so that colour is not what shows it), and the names of the held keys from
    column 33, as the pitch heard with a sound of octave `octave` (-4 to +3). Writes only those cells; the caller clears
-   the row. Returns 1 when names were written (the cells after them are then the message's from column 45). */
-int piano_draw(int y, unsigned long held, int octave);
+   the row. */
+void piano_draw(int y, unsigned long held, int octave);
 
 /* A pill: an operator's number `label` on the colour `col` between half blocks, at (x, y). Returns the column after it. */
 int pill_draw(int x, int y, const char *label, int col);

@@ -1,10 +1,12 @@
+import { PROGRAMS, SHAPE_FOUR, SHAPE_LAYERED, programShape } from './sounds.mjs';
+
 /** Voices in the pool. */
 export const VOICES = 18;
 /** The voice pairs a four-operator note can take: (first voice, second voice). */
 export const PAIRS = [[0, 3], [1, 4], [2, 5], [9, 12], [10, 13], [11, 14]];
 /** Voices that never join a pair. */
 export const LONE = [6, 7, 8, 15, 16, 17];
-/** Parts (MIDI channels, from 0) whose notes are four-operator at the start: channels 3 and 4. */
+/** Parts (MIDI channels, from 0) whose built-in programs are four-operator: channels 3 and 4. */
 export const FOUR_OP_PARTS = [2, 3];
 /** An event's kind: the high nibble of byte 0 of its record. MARK is the lab's own record, never made by the model. */
 export const KIND = { ON: 1, OFF: 2, FREE: 3, CUT: 4, MARK: 5 };
@@ -16,6 +18,12 @@ export const OFF_CAUSE = { KEY: 0, PEDAL: 1, ALL_NOTES_OFF: 2, SENSING: 3, EDIT:
 export const CUT_CAUSE = { STOLEN: 0, ALL_SOUND_OFF: 1 };
 /** A MARK's cause: a register snapshot (the value is its tag) or an edit (the value is the edit number). */
 export const MARK_CAUSE = { SNAPSHOT: 0, EDIT: 1 };
+/** The controllers of the layer crossfader and of layer 1's and layer 2's mute. */
+export const CC_XFADE = 80;
+export const CC_MUTE1 = 81;
+export const CC_MUTE2 = 82;
+/** The crossfader with both layers full. */
+export const XFADE_CENTRE = 64;
 
 /**
  * @typedef {object} EngineEvent
@@ -23,8 +31,9 @@ export const MARK_CAUSE = { SNAPSHOT: 0, EDIT: 1 };
  * @property {number} cause A `REASON`, `OFF_CAUSE` or `CUT_CAUSE` value; 0 for FREE.
  * @property {number} part 0-15.
  * @property {number} note The note as received, 0-127.
- * @property {number} voice 0-17; a four-operator note names its pair's first voice.
- * @property {boolean} four True when the note is four-operator.
+ * @property {number} voice Layer 1's first voice, 0-17, which names the note; a four-operator layer names its pair's first.
+ * @property {number} shape The note's `programShape` bits; 0 on a MARK.
+ * @property {number} voice2 Layer 2's first voice, or -1 when the note has one layer (FFh on the wire).
  */
 
 /** Thrown by `message` when `pick` chooses a voice outside the first non-empty class. */
@@ -51,35 +60,50 @@ export function firstCandidate(classes) {
   return classes.find((c) => c.length)[0];
 }
 
+/** The first voice of each layer of an event: one, or two when its note is layered. */
+export const layerVoices = (e) => (e.voice2 < 0 ? [e.voice] : [e.voice, e.voice2]);
+
+/** Every voice of an event's note: each layer's first, and its partner where that layer is four-operator. */
+export const noteVoices = (e) => layerVoices(e).flatMap((v, layer) => (e.shape & (SHAPE_FOUR << layer) ? [v, PARTNER[v]] : [v]));
+
 const oldest = (list, key) => list.reduce((a, b) => (key(b) < key(a) ? b : a));
 
 /**
  * The reference model of the engine's voice pool and the sixteen parts' controllers: the voice-pool
- * contract in executable form, which the C engine implements too.
+ * contract in executable form, which the C engine implements too. A note is one or two layers, each on a voice or a
+ * pair, and is started, released, cut and freed as one.
  *
  * - `message(msg, pick)` applies one parsed message and returns the events it makes, in the order
- *   the engine makes them. `pick(classes)` chooses a free voice (for a four-operator note, a pair's
- *   first voice) when a note takes one; `classes` is the candidate classes in order, and only a
- *   choice from the first non-empty one is valid, else a `ModelError` is thrown. A two-op note's
- *   classes are the free lone voices, the free pair voices whose partner holds a note, and every
- *   free voice; a four-op note's single class is the first voices of the free pairs.
- * - `free(voice)` applies a FREE and returns `null`, or why it cannot be applied.
+ *   the engine makes them. A new note first cuts whole notes until it has a free pair for each four-operator layer and
+ *   then voices for all of it. `pick(classes, layer)` then chooses each layer's voice (for a four-operator layer, a
+ *   pair's first voice), layer 1 first and layer 2 once layer 1 holds its own; `classes` is the candidate classes in
+ *   order, and only a choice from the first non-empty one is valid, else a `ModelError` is thrown. A two-op layer's
+ *   classes are the free lone voices, the free pair voices whose partner is taken, and every free voice; a four-op
+ *   layer's single class is the first voices of the free pairs. After a cut a one-layer note's voice is forced: the only
+ *   candidate is the first voice of the first non-empty class, which is the lowest voice the cut freed, or a lone one
+ *   when a layered victim freed one. `pick` defaults to `firstCandidate`.
+ * - `free(voice)` applies a FREE of the note whose first voice it is and returns `null`, or why it cannot be applied.
  * - `sensingTimeout()` is what the active-sensing timeout does now; `[]` when sensing is not on.
- * - `edit(part, ops)` is a sound edit of the part: when `ops` (2 or 4) changes the part's shape it releases the part's
- *   held notes, sustained ones included, as OFF edit events in voice order, and the part's next notes take the new
- *   shape; otherwise it returns `[]`. A note still fading in the old shape is left alone: `find` skips it, so a note-on
- *   for its key starts a new note, and a note-off finds only the new one.
- * - `parts()`, `voices()`, `heldNotes()` and `fourOpParts()` read the state. `voices()` gives each voice
- *   `{ state, part, note, four, vel }`; `vel` is the velocity the note last sounded with, -1 on a free voice.
+ * - `edit(part, shape)` is an edit of the part's program: when `shape` (`programShape`) differs from the part's in any
+ *   bit it releases the part's held notes, sustained ones included, as OFF edit events in voice order, and the part's
+ *   next notes take the new shape; otherwise it returns `[]`. A note still fading in the old shape is left alone:
+ *   `find` skips it, so a note-on for its key starts a new note, and a note-off finds only the new one. From two layers
+ *   to one it also clears layer 2's mute, centres the crossfader and marks the layer-2 voices of the part's notes
+ *   `removed`, until a later shape matches theirs again.
+ * - `message` also keeps each part's crossfader (`xfade`) and `mute` bits (bit k for layer k + 1) from controllers 80 to
+ *   82; 80 and 82 are ignored on a one-layer part.
+ * - `parts()`, `voices()`, `heldNotes()` and `shapes()` read the state. `voices()` gives each voice
+ *   `{ state, part, note, four, vel, layer, shape, removed }`: `layer` 0 or 1, `four` that layer's, `shape` the whole note's;
+ *   `vel` is the velocity the note last sounded with, -1 on a free voice (whose `layer` is -1).
  *
- * @param {{ fourOpParts?: number[] }} [options]
+ * @param {{ shapes?: number[] }} [options] The shape of each of the 16 parts.
  */
-export function createModel({ fourOpParts = FOUR_OP_PARTS } = {}) {
-  /** Whether each part's notes are four-operator now; a sound edit can switch it. */
-  const fourOp = Array.from({ length: 16 }, (_, part) => fourOpParts.includes(part));
-  /** The note occupying each voice; a four-operator note occupies both voices of its pair. */
+export function createModel({ shapes = PROGRAMS.map(programShape) } = {}) {
+  /** The shape each part's next note takes; an edit can change it. */
+  const shapeOf = [...shapes];
+  /** The note occupying each voice; a note occupies every voice of its layers. */
   const owner = new Array(VOICES).fill(null);
-  const controls = Array.from({ length: 16 }, () => ({ vol: 100, expr: 127, pan: 'C', bend: 0, sus: 0 }));
+  const controls = Array.from({ length: 16 }, () => ({ vol: 100, expr: 127, pan: 'C', bend: 0, sus: 0, xfade: XFADE_CENTRE, mute: 0 }));
   let seq = 0;
   let sensingSeen = false;
 
@@ -88,20 +112,12 @@ export function createModel({ fourOpParts = FOUR_OP_PARTS } = {}) {
   /** Every note once, by its first voice. */
   const notes = () => owner.filter((n, v) => n !== null && n.voice === v);
   const notesOf = (part) => notes().filter((n) => n.part === part);
-  const find = (part, note) => notes().find((n) => n.part === part && n.note === note && n.four === fourOp[part]);
+  const find = (part, note) => notes().find((n) => n.part === part && n.note === note && n.shape === shapeOf[part]);
 
-  const event = (kind, cause, n) => ({ kind, cause, part: n.part, note: n.note, voice: n.voice, four: n.four });
+  const event = (kind, cause, n) => ({ kind, cause, part: n.part, note: n.note, voice: n.voice, shape: n.shape, voice2: n.voice2 });
 
   const evict = (n) => {
-    owner[n.voice] = null;
-    if (n.four) owner[PARTNER[n.voice]] = null;
-  };
-
-  const start = (part, note, vel, four, voice) => {
-    const n = { part, note, vel, four, voice, state: 'held', down: true, started: ++seq, released: 0 };
-    owner[voice] = n;
-    if (four) owner[PARTNER[voice]] = n;
-    return n;
+    for (const v of noteVoices(n)) owner[v] = null;
   };
 
   const release = (n, cause) => {
@@ -126,57 +142,75 @@ export function createModel({ fourOpParts = FOUR_OP_PARTS } = {}) {
     ];
   };
 
-  /** Cuts `victims` (in voice order), then starts the new note on `voice`. */
-  const steal = (victims, part, note, vel, four, voice, reason) => {
-    const events = victims.map((n) => cut(n, CUT_CAUSE.STOLEN));
-    events.push(event(KIND.ON, reason, start(part, note, vel, four, voice)));
-    return events;
+  /** The pair a four-operator layer takes, from those with a note on them. */
+  const pairVictim = () => {
+    const pairs = PAIRS.map((voices) => ({ voices, notes: [...new Set(voices.map((v) => owner[v]))].filter(Boolean) }))
+      .filter((pair) => pair.notes.length > 0);
+    const quiet = pairs.filter((pair) => pair.notes.every((n) => n.state === 'released'));
+    if (quiet.length) {
+      const pair = oldest(quiet, (p) => Math.max(...p.notes.map((n) => n.released)));
+      return { voices: pair.voices, reason: REASON.RELEASED };
+    }
+    const newestHeld = (p) => Math.max(...p.notes.filter((n) => n.state === 'held').map((n) => n.started));
+    return { voices: oldest(pairs, newestHeld).voices, reason: REASON.HELD };
   };
 
-  const stealTwoOp = (part, note, vel) => {
+  /** The note a single voice is taken from. */
+  const noteVictim = () => {
     const all = notes();
     const released = all.filter((n) => n.state === 'released');
-    if (released.length) {
-      const victim = oldest(released, (n) => n.released);
-      return steal([victim], part, note, vel, false, victim.voice, REASON.RELEASED);
-    }
-    const victim = oldest(all, (n) => n.started);
-    return steal([victim], part, note, vel, false, victim.voice, REASON.HELD);
+    if (released.length) return { victim: oldest(released, (n) => n.released), reason: REASON.RELEASED };
+    return { victim: oldest(all, (n) => n.started), reason: REASON.HELD };
   };
 
-  const stealFourOp = (part, note, vel) => {
-    const pairs = PAIRS.map(([a, b]) => ({ first: a, notes: [...new Set([owner[a], owner[b]])].filter(Boolean) }));
-    const heldIn = (pair) => pair.notes.filter((n) => n.state === 'held');
-    const releasedIn = (pair) => pair.notes.filter((n) => n.state === 'released');
+  const newNote = (part, note, vel, pick) => {
+    const shape = shapeOf[part];
+    const fours = (shape & SHAPE_LAYERED ? [0, 1] : [0]).map((layer) => Boolean(shape & (SHAPE_FOUR << layer)));
+    const pairs = fours.filter(Boolean).length;
+    const before = [...owner];
+    const events = [];
+    // REASON's values rank them: a held victim outranks a released one, which outranks none.
+    let reason = REASON.FREE;
 
-    const quiet = pairs.filter((pair) => heldIn(pair).length === 0 && releasedIn(pair).length > 0);
-    if (quiet.length) {
-      const pair = oldest(quiet, (p) => Math.max(...releasedIn(p).map((n) => n.released)));
-      return steal(pair.notes, part, note, vel, true, pair.first, REASON.RELEASED);
+    while (freeClasses(true)[0].length < pairs) {
+      const victim = pairVictim();
+      for (const v of victim.voices) if (!isFree(v)) events.push(cut(owner[v], CUT_CAUSE.STOLEN));
+      reason = Math.max(reason, victim.reason);
     }
-    const pair = oldest(pairs, (p) => Math.max(...heldIn(p).map((n) => n.started)));
-    return steal(pair.notes, part, note, vel, true, pair.first, REASON.HELD);
+    while (owner.filter((n) => n === null).length < fours.length + pairs) {
+      const { victim, reason: why } = noteVictim();
+      events.push(cut(victim, CUT_CAUSE.STOLEN));
+      reason = Math.max(reason, why);
+    }
+
+    const forced = fours.length === 1 && events.length > 0;
+    const n = { part, note, vel, shape, voice: -1, voice2: -1, state: 'held', down: true, started: 0, released: 0, removed: false };
+    fours.forEach((four, layer) => {
+      const classes = forced ? [[firstCandidate(freeClasses(four))]] : freeClasses(four);
+      const voice = pick(classes, layer);
+      const first = classes.find((c) => c.length);
+      if (!first.includes(voice)) {
+        owner.splice(0, VOICES, ...before);
+        throw new ModelError(`voice ${voice}${layer ? ' (layer 2)' : ''} is not in the first non-empty class [${first.join(',')}] of ${JSON.stringify(classes)}`);
+      }
+      if (layer === 0) n.voice = voice;
+      else n.voice2 = voice;
+      owner[voice] = n;
+      if (four) owner[PARTNER[voice]] = n;
+    });
+    n.started = ++seq;
+    events.push(event(KIND.ON, reason, n));
+    return events;
   };
 
   const noteOn = (part, note, vel, pick) => {
     const existing = find(part, note);
-    if (existing) {
-      existing.state = 'held';
-      existing.vel = vel;
-      existing.down = true;
-      existing.started = ++seq;
-      return [event(KIND.ON, REASON.REUSE, existing)];
-    }
-    const four = fourOp[part];
-    const classes = freeClasses(four);
-    const first = classes.find((c) => c.length);
-    if (!first) return four ? stealFourOp(part, note, vel) : stealTwoOp(part, note, vel);
-
-    const voice = pick(classes);
-    if (!first.includes(voice)) {
-      throw new ModelError(`voice ${voice} is not in the first non-empty class [${first.join(',')}] of ${JSON.stringify(classes)}`);
-    }
-    return [event(KIND.ON, REASON.FREE, start(part, note, vel, four, voice))];
+    if (!existing) return newNote(part, note, vel, pick);
+    existing.state = 'held';
+    existing.vel = vel;
+    existing.down = true;
+    existing.started = ++seq;
+    return [event(KIND.ON, REASON.REUSE, existing)];
   };
 
   const noteOff = (part, note) => {
@@ -202,9 +236,22 @@ export function createModel({ fourOpParts = FOUR_OP_PARTS } = {}) {
     return events;
   };
 
+  /** Mutes or unmutes layer `k` (0 or 1) of the part: nothing for a layer its program lacks. */
+  const muteLayer = (part, k, on) => {
+    if (k && !(shapeOf[part] & SHAPE_LAYERED)) return;
+    controls[part].mute = on ? controls[part].mute | (1 << k) : controls[part].mute & ~(1 << k);
+  };
+
   const controller = (part, number, value) => {
     const c = controls[part];
     switch (number) {
+      case CC_XFADE:
+        if (shapeOf[part] & SHAPE_LAYERED) c.xfade = value;
+        return [];
+      case CC_MUTE1:
+      case CC_MUTE2:
+        muteLayer(part, number - CC_MUTE1, value >= 64);
+        return [];
       case 7:
         c.vol = value;
         return [];
@@ -232,7 +279,7 @@ export function createModel({ fourOpParts = FOUR_OP_PARTS } = {}) {
   };
 
   return {
-    message(msg, pick) {
+    message(msg, pick = firstCandidate) {
       if (msg.kind === 'realtime') {
         if (msg.status === 0xfe) sensingSeen = true;
         return [];
@@ -257,7 +304,9 @@ export function createModel({ fourOpParts = FOUR_OP_PARTS } = {}) {
     free(voice) {
       const n = owner[voice];
       if (!n) return `voice ${voice} is already free`;
-      if (n.voice !== voice) return `voice ${voice} is the second voice of the four-operator note on voice ${n.voice}`;
+      if (n.voice !== voice) {
+        return `voice ${voice} is ${voice === n.voice2 ? 'layer 2' : 'the second voice of a pair'} of the note on voice ${n.voice}`;
+      }
       if (n.state !== 'released') return `voice ${voice} is not released`;
       evict(n);
       return null;
@@ -273,20 +322,29 @@ export function createModel({ fourOpParts = FOUR_OP_PARTS } = {}) {
 
     parts: () => controls.map((c) => ({ ...c })),
 
-    voices: () => owner.map((n) => (n
-      ? { state: n.state, part: n.part, note: n.note, four: n.four, vel: n.vel }
-      : { state: 'free', part: -1, note: -1, four: false, vel: -1 })),
+    voices: () => owner.map((n, v) => {
+      if (!n) return { state: 'free', part: -1, note: -1, four: false, vel: -1, layer: -1, shape: 0, removed: false };
+      const second = v === n.voice2 || (Boolean(n.shape & (SHAPE_FOUR << 1)) && v === PARTNER[n.voice2]);
+      const layer = second ? 1 : 0;
+      return { state: n.state, part: n.part, note: n.note, four: Boolean(n.shape & (SHAPE_FOUR << layer)), vel: n.vel, layer, shape: n.shape, removed: second && n.removed };
+    }),
 
     heldNotes: () => notes().filter((n) => n.state === 'held').length,
 
-    edit(part, ops) {
-      const four = ops === 4;
-      if (four === fourOp[part]) return [];
+    edit(part, shape) {
+      if (shape === shapeOf[part]) return [];
       const events = notesOf(part).filter((n) => n.state === 'held').map((n) => release(n, OFF_CAUSE.EDIT));
-      fourOp[part] = four;
+      const dropped = Boolean(shapeOf[part] & SHAPE_LAYERED) && !(shape & SHAPE_LAYERED);
+      shapeOf[part] = shape;
+      if (dropped) {
+        controls[part].mute &= 1;
+        controls[part].xfade = XFADE_CENTRE;
+        for (const n of notesOf(part)) if (n.voice2 >= 0) n.removed = true;
+      }
+      for (const n of notesOf(part)) if (n.shape === shape) n.removed = false;
       return events;
     },
 
-    fourOpParts: () => fourOp.flatMap((four, part) => (four ? [part] : [])),
+    shapes: () => [...shapeOf],
   };
 }

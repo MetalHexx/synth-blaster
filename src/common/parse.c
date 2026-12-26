@@ -1,6 +1,9 @@
 #include <stdio.h>
 #include "parse.h"
 
+/* Every byte of the cable comes through here, and a 386SX has to keep up with it: no stack checks. */
+#pragma off (check_stack)
+
 #define SX_HEAD 6
 #define SX_TAIL 3
 

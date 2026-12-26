@@ -1,25 +1,27 @@
-import { CUT_CAUSE, KIND, MARK_CAUSE, ModelError, OFF_CAUSE, REASON, VOICES, createModel } from './enginemodel.mjs';
+import { CUT_CAUSE, KIND, MARK_CAUSE, ModelError, OFF_CAUSE, REASON, VOICES, createModel, layerVoices } from './enginemodel.mjs';
 import { EDIT_CC, FIRST_VOICES, KEY_ON, OP_BASES, QUIT_TAG, SNAP_CC, chReg, createRegisterModel, describeRegister, opReg } from './engineregs.mjs';
 import { pollAllowance } from './midicheck.mjs';
 import { parseMidi } from './midiparse.mjs';
 import { DISPLAYS, monoCardCells } from './screens.mjs';
-import { SOUNDS, applyEdit, cloneSound } from './sounds.mjs';
+import { PROGRAMS, SHAPE_FOUR, SHAPE_LAYERED, applyEdit, cloneProgram, programShape } from './sounds.mjs';
 
 /** What the overview's header calls each input, by route. */
 export const INPUT_NAMES = { mpu: 'MPU-401', sb: 'Sound Blaster MIDI' };
 
 /** Bytes in one event record. */
-const RECORD_BYTES = 4;
+export const RECORD_BYTES = 5;
+/** The `voice2` byte of a record whose note has one layer. */
+const NO_VOICE = 0xff;
 
 /** The longest wait of MIDI for service a report may show, in microseconds: drawing must never disturb the sound. */
 export const WAIT_LIMIT_US = 10000;
 
 /**
  * Machines whose wait the operator accepted over `WAIT_LIMIT_US`: `why`, and `maxUs`, the most the accepted wait may
- * reach. `slow-386sx` measures about 9.5 ms in report A and 15.3 ms in report B (the meter counts only the time the
+ * reach. `slow-386sx` is under the limit in report A and over it in report B (the meter counts only the time the
  * program is away from MIDI, not the service's own run time), so one drawing piece of the interface walk is slower than
- * the limit on a 16 MHz 386SX. The ceiling holds the exception to about that figure: a wait over it fails. The engine
- * check still measures and prints its wait.
+ * the limit on a 16 MHz 386SX; `docs/lab/86box-lab.md` has the measured figures. The ceiling holds the exception close
+ * to them: a wait over it fails. The engine check still measures and prints its wait.
  */
 export const WAIT_EXCEPTIONS = { 'slow-386sx': { why: 'a drawing piece takes over 10 ms on the 386SX', maxUs: 20_000 } };
 
@@ -58,9 +60,9 @@ const CAUSE_NAME = {
 };
 
 /**
- * Encodes events as the engine's log records, 4 bytes each: `kind << 4 | cause`, the part (with
- * 0x80 for a four-operator note), the note, the voice. A MARK carries its channel as the part and
- * its tag or edit number as the note, with voice 0.
+ * Encodes events as the engine's log records, 5 bytes each: `kind << 4 | cause`, `part | shape << 4`, the note, the
+ * voice, the second layer's voice (FFh for none). A MARK carries its channel as the part and its tag or edit number as the
+ * note, with shape 0, voice 0 and no second voice.
  *
  * @param {import('./enginemodel.mjs').EngineEvent[]} events
  * @returns {Buffer}
@@ -68,14 +70,16 @@ const CAUSE_NAME = {
 export function encodeEvents(events) {
   const buf = Buffer.alloc(events.length * RECORD_BYTES);
   events.forEach((e, i) => {
+    const inPool = (v) => v >= 0 && v < VOICES;
     if (!(e.kind >= 1 && e.kind <= 5 && e.cause >= 0 && e.cause < 16 && e.part >= 0 && e.part < 16
-      && e.note >= 0 && e.note < 128 && e.voice >= 0 && e.voice < VOICES)) {
+      && e.note >= 0 && e.note < 128 && inPool(e.voice) && e.shape >= 0 && e.shape < 8 && (e.voice2 === -1 || inPool(e.voice2)))) {
       throw new RangeError(`event ${i} is out of range: ${JSON.stringify(e)}`);
     }
     buf.writeUInt8((e.kind << 4) | e.cause, i * RECORD_BYTES);
-    buf.writeUInt8(e.part | (e.four ? 0x80 : 0), i * RECORD_BYTES + 1);
+    buf.writeUInt8(e.part | (e.shape << 4), i * RECORD_BYTES + 1);
     buf.writeUInt8(e.note, i * RECORD_BYTES + 2);
     buf.writeUInt8(e.voice, i * RECORD_BYTES + 3);
+    buf.writeUInt8(e.voice2 < 0 ? NO_VOICE : e.voice2, i * RECORD_BYTES + 4);
   });
   return buf;
 }
@@ -83,11 +87,11 @@ export function encodeEvents(events) {
 /**
  * Decodes the engine's log records back into events.
  *
- * @param {Uint8Array} buf Whole 4-byte records.
+ * @param {Uint8Array} buf Whole records of `RECORD_BYTES` bytes.
  * @returns {import('./enginemodel.mjs').EngineEvent[]}
  */
 export function decodeEvents(buf) {
-  if (buf.length % RECORD_BYTES) throw new RangeError(`event log of ${buf.length} bytes is not whole 4-byte records`);
+  if (buf.length % RECORD_BYTES) throw new RangeError(`event log of ${buf.length} bytes is not whole ${RECORD_BYTES}-byte records`);
   const events = [];
   for (let i = 0; i < buf.length; i += RECORD_BYTES) {
     events.push({
@@ -96,15 +100,16 @@ export function decodeEvents(buf) {
       part: buf[i + 1] & 0x0f,
       note: buf[i + 2],
       voice: buf[i + 3],
-      four: (buf[i + 1] & 0x80) !== 0,
+      shape: buf[i + 1] >> 4,
+      voice2: buf[i + 4] === NO_VOICE ? -1 : buf[i + 4],
     });
   }
   return events;
 }
 
 /**
- * An event as text, such as `ON released p6 n40 v3` (part, note, voice; `4op` for a four-operator note),
- * or `MARK snapshot p0 n3` (channel, tag).
+ * An event as text, such as `ON released p6 n40 v3` (part, note, voice; `4op` for a four-operator note; a layered note
+ * shows both voices and both layers, `v6+9 2op+4op`), or `MARK snapshot p0 n3` (channel, tag).
  *
  * @param {import('./enginemodel.mjs').EngineEvent} e
  */
@@ -113,7 +118,9 @@ export function describeEvent(e) {
   const cause = CAUSE_NAME[e.kind]?.[e.cause];
   const name = e.kind === KIND.FREE || cause === undefined ? kind : `${kind} ${cause}`;
   if (e.kind === KIND.MARK) return `${name} p${e.part} n${e.note}`;
-  return `${name} p${e.part} n${e.note} v${e.voice}${e.four ? ' 4op' : ''}`;
+  const voices = layerVoices(e);
+  const ops = e.shape ? ` ${voices.map((_, layer) => (e.shape & (SHAPE_FOUR << layer) ? '4op' : '2op')).join('+')}` : '';
+  return `${name} p${e.part} n${e.note} v${voices.join('+')}${ops}`;
 }
 
 const hex = (...bytes) => bytes.map((b) => b.toString(16).padStart(2, '0').toUpperCase()).join(' ');
@@ -133,7 +140,7 @@ function describeMessage(m) {
   }
 }
 
-const eventKey = (e) => `${e.kind}/${e.cause}/${e.part}/${e.note}/${e.voice}/${e.four ? 1 : 0}`;
+const eventKey = (e) => `${e.kind}/${e.cause}/${e.part}/${e.note}/${e.voice}/${e.shape}/${e.voice2}`;
 
 function sameSet(a, b) {
   if (a.length !== b.length) return false;
@@ -148,7 +155,10 @@ function newStats() {
   return {
     events: 0,
     on: { reuse: 0, free: 0, released: 0, held: 0 },
+    layeredOn: { reuse: 0, free: 0, released: 0, held: 0 },
     pairCuts: 0,
+    layeredCuts: 0,
+    layeredTwoCuts: 0,
     offs: { key: 0, pedal: 0, allNotesOff: 0, sensing: 0, edit: 0 },
     cutsAllSoundOff: 0,
     snapshots: 0,
@@ -161,13 +171,17 @@ const OFF_STAT = { [OFF_CAUSE.KEY]: 'key', [OFF_CAUSE.PEDAL]: 'pedal', [OFF_CAUS
 function tally(stats, batch) {
   const stolen = batch.filter((e) => e.kind === KIND.CUT && e.cause === CUT_CAUSE.STOLEN).length;
   for (const e of batch) {
+    const layered = Boolean(e.shape & SHAPE_LAYERED);
     if (e.kind === KIND.ON) {
       stats.on[ON_STAT[e.cause]]++;
-      if (e.four && stolen === 2) stats.pairCuts++;
+      if (layered) stats.layeredOn[ON_STAT[e.cause]]++;
+      if (layered && stolen >= 2) stats.layeredTwoCuts++;
+      if (e.shape === SHAPE_FOUR && stolen === 2) stats.pairCuts++;
     } else if (e.kind === KIND.OFF) {
       stats.offs[OFF_STAT[e.cause]]++;
-    } else if (e.kind === KIND.CUT && e.cause === CUT_CAUSE.ALL_SOUND_OFF) {
-      stats.cutsAllSoundOff++;
+    } else if (e.kind === KIND.CUT) {
+      if (layered) stats.layeredCuts++;
+      if (e.cause === CUT_CAUSE.ALL_SOUND_OFF) stats.cutsAllSoundOff++;
     }
   }
 }
@@ -244,8 +258,8 @@ export function quitProblems(snapshots) {
 function replay({ log, set, stats, fail, snapshots }) {
   const model = createModel();
   const regs = createRegisterModel();
-  const working = SOUNDS.map(cloneSound);
-  const markFor = (cause, m) => ({ kind: KIND.MARK, cause, part: m.status & 0x0f, note: m.d1, voice: 0, four: false });
+  const working = PROGRAMS.map(cloneProgram);
+  const markFor = (cause, m) => ({ kind: KIND.MARK, cause, part: m.status & 0x0f, note: m.d1, voice: 0, shape: 0, voice2: -1 });
   let markers = 0;
   const { messages } = parseMidi(Buffer.concat([set.feed, set.bytes]));
   let cursor = 0;
@@ -269,8 +283,9 @@ function replay({ log, set, stats, fail, snapshots }) {
     return true;
   };
 
-  const pick = () => {
-    for (let k = cursor; k < log.length; k++) if (log[k].kind === KIND.ON) return log[k].voice;
+  /** The voice the log's next ON gives `layer`. */
+  const pick = (classes, layer) => {
+    for (let k = cursor; k < log.length; k++) if (log[k].kind === KIND.ON) return layer ? log[k].voice2 : log[k].voice;
     return -1;
   };
 
@@ -288,14 +303,15 @@ function replay({ log, set, stats, fail, snapshots }) {
     if (!applyFrees()) return null;
     const label = `message ${i} (${describeMessage(messages[i])})`;
 
-    if (i === set.allChannelsAt) {
+    const mark = set.heldAt.find((h) => h.at === i);
+    if (mark) {
       const byPart = new Map();
       model.voices().forEach((v) => {
         if (v.state === 'held') byPart.set(v.part, new Set([...(byPart.get(v.part) ?? []), v.note]));
       });
-      const ok = byPart.size === 16 && [...byPart.values()].every((notes) => notes.size === 1);
+      const ok = byPart.size === mark.parts.length && mark.parts.every((part) => byPart.get(part)?.size === 1);
       if (!ok) {
-        return fail(`event ${cursor}: before ${label}: expected one held note on each of 16 parts, the model has ${model.heldNotes()} held on ${byPart.size} parts`);
+        return fail(`event ${cursor}: before ${label}: expected one held note on each of parts ${mark.parts.join(',')}, the model has ${model.heldNotes()} held on parts ${[...byPart.keys()].sort((a, b) => a - b).join(',') || 'none'}`);
       }
     }
 
@@ -313,10 +329,10 @@ function replay({ log, set, stats, fail, snapshots }) {
     if (isControl(messages[i], EDIT_CC)) {
       const part = messages[i].status & 0x0f;
       expected.push(markFor(MARK_CAUSE.EDIT, messages[i]));
-      edited = applyEdit(working[part], messages[i].d1, SOUNDS[part]);
+      edited = applyEdit(working[part], messages[i].d1, PROGRAMS[part]);
       if (edited) {
         working[part] = edited;
-        expected.push(...model.edit(part, edited.ops));
+        expected.push(...model.edit(part, programShape(edited)));
       }
     }
     if (!match(expected, label)) return null;
@@ -341,7 +357,7 @@ function replay({ log, set, stats, fail, snapshots }) {
   return model;
 }
 
-const FIELDS = ['vol', 'expr', 'pan', 'bend', 'sus'];
+const FIELDS = ['vol', 'expr', 'pan', 'bend', 'sus', 'xfade', 'mute'];
 
 function checkChannels(channels, model, fail) {
   if (!Array.isArray(channels) || channels.length !== 16) {
@@ -415,6 +431,9 @@ function checkCoverage(stats, fail) {
   const missing = [
     ...Object.entries(stats.on).filter(([, n]) => !n).map(([reason]) => `ON ${reason}`),
     ...(stats.pairCuts ? [] : ['a four-op ON with two CUTs']),
+    ...Object.entries(stats.layeredOn).filter(([, n]) => !n).map(([reason]) => `ON ${reason} of a layered note`),
+    ...(stats.layeredCuts ? [] : ['CUT of a layered note']),
+    ...(stats.layeredTwoCuts ? [] : ['a layered ON with two CUTs']),
     ...(stats.cutsAllSoundOff ? [] : ['CUT all-sound-off']),
     ...(stats.offs.pedal ? [] : ['OFF pedal']),
     ...(stats.offs.allNotesOff ? [] : ['OFF all-notes-off']),
@@ -423,6 +442,18 @@ function checkCoverage(stats, fail) {
     ...(stats.snapshots ? [] : ['snapshot compared']),
   ];
   for (const what of missing) fail(`coverage: the log has no ${what}`);
+}
+
+/**
+ * What ENGINE's masks must say of the parts' `shapes`, bit p for part p: layer 1 is four-operator, layer 2 is, the
+ * program is layered.
+ *
+ * @param {number[]} shapes
+ * @returns {{ four: number, four2: number, layered: number }}
+ */
+export function shapeMasks(shapes) {
+  const mask = (bit) => shapes.reduce((m, shape, p) => (shape & bit ? m | (1 << p) : m), 0);
+  return { four: mask(SHAPE_FOUR), four2: mask(SHAPE_FOUR << 1), layered: mask(SHAPE_LAYERED) };
 }
 
 /**
@@ -436,7 +467,8 @@ function checkCoverage(stats, fail) {
  * `route` (`mpu` or `sb`) and `port` are what the screen shows, and `result.polled` may be up to `pollAllowance(set)`. A
  * snapshot after each CC 102 marker must match the register model, and, unless `quit` is false, the last must be the quit snapshot (tag 255) of a silent chip. A CC 103
  * is a scripted edit: the log must hold its MARK, then the OFF edit events of a change of shape, and the register
- * model follows the edited sound. `engine.four` must be the mask of the parts the model ends with four-operator, and
+ * model follows the edited program. `engine.four`, `four2` and `layered` must be the masks (`shapeMasks`) of the shapes
+ * the model ends with, and
  * `engine.wait` (the longest wait of MIDI for service) a count of microseconds under `WAIT_LIMIT_US` (a machine with a `waitException` may reach its ceiling). The screen must be the overview: see
  * `isChannelRow` for where a channel's row is. With `display` (`vga`, `ega` or `mono`, the machine's), the report's VIDEO
  * line must fit it and the card's screen memory must be the back buffer, as converted for a mono card; without one,
@@ -486,14 +518,14 @@ export function verifyEngine({ report, set, version, route = 'mpu', port, quit =
 
   const logBytes = report.bytes ?? Buffer.alloc(0);
   if (logBytes.length % RECORD_BYTES) {
-    fail(`the event log of ${logBytes.length} bytes is not whole 4-byte records`);
+    fail(`the event log of ${logBytes.length} bytes is not whole ${RECORD_BYTES}-byte records`);
   } else {
     const log = decodeEvents(logBytes);
     stats.events = log.length;
     const model = replay({ log, set, stats, fail, snapshots: markerSnapshots });
     if (model) {
       checkCoverage(stats, fail);
-      expect('engine.four', engine.four, model.fourOpParts().reduce((mask, p) => mask | (1 << p), 0));
+      for (const [name, mask] of Object.entries(shapeMasks(model.shapes()))) expect(`engine.${name}`, engine[name], mask);
       const stuck = model.voices().flatMap((v, i) => (v.state === 'free' ? [] : [`${i} (${v.state})`]));
       if (stuck.length) fail(`the model's voices are not all free at the end: ${stuck.join(', ')}`);
       if (model.heldNotes()) fail(`the model still holds ${model.heldNotes()} notes at the end`);

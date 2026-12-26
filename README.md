@@ -15,29 +15,30 @@
 
 ---
 
-SynthBlaster is becoming a DOS program that plays the FM chip of an OPL2 or OPL3 Sound Blaster with
-MIDI input as an FM synthesizer, in two modes: **synth mode**, played from any MIDI keyboard,
+SynthBlaster is becoming a DOS synthesizer that plays the FM chip of an OPL2 or OPL3 Sound Blaster with
+MIDI input, in two modes: **synth mode**, played from any MIDI keyboard,
 controller or DAW, and **stream mode**, driven by ASID-style register streams. See the
 [roadmap](docs/roadmap.md).
 
 ## Status
 
 **Early days, and it plays.** `SYNBLAST.EXE` turns an OPL3 Sound Blaster into a synthesizer: 16
-channels with a built-in test sound each, sharing the chip's 18 voices, and a screen to set each
-channel's volume and position and edit its sound while it plays. It has been tested on a real Sound
+channels with a built-in program each (what a channel plays), sharing the chip's 18 voices, and a screen
+to set each channel's volume and position and edit its program while it plays, with a second voice stacked
+under the same key if you like ([layers](docs/guide/playing.md#layers)). It has been tested on a real Sound
 Blaster Vibra 16, over Sound Blaster MIDI with TexElec's
 [SB MIDI & Joystick Adapter](https://texelec.com/product/sb-midi-joystick-adapter/), and in the 86Box
-emulator, over the MPU-401 and Sound Blaster MIDI. Edits are lost when it quits: there are no patches
-and no OPL2 support yet.
+emulator, over the MPU-401 and Sound Blaster MIDI. Edits last until SYNBLAST quits: you cannot save your
+own programs yet, and there is no OPL2 support.
 
 ## See it
 
-The overview shows all 16 channels at once. Press Enter on one to edit its sound while it plays: press
-F12 for a random one, in two or four operators, and watch its envelope change. **[Play it →](docs/guide/playing.md)**
+The overview shows all 16 channels at once. Press Enter on one to edit its program while it plays: press
+F12 for a random voice, in two or four operators, and watch its envelope change. **[Play it →](docs/guide/playing.md)**
 
 <table align="center"><tr>
-<td><a href="docs/images/interface/overview.png"><img src="docs/images/interface/overview.png" width="300" alt="The overview: 16 channels with their sounds, the voices each is using, their volume bars and their positions, nine of them playing"></a></td>
-<td><a href="docs/images/interface/random.gif"><img src="docs/images/interface/random.gif" width="300" alt="The channel view rolling new random sounds with F12, two-operator and four-operator in turn: the connection, the waveforms, the bars and the envelope drawing all change"></a></td></tr></table>
+<td><a href="docs/images/interface/overview.png"><img src="docs/images/interface/overview.png" width="300" alt="The overview: 16 channels with their programs, the voices each is using, their volume bars and their positions, nine of them playing"></a></td>
+<td><a href="docs/images/interface/random.gif"><img src="docs/images/interface/random.gif" width="300" alt="The channel view rolling new random voices with F12, two-operator and four-operator in turn: the connection, the waveforms, the bars and the envelope drawing all change"></a></td></tr></table>
 
 ## Get it
 
@@ -67,8 +68,8 @@ Download the zip or the floppy image from [Releases](https://github.com/MetalHex
 | Doc | What it covers |
 |---|---|
 | [Getting started](docs/guide/getting-started.md) | What you need, downloading it, running it, the screen |
-| [Playing it](docs/guide/playing.md) | The overview, the channel view, every key, the piano, the mouse |
-| [How it works](docs/architecture/how-it-works.md) | The path of a note, the 18 voices, stealing, controllers and drawing |
+| [Playing it](docs/guide/playing.md) | The overview, the channel view, layers, every key, the piano, the mouse, the MIDI it answers |
+| [How it works](docs/architecture/how-it-works.md) | The path of a note, the 18 voices, layers, stealing and drawing |
 
 **The lab and contributing**
 
@@ -76,7 +77,7 @@ Download the zip or the floppy image from [Releases](https://github.com/MetalHex
 |---|---|
 | [Lab setup](docs/lab/setup.md) | From a fresh clone to a built `SYNBLAST.EXE` |
 | [Setting up the 86Box lab](docs/lab/86box-setup.md) | The one-time walkthrough from a fresh clone to a passing MIDI check |
-| [The 86Box lab](docs/lab/86box-lab.md) | Eight emulated DOS machines to run the program and check the MIDI that reaches it |
+| [The 86Box lab](docs/lab/86box-lab.md) | Eight emulated DOS machines to run SYNBLAST and check the MIDI that reaches it |
 | [Contributing](docs/lab/contributing.md) | Workflow and checks, commits, payload rules |
 | [Releasing](docs/lab/releasing.md) | The release procedure and the checks by a person |
 
@@ -116,3 +117,6 @@ Sound Blasters, or other ideas for DOS sound.
 ## License
 
 [MIT](LICENSE)
+
+The Choir Pad program is adapted from DMXOPL by Sneakernets, <https://github.com/sneakernets/DMXOPL>,
+MIT licence, Copyright (c) 2017.

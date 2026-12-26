@@ -7,15 +7,15 @@
 | Path | Level | Role |
 |---|---|---|
 | `guide/getting-started.md` | Guide | What you need, downloading it, running it from the zip or the floppy image, choosing the MIDI input, the screen in brief. `release/README.TXT` mirrors it |
-| `guide/playing.md` | Guide | The overview and the channel view, every key, the piano, undo, the mouse, `/MONO`, the limits |
-| `architecture/how-it-works.md` | Architecture | The path of a note, the voices and stealing, working sounds, the controllers, drawing and its measured waits, quitting, where it has run |
+| `guide/playing.md` | Guide | The overview and the channel view, every key, layers, the piano, undo, the mouse, the MIDI messages it answers, `/MONO`, the limits |
+| `architecture/how-it-works.md` | Architecture | The path of a note, the voices and stealing, working programs, the layer crossfader and mutes, drawing and its measured waits, quitting, where it has run |
 | `lab/setup.md` | Lab | Clone to a built `SYNBLAST.EXE`, the home folder, the Verified-on table |
 | `lab/86box-setup.md` | Lab | The one-time lab setup, from a fresh clone to a passing MIDI check: floppies, MS-DOS install, first boots, redo and recover |
 | `lab/86box-lab.md` | Lab | The eight 86Box machines: disks, boot choices, MIDI input, `MIDITEST.EXE`, the automated MIDI check |
 | `lab/contributing.md` | Lab | Workflow and checks, commits, PR and payload rules |
 | `lab/releasing.md` | Lab | The release procedure and the checks by a person. The `release` skill cites its sections by number |
 | `roadmap.md` | — | Where SynthBlaster is headed, and how to help. The only page with plans |
-| `images/` | — | `synth-blaster-logo.png`, the README's mascot, and `synthblaster-art.webp`, the art it and the site's mascot are made from. `interface/`: SYNBLAST's overview, the setup screen, a 2-OP and a 4-OP channel view and a GIF of random sounds, 4:3, for the README and the changelog; retake them after the version bump ([drive-synblast](../.claude/skills/drive-synblast/SKILL.md)) |
+| `images/` | — | `synth-blaster-logo.png`, the README's mascot, and `synthblaster-art.webp`, the art it and the site's mascot are made from. `interface/`: SYNBLAST's overview, the setup screen, 2-OP, 4-OP and layered channel views and a GIF of random voices, 4:3, for the README, the guide and the changelog; retake them after the version bump ([drive-synblast](../.claude/skills/drive-synblast/SKILL.md)) |
 
 ## Rules
 
@@ -33,7 +33,7 @@
 - Every step is a command to copy, then what you should see.
 - No `synblast` CLI, Node or repo; architecture only as "want to know why?". Verified facts only.
 
-**Everywhere:** the name is written **SynthBlaster**; the program's own output, quoted, reads
+**Everywhere:** the name is written **SynthBlaster**; SYNBLAST's own output, quoted, reads
 `SYNTH-BLASTER`. Style and budgets are in the root [AGENTS.md](../AGENTS.md) "Writing docs". A new
 page gets a row here, and a line in its level's group of the [README](../README.md)'s index.
 

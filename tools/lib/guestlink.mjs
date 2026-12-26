@@ -36,7 +36,7 @@ export function linkPaths(id) {
 
 const HEX = /^(?:[0-9A-Fa-f]{2})*$/;
 const COUNTS = ['bytes', 'overrun', 'lost', 'errors', 'polled'];
-const CHAN_NUMBERS = ['ch', 'vol', 'expr', 'bend', 'sus'];
+const CHAN_NUMBERS = ['ch', 'vol', 'expr', 'bend', 'sus', 'xfade', 'mute'];
 const VIDEO_NUMBERS = ['mode', 'mono', 'card', 'blocks'];
 
 function keyValues(text) {
@@ -55,11 +55,12 @@ function keyValues(text) {
  * and CHOSE (`route`, `by`, `saved`) likewise, SETUP needing a `prog` and CHOSE a `route`; COUNT `{ count }`; RESULT `{ bytes, overrun, lost,
  * errors, polled }` as numbers; DATA `{}`, with `hex`; FILE `{ name }`, with `hex`; END `{ crc }`
  * as an unsigned number; FAIL `{ reason }`; REFUSE `{ reason }`; ENGINE the `key=value` pairs, all
- * digits, as numbers; CHAN `{ ch, vol, expr, pan, bend, sus }`, `pan` being L, C or R and `bend`
- * possibly negative; SCREEN `{ text }`, the text possibly empty; VIDEO `{ mode, mono, card, blocks }` as numbers;
+ * digits, as numbers; CHAN `{ ch, vol, expr, pan, bend, sus, xfade, mute }`, `pan` being L, C or R, `bend`
+ * possibly negative and `mute` bit k set for a muted layer k + 1; SCREEN `{ text }`, the text possibly empty; VIDEO `{ mode, mono, card, blocks }` as numbers;
  * CELLS `{ tag }` (a word, or `<shot>.back` or `<shot>.card`), with `hex`; SNAP `{ tag }` as a number; REGS `{}`, with `hex`;
- * SOUND `{ ch, ops, octave, conn, fb, op }`, the sound record's 52 bytes read as numbers (`octave` signed, `op` four arrays of
- * the 12 values in P_* order).
+ * PROGRAM `{ ch, layer, octave, layers, ops, detune, interval, conn, fb, op }`, one layer of a channel's program (`layer` 1
+ * or 2): the record's 55 bytes read as numbers (`octave`, `detune` and `interval` signed, `op` four arrays of the 12 values
+ * in P_* order).
  */
 export function parseLine(text) {
   const line = String(text).replace(/[\r\n]+$/, '');
@@ -126,12 +127,24 @@ export function parseLine(text) {
       const match = /^([\w.]+) ((?:[0-9A-Fa-f]{2})*)$/.exec(args);
       return match ? { kind, fields: { tag: match[1] }, hex: match[2] } : null;
     }
-    case 'SOUND': {
-      const match = /^(\d+) ((?:[0-9A-Fa-f]{2}){52})$/.exec(args);
+    case 'PROGRAM': {
+      const match = /^(\d+)\.([12]) ((?:[0-9A-Fa-f]{2}){55})$/.exec(args);
       if (!match) return null;
-      const record = Buffer.from(match[2], 'hex');
-      const op = [0, 1, 2, 3].map((k) => [...record.subarray(4 + k * 12, 16 + k * 12)]);
-      return { kind, fields: { ch: Number(match[1]), ops: record[0], octave: record.readInt8(1), conn: record[2], fb: record[3], op } };
+      const record = Buffer.from(match[3], 'hex');
+      const op = [0, 1, 2, 3].map((k) => [...record.subarray(7 + k * 12, 19 + k * 12)]);
+      const fields = {
+        ch: Number(match[1]),
+        layer: Number(match[2]),
+        octave: record.readInt8(0),
+        layers: record[1],
+        ops: record[2],
+        detune: record.readInt8(3),
+        interval: record.readInt8(4),
+        conn: record[5],
+        fb: record[6],
+        op,
+      };
+      return { kind, fields };
     }
     case 'SNAP': {
       const match = /^tag=(\d+)$/.exec(args);
@@ -150,7 +163,7 @@ export function parseLine(text) {
  * `crcOk` is whether the `END` line's CRC-32 matches `bytes`; `complete` is whether both `RESULT`
  * and `END` arrived. `result` is null when `RESULT` never did. `engine` (the last `ENGINE` line's
  * fields, null until one arrives), `channels` (the `CHAN` lines), `screen` (the `SCREEN` rows'
- * text), `video` (the last `VIDEO` line's fields, null until one arrives), `sounds` (the `SOUND` lines' fields), `cells`
+ * text), `video` (the last `VIDEO` line's fields, null until one arrives), `programs` (the `PROGRAM` lines' fields), `cells`
  * (`{ [tag]: Buffer }`, each `CELLS` tag's lines joined) and `snapshots` restart with each `RESULT`. A transcript of two
  * reports decodes as its last: `splitReports` tells them apart. `snapshots` is `[{ tag, regs }]` in arrival order,
  * each `SNAP` with the `REGS` lines after it joined as `regs` (512 bytes when the guest sent all 8).
@@ -164,7 +177,7 @@ export function decodeReport(lines) {
   let channels = [];
   let screen = [];
   let video = null;
-  let sounds = [];
+  let programs = [];
   let cells = new Map();
   let snapshots = [];
   let pending = null;
@@ -180,7 +193,7 @@ export function decodeReport(lines) {
       channels = [];
       screen = [];
       video = null;
-      sounds = [];
+      programs = [];
       cells = new Map();
       snapshots = [];
       pending = null;
@@ -192,8 +205,8 @@ export function decodeReport(lines) {
       screen.push(entry.fields.text);
     } else if (entry.kind === 'VIDEO') {
       video = entry.fields;
-    } else if (entry.kind === 'SOUND') {
-      sounds.push(entry.fields);
+    } else if (entry.kind === 'PROGRAM') {
+      programs.push(entry.fields);
     } else if (entry.kind === 'CELLS') {
       const parts = cells.get(entry.fields.tag) ?? [];
       parts.push(Buffer.from(entry.hex, 'hex'));
@@ -220,7 +233,7 @@ export function decodeReport(lines) {
     channels,
     screen,
     video,
-    sounds,
+    programs,
     cells: Object.fromEntries([...cells].map(([tag, parts]) => [tag, Buffer.concat(parts)])),
     bytes,
     snapshots: snapshots.map(({ tag, parts }) => ({ tag, regs: Buffer.concat(parts) })),

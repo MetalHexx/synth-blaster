@@ -17,8 +17,8 @@
 #include "sounds.h"
 #include "video.h"
 
-#define RECORD_BYTES 4u
-#define LOG_RECORDS  16000u
+#define RECORD_BYTES 5u
+#define LOG_RECORDS  12800u
 #define LOG_BYTES    (LOG_RECORDS * RECORD_BYTES)
 #define COUNT_BUSY   5u
 #define COUNT_QUIET  17u
@@ -29,12 +29,12 @@
 #define MARK_EDIT    1
 #define SNAP_CC      102
 #define EDIT_CC      103
-#define SNAP_MAX     32u
+#define SNAP_MAX     64u
 #define SNAP_REGS    0x200u
 #define SNAP_BYTES   (1u + SNAP_REGS)
 #define QUIT_TAG     255
 #define SHOT_NAME    8u
-#define SOUND_BYTES  (4u + 4u * P_COUNT)
+#define LAYER_BYTES  (7u + 4u * P_COUNT)
 
 extern unsigned machine_status_word(void);
 #pragma aux machine_status_word = "smsw ax" value [ax];
@@ -54,8 +54,9 @@ static unsigned shot_count;
 static char shot_name[CHECK_MAX_SHOTS][SHOT_NAME + 1u];
 static unsigned char __far *shot_cells[CHECK_MAX_SHOTS];   /* each shot's back buffer, then the card's memory */
 
-/* Appends one 4-byte record to the event log; counted as lost when the log is full. */
-static void put_record(unsigned char first, unsigned char second, unsigned char third, unsigned char fourth)
+/* Appends one record to the event log; counted as lost when the log is full. */
+static void put_record(unsigned char first, unsigned char second, unsigned char third, unsigned char fourth,
+                       unsigned char fifth)
 {
     unsigned char record[RECORD_BYTES];
 
@@ -67,15 +68,22 @@ static void put_record(unsigned char first, unsigned char second, unsigned char 
     record[1] = second;
     record[2] = third;
     record[3] = fourth;
+    record[4] = fifth;
     _fmemcpy(event_log + log_len, record, RECORD_BYTES);
     log_len += RECORD_BYTES;
 }
 
-/* One event as `[kind << 4 | cause, part | four << 7, note, voice]`. */
+/* One event as `[kind << 4 | cause, part | shape << 4, note, voice, voice2]`. */
 static void record_event(const engine_event_t *e)
 {
-    put_record((unsigned char)((e->kind << 4) | e->cause), (unsigned char)(e->part | (e->four ? 0x80 : 0)), e->note,
-               e->voice);
+    put_record((unsigned char)((e->kind << 4) | e->cause), (unsigned char)(e->part | (e->shape << 4)), e->note,
+               e->voice, e->voice2);
+}
+
+/* A MARK record: the lab's own, with no shape and no voice. */
+static void put_mark(int cause, int channel, unsigned char value)
+{
+    put_record((unsigned char)((MARK_KIND << 4) | cause), (unsigned char)channel, value, 0, NO_VOICE);
 }
 
 /* The register copy, tagged, into `slot`. */
@@ -88,29 +96,39 @@ static void save_registers(unsigned slot, unsigned char tag)
     for (reg = 0; reg < SNAP_REGS; reg++) at[1 + reg] = fm_reg(reg);
 }
 
-/* Scripted edit `k` of channel `part`'s working sound: logs its MARK, then applies it through engine_set_sound, whose OFF
-   events follow the MARK. An unknown `k` logs its MARK and changes nothing. */
+/* Scripted edit `k` of channel `part`'s working program: logs its MARK, then applies it through engine_set_program, whose
+   OFF events follow the MARK. Edits 0-10 change layer 1 (7 the program's octave) and 11 restores the built-in program; 14-17
+   change layer 2 and so nothing on a one-layer program. An unknown `k` logs its MARK and changes nothing. */
 static void scripted_edit(int part, unsigned char k)
 {
-    sound_t copy = *engine_sound(part);
+    program_t copy = *engine_program(part);
+    Layer *first = &copy.layer[0];
+    Layer *second = &copy.layer[1];
+    int two = copy.layers == 2;
 
-    put_record((unsigned char)((MARK_KIND << 4) | MARK_EDIT), (unsigned char)part, k, 0);
+    put_mark(MARK_EDIT, part, k);
     switch (k) {
-    case 0: copy.v.op[0].v[P_OL] = 20; break;
-    case 1: copy.v.op[1].v[P_AR] = 9; break;
-    case 2: copy.v.op[1].v[P_RR] = 3; break;
-    case 3: copy.v.op[0].v[P_WAVE] = 4; break;
-    case 4: copy.v.op[0].v[P_MULT] = 3; break;
-    case 5: copy.v.fb = 6; break;
-    case 6: copy.v.conn = 1; break;
+    case 0: first->v.op[0].v[P_OL] = 20; break;
+    case 1: first->v.op[1].v[P_AR] = 9; break;
+    case 2: first->v.op[1].v[P_RR] = 3; break;
+    case 3: first->v.op[0].v[P_WAVE] = 4; break;
+    case 4: first->v.op[0].v[P_MULT] = 3; break;
+    case 5: first->v.fb = 6; break;
+    case 6: first->v.conn = 1; break;
     case 7: copy.octave = 1; break;
-    case 8: sound_set_ops(&copy, 4); break;
-    case 9: sound_set_ops(&copy, 2); break;
-    case 10: if (copy.ops == 4) copy.v.op[3].v[P_OL] = 50; break;
-    case 11: copy = sounds[part]; break;
+    case 8: layer_set_ops(first, 4); break;
+    case 9: layer_set_ops(first, 2); break;
+    case 10: if (first->ops == 4) first->v.op[3].v[P_OL] = 50; break;
+    case 11: copy = programs[part]; break;
+    case 12: program_add_layer(&copy); break;
+    case 13: program_remove_layer(&copy); break;
+    case 14: if (two) second->detune = -7; break;
+    case 15: if (two) second->interval = 7; break;
+    case 16: if (two) layer_set_ops(second, 4); break;
+    case 17: if (two) second->v.op[1].v[P_OL] = 40; break;
     default: return;
     }
-    engine_set_sound(part, &copy);
+    engine_set_program(part, &copy);
 }
 
 /* A control change 102 stores a snapshot, and a 103 applies a scripted edit, both after the engine, which ignores them,
@@ -120,7 +138,7 @@ static void on_message(const parse_msg_t *m)
 {
     if (m->kind != PARSE_CHANNEL || (m->status & 0xF0) != 0xB0) return;
     if (m->d0 == SNAP_CC) {
-        put_record((unsigned char)((MARK_KIND << 4) | MARK_SNAPSHOT), (unsigned char)(m->status & 0x0F), m->d1, 0);
+        put_mark(MARK_SNAPSHOT, m->status & 0x0F, m->d1);
         if (snap_count < SNAP_MAX) save_registers(snap_count++, m->d1);
     } else if (m->d0 == EDIT_CC) {
         scripted_edit(m->status & 0x0F, m->d1);
@@ -250,14 +268,14 @@ static unsigned keyed_on(void)
     return count;
 }
 
-/* Bit p set when part p's sound is four-operator. */
-static unsigned four_op_mask(void)
+/* Bit p set when part p's program has `bit` of program_shape. */
+static unsigned shape_mask(unsigned bit)
 {
     unsigned mask = 0;
     unsigned p;
 
     for (p = 0; p < PARTS; p++) {
-        if (engine_sound((int)p)->ops == 4) mask |= 1u << p;
+        if (program_shape(engine_program((int)p)) & bit) mask |= 1u << p;
     }
     return mask;
 }
@@ -300,14 +318,15 @@ static void send_counters(void)
     sprintf(body, "RESULT bytes=%lu overrun=%lu lost=%lu errors=%lu polled=%lu", input_cable_bytes(), ring_overruns(), lost,
             parse_errors(), ring_polled());
     link_line(body);
-    sprintf(body, "ENGINE notes=%lu voices=%u held=%u keyon=%u sensing=%lu feed=%lu four=%u wait=%lu", engine_notes(),
-            engine_voices_used(), engine_held_notes(), keyed_on(), engine_sensing_timeouts(), input_feed_bytes(),
-            four_op_mask(), meter_max_us());
+    sprintf(body, "ENGINE notes=%lu voices=%u held=%u keyon=%u sensing=%lu feed=%lu four=%u four2=%u layered=%u wait=%lu",
+            engine_notes(), engine_voices_used(), engine_held_notes(), keyed_on(), engine_sensing_timeouts(),
+            input_feed_bytes(), shape_mask(SHAPE_FOUR), shape_mask(SHAPE_FOUR << 1), shape_mask(SHAPE_LAYERED),
+            meter_max_us());
     link_line(body);
     for (p = 0; p < PARTS; p++) {
         engine_part_state(p, &state);
-        sprintf(body, "CHAN ch=%d vol=%u expr=%u pan=%c bend=%d sus=%u", p + 1, state.vol, state.expr, state.pan,
-                state.bend, state.sus);
+        sprintf(body, "CHAN ch=%d vol=%u expr=%u pan=%c bend=%d sus=%u xfade=%u mute=%u", p + 1, state.vol, state.expr,
+                state.pan, state.bend, state.sus, state.xfade, state.mute);
         link_line(body);
     }
 }
@@ -372,30 +391,40 @@ int check_shot(const char *name)
     return 1;
 }
 
-/* The 52-byte record of `s`: ops, octave, conn, fb, then each operator's values in P_* order. */
-static void sound_record(const sound_t *s, unsigned char *out)
+/* The 55-byte record of layer `k` of `p`: octave, layers, ops, detune, interval, conn, fb, then each operator's values
+   in P_* order. */
+static void layer_record(const program_t *p, int k, unsigned char *out)
 {
-    unsigned k;
+    const Layer *l = &p->layer[k];
+    unsigned op;
 
-    out[0] = s->ops;
-    out[1] = (unsigned char)s->octave;
-    out[2] = s->v.conn;
-    out[3] = s->v.fb;
-    for (k = 0; k < 4; k++) memcpy(out + 4 + k * P_COUNT, s->v.op[k].v, P_COUNT);
+    out[0] = (unsigned char)p->octave;
+    out[1] = p->layers;
+    out[2] = l->ops;
+    out[3] = (unsigned char)l->detune;
+    out[4] = (unsigned char)l->interval;
+    out[5] = l->v.conn;
+    out[6] = l->v.fb;
+    for (op = 0; op < 4; op++) memcpy(out + 7 + op * P_COUNT, l->v.op[op].v, P_COUNT);
 }
 
 void check_report_keys(void)
 {
-    unsigned char record[SOUND_BYTES];
+    unsigned char record[LAYER_BYTES];
     char label[24];
     unsigned k;
     int p;
+    int layer;
 
     send_counters();
     for (p = 0; p < PARTS; p++) {
-        sound_record(engine_sound(p), record);
-        sprintf(label, "SOUND %d", p + 1);
-        link_hex(label, record, SOUND_BYTES);
+        const program_t *program = engine_program(p);
+
+        for (layer = 0; layer < program->layers; layer++) {
+            layer_record(program, layer, record);
+            sprintf(label, "PROGRAM %d.%d", p + 1, layer + 1);
+            link_hex(label, record, LAYER_BYTES);
+        }
     }
     for (k = 0; k < shot_count; k++) {
         sprintf(label, "CELLS %s.back", shot_name[k]);

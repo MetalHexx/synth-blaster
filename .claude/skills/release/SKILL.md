@@ -70,9 +70,9 @@ synblast version bump <patch|minor|major|X.Y.Z> --preview   # then the same with
 ```
 
 The bump dates the entry today and sets `package.json`. Already dated? Skip it, and fix the date on merge day (step 6).
-Then retake the changelog's pictures on the bumped build ([drive-synblast](../drive-synblast/SKILL.md): the overview shows
-the version), run section 2 of `releasing.md`, lab checks included (one machine at a time), check that every surface shows
-the same version ([lockstep](references/package.md#lockstep)), commit `chore: release X.Y.Z`, push, and open the draft PR.
+Then, on the bumped build, retake the changelog's pictures and `overview.png` with its site copy (it shows the version;
+[drive-synblast](../drive-synblast/SKILL.md)), run section 2 of `releasing.md`, lab checks included (one machine at a time),
+check that all surfaces match ([lockstep](references/package.md#lockstep)), commit `chore: release X.Y.Z`, push, open the draft PR.
 
 ## 5. The checks by a person
 

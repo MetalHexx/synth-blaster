@@ -6,9 +6,10 @@ SynthBlaster @VERSION@
 
 SYNBLAST.EXE plays the FM chip of an OPL3 Sound Blaster as a 16-channel
 synthesizer, played from MIDI on the card's MPU-401 or its Sound Blaster
-MIDI input. Its 16 sounds are built-in test sounds, one per channel. You can
-edit them while they play, but there are no patches yet: edits are lost when
-the program quits.
+MIDI input. It starts with 16 built-in programs (what a channel plays), one
+per channel. Two are layered, two voices under one key: Warm Strings on channel
+3 and Choir Pad on channel 16. You can edit any of them while it plays, but you
+cannot save, load or choose programs yet: edits last until SYNBLAST quits.
 
 SynthBlaster is becoming an FM synthesizer for DOS that plays the FM chip of
 an OPL2 or OPL3 Sound Blaster with MIDI input, from MIDI or from streamed
@@ -60,12 +61,12 @@ Esc quits (Ctrl+C and Ctrl+Break also do).
 4. Choosing the MIDI input
 --------------------------
 
-The card has two MIDI inputs, and the program plays from one of them: the
+The card has two MIDI inputs, and SYNBLAST plays from one of them: the
 MPU-401, or Sound Blaster MIDI, which works on a card with no MPU-401.
 
 The first run shows the setup screen, MIDI input, with a row for each input
 and its port. Play a note on the input you want: its row shows "heard a note",
-and the program starts on it. Or press Up or Down to choose an input, then
+and SYNBLAST starts on it. Or press Up or Down to choose an input, then
 Enter to use it. A click on its row also works, with a mouse driver loaded.
 Esc quits without starting. The overview opens, and the next run starts
 straight on the same input.
@@ -97,19 +98,19 @@ next time."
 5. The screen
 -------------
 
-While it runs, the program shows the overview: the 16 channels on one screen,
-each with its sound, the FM voices it holds, its volume and its position. You
-can set a channel's volume and position by hand, and open a channel to shape
-its sound while it plays.
+While it runs, SYNBLAST shows the overview: the 16 channels on one screen, each
+with its program, the FM voices it holds, its volume and its position. You can
+set a channel's volume and position by hand, and open a channel to shape its
+program while it plays.
 
   Up, Down      Pick a channel.
-  Enter         Open the channel's sound.
+  Enter         Open the channel's program.
   F1            Show every key.
-  Esc           Stop the program. Ctrl+C and Ctrl+Break stop it at once.
+  Esc           Stop SYNBLAST. Ctrl+C and Ctrl+Break stop it at once.
 
-The guide "Playing it", docs/guide/playing.md, has every key, the piano on
-your computer keyboard, undo, the mouse and /MONO, which draws the screen as a
-monochrome display does. It is in the source, at:
+The guide "Playing it", docs/guide/playing.md, has every key, layers, the piano
+on your computer keyboard, undo, the mouse and /MONO, which draws the screen as
+a monochrome display does. It is in the source, at:
 https://github.com/MetalHexx/synth-blaster
 
 SYNBLAST /? prints its usage and exits.
@@ -118,7 +119,7 @@ SYNBLAST /? prints its usage and exits.
 6. When the hardware is wrong
 -----------------------------
 
-When the program cannot start, it prints SYNBLAST: and the reason, then
+When SYNBLAST cannot start, it prints SYNBLAST: and the reason, then
 exits. The reasons you may see, and one when notes don't arrive:
 
   the BLASTER variable is not set
@@ -133,7 +134,7 @@ exits. The reasons you may see, and one when notes don't arrive:
 
   the FM chip is an OPL2: SYNTH-BLASTER needs an OPL3 for now
       The card is an OPL2 Sound Blaster, such as a Sound Blaster 1.5 or
-      2.0. The program cannot run on it yet.
+      2.0. SynthBlaster cannot run on it yet.
 
   BLASTER has no P field, so there is no MPU-401 to play from
       Only with /MPU: the card has no MPU-401 port, or BLASTER lacks the
@@ -157,7 +158,7 @@ exits. The reasons you may see, and one when notes don't arrive:
 7. The files
 ------------
 
-  SYNBLAST.EXE   The program.
+  SYNBLAST.EXE   SynthBlaster itself.
   README.TXT     This file.
   CHANGES.TXT    What changed in each release.
   SYNBLAST.CFG   Made by the first run, beside SYNBLAST.EXE: the saved MIDI
@@ -170,3 +171,6 @@ exits. The reasons you may see, and one when notes don't arrive:
 Source and releases: https://github.com/MetalHexx/synth-blaster
 
 SynthBlaster is released under the MIT licence.
+
+The Choir Pad program is adapted from DMXOPL by Sneakernets,
+https://github.com/sneakernets/DMXOPL, MIT licence, Copyright (c) 2017.

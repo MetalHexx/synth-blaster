@@ -4,6 +4,31 @@ Changes to SynthBlaster that players notice, in [Keep a Changelog](https://keepa
 
 ## [Unreleased]
 
+<p align="center">
+<a href="https://github.com/MetalHexx/synth-blaster/blob/main/docs/images/interface/channel-layers.png"><img src="https://raw.githubusercontent.com/MetalHexx/synth-blaster/main/docs/images/interface/channel-layers.png" width="360" alt="The channel view of Warm Strings, a two-layer program, with Layer 2 selected and its Detune and Interval showing"></a>
+<a href="https://github.com/MetalHexx/synth-blaster/blob/main/docs/images/interface/random.gif"><img src="https://raw.githubusercontent.com/MetalHexx/synth-blaster/main/docs/images/interface/random.gif" width="360" alt="The new channel view rolling random voices with F12, two-operator and four-operator in turn, each with its own envelope"></a>
+</p>
+
+### Added
+
+- **Layers:** stack a second voice under the same key, detuned or at an interval; the overview marks it
+  ([playing it](https://github.com/MetalHexx/synth-blaster/blob/main/docs/guide/playing.md#layers)).
+- **Two layered built-in programs:** Warm Strings on channel 3 and Choir Pad on channel 16
+  ([getting started](https://github.com/MetalHexx/synth-blaster/blob/main/docs/guide/getting-started.md#the-programs)).
+- **Mute and crossfade the layers,** with Shift+Space, the mouse or MIDI controllers 80 to 82
+  ([playing it](https://github.com/MetalHexx/synth-blaster/blob/main/docs/guide/playing.md#mute-and-crossfader)).
+
+### Changed
+
+- **The channel view has a new layout:** Octave and Waveform have moved, and it shows no messages
+  ([playing it](https://github.com/MetalHexx/synth-blaster/blob/main/docs/guide/playing.md#the-channel-view)).
+- **F12 and F11 change every layer;** Shift+F12 and Shift+F11 change the selected one only
+  ([playing it](https://github.com/MetalHexx/synth-blaster/blob/main/docs/guide/playing.md#random-and-mutate)).
+- **Shift is the layer key:** Shift+Tab switches layers (no longer the previous operator), Shift+Ins and
+  Shift+Del add and remove layer 2 ([playing it](https://github.com/MetalHexx/synth-blaster/blob/main/docs/guide/playing.md#layers)).
+- **The screen and the guide say "program"** for what a channel plays
+  ([playing it](https://github.com/MetalHexx/synth-blaster/blob/main/docs/guide/playing.md#the-overview)).
+
 ## [0.3.0] - 2026-12-12
 
 <p align="center">
