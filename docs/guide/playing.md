@@ -129,9 +129,9 @@ were; the next note you play takes the new program.
 
 Mute a layer to hear the other alone, or to silence a one-layer channel; a muted layer still takes its voices. On the
 crossfader, the line between the two tabs, the middle plays both layers in full; toward a tab the other fades, and at
-the end it is off. Like volume and position, both are playing controls, not part of the program: undo, Random and
-Mutate leave them alone, and they last until SYNBLAST quits. Removing layer 2 clears its mute and centres the
-crossfader, so a layer you add is heard.
+the end it is off. Like volume and position, both are playing controls, not part of the program: Random and Mutate
+leave them alone, undo keeps no step of them, and they last until SYNBLAST quits. Removing layer 2, by Shift+Del or by
+undo, clears its mute and centres the crossfader, so a layer you add is heard.
 
 ### What layers cost
 
