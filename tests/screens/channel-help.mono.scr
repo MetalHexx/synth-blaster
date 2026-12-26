@@ -18,10 +18,10 @@ glyphs
 │ │ PLAYING                              Shift+Del       remove layer 2      ││ 
 │ │ Z to M          lower white keys     Shift+Space     mute this layer     ││ 
 │ │ Q to P          upper white keys     Mouse           click a tab or x    ││ 
-│ │ Black keys      S D G H J, digits                                        ││ 
-│ │                                      GENERAL                             │┤ 
-│ │                                      F2              the overview        ││ 
-│ │                                      Esc             back to the overview││ 
+│ │ Black keys      S D G H J, digits    Right-click tab mute that layer     ││ 
+│ │                                                                          │┤ 
+│ │                                      GENERAL                             ││ 
+│ │                                      F2 or Esc       back to the overview││ 
 │ │                                      F1              this help           ││ 
 │ └─────────────────────────── ◄ ► page   F1 or Esc closes ──────────────────┘│ 
 │ Even-abs-sine       │╬╫                 ╫╓╘╥╨╬╠╩____________________________│ 

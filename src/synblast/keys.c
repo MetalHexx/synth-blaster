@@ -109,6 +109,7 @@ static const unsigned char IDS_LAYER[] = {KID_LAYER, 0};
 static const unsigned char IDS_LAYER_ADD[] = {KID_LAYER_ADD, 0};
 static const unsigned char IDS_LAYER_DEL[] = {KID_LAYER_DEL, 0};
 static const unsigned char IDS_LAYER_MUTE[] = {KID_LAYER_MUTE, 0};
+static const unsigned char IDS_LEAVE[] = {KID_VIEW, KID_ESC, 0};
 
 /* The right column's text starts 16 cells in, after the longest key text, "Ctrl+Left Right". */
 static const HelpRow HELP_OVERVIEW[] = {
@@ -167,10 +168,10 @@ static const HelpRow HELP_CHANNEL[] = {
     {1, HR_KEYS, "Shift+Del", "remove layer 2", IDS_LAYER_DEL},
     {1, HR_KEYS, "Shift+Space", "mute this layer", IDS_LAYER_MUTE},
     {1, HR_INFO, "Mouse", "click a tab or x", 0},
+    {1, HR_INFO, "Right-click tab", "mute that layer", 0},
     {1, HR_INFO, "", "", 0},
     {1, HR_HEADING, "GENERAL", "", 0},
-    {1, HR_KEYS, "F2", "the overview", IDS_VIEW},
-    {1, HR_KEYS, "Esc", "back to the overview", IDS_ESC},
+    {1, HR_KEYS, "F2 or Esc", "back to the overview", IDS_LEAVE},
     {1, HR_KEYS, "F1", "this help", IDS_HELP}
 };
 
