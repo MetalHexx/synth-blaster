@@ -49,11 +49,9 @@ const KeyBinding key_table[] = {
     {KID_OP3, K_CHANNEL, SCAN_1 + 2, MOD_ALT},
     {KID_OP4, K_CHANNEL, SCAN_1 + 3, MOD_ALT},
     {KID_TAB, K_CHANNEL, SCAN_TAB, 0},
-    {KID_BTAB, K_CHANNEL, SCAN_TAB, MOD_SHIFT},
-    {KID_LAYER, K_CHANNEL, SCAN_TAB, MOD_CTRL},
-    {KID_LAYER, K_CHANNEL, SCAN_TAB, MOD_CTRL | MOD_SHIFT},
-    {KID_LAYER_ADD, K_CHANNEL, SCAN_INS, MOD_CTRL},
-    {KID_LAYER_DEL, K_CHANNEL, SCAN_DEL, MOD_CTRL},
+    {KID_LAYER, K_CHANNEL, SCAN_TAB, MOD_SHIFT},
+    {KID_LAYER_ADD, K_CHANNEL, SCAN_INS, MOD_SHIFT},
+    {KID_LAYER_DEL, K_CHANNEL, SCAN_DEL, MOD_SHIFT},
     {KID_CH_PREV, K_CHANNEL, SCAN_LEFT, MOD_CTRL},
     {KID_CH_NEXT, K_CHANNEL, SCAN_RIGHT, MOD_CTRL},
     {KID_OCT_UP, K_CHANNEL, SCAN_UP, MOD_CTRL},
@@ -61,7 +59,9 @@ const KeyBinding key_table[] = {
     {KID_UNDO, K_CHANNEL, SCAN_Z, MOD_CTRL},
     {KID_REDO, K_CHANNEL, SCAN_Y, MOD_CTRL},
     {KID_RANDOM, K_CHANNEL, SCAN_F12, 0},
-    {KID_MUTATE, K_CHANNEL, SCAN_F11, 0},   /* not Ctrl+F12: 86Box sends Ctrl+Alt+Del on it, DOSBox changes speed */
+    {KID_MUTATE, K_CHANNEL, SCAN_F11, 0},
+    {KID_RANDOM_LAYER, K_CHANNEL, SCAN_F12, MOD_SHIFT},   /* Shift: 86Box takes Ctrl+F11 and Ctrl+F12 for itself */
+    {KID_MUTATE_LAYER, K_CHANNEL, SCAN_F11, MOD_SHIFT},
     {KID_HELP, K_CHANNEL, SCAN_F1, 0},
     {KID_VIEW, K_CHANNEL, SCAN_F2, 0},
     {KID_ESC, K_CHANNEL, SCAN_ESC, 0},
@@ -102,6 +102,7 @@ static const unsigned char IDS_UNDO[] = {KID_UNDO, 0};
 static const unsigned char IDS_REDO[] = {KID_REDO, 0};
 static const unsigned char IDS_RANDOM[] = {KID_RANDOM, 0};
 static const unsigned char IDS_MUTATE[] = {KID_MUTATE, 0};
+static const unsigned char IDS_DICE_LAYER[] = {KID_MUTATE_LAYER, KID_RANDOM_LAYER, 0};
 static const unsigned char IDS_LAYER[] = {KID_LAYER, 0};
 static const unsigned char IDS_LAYER_ADD[] = {KID_LAYER_ADD, 0};
 static const unsigned char IDS_LAYER_DEL[] = {KID_LAYER_DEL, 0};
@@ -139,7 +140,6 @@ static const HelpRow HELP_CHANNEL[] = {
     {0, HR_KEYS, "Left Right", "value down / up", IDS_LEFTRIGHT},
     {0, HR_KEYS, "Alt+1 to 4", "operator 1 to 4", IDS_OPS},
     {0, HR_KEYS, "Tab", "next operator", IDS_TAB},
-    {0, HR_KEYS, "Shift+Tab", "previous operator", IDS_BTAB},
     {0, HR_INFO, "Mouse", "click to focus, set", 0},
     {0, HR_INFO, "", "", 0},
     {0, HR_HEADING, "CHANNELS", "", 0},
@@ -154,13 +154,14 @@ static const HelpRow HELP_CHANNEL[] = {
     {1, HR_KEYS, "Ctrl+Up Down", "octave up / down", IDS_OCT},
     {1, HR_KEYS, "Ctrl+Z", "undo", IDS_UNDO},
     {1, HR_KEYS, "Ctrl+Y", "redo", IDS_REDO},
-    {1, HR_KEYS, "F12", "random voice", IDS_RANDOM},
-    {1, HR_KEYS, "F11", "nudge the voice", IDS_MUTATE},
+    {1, HR_KEYS, "F12", "random program", IDS_RANDOM},
+    {1, HR_KEYS, "F11", "nudge the program", IDS_MUTATE},
+    {1, HR_KEYS, "Shift+F11 F12", "this layer only", IDS_DICE_LAYER},
     {1, HR_INFO, "", "", 0},
     {1, HR_HEADING, "LAYERS", "", 0},
-    {1, HR_KEYS, "Ctrl+Tab", "other layer", IDS_LAYER},
-    {1, HR_KEYS, "Ctrl+Ins", "add layer 2", IDS_LAYER_ADD},
-    {1, HR_KEYS, "Ctrl+Del", "remove layer 2", IDS_LAYER_DEL},
+    {1, HR_KEYS, "Shift+Tab", "other layer", IDS_LAYER},
+    {1, HR_KEYS, "Shift+Ins", "add layer 2", IDS_LAYER_ADD},
+    {1, HR_KEYS, "Shift+Del", "remove layer 2", IDS_LAYER_DEL},
     {1, HR_INFO, "Mouse", "click a tab or x", 0},
     {1, HR_INFO, "", "", 0},
     {1, HR_HEADING, "GENERAL", "", 0},

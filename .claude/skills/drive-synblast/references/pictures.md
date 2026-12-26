@@ -26,7 +26,7 @@ so they must read the version being released. Retake the set whenever a screen c
    sleep 5; powershell ... vm-keys.ps1 -Vm mirror-msdos 'shot overview'
    ```
 
-3. **The layers:** Enter on channel 3 (Warm Strings), Ctrl+Tab, Up five times to Detune, `shot channel-layers`, Esc.
+3. **The layers:** Enter on channel 3 (Warm Strings), Shift+Tab, Up five times to Detune, `shot channel-layers`, Esc.
 4. **The rolls:** Enter on channel 9, **Alt+2** (the carrier: its envelope draws in cyan, a modulator's in grey),
    then 30 times `down F12`, `wait 150`, `shot two-NN`, `up F12`, `wait 120`. For 4-OP: Up three times to Variant,
    Right, **Alt+4** (a carrier in every connection), the same as `four-NN`. Quit (Esc twice, `tap Y` if asked).

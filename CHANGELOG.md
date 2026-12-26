@@ -20,6 +20,10 @@ Changes to SynthBlaster that players notice, in [Keep a Changelog](https://keepa
 
 - **The channel view has a new layout:** Octave and Waveform have moved, and it shows no messages
   ([playing it](https://github.com/MetalHexx/synth-blaster/blob/main/docs/guide/playing.md#the-channel-view)).
+- **F12 and F11 change every layer;** Shift+F12 and Shift+F11 change the selected one only
+  ([playing it](https://github.com/MetalHexx/synth-blaster/blob/main/docs/guide/playing.md#random-and-mutate)).
+- **Shift is the layer key:** Shift+Tab switches layers (no longer the previous operator), Shift+Ins and
+  Shift+Del add and remove layer 2 ([playing it](https://github.com/MetalHexx/synth-blaster/blob/main/docs/guide/playing.md#layers)).
 - **The screen and the guide say "program"** for what a channel plays
   ([playing it](https://github.com/MetalHexx/synth-blaster/blob/main/docs/guide/playing.md#the-overview)).
 

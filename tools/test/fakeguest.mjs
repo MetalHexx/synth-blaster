@@ -439,11 +439,12 @@ export function keysReport({ before, shotNames, script, display = 'vga', bytes =
     if (volDelta !== undefined) channels[ch - 1].vol = Math.min(127, Math.max(0, channels[ch - 1].vol + volDelta));
     if (pan !== undefined) channels[ch - 1].pan = pan;
   }
-  const edited = new Set([...expect.programs.filter((p) => p.is === 'edited').map((p) => p.ch), ...(script === 'unrestored' ? [2] : [])]);
+  const edited = new Map(expect.programs.filter((p) => p.is === 'edited').map((p) => [p.ch, p.layers]));
+  if (script === 'unrestored') edited.set(2, [1]);
   const made = new Map(expect.programs.filter((p) => p.is === 'program').map((p) => [p.ch, p.program]));
   const programs = PROGRAMS.map((built, i) => {
     const program = cloneProgram(made.get(i + 1) ?? built);
-    if (edited.has(i + 1)) program.layers[0].fb = (program.layers[0].fb + 1) & 7;
+    for (const layer of edited.get(i + 1) ?? []) program.layers[layer - 1].fb = (program.layers[layer - 1].fb + 1) & 7;
     return program;
   });
   const shots = (script === 'noshot' ? shotNames.slice(0, -1) : shotNames).flatMap((name) => {

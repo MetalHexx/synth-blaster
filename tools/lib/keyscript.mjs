@@ -24,7 +24,7 @@ const AR_TO_DETUNE = 5;
 const VARIANT_TO_WAVE = 14;
 
 /** The channel (1-based) the walk edits and the sounds it leaves behind: see `interfaceScript`. */
-const WALK = { bass: 2, mutated: 3, variant: 4, panned: 5, quieter: 6, layered: 7, restored: 8 };
+const WALK = { bass: 2, mutated: 3, variant: 4, panned: 5, quieter: 6, layered: 7, restored: 8, rolled: 16 };
 
 /** The program the walk makes of channel `WALK.layered`'s built-in one. */
 function layeredByWalk() {
@@ -49,20 +49,23 @@ function restoredByWalk() {
  * The interface walk the lab runs, as script text and what its report B must show. The walk, from every channel on its
  * built-in program with the overview showing:
  * after the first AWAIT, in the channel view of channel 1 (the heaviest screen) ten seconds of Left and Right on both
- * operators' envelope rows, then undo and redo, F2 to the overview and back, and Ctrl+Right to channel 2, where a held
- * piano key, Random and an undo (a CHORD of Ctrl+Z, its four events queued at once) leave its built-in sound; Mutate on channel 3, left edited; channel 4's Variant switched
- * and undone; the help (SHOT `help`). Then channel 7, opened from the overview, gets a second layer, whose detune,
- * interval and operators are changed (SHOT `layer2`), and on layer 1, where Up from Variant has nowhere to go, its
- * waveform and the octave (SHOT `octave`). On channel 8 a layer is added under a held piano key, its waveform changed and
- * the layer removed, after which Ctrl+Tab has no other layer to go to (SHOT `removed`), and one undo brings the edited
- * layer back. Then in the overview channel 5 set to L, channel 6's volume lowered five steps (SHOT `overview`), the fades
- * waited out, the second AWAIT, and Esc (SHOT `prompt`) and Y to quit.
+ * operators' envelope rows, then undo and redo, F2 to the overview and back, and Ctrl+Left round to channel 16, where
+ * Random and one undo take both layers there and back and Shift+F12 then rolls layer 2 alone. Ctrl+Right twice goes to
+ * channel 2, where a held piano key, Random and an undo (a CHORD of Ctrl+Z, its four events queued at once) leave its
+ * built-in sound; Mutate on channel 3 changes both layers; channel 4's Variant switched and undone; the help (SHOT
+ * `help`). Then channel 7, opened from the overview, gets a second layer (Shift+Ins), whose detune, interval and operators
+ * are changed (SHOT `layer2`, after Ctrl+Tab and Ctrl+Del, which must do nothing), and on layer 1, where Up from Variant
+ * has nowhere to go, its waveform and the octave (SHOT `octave`). On channel 8 a layer is added under a held piano key, its
+ * waveform changed and the layer removed, after which neither Shift+Tab nor Ctrl+Ins has anything to do (SHOT `removed`),
+ * and one undo brings the edited layer back. Then in the overview channel 5 set to L, channel 6's volume lowered five
+ * steps (SHOT `overview`), the fades waited out, the second AWAIT, and Esc (SHOT `prompt`) and Y to quit.
  *
  * `expect`: `shots` (each shot's `rows`: its row number and the text it must hold), `programs` (each channel's program
- * `is` its 'built-in' one, 'edited', or the 'program' given with it) and `channels` (the hand-set CHAN values: `pan`
- * absolute, `volDelta` the change from report A's volume, clamped to 0-127).
+ * `is` its 'built-in' one, 'edited' (the built-in one with a new voice in each of `layers`, 1-based, and nothing else
+ * changed), or the 'program' given with it) and `channels` (the hand-set CHAN values: `pan` absolute, `volDelta` the change
+ * from report A's volume, clamped to 0-127).
  *
- * @returns {{ text: string, expect: { shots: { name: string, rows: { row: number, includes: string }[] }[], programs: ({ ch: number, is: 'built-in' | 'edited' } | { ch: number, is: 'program', program: typeof PROGRAMS[number] })[], channels: { ch: number, volDelta?: number, pan?: 'L' | 'C' | 'R' }[] } }}
+ * @returns {{ text: string, expect: { shots: { name: string, rows: { row: number, includes: string }[] }[], programs: ({ ch: number, is: 'built-in' } | { ch: number, is: 'edited', layers: number[] } | { ch: number, is: 'program', program: typeof PROGRAMS[number] })[], channels: { ch: number, volDelta?: number, pan?: 'L' | 'C' | 'R' }[] } }}
  */
 export function interfaceScript() {
   const lines = [];
@@ -81,26 +84,28 @@ export function interfaceScript() {
   }
   add('TAP CTRL+Z', 'TAP CTRL+Y', 'TAP F2', 'TAP F2');
 
+  add('; Channel 16: F12 rolls both layers, one undo takes both back, then Shift+F12 rolls layer 2 alone.', 'TAP CTRL+LEFT', 'TAP F12', 'TAP CTRL+Z', 'TAP SHIFT+TAB', 'TAP SHIFT+F12', 'TAP CTRL+RIGHT');
   add('; Channel 2: a held piano key, Random, release, and an undo whose events all arrive before the interface looks.', 'TAP CTRL+RIGHT', 'DOWN Z', 'WAIT 2', 'TAP F12', 'WAIT 2', 'UP Z', 'CHORD CTRL+Z');
-  add('; Channel 3: Mutate, left edited. Channel 4: Variant switched and undone.', 'TAP CTRL+RIGHT', 'TAP F11', 'TAP CTRL+RIGHT');
+  add('; Channel 3: Mutate changes both layers, left edited. Channel 4: Variant switched and undone.', 'TAP CTRL+RIGHT', 'TAP F11', 'TAP CTRL+RIGHT');
   times(4, 'TAP UP');
   add('TAP RIGHT', 'TAP CTRL+Z', '; The channel help, then back to the overview.', 'TAP F1', 'SHOT help', 'TAP ESC', 'TAP ESC');
 
   add('; Channel 7: add a layer; on it detune, interval and variant.');
   times(WALK.layered - WALK.variant, 'TAP DOWN');
-  add('TAP ENTER', 'TAP CTRL+INS');
+  add('TAP ENTER', 'TAP SHIFT+INS');
   times(AR_TO_DETUNE, 'TAP UP');
-  add('TAP RIGHT', 'TAP DOWN', 'TAP RIGHT', 'TAP DOWN', 'TAP RIGHT', 'SHOT layer2', '; Layer 1: Up stays on Variant; waveform and octave, then back to layer 2.', 'TAP CTRL+TAB', 'TAP UP');
+  add('TAP RIGHT', 'TAP DOWN', 'TAP RIGHT', 'TAP DOWN', 'TAP RIGHT', '; Ctrl+Tab, Ctrl+Del and Ctrl+Shift+Tab are bound to nothing.', 'TAP CTRL+TAB', 'TAP CTRL+DEL', 'SHOT layer2');
+  add('TAP CTRL+SHIFT+TAB', '; Layer 1: Up stays on Variant; waveform and octave, then back to layer 2.', 'TAP SHIFT+TAB', 'TAP UP');
   times(VARIANT_TO_WAVE, 'TAP DOWN');
-  add('TAP RIGHT', 'TAP DOWN', 'TAP RIGHT', 'SHOT octave', 'TAP CTRL+SHIFT+TAB');
+  add('TAP RIGHT', 'TAP DOWN', 'TAP RIGHT', 'SHOT octave', 'TAP SHIFT+TAB');
 
-  add('; Channel 8: add a layer under a held note, change its waveform, remove it (none left to switch to), undo once.', 'TAP CTRL+RIGHT');
-  add('DOWN X', 'WAIT 2', 'TAP CTRL+INS', 'WAIT 2', 'UP X', 'TAP UP', 'TAP RIGHT', 'TAP CTRL+DEL', 'TAP CTRL+TAB', 'SHOT removed', 'TAP CTRL+Z', 'TAP ESC');
+  add('; Channel 8: add a layer under a held note, change its waveform, remove it, undo once. Ctrl+Ins adds nothing.', 'TAP CTRL+RIGHT');
+  add('DOWN X', 'WAIT 2', 'TAP SHIFT+INS', 'WAIT 2', 'UP X', 'TAP UP', 'TAP RIGHT', 'TAP SHIFT+DEL', 'TAP SHIFT+TAB', 'TAP CTRL+INS', 'SHOT removed', 'TAP CTRL+Z', 'TAP ESC');
   times(WALK.restored - WALK.variant, 'TAP UP');
 
   add('; The overview: channel 5 to L, channel 6 quieter by a counted number of steps.', 'TAP DOWN', 'TAP TAB', 'TAP LEFT', 'TAP LEFT', 'TAP TAB', 'TAP DOWN');
   times(VOLUME_PRESSES, 'TAP LEFT');
-  add('SHOT overview', `WAIT ${FADE_TICKS}`, 'AWAIT', '; Quit: channels 3, 7 and 8 are edited, so the prompt asks.', 'TAP ESC', 'SHOT prompt', 'TAP Y');
+  add('SHOT overview', `WAIT ${FADE_TICKS}`, 'AWAIT', '; Quit: channels 3, 7, 8 and 16 are edited, so the prompt asks.', 'TAP ESC', 'SHOT prompt', 'TAP Y');
 
   const name = (ch) => PROGRAMS[ch - 1].name;
   return {
@@ -135,7 +140,9 @@ export function interfaceScript() {
         const ch = i + 1;
         if (ch === WALK.layered) return { ch, is: 'program', program: layeredByWalk() };
         if (ch === WALK.restored) return { ch, is: 'program', program: restoredByWalk() };
-        return { ch, is: ch === WALK.mutated ? 'edited' : 'built-in' };
+        if (ch === WALK.mutated) return { ch, is: 'edited', layers: [1, 2] };
+        if (ch === WALK.rolled) return { ch, is: 'edited', layers: [2] };
+        return { ch, is: 'built-in' };
       }),
       channels: [{ ch: WALK.panned, pan: 'L' }, { ch: WALK.quieter, volDelta: -VOLUME_PRESSES }],
     },
@@ -145,13 +152,14 @@ export function interfaceScript() {
 /**
  * Where a channel's program (`lines`, its PROGRAM lines' fields) differs from `program`, as short phrases: the octave, the
  * number of layers, and each layer's operators, detune, interval, connection, feedback and operator values, named by its
- * layer unless `program` has only layer 1. `wanted` names `program`'s values in the phrases.
+ * layer unless `program` has only layer 1. `wanted` names `program`'s values in the phrases. A layer in `revoiced`
+ * (1-based) must instead have another connection, feedback or operator value than `program`'s.
  */
-function differences(lines, program, wanted) {
+function differences(lines, program, wanted, revoiced = []) {
   const found = [];
   const [first] = lines;
-  const check = (label, got, want) => {
-    if (got !== want) found.push(`${label} is ${got}, ${wanted} ${want}`);
+  const check = (label, got, want, into = found) => {
+    if (got !== want) into.push(`${label} is ${got}, ${wanted} ${want}`);
   };
   check('octave', first.octave, program.octave);
   check('layers', first.layers, program.layers.length);
@@ -163,10 +171,14 @@ function differences(lines, program, wanted) {
       return;
     }
     const prefix = program.layers.length > 1 ? `layer ${j + 1} ` : '';
-    for (const field of ['ops', 'detune', 'interval', 'conn', 'fb']) check(`${prefix}${field}`, sent[field], layer[field]);
+    for (const field of ['ops', 'detune', 'interval']) check(`${prefix}${field}`, sent[field], layer[field]);
+    const voice = [];
+    for (const field of ['conn', 'fb']) check(`${prefix}${field}`, sent[field], layer[field], voice);
     for (let k = 0; k < layer.ops; k++) {
-      OP_FIELDS.forEach((field, i) => check(`${prefix}operator ${k + 1} ${field}`, sent.op?.[k]?.[i], layer.op[k][field]));
+      OP_FIELDS.forEach((field, i) => check(`${prefix}operator ${k + 1} ${field}`, sent.op?.[k]?.[i], layer.op[k][field], voice));
     }
+    if (!revoiced.includes(j + 1)) found.push(...voice);
+    else if (!voice.length) found.push(`layer ${j + 1} still has its ${wanted} voice`);
   });
   return found;
 }
@@ -232,7 +244,7 @@ export function verifyKeys({ report, before, expect, display, waitException = nu
   const programs = report.programs ?? [];
   const reported = new Set(programs.map((line) => line.ch)).size;
   if (reported !== PROGRAMS.length) fail(`the report has PROGRAM lines for ${reported} channels, expected ${PROGRAMS.length}`);
-  for (const { ch, is, program } of expect.programs) {
+  for (const { ch, is, program, layers } of expect.programs) {
     const lines = programs.filter((line) => line.ch === ch);
     if (!lines.length) {
       fail(`program ${ch}: the report has no PROGRAM line for it`);
@@ -240,11 +252,10 @@ export function verifyKeys({ report, before, expect, display, waitException = nu
     }
     const builtin = PROGRAMS[ch - 1];
     const made = is === 'program';
-    const found = differences(lines, made ? program : builtin, made ? 'expected' : 'built-in');
-    if (is === 'edited') {
-      if (!found.length) fail(`program ${ch}: expected an edited program, but it is its built-in ${builtin.name}`);
-    } else if (found.length) {
-      const want = made ? `the program the walk makes of ${builtin.name}` : `its built-in program (${builtin.name})`;
+    const found = differences(lines, made ? program : builtin, made ? 'expected' : 'built-in', layers);
+    if (found.length) {
+      const revoiced = layers ? ` with a new voice in layer ${layers.join(' and ')}` : '';
+      const want = made ? `the program the walk makes of ${builtin.name}` : `its built-in program (${builtin.name})${revoiced}`;
       const more = found.length > MAX_DIFFERENCES ? `; and ${found.length - MAX_DIFFERENCES} more` : '';
       fail(`program ${ch}: expected ${want}, but ${found.slice(0, MAX_DIFFERENCES).join('; ')}${more}`);
     }

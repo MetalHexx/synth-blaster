@@ -81,15 +81,16 @@ channel starts with its built-in program, and **edits last until SYNBLAST quits*
 | Up and Down | Move through the rows, stopping at both ends: Detune and Interval (layer 2 only), Variant, Connection, Feedback, the operator's values, Waveform, Octave |
 | Left and Right | Lower or raise the focused value. Hold the key to repeat. A switch (Tremolo, Vibrato, Sustained, Key Scale Rate) goes off with Left and on with Right |
 | Alt+1, Alt+2, Alt+3, Alt+4 | Pick operator 1 to 4 |
-| Tab or Shift+Tab | The next or previous operator |
-| Ctrl+Tab or Ctrl+Shift+Tab | The other layer |
-| Ctrl+Ins | [Add layer 2](#layers) |
-| Ctrl+Del | Remove layer 2, while it is selected |
+| Tab | The next operator, going round |
+| Shift+Tab | The other layer |
+| Shift+Ins | [Add layer 2](#layers) |
+| Shift+Del | Remove layer 2, while it is selected |
 | Ctrl+Up and Ctrl+Down | Raise or lower the octave |
 | Ctrl+Left and Ctrl+Right | The previous or next channel, going round: 16 follows 1. The focused row stays, where that program has it |
 | Ctrl+Z and Ctrl+Y | [Undo and redo](#undo-and-redo) |
-| F12 | [Random](#random-and-mutate): a new voice for the selected layer |
-| F11 | [Mutate](#random-and-mutate): a small nudge of the selected layer |
+| F12 | [Random](#random-and-mutate): a new voice for every layer |
+| F11 | [Mutate](#random-and-mutate): a small nudge of every layer |
+| Shift+F12 and Shift+F11 | The same two, for the selected layer only |
 | F1 | Show every key; then Left and Right turn to what each control means. F1 or Esc closes it |
 | F2 or Esc | Back to the overview, with this channel selected |
 | Mouse | See [the mouse](#the-mouse) |
@@ -106,20 +107,20 @@ to put an octave or a fifth on top. Each layer has its own operators, Connection
 
 | To | Keys | Mouse |
 |---|---|---|
-| Add layer 2 | Ctrl+Ins | Click `+ Layer 2` |
-| Switch between the layers | Ctrl+Tab | Click a tab |
-| Remove layer 2 | Select `Layer 2`, then Ctrl+Del | Select `Layer 2`, then click `x` |
+| Add layer 2 | Shift+Ins | Click `+ Layer 2` |
+| Switch between the layers | Shift+Tab | Click a tab |
+| Remove layer 2 | Select `Layer 2`, then Shift+Del | Select `Layer 2`, then click `x` |
 | Bring a removed layer back | Ctrl+Z | |
 
 **Try it.** In the channel view of a channel that shows `+ Layer 2`:
 
-1. Press Ctrl+Ins. `Layer 2` appears, selected: a copy of layer 1, slightly detuned (`Detune +3`). Play a
+1. Press Shift+Ins. `Layer 2` appears, selected: a copy of layer 1, slightly detuned (`Detune +3`). Play a
    note and you hear the two beat.
 2. Press Up until `Detune` is highlighted. Left and Right tune layer 2, from -16 to +16, about 3 cents a
    step (a cent is a hundredth of a semitone). Further from 0, it beats faster.
 3. Press Down once to `Interval`. Left and Right move layer 2 in semitones, from -24 to +24: +12 is an
    octave up, +7 a fifth.
-4. To go back, press Ctrl+Del.
+4. To go back, press Shift+Del.
 
 Octave moves both layers. Adding or removing a layer lets the channel's held notes go, and they fade as they
 were; the next note you play takes the new program.
@@ -163,9 +164,10 @@ same channel and key are one note.
 
 ## Random and Mutate
 
-In the channel view, **F12** (Random) makes a new voice for the selected layer, keeping its 2-OP or 4-OP, and
-**F11** (Mutate) nudges the current one a little. Each plays the last piano key you pressed (C4 until you press one)
-and holds it until both keys are up, so you hear the result. Each is one undo step. They do nothing in the overview.
+In the channel view, **F12** (Random) makes a new voice for every layer, and **F11** (Mutate) nudges each a little.
+**Shift+F12** and **Shift+F11** change the selected layer only. A layer stays 2-OP or 4-OP, and Detune and Interval
+stay. Each press plays the last piano key you pressed (C4 until you press one) until F11 and F12 are both up, so you
+hear the result. Each is one undo step. They do nothing in the overview.
 
 ## Help
 

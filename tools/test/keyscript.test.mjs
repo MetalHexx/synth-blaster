@@ -58,8 +58,8 @@ describe('interfaceScript', () => {
     assert.deepEqual([...down], []);
   });
 
-  test('expects channel 3 edited, channels 7 and 8 as the walk makes them and the rest built-in, channel 5 at L and channel 6 five steps quieter', () => {
-    assert.deepEqual(expect.programs.filter((p) => p.is !== 'built-in').map((p) => [p.ch, p.is]), [[3, 'edited'], [7, 'program'], [8, 'program']]);
+  test('expects both layers of channel 3 and layer 2 of channel 16 revoiced, channels 7 and 8 as the walk makes them and the rest built-in, channel 5 at L and channel 6 five steps quieter', () => {
+    assert.deepEqual(expect.programs.filter((p) => p.is !== 'built-in').map((p) => [p.ch, p.is, p.layers]), [[3, 'edited', [1, 2]], [7, 'program', undefined], [8, 'program', undefined], [16, 'edited', [2]]]);
     const restored = expect.programs[7].program;
     assert.deepEqual(restored.layers.map((layer) => layer.op[0].WAVE), [3, 4], 'the layer the undo brings back holds the edit made before its removal');
     assert.equal(expect.programs.length, 16);
@@ -183,10 +183,22 @@ describe('verifyKeys', () => {
     assert.deepEqual(problems, ['program 2: expected its built-in program (Finger Bass), but fb is 5, built-in 4']);
   });
 
-  test('fails an edited channel that is still on its built-in program', () => {
-    const given = report();
-    given.programs[2] = { ...given.programs[2], fb: 2 };
-    assert.deepEqual(verify(given).problems, ['program 3: expected an edited program, but it is its built-in Warm Strings']);
+  test('judges a revoiced program layer by layer: each revoiced layer changed, every other value built-in', () => {
+    const problems = (ch, layer, change) => {
+      const given = report();
+      const at = given.programs.findIndex((line) => line.ch === ch && line.layer === layer);
+      const builtin = PROGRAMS[ch - 1].layers[layer - 1];
+      given.programs[at] = { ...given.programs[at], ...change(builtin) };
+      return verify(given).problems;
+    };
+    const asBuilt = (layer) => ({ fb: layer.fb });
+    const wrong = (name, layers, what) => [`program ${name === 'Warm Strings' ? 3 : 16}: expected its built-in program (${name}) with a new voice in layer ${layers}, but ${what}`];
+    assert.deepEqual(problems(3, 2, asBuilt), wrong('Warm Strings', '1 and 2', 'layer 2 still has its built-in voice'));
+    assert.deepEqual(problems(16, 2, asBuilt), wrong('Choir Pad', '2', 'layer 2 still has its built-in voice'));
+    const { fb } = PROGRAMS[15].layers[0];
+    assert.deepEqual(problems(16, 1, () => ({ fb: fb ^ 1 })), wrong('Choir Pad', '2', `layer 1 fb is ${fb ^ 1}, built-in ${fb}`));
+    const { detune } = PROGRAMS[2].layers[1];
+    assert.deepEqual(problems(3, 2, () => ({ detune: detune + 1 })), wrong('Warm Strings', '1 and 2', `layer 2 detune is ${detune + 1}, built-in ${detune}`));
   });
 
   test('compares the whole program: a layer too many, a detune and an interval', () => {
@@ -226,8 +238,6 @@ describe('verifyKeys', () => {
     assert.deepEqual(verify(missing).problems, ['the report has PROGRAM lines for 15 channels, expected 16', 'program 5: the report has no PROGRAM line for it']);
 
     const short = report();
-    short.programs[2] = { ...short.programs[2], layers: 1 };
-    assert.deepEqual(verify(short).problems, []);
     short.programs[0] = { ...short.programs[0], layers: 2 };
     assert.match(verify(short).problems.join(), /program 1: .*layers is 2, built-in 1; 1 PROGRAM lines came for 2 layers/);
   });

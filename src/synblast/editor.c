@@ -353,15 +353,20 @@ void editor_redo(Editor *e)
     history_step(e, 1);
 }
 
-int editor_dice(Editor *e, int mutate)
+int editor_dice(Editor *e, int mutate, int selected_only)
 {
     program_t before = e->prog;
-    Layer *l = &e->prog.layer[e->layer];
     int key = last_key;
     int changed;
+    int i;
 
-    if (mutate) dice_mutate(&l->v, l->ops, DICE_WAVMAX);
-    else dice_roll(&l->v, l->ops, DICE_WAVMAX);
+    for (i = 0; i < e->prog.layers; i++) {
+        Layer *l = &e->prog.layer[i];
+
+        if (selected_only && i != e->layer) continue;
+        if (mutate) dice_mutate(&l->v, l->ops, DICE_WAVMAX);
+        else dice_roll(&l->v, l->ops, DICE_WAVMAX);
+    }
     changed = commit_step(e, &before);
     if (held >> key & 1) {
         note(0, held_part, key);
@@ -401,7 +406,7 @@ int editor_event(Editor *e, unsigned event)
         help_key(e, id);
         return EA_NONE;
     }
-    if ((id == KID_RANDOM || id == KID_MUTATE) && repeat) return EA_NONE;
+    if ((id == KID_RANDOM || id == KID_MUTATE || id == KID_RANDOM_LAYER || id == KID_MUTATE_LAYER) && repeat) return EA_NONE;
     switch (id) {
     case KID_UP: editor_move(e, -1); break;
     case KID_DOWN: editor_move(e, 1); break;
@@ -409,7 +414,6 @@ int editor_event(Editor *e, unsigned event)
     case KID_RIGHT: editor_change(e, 1, repeat); break;
     case KID_OP1: case KID_OP2: case KID_OP3: case KID_OP4: editor_op(e, id - KID_OP1); break;
     case KID_TAB: editor_op(e, (e->cur + 1) % ops); break;
-    case KID_BTAB: editor_op(e, (e->cur + ops - 1) % ops); break;
     case KID_LAYER: editor_layer(e, !e->layer); break;
     case KID_LAYER_ADD: editor_add_layer(e); break;
     case KID_LAYER_DEL: editor_remove_layer(e); break;
@@ -419,8 +423,10 @@ int editor_event(Editor *e, unsigned event)
     case KID_OCT_DOWN: octave_step(e, -1, repeat); break;
     case KID_UNDO: editor_undo(e); break;
     case KID_REDO: editor_redo(e); break;
-    case KID_RANDOM: editor_dice(e, 0); break;
-    case KID_MUTATE: editor_dice(e, 1); break;
+    case KID_RANDOM: editor_dice(e, 0, 0); break;
+    case KID_MUTATE: editor_dice(e, 1, 0); break;
+    case KID_RANDOM_LAYER: editor_dice(e, 0, 1); break;
+    case KID_MUTATE_LAYER: editor_dice(e, 1, 1); break;
     case KID_HELP: editor_help(e, 1); break;
     case KID_VIEW: case KID_ESC: return EA_OVERVIEW;
     default: break;

@@ -86,7 +86,7 @@ int editor_bar(Editor *e, int k, int key, int bx, int bw, int x, int repeat);
 
 /* One kbd event (INT 09h make or break) through the channel view's keys, or the help's while it is open (F1 and Esc
    close it, Left and Right turn the page). Ctrl+Up and Ctrl+Down change the program's octave by one: an edit like the
-   Octave row's. Ctrl+Tab (with Shift or not) selects the other layer, Ctrl+Ins adds layer 2 and Ctrl+Del removes it.
+   Octave row's. Shift+Tab selects the other layer, Shift+Ins adds layer 2 and Shift+Del removes it.
    Returns an EA_*: EA_OVERVIEW for F2 and Esc, EA_PREV and EA_NEXT for Ctrl+Left and Ctrl+Right. */
 int editor_event(Editor *e, unsigned event);
 
@@ -103,11 +103,12 @@ void editor_help(Editor *e, int page);
 void editor_undo(Editor *e);
 void editor_redo(Editor *e);
 
-/* Random (`mutate` 0, F12) or Mutate (1, F11): a new voice for the selected layer's shape, or a nudge of it, as one undo
-   step through engine_set_program; the number of operators, Detune and Interval stay. Then plays the last piano key struck
-   (C4 until one is): a key the piano holds is struck again (note-off, note-on) and stays the piano's, any other is struck
-   and held until F11 and F12 are both up. Returns 1 when the sound changed. */
-int editor_dice(Editor *e, int mutate);
+/* Random (`mutate` 0, F12) or Mutate (1, F11): a new voice for each layer's shape, or a nudge of each, as one undo step
+   through engine_set_program; with `selected_only` (Shift+F12, Shift+F11) the selected layer's alone. The number of layers
+   and of operators, Detune and Interval stay. Then plays the last piano key struck (C4 until one is): a key the piano holds
+   is struck again (note-off, note-on) and stays the piano's, any other is struck and held until F11 and F12 are both up.
+   Returns 1 when the sound changed. */
+int editor_dice(Editor *e, int mutate, int selected_only);
 
 /* The piano: 29 keys, from C3, that play through engine_message with velocity 100 and are held until released. A key
    already down is ignored (typematic). Every note-off goes to the channel the key started on; a normal release, never

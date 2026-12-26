@@ -8,20 +8,20 @@ glyphs
 │ │ Up Down         previous / next row  Ctrl+Up Down    octave up / down    ││ 
 │ │ Left Right      value down / up      Ctrl+Z          undo                ││ 
 ├ │ Alt+1 to 4      operator 1 to 4      Ctrl+Y          redo                │┤ 
-│►│ Tab             next operator        F12             random voice        ││ 
-│ │ Shift+Tab       previous operator    F11             nudge the voice     ││ 
-│ │ Mouse           click to focus, set                                      ││ 
-│ │                                      LAYERS                              ││ 
-│ │ CHANNELS                             Ctrl+Tab        other layer         ││ 
-│ │ Ctrl+Left Right previous / next      Ctrl+Ins        add layer 2         ││ 
-│ │ Mouse           click ◄ or ►         Ctrl+Del        remove layer 2      ││ 
-│ │                                      Mouse           click a tab or x    ││ 
-│ │ PLAYING                                                                  ││ 
-│ │ Z to M          lower white keys     GENERAL                             ││ 
-│ │ Q to P          upper white keys     F2              the overview        ││ 
-│ │ Black keys      S D G H J, digits    Esc             back to the overview│┤ 
+│►│ Tab             next operator        F12             random program      ││ 
+│ │ Mouse           click to focus, set  F11             nudge the program   ││ 
+│ │                                      Shift+F11 F12   this layer only     ││ 
+│ │ CHANNELS                                                                 ││ 
+│ │ Ctrl+Left Right previous / next      LAYERS                              ││ 
+│ │ Mouse           click ◄ or ►         Shift+Tab       other layer         ││ 
+│ │                                      Shift+Ins       add layer 2         ││ 
+│ │ PLAYING                              Shift+Del       remove layer 2      ││ 
+│ │ Z to M          lower white keys     Mouse           click a tab or x    ││ 
+│ │ Q to P          upper white keys                                         ││ 
+│ │ Black keys      S D G H J, digits    GENERAL                             ││ 
+│ │                                      F2              the overview        │┤ 
+│ │                                      Esc             back to the overview││ 
 │ │                                      F1              this help           ││ 
-│ │                                                                          ││ 
 │ │                                                                          ││ 
 │ └─────────────────────────── ◄ ► page   F1 or Esc closes ──────────────────┘│ 
 │ Even-abs-sine       │╬╫                 ╫╓╘╥╨╬╠╩____________________________│ 
