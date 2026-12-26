@@ -204,7 +204,7 @@ static void channel_action(int act)
         part = (ed.part + (act == EA_NEXT ? 1 : PARTS - 1)) % PARTS;
         piano_release();
         editor_goto(&ed, part, engine_program(part));
-        if (drag_hit.kind == SH_FADER) drag_hit.kind = SH_NONE;   /* it was the other channel's crossfader */
+        drag_hit.kind = SH_NONE;   /* a held button was dragging a bar or the crossfader of the other channel */
     } else if (act == EA_MUTE) {
         toggle_mute(ed.part, ed.layer);
     } else if (act == EA_FADE_LEFT || act == EA_FADE_RIGHT) {
