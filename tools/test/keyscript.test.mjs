@@ -229,6 +229,12 @@ describe('verifyKeys', () => {
     assert.match(verify(given).problems.join(), /^shot released: row 24 still has 'C4': '.*C4'$/);
   });
 
+  test('judges a shot row from the column it names', () => {
+    const given = report();
+    for (const tag of ['overview.back', 'overview.card']) given.cells[tag].write(' \x07', (9 * 80 + 78) * 2, 'latin1');
+    assert.match(verify(given).problems.join(), /^shot overview: row 9 from column 78 lacks 'M': /);
+  });
+
   test('compares the whole program: a layer too many, a detune and an interval', () => {
     const given = report();
     given.programs[0] = { ...given.programs[0], detune: 3, interval: -7 };

@@ -27,7 +27,7 @@ of the synthesizer, with its own program, volume and position.
 |---|---|
 | Top row | SynthBlaster's name and version (`SYNTH-BLASTER X.Y.Z`), the chip, the MIDI input and its port (`MPU-401 at 330h` or `Sound Blaster MIDI at 220h`), `Dropped` (MIDI bytes lost to a full buffer) and `Errors` (malformed MIDI bytes). Both should stay at 0 |
 | `CH  PROGRAM  VOICES  VOLUME  POSITION` | The header of the channel table |
-| One row per channel, 1 to 16 | Its program (`≡` marks a [layered](#layers) one, `4-OP` one where either layer has four operators, `M` a [muted](#mute-and-crossfader) layer), a light that is lit while it plays, a block for each FM voice it holds and their number, its volume as a bar and a number from 0 to 127, and its position in brackets: `L`, `C` or `R` (left, centre, right) |
+| One row per channel, 1 to 16 | Its program (`≡` marks a [layered](#layers) one, `4-OP` one where either layer has four operators), a light that is lit while it plays, a block for each FM voice it holds and their number, its volume as a bar and a number from 0 to 127, its position in brackets: `L`, `C` or `R` (left, centre, right), and `M` at the end when a layer is [muted](#mute-and-crossfader) |
 | `Voices` | The chip's voices in use out of 18, as a bar and `n/18`. A voice is one of the chip's note players |
 | Notice row, above the keys | A notice, when there is one: `The saved MPU-401 does not answer: playing from Sound Blaster MIDI.`, or `Could not save the input in SYNBLAST.CFG: SYNBLAST asks again next time.` ([choosing the input](getting-started.md#changing-the-input)) |
 | Bottom two rows | The main keys of this screen, then the piano strip ([the piano](#the-computer-keyboard-as-a-piano)) |

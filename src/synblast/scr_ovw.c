@@ -28,13 +28,13 @@
 #define COL_NAME_END 20     /* the selection's reverse video covers the number and the name, up to here */
 #define COL_LAYERED 20
 #define COL_FOUR 21
-#define COL_MUTED 25
 #define COL_LIGHT 26
 #define COL_BLOCKS 28
 #define COL_COUNT 47
 #define COL_BAR 50
 #define COL_VALUE 67
 #define COL_POSITION 71     /* seven cells: " L C R ", with brackets in the spaces beside the current letter */
+#define COL_MUTED 78        /* the last column drawn, after the position: M when a layer is muted */
 
 #define BAR_CELLS 16
 #define VOLUME_MAX OVW_VOLUME_MAX
@@ -169,7 +169,6 @@ static void draw_channel(const ovw_state_t *st, int i)
     if (is_selected) scr_paint(COL_NUMBER, y, COL_NAME_END - COL_NUMBER, 1, role(R_FOCUSTEXT), role(R_SELECT));
     if (c->layered) put(COL_LAYERED, y, "\xF0", R_BODY);
     if (c->four) put(COL_FOUR, y, "4-OP", R_BODY);
-    if (c->muted) put(COL_MUTED, y, "M", R_VALUE);   /* bright, to read apart from the mark before it */
     if (c->active) scr_put(COL_LIGHT, y, "\x07", role(R_MIDI), role(R_GROUND));
     else scr_put(COL_LIGHT, y, "\x09", role(R_DIM), role(R_GROUND));
     if (voices) scr_fill(COL_BLOCKS, y, (int)voices, 1, '\xFE', role(R_BODY), role(R_GROUND));
@@ -180,6 +179,7 @@ static void draw_channel(const ovw_state_t *st, int i)
     if (is_selected && st->focus == 0) scr_put(COL_VALUE, y, text, role(R_FOCUSTEXT), role(R_FOCUS));
     else put(COL_VALUE, y, text, R_VALUE);
     draw_position(y, c->pan, is_selected && st->focus == 1);
+    if (c->muted) put(COL_MUTED, y, "M", R_VALUE);
 }
 
 /* The voices in use as a bar of FM_VOICES segments, under the channels' own, then n/18. */

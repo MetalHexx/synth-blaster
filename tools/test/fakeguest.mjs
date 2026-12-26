@@ -166,6 +166,7 @@ export function overviewRows({ version, route = 'mpu', port, parts, programs }) 
     put(y, 50, '.'.repeat(16));
     put(y, 67, String(p.vol).padStart(3));
     put(y, 71, POSITION_CELLS[p.pan]);
+    if (p.mute) put(y, 78, 'M');
   });
   put(19, 4, 'Voices');
   put(19, 28, '.'.repeat(18));
@@ -409,7 +410,7 @@ function layerRecord(program, k) {
 export const programLines = (programs) =>
   programs.flatMap((program, i) => program.layers.map((_, k) => `PROGRAM ${i + 1}.${k + 1} ${hex(layerRecord(program, k))}`));
 
-/** A shot's screen: light grey on black, `rows` (`{ row, includes }`) written into their rows, one after another from column 1. */
+/** A shot's screen: light grey on black, `rows` (`{ row, col, includes }`) written into their rows: at `col` when one names it, else one after another from column 1. */
 function shotScreen(rows, display) {
   const back = Buffer.alloc(4000);
   for (let at = 0; at < 4000; at += 2) {
@@ -417,12 +418,12 @@ function shotScreen(rows, display) {
     back[at + 1] = 0x07;
   }
   const next = new Map();
-  for (const { row, includes = '' } of rows) {
-    const from = next.get(row) ?? 1;
+  for (const { row, col, includes = '' } of rows) {
+    const from = col ?? next.get(row) ?? 1;
     [...includes].forEach((ch, k) => {
       back[(row * 80 + from + k) * 2] = ch.charCodeAt(0);
     });
-    next.set(row, from + includes.length + 2);
+    if (col === undefined) next.set(row, from + includes.length + 2);
   }
   return { back, card: display === 'mono' ? monoCardCells(back) : Buffer.from(back) };
 }

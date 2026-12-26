@@ -22,7 +22,7 @@ export const DISPLAYS = {
 const OVERVIEW_BASE =
   'the overview with sample data: version X.Y.Z, Sound Blaster MIDI at 220h, Dropped 0, Errors 0; 16 channels, some sounding with ' +
   'lit activity and voices, channels 4 and 9 four-op, channel 1 layered with a four-op layer and channel 11 layered with two ' +
-  'two-op layers, channels 1 and 11 with a muted layer, volumes from 0 to 127 with partial tip cells, all three positions; ' +
+  'two-op layers, channels 1 and 11 with a muted layer (M at the end of the row), volumes from 0 to 127 with partial tip cells, all three positions; ' +
   "channel 3 selected with focus on Volume and its sound at octave 0; 11 of 18 voices in use; the piano's C4 and G4 held " +
   '(names C4 G4)';
 

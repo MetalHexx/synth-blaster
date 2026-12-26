@@ -31,6 +31,8 @@ const WAVE_TO_FADER = 15;
 const FADER_HALF = 6;
 /** The crossfader's value two cells short of its layer 1 end. */
 const TWO_CELLS_IN = 21;
+/** The overview's column for the mark of a muted layer, the last one drawn. */
+const MUTE_COLUMN = 78;
 
 /** The channel (1-based) the walk edits and the sounds it leaves behind: see `interfaceScript`. */
 const WALK = { bass: 2, mutated: 3, variant: 4, panned: 5, quieter: 6, layered: 7, restored: 8, rolled: 9, layerNudged: 10, layerRolled: 16 };
@@ -80,13 +82,14 @@ function restoredByWalk() {
  * `overview`, with its mute marks), the fades waited out, the second AWAIT, and Esc (SHOT `prompt`) and Y to quit. A new
  * voice is all the walk sees of F12 or F11, so it does not tell a roll from a nudge. It has no mouse.
  *
- * `expect`: `shots` (each shot's `rows`: a row number and the text it must hold, `includes`, or must not, `lacks`),
+ * `expect`: `shots` (each shot's `rows`: a row number and the text it must hold, `includes`, or must not, `lacks`,
+ * judged from column `col` to the row's end when it names one),
  * `programs` (each channel's program `is` its 'built-in' one; 'edited', which is `program` (the built-in one when there is
  * none) with a new voice in each of `layers`, 1-based, and nothing else changed; or the 'program' given with it) and
  * `channels` (the hand-set CHAN values: `pan`, `xfade` and `mute` absolute, `volDelta` the change from report A's volume,
  * clamped to 0-127).
  *
- * @returns {{ text: string, expect: { shots: { name: string, rows: { row: number, includes?: string, lacks?: string }[] }[], programs: ({ ch: number, is: 'built-in' } | { ch: number, is: 'edited', layers: number[], program?: typeof PROGRAMS[number] } | { ch: number, is: 'program', program: typeof PROGRAMS[number] })[], channels: { ch: number, volDelta?: number, pan?: 'L' | 'C' | 'R', xfade?: number, mute?: number }[] } }}
+ * @returns {{ text: string, expect: { shots: { name: string, rows: { row: number, col?: number, includes?: string, lacks?: string }[] }[], programs: ({ ch: number, is: 'built-in' } | { ch: number, is: 'edited', layers: number[], program?: typeof PROGRAMS[number] } | { ch: number, is: 'program', program: typeof PROGRAMS[number] })[], channels: { ch: number, volDelta?: number, pan?: 'L' | 'C' | 'R', xfade?: number, mute?: number }[] } }}
  */
 export function interfaceScript() {
   const lines = [];
@@ -189,9 +192,9 @@ export function interfaceScript() {
             { row: 1 + WALK.panned, includes: '[L]' },
             { row: 1 + WALK.quieter, includes: name(WALK.quieter) },
             { row: 1 + WALK.layered, includes: '4-OP' },
-            { row: 1 + WALK.restored, includes: ' M.' },
-            { row: 1 + WALK.rolled, includes: ' M.' },
-            { row: 1 + WALK.layerNudged, lacks: 'M.' },
+            { row: 1 + WALK.restored, col: MUTE_COLUMN, includes: 'M' },
+            { row: 1 + WALK.rolled, col: MUTE_COLUMN, includes: 'M' },
+            { row: 1 + WALK.layerNudged, col: MUTE_COLUMN, lacks: 'M' },
           ],
         },
         { name: 'prompt', rows: [{ row: 10, includes: 'Quit? Your edits will be lost.' }] },
@@ -273,10 +276,12 @@ function shotProblems({ name, rows }, cells, display) {
   const want = display === 'mono' ? monoCardCells(back) : back;
   const at = card.findIndex((byte, i) => byte !== want[i]);
   if (at >= 0) problems.push(`shot ${name}: the card's screen differs from what was drawn at row ${Math.floor(at / (COLS * 2))} col ${Math.floor((at % (COLS * 2)) / 2)}`);
-  for (const { row, includes, lacks } of rows) {
+  for (const { row, col, includes, lacks } of rows) {
     const text = rowText(back, row);
-    if (includes !== undefined && !text.includes(includes)) problems.push(`shot ${name}: row ${row} lacks '${includes}': '${text.trimEnd()}'`);
-    if (lacks !== undefined && text.includes(lacks)) problems.push(`shot ${name}: row ${row} still has '${lacks}': '${text.trimEnd()}'`);
+    const judged = text.slice(col ?? 0);
+    const where = col === undefined ? `row ${row}` : `row ${row} from column ${col}`;
+    if (includes !== undefined && !judged.includes(includes)) problems.push(`shot ${name}: ${where} lacks '${includes}': '${text.trimEnd()}'`);
+    if (lacks !== undefined && judged.includes(lacks)) problems.push(`shot ${name}: ${where} still has '${lacks}': '${text.trimEnd()}'`);
   }
   return problems;
 }
