@@ -363,7 +363,8 @@ const MUTED = 13;
 /**
  * The layer crossfader and mutes on held, sustained and fading notes, with a snapshot where the registers tell: both far
  * ends, a mute and then a pan, both layers muted, layer 2 removed while muted and while faded out (and then added again,
- * in the old notes' shape and in another), layer 1 faded out or muted when it is removed, and a one-layer channel.
+ * in the old notes' shape and in another, and muted and unmuted once it is back), a mute after a pan on notes fading in
+ * an old shape, layer 1 faded out or muted when it is removed, and a one-layer channel.
  */
 function mixPart(b) {
   b.part('mix');
@@ -446,6 +447,16 @@ function mixPart(b) {
   silence(strings);
   edit(strings, 11);
 
+  // Notes fading in an old shape are not moved by a pan, and another layer's mute leaves a sounding voice where it is.
+  reset(strings, 0);
+  chord(strings);
+  edit(strings, 9);
+  cc(strings, 10, 127);
+  cc(strings, CC_MUTE2, 127);
+  snapshot();
+  silence(strings);
+  edit(strings, 11);
+
   // Layer 2 removed while faded out, then added again in the old notes' shape.
   reset(choir, 64);
   cc(choir, CC_XFADE, 0);
@@ -460,8 +471,13 @@ function mixPart(b) {
   edit(choir, 12);
   on(choir, 62);
   snapshot();
+  // Back in shape, the old notes' second voices are layer 2 again: unmuting it gives them their output bits back.
+  cc(choir, CC_MUTE2, 127);
+  cc(choir, CC_MUTE2, 0);
+  snapshot();
 
-  // Layer 2 removed with layer 1 faded out: layer 1 is heard again.
+  // Layer 2 removed with layer 1 faded out: layer 1's old voices get their output bits back, though they stay at full
+  // attenuation; a new note is heard.
   reset(choir, 64);
   cc(choir, CC_XFADE, 127);
   chord(choir);

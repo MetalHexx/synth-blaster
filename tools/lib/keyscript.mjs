@@ -74,11 +74,12 @@ function restoredByWalk() {
  * reaches the crossfader and stops there, its waveform and the octave (SHOT `octave`). On channel 8 a layer is added under
  * a held piano key and its waveform changed; both layers are muted (Shift+Space) and the crossfader run past its layer 2
  * end, which a layer switch keeps (SHOT `muted`); removing layer 2 clears its mute and centres the crossfader, after
- * which Ctrl+Ins adds no layer (SHOT `removed`), and one undo brings the edited layer back with neither. Channel 9 gets a
+ * which Ctrl+Ins adds no layer and Up stops at Variant, which Right switches (SHOT `removed`), and two undos take that
+ * back and bring the edited layer back with neither. Channel 9 gets a
  * second layer and F12, which revoices both; then its crossfader is run past the layer 1 end and two cells back, and both
  * layers muted, layer 1's with a Shift+Space held into a repeat, which toggles once; Space alone does nothing, and an undo
- * and a redo take back the F12 and no mute or crossfader (SHOT `faded`). Channel 10 gets a layer and Shift+F11 on layer 1,
- * which revoices that layer alone. Then in the overview channel 5 set to L, channel 6's volume lowered five steps (SHOT
+ * and a redo take back the F12 and no mute or crossfader (SHOT `faded`). Channel 10 gets a layer, mutes it alone and
+ * Shift+F11 on layer 1 revoices that layer. Then in the overview channel 5 set to L, channel 6's volume lowered five steps (SHOT
  * `overview`, with its mute marks), the fades waited out, the second AWAIT, and Esc (SHOT `prompt`) and Y to quit. A new
  * voice is all the walk sees of F12 or F11, so it does not tell a roll from a nudge. It has no mouse.
  *
@@ -134,7 +135,9 @@ export function interfaceScript() {
   times(WAVE_TO_FADER, 'TAP UP');
   times(FADER_HALF + 1, 'TAP RIGHT');
   add('TAP SHIFT+TAB', 'SHOT muted');
-  add("; Removing layer 2 clears its mute and centres the crossfader, and one undo brings back neither.", 'TAP SHIFT+DEL', 'TAP SHIFT+TAB', 'TAP CTRL+INS', 'SHOT removed', 'TAP CTRL+Z');
+  add('; Removing layer 2 clears its mute and centres the crossfader.', 'TAP SHIFT+DEL', 'TAP SHIFT+TAB', 'TAP CTRL+INS');
+  add('; On one layer Up stops at Variant, which Right switches; two undos take that back and the removal.', 'TAP UP', 'TAP RIGHT');
+  add('SHOT removed', 'TAP CTRL+Z', 'TAP CTRL+Z');
   add('; Channel 9: add a layer, then F12 revoices both, left edited.', 'TAP CTRL+RIGHT', 'TAP SHIFT+INS', 'TAP F12');
   add('; The crossfader past the layer 1 end and two cells back, and layer 2 muted.');
   times(VARIANT_TO_FADER, 'TAP UP');
@@ -142,7 +145,7 @@ export function interfaceScript() {
   add('TAP RIGHT', 'TAP RIGHT', 'TAP SHIFT+SPACE');
   add('; Shift+Space held into a repeat mutes layer 1 once, and Space alone does nothing.', 'TAP SHIFT+TAB', 'DOWN SHIFT', 'DOWN SPACE', 'DOWN SPACE', 'UP SPACE', 'UP SHIFT', 'TAP SPACE');
   add('; Undo and redo take back the F12, and no mute or crossfader.', 'TAP CTRL+Z', 'TAP CTRL+Y', 'SHOT faded');
-  add('; Channel 10: add a layer, then Shift+F11 on layer 1 revoices that one alone, left edited.','TAP CTRL+RIGHT', 'TAP SHIFT+INS', 'TAP SHIFT+TAB', 'TAP SHIFT+F11', 'TAP ESC');
+  add('; Channel 10: add a layer and mute it, then Shift+F11 on layer 1 revoices that one alone, left edited.', 'TAP CTRL+RIGHT', 'TAP SHIFT+INS', 'TAP SHIFT+SPACE', 'TAP SHIFT+TAB', 'TAP SHIFT+F11', 'TAP ESC');
   times(WALK.layerNudged - WALK.variant, 'TAP UP');
 
   add('; The overview: channel 5 to L, channel 6 quieter by a counted number of steps.', 'TAP DOWN', 'TAP TAB', 'TAP LEFT', 'TAP LEFT', 'TAP TAB', 'TAP DOWN');
@@ -174,7 +177,15 @@ export function interfaceScript() {
             { row: 1, includes: '------------|' },
           ],
         },
-        { name: 'removed', rows: [{ row: 1, includes: '+ Layer 2' }, { row: 1, includes: 'Muted 1' }, { row: 1, lacks: '---' }] },
+        {
+          name: 'removed',
+          rows: [
+            { row: 1, includes: '+ Layer 2' },
+            { row: 1, includes: 'Muted 1' },
+            { row: 1, includes: 'Variant 4-OP' },
+            { row: 1, lacks: '---' },
+          ],
+        },
         {
           name: 'faded',
           rows: [
@@ -194,7 +205,8 @@ export function interfaceScript() {
             { row: 1 + WALK.layered, includes: '4-OP' },
             { row: 1 + WALK.restored, col: MUTE_COLUMN, includes: 'M' },
             { row: 1 + WALK.rolled, col: MUTE_COLUMN, includes: 'M' },
-            { row: 1 + WALK.layerNudged, col: MUTE_COLUMN, lacks: 'M' },
+            { row: 1 + WALK.layerNudged, col: MUTE_COLUMN, includes: 'M' },
+            { row: 1 + WALK.layered, col: MUTE_COLUMN, lacks: 'M' },
           ],
         },
         { name: 'prompt', rows: [{ row: 10, includes: 'Quit? Your edits will be lost.' }] },
@@ -214,7 +226,7 @@ export function interfaceScript() {
         { ch: WALK.quieter, volDelta: -VOLUME_PRESSES },
         { ch: WALK.restored, xfade: XFADE_CENTRE, mute: 1 },
         { ch: WALK.rolled, xfade: TWO_CELLS_IN, mute: 3 },
-        { ch: WALK.layerNudged, xfade: XFADE_CENTRE, mute: 0 },
+        { ch: WALK.layerNudged, xfade: XFADE_CENTRE, mute: 2 },
       ],
     },
   };

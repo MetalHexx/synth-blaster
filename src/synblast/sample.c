@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: MIT */
 #include <stddef.h>
 #include <string.h>
+#include "engine.h"
 #include "input.h"
 #include "roles.h"
 #include "screens.h"
@@ -101,10 +102,10 @@ int sample_known(const char *screen)
 
 /* The channel view as chan_draw takes it: the four-op program on channel 3 with the focus on operator 2's Attack Rate and
    the piano's C4 and G4 held; the two-op one on channel 12 with the focus on Connection and the piano's C, E and G held;
-   the layered one on channel 9, on layer 1 with Waveform focused, layer 2 muted and the crossfader toward layer 1
-   (channel-layer1), on layer 2 with Detune focused and operator 2 selected (channel-layer2), or on a muted layer 1 with
-   the crossfader focused toward layer 2 (channel-fader); or the four-op one with the help's first or second page over
-   it. */
+   the layered one on channel 9, on layer 1 with Waveform focused, layer 2 muted and the crossfader one step short of the
+   layer 1 end, which its handle must not reach (channel-layer1), on layer 2 with Detune focused and operator 2 selected
+   (channel-layer2), or on a muted layer 1 with the crossfader focused one step past the centre, its handle off the middle
+   cell (channel-fader); or the four-op one with the help's first or second page over it. */
 static void sample_channel(Editor *e, const char *screen)
 {
     if (stricmp(screen, "channel-2op") == 0) {
@@ -122,7 +123,7 @@ static void sample_channel(Editor *e, const char *screen)
         } else {
             editor_focus(e, P_WAVE);
             e->mute = 2;
-            e->xfade = 32;
+            e->xfade = 1;
         }
         return;
     }
@@ -130,7 +131,7 @@ static void sample_channel(Editor *e, const char *screen)
         editor_open(e, SAMPLE_LAYERED_PART, &layered);
         editor_focus(e, F_XFADE);
         e->mute = 1;
-        e->xfade = 96;
+        e->xfade = XFADE_CENTRE + 1;
         return;
     }
     editor_open(e, SAMPLE_FOUR_PART, &four_op);

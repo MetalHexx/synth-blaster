@@ -50,13 +50,13 @@ const LAYERED_BASE = 'the channel view of channel 9 with sample data: the two-la
 
 const CHANNEL_LAYER1_SAMPLE =
   `${LAYERED_BASE}; layer 1 selected (four-op, AM-FM, feedback 5), Waveform focused (operator 1's Even-sine); layer 2 muted, ` +
-  'the crossfader at 32 (toward layer 1)';
+  'the crossfader at 1, one step short of the layer 1 end';
 
 const CHANNEL_LAYER2_SAMPLE =
   `${LAYERED_BASE}; layer 2 selected (two-op, FM, feedback 4, operator 2 selected, on Derived-square), Detune focused at -12, ` +
   'Interval +7; the crossfader at its centre, nothing muted';
 
-const CHANNEL_FADER_SAMPLE = `${LAYERED_BASE}; layer 1 selected and muted, the crossfader focused at 96 (toward layer 2)`;
+const CHANNEL_FADER_SAMPLE = `${LAYERED_BASE}; layer 1 selected and muted, the crossfader focused at 65, one step past the centre`;
 
 /**
  * The reference screens, the one list: `name` is what `SYNBLAST /DUMP=` draws, `views` the views checked ('vga' is the

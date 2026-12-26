@@ -799,9 +799,10 @@ describe('the crossfader and the mutes', () => {
     });
   }
 
-  test('a layer 1 faded out when layer 2 is removed sounds again, the crossfader being centred', () => {
+  test('a layer 1 faded out when layer 2 is removed gets its output bits back, the crossfader centred, but its old note stays at full attenuation', () => {
     const r = removed([80, 127]);
     assert.deepEqual(bits(r, 6, 7), [0x30, 0x30]);
+    assert.equal(r.reg(opReg(0x40, 6, 1)) & 0x3f, 63, "the carrier's level");
     assert.equal(r.model.parts()[GRAND_PIANO].xfade, 64);
   });
 

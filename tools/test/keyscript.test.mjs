@@ -79,7 +79,7 @@ describe('interfaceScript', () => {
       { ch: 6, volDelta: -5 },
       { ch: 8, xfade: 64, mute: 1 },
       { ch: 9, xfade: 21, mute: 3 },
-      { ch: 10, xfade: 64, mute: 0 },
+      { ch: 10, xfade: 64, mute: 2 },
     ]);
     const shot = index((step) => step.kind === 'SHOT' && step.name === 'overview');
     const isLeft = (step) => step.kind === 'TAP' && step.keys.length === 1 && step.keys[0] === 0x4b + EXT;
