@@ -119,4 +119,4 @@ Sound Blasters, or other ideas for DOS sound.
 [MIT](LICENSE)
 
 The Choir Pad program is adapted from DMXOPL by Sneakernets, <https://github.com/sneakernets/DMXOPL>,
-MIT licence, Copyright (c) 2017.
+MIT licence, Copyright (c) 2017 ([the notice](release/LICENSES.TXT)).

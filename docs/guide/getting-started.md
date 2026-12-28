@@ -25,7 +25,7 @@ Open [Releases](https://github.com/MetalHexx/synth-blaster/releases) and take on
 
 | File | What it is |
 |---|---|
-| `synth-blaster-X.Y.Z.zip` | The package: `SYNBLAST.EXE`, `README.TXT` and `CHANGES.TXT` |
+| `synth-blaster-X.Y.Z.zip` | The package: `SYNBLAST.EXE`, `README.TXT`, `CHANGES.TXT` and `LICENSES.TXT` |
 | `synth-blaster-X.Y.Z-floppy.img` | The same files on a 1.44 MB floppy disk image (a whole disk saved as one file) |
 
 `SHA256SUMS.txt` lists the checksum of both files: to
@@ -145,4 +145,5 @@ last until SYNBLAST quits.
 | `SYNBLAST.EXE` | SynthBlaster itself |
 | `README.TXT` | The manual: these steps, as a text file |
 | `CHANGES.TXT` | What changed in each release |
+| `LICENSES.TXT` | The licences of other people's work in SynthBlaster |
 | `SYNBLAST.CFG` | Made beside `SYNBLAST.EXE` by the first run: the saved MIDI input. Delete it to choose again |

@@ -161,6 +161,7 @@ exits. The reasons you may see, and one when notes don't arrive:
   SYNBLAST.EXE   SynthBlaster itself.
   README.TXT     This file.
   CHANGES.TXT    What changed in each release.
+  LICENSES.TXT   The licences of other people's work in SynthBlaster.
   SYNBLAST.CFG   Made by the first run, beside SYNBLAST.EXE: the saved MIDI
                  input. Delete it to choose again.
 
