@@ -85,7 +85,7 @@ channel starts with its built-in program, and **edits last until SYNBLAST quits*
 | Shift+Del | Remove layer 2, while it is selected |
 | Shift+Space | [Mute or unmute](#mute-and-crossfader) the selected layer |
 | Ctrl+Up and Ctrl+Down | Raise or lower the octave |
-| Ctrl+Left and Ctrl+Right | The previous or next channel, going round: 16 follows 1. The focused row stays, where that program has it |
+| Ctrl+Left and Ctrl+Right | The previous or next channel, going round: 16 follows 1. The selected layer and focused row stay, where that program has them |
 | Ctrl+Z and Ctrl+Y | [Undo and redo](#undo-and-redo) |
 | F12 | [Random](#random-and-mutate): a new voice for every layer |
 | F11 | [Mutate](#random-and-mutate): a small nudge of every layer |

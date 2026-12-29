@@ -17,10 +17,12 @@ Changes to SynthBlaster that players notice, in [Keep a Changelog](https://keepa
   ([getting started](https://github.com/MetalHexx/synth-blaster/blob/main/docs/guide/getting-started.md#the-programs)).
 - **Mute and crossfade the layers,** with Shift+Space, the mouse or MIDI controllers 80 to 82
   ([playing it](https://github.com/MetalHexx/synth-blaster/blob/main/docs/guide/playing.md#mute-and-crossfader)).
+- **The download carries DMXOPL's licence notice,** in `LICENSES.TXT`
+  ([getting started](https://github.com/MetalHexx/synth-blaster/blob/main/docs/guide/getting-started.md#the-files)).
 
 ### Changed
 
-- **The channel view has a new layout:** Octave and Waveform have moved, and it shows no messages
+- **The channel view has a new layout:** Octave, Variant and Waveform have moved, and it shows no messages
   ([playing it](https://github.com/MetalHexx/synth-blaster/blob/main/docs/guide/playing.md#the-channel-view)).
 - **F12 and F11 change every layer;** Shift+F12 and Shift+F11 change the selected one only
   ([playing it](https://github.com/MetalHexx/synth-blaster/blob/main/docs/guide/playing.md#random-and-mutate)).
@@ -108,7 +110,7 @@ Changes to SynthBlaster that players notice, in [Keep a Changelog](https://keepa
 - **Velocity, pitch bend, sustain, volume, expression and pan** work from your keyboard or DAW
   ([how it works](https://github.com/MetalHexx/synth-blaster/blob/main/docs/architecture/how-it-works.md#what-it-answers-to)).
 - **16 built-in sounds**, one per channel, including two four-operator sounds
-  ([getting started](https://github.com/MetalHexx/synth-blaster/blob/main/docs/guide/getting-started.md#the-sounds)).
+  ([getting started](https://github.com/MetalHexx/synth-blaster/blob/main/docs/guide/getting-started.md#the-programs)).
 - **A status screen** while it plays, and a plain message when the hardware is wrong. Esc quits and silences the
   card ([getting started](https://github.com/MetalHexx/synth-blaster/blob/main/docs/guide/getting-started.md#the-screen)).
 
