@@ -160,7 +160,7 @@
             <p class="eyebrow"><span class="eyebrow__n">02</span>How it works</p>
             <h2 class="sechead__title" id="how-title"><span class="glow-midi">MIDI</span> in, <span class="glow-text">FM</span> out</h2>
           </div>
-          <p class="sechead__lede">Notes arrive at the card's MIDI input, the engine finds each one a voice among the chip's eighteen, and the OPL3 makes the sound.</p>
+          <p class="sechead__lede">Notes arrive at the card's MIDI input, the engine finds each one its voices among the chip's eighteen, and the OPL3 makes the sound.</p>
         </header>
 
         <figure class="flow" data-reveal>
@@ -169,7 +169,7 @@
 <!-- Made by .claude/skills/update-site/scripts/engineflow.mjs: change it there. -->
 <svg class="flow__svg flow__svg--h" viewBox="0 0 1200 430" role="img" aria-labelledby="flow-h-title flow-h-desc">
 <title id="flow-h-title">How SynthBlaster plays a note</title>
-<desc id="flow-h-desc">Keys played on a keyboard or DAW send MIDI to the card's MIDI input. The engine gives each note one of the chip's 18 voices, and a four-operator program takes a pair. When all 18 are busy, the oldest released note gives up its voice. The OPL3 chip plays them.</desc>
+<desc id="flow-h-desc">Keys played on a keyboard or DAW send MIDI to the card's MIDI input. The engine gives each note its voices from the chip's 18: one for a simple program, more for a four-operator or two-layer one. When all 18 are busy, the oldest released note gives up its voices. The OPL3 chip plays them.</desc>
 <path class="wire wire--midi" d="M262 215H540"/>
 <path class="wire wire--fm" d="M870 215H920"/>
 <g class="fa fl0" opacity="1"><path class="wire wire--fm-lit" d="M870 215H920"/></g>
@@ -190,7 +190,7 @@
 </svg>
 <svg class="flow__svg flow__svg--v" viewBox="0 0 360 786" role="img" aria-labelledby="flow-v-title flow-v-desc">
 <title id="flow-v-title">How SynthBlaster plays a note</title>
-<desc id="flow-v-desc">Keys played on a keyboard or DAW send MIDI to the card's MIDI input. The engine gives each note one of the chip's 18 voices, and a four-operator program takes a pair. When all 18 are busy, the oldest released note gives up its voice. The OPL3 chip plays them.</desc>
+<desc id="flow-v-desc">Keys played on a keyboard or DAW send MIDI to the card's MIDI input. The engine gives each note its voices from the chip's 18: one for a simple program, more for a four-operator or two-layer one. When all 18 are busy, the oldest released note gives up its voices. The OPL3 chip plays them.</desc>
 <path class="wire wire--midi" d="M180 112V250"/>
 <path class="wire wire--fm" d="M180 556V595"/>
 <g class="fa fl0" opacity="1"><path class="wire wire--fm-lit" d="M180 556V595"/></g>
@@ -213,7 +213,7 @@
           </div>
           <figcaption class="steps3">
             <p class="steps3__item"><span class="steps3__n" aria-hidden="true">1</span><span><b>A note comes in.</b> Your keyboard or DAW sends MIDI to the Sound Blaster's MIDI input.</span></p>
-            <p class="steps3__item"><span class="steps3__n" aria-hidden="true">2</span><span><b>It gets a voice.</b> Four-operator programs take a pair. When all are busy, the oldest released note makes room.</span></p>
+            <p class="steps3__item"><span class="steps3__n" aria-hidden="true">2</span><span><b>It gets its voices.</b> Four-operator and two-layer programs take more than one. When all are busy, the oldest released note makes room.</span></p>
             <p class="steps3__item"><span class="steps3__n" aria-hidden="true">3</span><span><b>The chip plays it.</b> Real FM synthesis on the card, heard through its own output.</span></p>
           </figcaption>
           <div class="flow__foot">

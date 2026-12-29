@@ -382,7 +382,7 @@ function mpu(x, y, w, h) {
   return `${rect(x, y, w, h, 'rx="12" class="mpu__body"')}${text(x + w / 2, y + h / 2 - 2, 'MIDI IN', 'flow__big flow__big--midi', mid)}${text(x + w / 2, y + h / 2 + 22, "the card's MIDI port", 'flow__sub', mid)}<circle class="mpu__led-off" cx="${x + w - 12}" cy="${y + 12}" r="4"/><g ${fade(led)}><circle class="mpu__led" cx="${x + w - 12}" cy="${y + 12}" r="4"/></g>`;
 }
 
-const DESC = 'Keys played on a keyboard or DAW send MIDI to the card\'s MIDI input. The engine gives each note one of the chip\'s 18 voices, and a four-operator program takes a pair. When all 18 are busy, the oldest released note gives up its voice. The OPL3 chip plays them.';
+const DESC = 'Keys played on a keyboard or DAW send MIDI to the card\'s MIDI input. The engine gives each note its voices from the chip\'s 18: one for a simple program, more for a four-operator or two-layer one. When all 18 are busy, the oldest released note gives up its voices. The OPL3 chip plays them.';
 
 const svg = (kind, viewBox, body) => `<svg class="flow__svg flow__svg--${kind}" viewBox="${viewBox}" role="img" aria-labelledby="flow-${kind}-title flow-${kind}-desc">
 <title id="flow-${kind}-title">How SynthBlaster plays a note</title>
