@@ -16,15 +16,15 @@ flowchart LR
 ```
 
 The interface sits beside the engine, never in the MIDI path: it reads the engine to draw, and its edits (a
-volume, a sound) go in through the engine's own calls, as MIDI's would.
+volume, a program) go in through the engine's own calls, as MIDI's would.
 
 | Stage | What it does |
 |---|---|
-| Input | The MPU-401 runs in UART mode. Each byte raises the card's interrupt, which only stores it in a ring buffer, so nothing is lost while the program is busy. Sound Blaster MIDI takes the same path on the card's interrupt, and is also [polled](#the-two-inputs) into the same buffer |
+| Input | The MPU-401 runs in UART mode. Each byte raises the card's interrupt, which only stores it in a ring buffer, so nothing is lost while SYNBLAST is busy. Sound Blaster MIDI takes the same path on the card's interrupt, and is also [polled](#the-two-inputs) into the same buffer |
 | Parser | Handles running status, steps over clock and other real-time bytes even in the middle of a message, and skips SysEx of any length. Stray or cut-off bytes are counted, never trusted |
 | Engine | Keeps 16 parts, one per MIDI channel, and shares the chip's voices between them |
 | FM output | The only code that touches the chip. It keeps a copy of every register it writes |
-| Interface | The overview and the channel view ([playing it](../guide/playing.md)). It reads the engine from the side and [draws](#drawing) a piece at a time, and never holds up a note. Its volume and position keys send the engine the same messages as MIDI's volume and pan, so the last change wins; the computer keyboard's piano sends note messages the same way |
+| Interface | The overview and the channel view ([playing it](../guide/playing.md)). It reads the engine from the side and [draws](#drawing) a piece at a time, and never holds up a note. Its volume, position, crossfader and mute controls send the engine the same messages MIDI does, so the last change wins; the computer keyboard's piano sends note messages the same way |
 
 ## The two inputs
 
@@ -44,69 +44,73 @@ Both feed the same parser, so the engine sees one stream of bytes.
 The OPL3 has 18 two-operator voices. Six pairs of them can each join into one four-operator voice,
 which sounds richer and costs two. The other six voices never join.
 
-| Channel | Sound | Channel | Sound |
+A channel plays a program: one or two [layers](../guide/playing.md#layers), each two- or four-operator. A note
+takes a voice for each two-operator layer and a pair for each four-operator one, so 1 to 4 voices
+([what layers cost](../guide/playing.md#what-layers-cost)), and keys them on and off together.
+
+| Channel | Program | Channel | Program |
 |---|---|---|---|
 | 1 | Grand Piano | 9 | Pluck |
 | 2 | Finger Bass | 10 | Brass |
-| 3 | Warm Strings (four-operator) | 11 | Clavinet |
+| 3 | Warm Strings (four- plus two-operator) | 11 | Clavinet |
 | 4 | Jazz Electric (four-operator) | 12 | Sub Bass |
 | 5 | Drawbar Organ | 13 | Marimba |
 | 6 | Square Lead | 14 | Flute |
 | 7 | Soft Pad | 15 | Saw Lead |
-| 8 | Bell | 16 | Choir |
+| 8 | Bell | 16 | Choir Pad (two two-operator layers) |
 
-Channel 10 is an ordinary channel: there is no drum kit.
+The Choir Pad program is adapted from DMXOPL by Sneakernets, <https://github.com/sneakernets/DMXOPL>,
+MIT licence, Copyright (c) 2017. Channel 10 is an ordinary channel: there is no drum kit.
 
-- **A released note keeps its voice** until its fade ends. The fade's length comes from the sound's
-  release rate.
-- **Two-operator notes take the voices that never join first**, so pairs stay free for
-  four-operator notes.
+- **A released note keeps its voices** until its fade ends. The fade's length comes from the slowest release
+  among the operators you hear, in either layer.
+- **Two-operator layers take the voices that never join first**, so pairs stay free for
+  four-operator layers.
 - **A note beyond the chip's range** plays in the nearest octave it can.
 
-## Working sounds
+**What a layer costs.** To the chip it is a second voice with its own operators, feedback and pitch: up to 13
+register writes for a two-operator layer and 24 for a four-operator one (a register already holding the value is
+skipped). The 386SX has the least to spare: two layers are about twice the work of one at note-on, and every pitch bend
+recomputes the pitch of each sounding layer. The note path is built without stack checks and writes the ports
+inline, so that this machine keeps up with the cable.
 
-The 16 built-in sounds above are each channel's start. The engine copies them into 16 working sounds, which every
-note and sounding voice reads, and the channel view replaces a channel's with `engine_set_sound`.
+## Working programs
+
+The 16 built-in programs above are each channel's start. The engine copies them into 16 working programs, which every
+note and sounding voice reads, and the channel view replaces a channel's with `engine_set_program`.
+Layer 2's Detune counts 1/32 of a semitone (about 3 cents), the pitch bend's own step, and its Interval semitones:
+both are added to that layer's pitch alone.
 
 - **An edit reaches every voice the channel owns in its current shape:** held notes, notes the sustain pedal holds
   and fading notes get the new operator values, pitch and stereo bits at once. They keep their key state and their
   loudness.
-- **A switch between two and four operators** releases the channel's held notes (sustained ones too), as a key-off
-  would; they fade in the old shape. Nothing is cut, and the next note takes the new shape. A note still fading in
-  the old shape is left alone by later edits until a switch back makes its shape match again, and then it follows
-  the channel's sound.
-- **Opening, leaving and moving between channels** touches no note. Edits live in memory: they last until the
-  program quits, and the built-ins come back at the next start.
+- **One rule covers shape**, which is the number of layers and each layer's two or four operators. An edit that
+  changes it (a Variant switch, adding or removing layer 2, or an undo of either) releases the channel's held notes
+  (sustained ones too), as a key-off would; they fade in the old shape. Nothing is cut, and the next note takes the
+  new shape. A note still fading in the old shape is left alone by later edits until the shapes match again, and then
+  it follows the channel's program.
+- **Opening, leaving and moving between channels** touches no note. Edits live in memory: they last until
+  SYNBLAST quits, and the built-ins come back at the next start.
 
 ## When the voices run out
 
-The newest note always sounds. For each new note, the engine takes:
+The newest note always sounds. A key already sounding on its channel is struck again on the same voices. Otherwise
+the note takes free ones, and with too few the engine keeps cutting notes until it has enough:
 
-1. the voice already playing that key on that channel;
-2. otherwise a free voice;
-3. otherwise the voice of the note released longest ago;
-4. otherwise the voice of the oldest held note.
+1. **For each pair still missing** (a four-operator layer needs one): the pair with no held note whose last release is
+   oldest, otherwise the pair whose newest held note is oldest. Every note on that pair is cut.
+2. **Then, for each voice still missing:** the note released longest ago, otherwise the oldest held note.
 
-A four-operator note needs a whole pair, chosen by the same order, so it can cut two notes. A
-two-operator note that takes half of a four-operator note ends all of it, and frees the other half.
+A cut takes the whole note: a layered note never plays on with one layer. So one new note can cut several, and a cut
+can free more voices than the new note needs.
 
 ## What it answers to
 
-| Message | Behaviour |
-|---|---|
-| Note on and off | Note on with velocity 0 is a note off. Release velocity is ignored |
-| Velocity | Harder is louder |
-| Pitch bend | Up to 2 semitones each way, on sounding and new notes |
-| Sustain (CC 64) | Notes keep sounding until the pedal lifts |
-| Volume (CC 7), expression (CC 11) | Both set the channel's loudness |
-| Pan (CC 10) | Left, centre or right, the three places the OPL3 offers |
-| All sound off (CC 120) | Silences the channel at once |
-| Reset controllers (CC 121) | Bend, sustain and expression return to their defaults |
-| All notes off (CC 123) | Releases the channel's notes; the sustain pedal still holds them |
-| Active sensing | Once seen, about a third of a second of silence releases the held notes |
-| Program change, modulation, other messages | Ignored |
+The messages are listed in [the guide](../guide/playing.md#what-it-answers-to).
 
-A channel starts at volume 100, expression 127, centre, no bend and the pedal up.
+**The crossfader and mutes** act on a layer's voices, and like volume and position are not part of the program. The
+crossfader lowers a layer's carriers on channel volume's curve. A level alone is not silent, so a muted or faded-out
+layer also loses its output bits. It keeps its voices, and their envelopes run on.
 
 ## Drawing
 
@@ -115,13 +119,13 @@ when something it shows changed (MIDI at most once per BIOS tick; keys and the m
 that differ reach the card, and the drawing is cut into small pieces: every row, every grid row of the channel
 view and every row of an envelope calls back into the main loop, which serves MIDI before the next piece.
 
-A wait meter (timer channel 0) records the longest time the program spends away from MIDI between two services. The limit is 10 ms, and the
+A wait meter (timer channel 0) records the longest time SYNBLAST spends away from MIDI between two services. The limit is 10 ms, and the
 measured longest wait, with every channel busy and the interface being driven, is:
 
 | Machine | Longest wait |
 |---|---|
-| The 386SX (`slow-386sx`) | About 9.5 ms before the key script and about 15.3 ms during it, over the limit: an agreed exception (see the lab guide) |
-| `ega-msdos` | About 4.1 ms |
+| The 386SX (`slow-386sx`) | About 6.0 to 7.0 ms before the key script and about 15.4 to 17.1 ms during it, over the limit: an agreed exception (see the lab guide) |
+| `ega-msdos` | About 4.0 ms |
 | `mirror-msdos`, `mirror-freedos` | About 1.4 ms |
 | `hercules-msdos` | About 0.3 to 0.4 ms |
 
@@ -129,7 +133,7 @@ measured longest wait, with every channel busy and the interface being driven, i
 
 ## Starting and stopping
 
-Before it touches anything, the program reads `BLASTER`, looks for an OPL3, and stops with one line saying what
+Before it touches anything, SYNBLAST reads `BLASTER`, looks for an OPL3, and stops with one line saying what
 is missing. Then it takes its input from `SYNBLAST.CFG`, or from [the setup screen](../guide/playing.md#the-setup-screen). `SYNBLAST /SETUP` asks again, `/SB` and `/MPU`
 choose for one run, and deleting `SYNBLAST.CFG` also makes the next run ask.
 
@@ -138,7 +142,7 @@ chosen input has opened. Disk errors are quiet: a failing disk call returns an e
 Retry, Fail prompt, so a write-protected floppy leaves a notice in the overview.
 
 <kbd>Ctrl</kbd>+<kbd>C</kbd> and <kbd>Ctrl</kbd>+<kbd>Break</kbd> quit at once, from any screen. <kbd>Esc</kbd>
-quits from the overview, after [a prompt](../guide/playing.md#quitting) if any channel's sound differs from its
+quits from the overview, after [a prompt](../guide/playing.md#quitting) if any channel's program differs from its
 built-in one. All three clean up the same way: every voice is silenced, the OPL3 goes back to its resting mode,
 the MPU-401 leaves UART mode, the MIDI interrupt gets its old vector and mask back, the keyboard and
 <kbd>Ctrl</kbd>+<kbd>Break</kbd> vectors get their old ones, timer channel 0 goes back to its usual mode, the mouse

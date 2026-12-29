@@ -2,6 +2,11 @@
 #include <conio.h>
 #include "fm.h"
 
+/* A note is dozens of calls into this file, and a 386SX has to keep up with the cable: no stack checks, and port I/O
+   inline. */
+#pragma off (check_stack)
+#pragma intrinsic(inp, outp)
+
 #define PORT_ADDR1 0x388
 #define PORT_ADDR2 0x38A
 
@@ -104,14 +109,19 @@ void fm_init(void)
     force_write(REG_TEST, 0x20);
 }
 
+/* Both take the bank and the voice within it by subtraction: a division here costs a 386SX dearly. */
 unsigned fm_ch_reg(unsigned base, int voice)
 {
-    return base + (voice >= 9 ? 0x100 : 0) + (unsigned)(voice % 9);
+    return base + (unsigned)(voice < 9 ? voice : 0x100 + voice - 9);
 }
 
 unsigned fm_op_reg(unsigned base, int voice, int op)
 {
-    return base + (voice >= 9 ? 0x100 : 0) + op_off[voice % 9] + (op ? 3 : 0);
+    if (voice >= 9) {
+        base += 0x100;
+        voice -= 9;
+    }
+    return base + op_off[voice] + (op ? 3 : 0);
 }
 
 void fm_write(unsigned reg, unsigned char val)

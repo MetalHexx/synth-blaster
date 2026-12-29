@@ -1,6 +1,6 @@
 ---
 name: drive-synblast
-description: Drive SYNBLAST on a lab VM in 86Box with real keystrokes, hold MIDI notes on its channels, and take pixel-exact screenshots of it. Use to look at the interface on the real machine (flows the headless screen check cannot reach), to retake the interface pictures in docs/images/interface (the README and changelog), or to roll random sounds and pick the ones with the best envelopes.
+description: Drive SYNBLAST on a lab VM in 86Box with real keystrokes, hold MIDI notes on its channels, and take pixel-exact screenshots of it. Use to look at the interface on the real machine (flows the headless screen check cannot reach), to retake the interface pictures in docs/images/interface (the README and changelog), or to roll random voices and pick the ones with the best envelopes.
 ---
 
 # drive-synblast
@@ -50,5 +50,6 @@ and pictures come out of 86Box's own **raw** screenshot: the card's pixels, not 
 ## Related
 
 - [synblast-dev](../synblast-dev/SKILL.md): the CLI, the build and the lab
+- [test-midi](../test-midi/SKILL.md): controllers and notes by hand, from a browser panel
 - [update-site](../update-site/SKILL.md): the product page, which may show the same pictures
 - [release](../release/SKILL.md): the pictures are retaken after the bump

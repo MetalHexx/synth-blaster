@@ -21,7 +21,7 @@ people read writes **SynthBlaster**; the program's output, the repo and file nam
 | `src/` | The DOS program's C source and `targets.json` | [src/AGENTS.md](src/AGENTS.md) |
 | `tests/` | The reference screens SYNBLAST draws from sample data, checked by the DOS suite | [tests/AGENTS.md](tests/AGENTS.md) |
 | `env/` | The pinned tool manifest, the eight 86Box machine profiles and the DOS boot files: the definition of the dev environment | [env/AGENTS.md](env/AGENTS.md) |
-| `release/` | The package's hand-made files (`README.TXT`) | [release/AGENTS.md](release/AGENTS.md) |
+| `release/` | The package's hand-made files (`README.TXT`, `LICENSES.TXT`) | [release/AGENTS.md](release/AGENTS.md) |
 | `site/` | The product page: plain HTML, CSS and JS, built into `build/site/` | [site/AGENTS.md](site/AGENTS.md) |
 | `docs/` | The guide, the lab docs, the roadmap and the images | [docs/AGENTS.md](docs/AGENTS.md) |
 | `.github/` | The CI, release and Pages workflows, the PR template and the issue templates | [ci.yml](.github/workflows/ci.yml) |
@@ -30,9 +30,9 @@ people read writes **SynthBlaster**; the program's output, the repo and file nam
 
 Skills: [`synblast-dev`](.claude/skills/synblast-dev/SKILL.md) drives the CLI: environment, tools, the build, tests,
 adding a command · [`update-docs`](.claude/skills/update-docs/SKILL.md) keeps the docs true before a commit ·
-[`release`](.claude/skills/release/SKILL.md) cuts a release · [`update-site`](.claude/skills/update-site/SKILL.md)
-edits and previews the page and remakes the wordmark images · [`drive-synblast`](.claude/skills/drive-synblast/SKILL.md)
-drives SYNBLAST on a lab VM and takes its pictures · [`demo-video`](.claude/skills/demo-video/SKILL.md) cuts a demo video and fills in its YouTube draft.
+[`release`](.claude/skills/release/SKILL.md) cuts a release · [`update-site`](.claude/skills/update-site/SKILL.md) edits and previews the page and remakes the
+wordmark images · [`drive-synblast`](.claude/skills/drive-synblast/SKILL.md) drives SYNBLAST on a lab VM and takes its pictures ·
+[`test-midi`](.claude/skills/test-midi/SKILL.md) tries MIDI by hand from a browser panel · [`demo-video`](.claude/skills/demo-video/SKILL.md) cuts a demo video and fills in its YouTube draft.
 
 ## 3. Orient fast
 

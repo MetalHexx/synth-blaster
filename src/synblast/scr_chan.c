@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "editor.h"
+#include "engine.h"
 #include "keys.h"
 #include "roles.h"
 #include "screens.h"
@@ -16,36 +17,57 @@
 #define L0 22          /* the column of the first operator rule */
 #define SLOT4 14       /* a 4-OP slot: 13 cells and a rule */
 #define MIDDLE (L0 + 2 * SLOT4)   /* the middle rule, with the Connection|Feedback divider over it */
-#define ROW_HEAD 5     /* the operator headers' rule; parameter rows follow it */
-#define ROW_BAND 18    /* the rule that closes the table, over the waveform and envelope band */
-#define ROW_END 23     /* the frame's bottom edge, under the band */
-#define ROW_KEYS 24    /* the piano strip and the help control */
+#define ROW_LAYER 1    /* the layer tabs and the selected layer's Detune, Interval and Variant */
+#define ROW_VOICE 2    /* Connection and Feedback, down to the grid */
+#define ROW_HEAD 6     /* the operator headers' rule; parameter rows follow it */
+#define ROW_BAND 18    /* the Waveform heading and the rule that closes the operator columns; the band is under it */
+#define ROW_KEYS 24    /* the piano strip, Octave and the help control */
+#define WAVE_X 2
 #define WAVE_W 20
+#define WAVE_HEIGHT 4  /* the waveform's pixels above and below its middle */
 #define ENV_X (L0 + 1)
 #define ENV_W 55
-#define BAND_ROWS 4
+#define BAND_ROWS 5
 #define BAND_PIXELS (BAND_ROWS * 2)
 #define KB_X 3
-#define HELD_X 33      /* the held notes' names, in HELD_W cells; a message starts after them */
+#define HELD_X 33      /* the held notes' names, in HELD_W cells */
 #define HELD_W 11
-#define MSG_X 45
-#define MSG_END 71     /* a message ends before the help control */
-#define PIANO_LOW_OCTAVE 3   /* the octave of the piano's key 0 (C3) while the sound's own octave is 0 */
+#define PIANO_LOW_OCTAVE 3   /* the octave of the piano's key 0 (C3) while the program's own octave is 0 */
 #define BAR_CELLS_FB 7
 
 #define H_LINE "\xC4"
 
-/* The top row's fixed columns: the channel and its arrows, the sound's name, Variant, Octave. */
+/* The top row's fixed columns: the channel and its arrows, the program's name. */
 #define TB_CHANNEL 1
 #define TB_PREV 9
 #define TB_NUMBER 11
 #define TB_NEXT 14
-#define TB_NAME 17
+#define TB_PROGRAM 17
+#define TB_NAME 25
 #define TB_NAME_W 16
-#define TB_VARIANT 57
-#define TB_OCTAVE 71
 
-/* The Feedback panel: its title, and the bar of its value on row 3. */
+/* The layer row: the two tabs with the crossfader between them and the x that removes layer 2, or with one layer the
+   first tab and the one that adds layer 2; then each field's label and value columns. */
+#define TAB1_X 1
+#define TAB_W 9
+#define ADD_X 11
+#define ADD_W 11
+#define FADER_X 11
+#define FADER_MIDDLE ((FADER_CELLS - 1) / 2)
+#define TAB2_X (FADER_X + FADER_CELLS + 1)
+#define REMOVE_X 35
+#define DETUNE_X 40
+#define DETUNE_VALUE_X 47
+#define INTERVAL_X 52
+#define INTERVAL_VALUE_X 61
+#define VARIANT_X 66
+#define VARIANT_VALUE_X 74
+
+/* The bottom row's Octave. */
+#define OCTAVE_X 62
+#define OCTAVE_VALUE_X 69
+
+/* The Feedback panel: its title, and the bar of its value two rows under it. */
 #define FB_X (MIDDLE + 1)
 #define FB_BAR_X (FB_X + 11)
 
@@ -70,26 +92,37 @@ static const char *const WAVE_NAME[8] = {
 };
 static const char *const KSL_TEXT[4] = {"0", "1.5", "3", "6"};
 
-/* Each waveform's one period at WAVE_W points, as the height in pixels above the middle (-3 to 3). */
+/* The grid's rows, top to bottom: every parameter but the waveform, which the band shows. */
+static const unsigned char GRID_KEYS[] = {P_AR, P_DR, P_SL, P_RR, P_OL, P_KSL, P_MULT, P_TREM, P_VIB, P_SUS, P_KSR};
+#define GRID_ROWS ((int)sizeof GRID_KEYS)
+
+/* Each waveform's one period at WAVE_W points, as the height in pixels above the middle (-4 to 4). Only Even-sine dips
+   under its own name, which is drawn over the picture's last row: a single point of its trough is that low. */
 static const signed char WAVE_PIXELS[8][WAVE_W] = {
-    { 0, 1, 2, 3, 3, 3, 3, 2, 1, 0, 0,-1,-2,-3,-3,-3,-3,-2,-1, 0},
-    { 0, 1, 2, 3, 3, 3, 3, 2, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
-    { 0, 1, 2, 3, 3, 3, 3, 2, 1, 0, 0, 1, 2, 3, 3, 3, 3, 2, 1, 0},
-    { 0, 1, 2, 3, 3, 0, 0, 0, 0, 0, 0, 1, 2, 3, 3, 0, 0, 0, 0, 0},
-    { 1, 2, 3, 2, 1,-1,-2,-3,-2,-1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
-    { 1, 2, 3, 2, 1, 1, 2, 3, 2, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
-    { 3, 3, 3, 3, 3, 3, 3, 3, 3, 3,-3,-3,-3,-3,-3,-3,-3,-3,-3,-3},
-    { 3, 2, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0,-1,-1,-1,-1,-2,-3}
+    { 0, 1, 2, 3, 4, 4, 4, 3, 2, 1, 0,-1,-2,-3,-4,-4,-4,-3,-2,-1},
+    { 0, 1, 2, 3, 4, 4, 4, 3, 2, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+    { 0, 1, 2, 3, 4, 4, 4, 3, 2, 1, 0, 1, 2, 3, 4, 4, 4, 3, 2, 1},
+    { 0, 1, 2, 3, 4, 0, 0, 0, 0, 0, 0, 1, 2, 3, 4, 0, 0, 0, 0, 0},
+    { 1, 3, 4, 3, 1,-1,-3,-4,-3,-1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+    { 1, 3, 4, 3, 1, 1, 3, 4, 3, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+    { 4, 4, 4, 4, 4, 4, 4, 4, 4, 4,-4,-4,-4,-4,-4,-4,-4,-4,-4,-4},
+    { 4, 3, 2, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0,-1,-1,-1,-2,-3,-4}
 };
+
+/* The layer the view draws: the selected one. */
+static const Layer *layer_of(const Editor *e)
+{
+    return &e->prog.layer[e->layer];
+}
 
 static int ops_of(const Editor *e)
 {
-    return e->sound.ops == 4 ? 4 : 2;
+    return layer_of(e)->ops == 4 ? 4 : 2;
 }
 
 static int is_carrier(const Editor *e, int k)
 {
-    return (sound_carriers(&e->sound) >> k) & 1;
+    return (layer_carriers(layer_of(e)) >> k) & 1;
 }
 
 /* An operator's rim colour: the ones you hear stand out. */
@@ -163,7 +196,7 @@ static void conn_out(int x, int y)
 /* The routing graphic, up to three rows from (x, y): the current connection only. */
 static void conn_draw(const Editor *e, int x, int y)
 {
-    int m = e->sound.v.conn;
+    int m = layer_of(e)->v.conn;
 
     if (ops_of(e) == 4) {
         if (m == 0) {
@@ -224,26 +257,88 @@ static void value_text(int x, int y, const char *t, int focused, Role fg)
 
 static void top_bar(const Editor *e)
 {
-    int variant_focus = e->fk == F_VARIANT;
-    int octave_focus = e->fk == F_OCTAVE;
     char text[24];
-    char oct[4];
 
     scr_put(TB_CHANNEL, 0, "Channel", role(R_TEXT), SCR_KEEP);
     scr_put(TB_PREV, 0, "\x11", role(R_ACCENT), SCR_KEEP);
     sprintf(text, "%2d", e->part + 1);
     scr_put(TB_NUMBER, 0, text, role(R_VALUE), SCR_KEEP);
     scr_put(TB_NEXT, 0, "\x10", role(R_ACCENT), SCR_KEEP);
-    sprintf(text, "%-*.*s", TB_NAME_W, TB_NAME_W, e->sound.name);
+    scr_put(TB_PROGRAM, 0, "Program", role(R_TEXT), SCR_KEEP);
+    sprintf(text, "%-*.*s", TB_NAME_W, TB_NAME_W, e->prog.name);
     scr_put(TB_NAME, 0, text, role(R_VALUE), SCR_KEEP);
+}
 
-    scr_put(TB_VARIANT, 0, "Variant ", role(R_TEXT), SCR_KEEP);
-    scr_put(TB_VARIANT + 8, 0, ops_of(e) == 4 ? "4-OP" : "2-OP", role(variant_focus ? R_FOCUSTEXT : R_VALUE),
-            variant_focus ? role(R_FOCUS) : SCR_KEEP);
+/* A value outside the grid: its label at column `x`, the value at `value_x`, in reverse video when focused. */
+static void field(int x, int value_x, int y, const char *label, const char *value, int focused)
+{
+    scr_put(x, y, label, role(R_TEXT), SCR_KEEP);
+    scr_put(value_x, y, value, role(focused ? R_FOCUSTEXT : R_VALUE), focused ? role(R_FOCUS) : SCR_KEEP);
+}
 
-    sprintf(oct, "%d", 4 + e->sound.octave);
-    scr_put(TB_OCTAVE, 0, "Octave ", role(R_TEXT), SCR_KEEP);
-    scr_put(TB_OCTAVE + 7, 0, oct, role(octave_focus ? R_FOCUSTEXT : R_VALUE), octave_focus ? role(R_FOCUS) : SCR_KEEP);
+/* A layer's tab, the selected one in reverse video. */
+static void tab(int x, const char *label, int selected)
+{
+    scr_put(x, ROW_LAYER, label, role(selected ? R_FOCUSTEXT : R_TEXT), role(selected ? R_FOCUS : R_DIM));
+}
+
+int chan_fader_cell(int xfade)
+{
+    int above = xfade > XFADE_CENTRE;
+    int off = above ? xfade - XFADE_CENTRE : XFADE_CENTRE - xfade;   /* how far from the centre */
+    int span = above ? 127 - XFADE_CENTRE : XFADE_CENTRE;
+    int cells;
+
+    if (off == 0) return FADER_MIDDLE;
+    if (off >= span) cells = FADER_MIDDLE;
+    else {
+        cells = (off * FADER_MIDDLE + span / 2) / span;
+        if (cells < 1) cells = 1;
+        if (cells > FADER_MIDDLE - 1) cells = FADER_MIDDLE - 1;
+    }
+    return above ? FADER_MIDDLE + cells : FADER_MIDDLE - cells;
+}
+
+int chan_fader_value(int cell)
+{
+    if (cell < 0) cell = 0;
+    if (cell > FADER_CELLS - 1) cell = FADER_CELLS - 1;
+    if (cell <= FADER_MIDDLE) return (cell * XFADE_CENTRE + FADER_MIDDLE / 2) / FADER_MIDDLE;
+    return XFADE_CENTRE + ((cell - FADER_MIDDLE) * (127 - XFADE_CENTRE) + FADER_MIDDLE / 2) / FADER_MIDDLE;
+}
+
+/* The crossfader: a line with its handle at the channel's value, the handle in reverse video when focused. */
+static void fader(const Editor *e)
+{
+    int x = FADER_X + chan_fader_cell(e->xfade);
+
+    scr_fill(FADER_X, ROW_LAYER, FADER_CELLS, 1, H_LINE[0], role(R_FADER), SCR_KEEP);
+    if (e->fk == F_XFADE) scr_put(x, ROW_LAYER, "\xB3", role(R_FOCUSTEXT), role(R_HANDLEBG));
+    else scr_put(x, ROW_LAYER, "\xDB", role(R_HANDLE), SCR_KEEP);
+}
+
+/* The layer tabs with the crossfader between them, and the selected layer's fields: Detune and Interval only on
+   layer 2. */
+static void layer_bar(const Editor *e)
+{
+    const Layer *l = layer_of(e);
+    char text[8];
+
+    tab(TAB1_X, e->mute & 1 ? " Muted 1 " : " Layer 1 ", e->layer == 0);
+    if (e->prog.layers == 2) {
+        fader(e);
+        tab(TAB2_X, e->mute & 2 ? " Muted 2 " : " Layer 2 ", e->layer == 1);
+    } else {
+        scr_put(ADD_X, ROW_LAYER, " + Layer 2 ", role(R_DIM), role(R_GROUND));
+    }
+    if (e->layer == 1) {
+        scr_put(REMOVE_X, ROW_LAYER, "x", role(R_ACCENT), SCR_KEEP);
+        sprintf(text, "%+d", l->detune);
+        field(DETUNE_X, DETUNE_VALUE_X, ROW_LAYER, "Detune", text, e->fk == F_DETUNE);
+        sprintf(text, "%+d", l->interval);
+        field(INTERVAL_X, INTERVAL_VALUE_X, ROW_LAYER, "Interval", text, e->fk == F_INTERVAL);
+    }
+    field(VARIANT_X, VARIANT_VALUE_X, ROW_LAYER, "Variant", ops_of(e) == 4 ? "4-OP" : "2-OP", e->fk == F_VARIANT);
 }
 
 /* The held keys' names in HELD_W cells, as the pitch heard (the sound's own octave shifts the piano's), whole names only;
@@ -269,7 +364,7 @@ static void held_text(unsigned long held, int octave, char *out)
     if (left > 0) sprintf(out + strlen(out), "+%d", left);
 }
 
-int piano_draw(int y, unsigned long held, int octave)
+void piano_draw(int y, unsigned long held, int octave)
 {
     char names[24];
     int i;
@@ -291,82 +386,58 @@ int piano_draw(int y, unsigned long held, int octave)
     }
     held_text(held, octave, names);
     scr_put(HELD_X, y, names, role(R_MIDI), SCR_KEEP);
-    return names[0] != '\0';
 }
 
-/* The bottom row: the piano strip with what is held, the message, and the help control. */
+/* The bottom row: the piano strip with what is held, Octave and the help control. */
 static void bottom_bar(const Editor *e)
 {
-    int y = ROW_KEYS;
-    int msg_x = piano_draw(y, e->piano, e->sound.octave) ? MSG_X : HELD_X;
-    char msg[sizeof e->msg];
+    char oct[8];
 
-    strncpy(msg, e->msg, MSG_END - msg_x);
-    msg[MSG_END - msg_x] = '\0';
-    scr_put(msg_x, y, msg, role(R_VALUE), SCR_KEEP);
-    scr_put(HELP_X, y, "F1", role(R_ACCENT), SCR_KEEP);
-    scr_put(HELP_X + 3, y, "Help", role(R_TEXT), SCR_KEEP);
+    piano_draw(ROW_KEYS, e->piano, e->prog.octave);
+    sprintf(oct, "%d", 4 + e->prog.octave);
+    field(OCTAVE_X, OCTAVE_VALUE_X, ROW_KEYS, "Octave", oct, e->fk == F_OCTAVE);
+    scr_put(HELP_X, ROW_KEYS, "F1", role(R_ACCENT), SCR_KEEP);
+    scr_put(HELP_X + 3, ROW_KEYS, "Help", role(R_TEXT), SCR_KEEP);
 }
 
 /* Connection and Feedback, two titled panels on one rule. */
 static void voice_block(const Editor *e)
 {
-    const Voice *v = &e->sound.v;
+    const Voice *v = &layer_of(e)->v;
     int conn_focus = e->fk == F_CONN;
     int fb_focus = e->fk == F_FB;
     const char *mode = ops_of(e) == 4 ? MODE_4[v->conn & 3] : MODE_2[v->conn & 1];
     char fb[4];
 
-    scr_fill(0, 1, WIDTH, 1, H_LINE[0], role(R_DIM), SCR_KEEP);
-    scr_put(1, 1, " Connection ", role(conn_focus ? R_ACCENT : R_TEXT), SCR_KEEP);
-    conn_draw(e, 2, 2);
-    scr_put(25, 2, mode, role(conn_focus ? R_FOCUSTEXT : R_VALUE), conn_focus ? role(R_FOCUS) : SCR_KEEP);
-    if (conn_focus) scr_put(25 + (int)strlen(mode), 2, " ", SCR_KEEP, role(R_FOCUS));
-    scr_put(25, 3, ops_of(e) == 4 ? DESC_4[v->conn & 3] : DESC_2[v->conn & 1], role(R_TEXT), SCR_KEEP);
+    scr_fill(0, ROW_VOICE, WIDTH, 1, H_LINE[0], role(R_DIM), SCR_KEEP);
+    scr_put(1, ROW_VOICE, " Connection ", role(conn_focus ? R_ACCENT : R_TEXT), SCR_KEEP);
+    conn_draw(e, 2, ROW_VOICE + 1);
+    scr_put(25, ROW_VOICE + 1, mode, role(conn_focus ? R_FOCUSTEXT : R_VALUE), conn_focus ? role(R_FOCUS) : SCR_KEEP);
+    if (conn_focus) scr_put(25 + (int)strlen(mode), ROW_VOICE + 1, " ", SCR_KEEP, role(R_FOCUS));
+    scr_put(25, ROW_VOICE + 2, ops_of(e) == 4 ? DESC_4[v->conn & 3] : DESC_2[v->conn & 1], role(R_TEXT), SCR_KEEP);
 
-    scr_put(FB_X, 1, " Feedback ", role(fb_focus ? R_ACCENT : R_TEXT), SCR_KEEP);
-    fb_draw(e, FB_X + 1, 2);
+    scr_put(FB_X, ROW_VOICE, " Feedback ", role(fb_focus ? R_ACCENT : R_TEXT), SCR_KEEP);
+    fb_draw(e, FB_X + 1, ROW_VOICE + 1);
     sprintf(fb, "%2d", v->fb);
-    scr_put(FB_X + 8, 3, fb, role(fb_focus ? R_FOCUSTEXT : R_VALUE), fb_focus ? role(R_FOCUS) : SCR_KEEP);
-    if (fb_focus) scr_put(FB_X + 10, 3, " ", SCR_KEEP, role(R_FOCUS));
-    hbar(FB_BAR_X, 3, v->fb * 2, BAR_CELLS_FB, role(R_TEXT), role(R_DIM));
-}
-
-/* The waveform name, cut to `width`; only Derived-square is shortened to fit. */
-static void wave_name(int v, int width, char *out)
-{
-    const char *n = WAVE_NAME[v & 7];
-
-    if ((int)strlen(n) <= width) strcpy(out, n);
-    else if (v == 7) strcpy(out, "Derived-sqr");
-    else {
-        memcpy(out, n, (unsigned)width);
-        out[width] = '\0';
-    }
+    scr_put(FB_X + 8, ROW_VOICE + 2, fb, role(fb_focus ? R_FOCUSTEXT : R_VALUE), fb_focus ? role(R_FOCUS) : SCR_KEEP);
+    if (fb_focus) scr_put(FB_X + 10, ROW_VOICE + 2, " ", SCR_KEEP, role(R_FOCUS));
+    hbar(FB_BAR_X, ROW_VOICE + 2, v->fb * 2, BAR_CELLS_FB, role(R_TEXT), role(R_DIM));
 }
 
 /* One parameter of operator `k` in its slot. `z` is how many 4-OP slots the operator's slot spans (1 at 4-OP, 2 at
    2-OP): the cell is 13 or 27 wide and the bar 8 or 22 cells, ending one cell before the slot's rule; text stays put. */
 static void cell(const Editor *e, int k, int key, int cx, int y, int z)
 {
-    const Op *op = &e->sound.v.op[k];
+    const Op *op = &layer_of(e)->v.op[k];
     int v = op->v[key];
     int focused = e->fk == key && e->cur == k;
     int col = rim_colour(e, k);
     int half = body_colour(e, k);
-    int width = SLOT4 * z - 1;
-    int bar_w = width - 5;
+    int bar_w = SLOT4 * z - 6;
     char buf[32];
     int vmax = P_MAX[key];
 
-    if (key == P_WAVE) {
-        int len;
-
-        wave_name(v, width, buf);
-        len = (int)strlen(buf);
-        scr_put(cx, y, buf, role(focused ? R_FOCUSTEXT : R_VALUE), focused ? role(R_FOCUS) : SCR_KEEP);
-        if (focused && len < width) scr_put(cx + len, y, " ", SCR_KEEP, role(R_FOCUS));
-    } else if (key == P_TREM || key == P_VIB || key == P_SUS || key == P_KSR) {
+    if (key == P_TREM || key == P_VIB || key == P_SUS || key == P_KSR) {
         value_text(cx, y, v ? "On" : "Off", focused, v ? R_VALUE : R_DIM);
         scr_put(cx + 4, y, v ? "\xFE" : "\xF9", v ? col : role(R_DIM), SCR_KEEP);
     } else {
@@ -378,7 +449,8 @@ static void cell(const Editor *e, int k, int key, int cx, int y, int z)
     }
 }
 
-/* The waveform's one period at WAVE_W points and BAND_PIXELS heights, as the colour `rim` of each pixel set, -1 for none. */
+/* The waveform's one period at WAVE_W points and BAND_PIXELS heights (the middle at pixel WAVE_HEIGHT, so the last is
+   clear), as the colour `rim` of each pixel set, -1 for none. */
 static void wave_grid(signed char g[BAND_PIXELS][WAVE_W], int wave, int rim)
 {
     int ys[WAVE_W];
@@ -386,7 +458,7 @@ static void wave_grid(signed char g[BAND_PIXELS][WAVE_W], int wave, int rim)
     int r;
 
     memset(g, 0xFF, BAND_PIXELS * WAVE_W);
-    for (i = 0; i < WAVE_W; i++) ys[i] = BAND_PIXELS / 2 - WAVE_PIXELS[wave & 7][i];
+    for (i = 0; i < WAVE_W; i++) ys[i] = WAVE_HEIGHT - WAVE_PIXELS[wave & 7][i];
     for (i = 0; i < WAVE_W; i++) {
         int yv = ys[i];
 
@@ -447,8 +519,8 @@ static unsigned long round_scaled(unsigned k, unsigned long n, unsigned long d)
     return q;
 }
 
-/* The envelope's height at each of ENV_W points on a fixed time scale, 0 to `scale` (4 * the scanlines of a cell - 1: 63
-   on a VGA, 55 on an EGA, 7 for half blocks). The shape is the attack curve, then the decay to the sustain level, the hold
+/* The envelope's height at each of ENV_W points on a fixed time scale, 0 to `scale` (the band's scanlines - 1: 79 on a
+   VGA, 69 on an EGA, 9 for half blocks). The shape is the attack curve, then the decay to the sustain level, the hold
    (Sustained), then the release. Every quantity is a whole number over a small common denominator, so the rounding is
    exact:
      peak       = (OL + 1) / 64, at least 0.1;   sustain fraction = (SL + 1) / 16
@@ -543,7 +615,7 @@ static void env_row_halves(const unsigned char *hs, int x, int y, int r, int rim
 }
 
 /* Band row `r` of the envelope in the font's partial blocks: a solid body, `lines` scanlines a cell, one column a point,
-   4 * lines heights. Each cell holds the scanlines of its height that fall in it, from the bottom of the band up; no rim,
+   BAND_ROWS * lines heights. Each cell holds the scanlines of its height that fall in it, from the bottom of the band up; no rim,
    the top scanline stays clear. */
 static void env_row_blocks(const unsigned char *hs, int x, int y, int r, int body, int lines)
 {
@@ -596,22 +668,30 @@ static void part_top(const Editor *e, void (*yield)(void))
     step(yield);
 }
 
-/* Rows 1 to 4: Connection and Feedback, the frame's top edge and the Connection|Feedback divider. */
+static void part_layer(const Editor *e, void (*yield)(void))
+{
+    ground(ROW_LAYER, ROW_LAYER);
+    layer_bar(e);
+    step(yield);
+}
+
+/* Rows ROW_VOICE to ROW_HEAD - 1: Connection and Feedback, the frame's top edge and the Connection|Feedback divider. */
 static void part_voice(const Editor *e, void (*yield)(void))
 {
     int frame = role(R_DIM);
 
-    ground(1, ROW_HEAD - 1);
+    ground(ROW_VOICE, ROW_HEAD - 1);
     voice_block(e);
-    scr_put(0, 1, "\xDA", frame, SCR_KEEP);
-    scr_put(MIDDLE, 1, "\xC2", frame, SCR_KEEP);
-    scr_put(EDGE, 1, "\xBF", frame, SCR_KEEP);
-    edges(2, ROW_HEAD - 1);
-    scr_fill(MIDDLE, 2, 1, ROW_HEAD - 2, '\xB3', frame, SCR_KEEP);
+    scr_put(0, ROW_VOICE, "\xDA", frame, SCR_KEEP);
+    scr_put(MIDDLE, ROW_VOICE, "\xC2", frame, SCR_KEEP);
+    scr_put(EDGE, ROW_VOICE, "\xBF", frame, SCR_KEEP);
+    edges(ROW_VOICE + 1, ROW_HEAD - 1);
+    scr_fill(MIDDLE, ROW_VOICE + 1, 1, ROW_HEAD - ROW_VOICE - 1, '\xB3', frame, SCR_KEEP);
     step(yield);
 }
 
-/* Row ROW_HEAD: the rule over the table, its title, the operator rules' tops and the operator headers. */
+/* Row ROW_HEAD: the rule over the table, its title, the operator rules' tops and the operator headers, a pointer in the
+   selected operator's. */
 static void grid_head(const Editor *e)
 {
     int n = ops_of(e);
@@ -633,18 +713,21 @@ static void grid_head(const Editor *e)
         int cx = L0 + k * slot + 1;
 
         pill_n(e, cx, ROW_HEAD, k);
+        if (k == e->cur) scr_put(cx + 3, ROW_HEAD, "\x10", role(R_ACCENT), SCR_KEEP);
         scr_put(cx + 4, ROW_HEAD, is_carrier(e, k) ? "CARRIER" : "MODULATOR",
                 role(k == e->cur ? R_VALUE : is_carrier(e, k) ? R_LIT : R_TEXT), SCR_KEEP);
     }
 }
 
-/* Parameter row `key`: its name and every operator's cell, between one rule per operator and the right edge. */
-static void grid_row(const Editor *e, int key)
+/* Grid row `i` (0 at the top): its parameter's name and every operator's cell, between one rule per operator and the
+   right edge. */
+static void grid_row(const Editor *e, int i)
 {
     int n = ops_of(e);
     int z = 4 / n;
     int slot = SLOT4 * z;
-    int y = ROW_HEAD + 1 + key;
+    int key = GRID_KEYS[i];
+    int y = ROW_HEAD + 1 + i;
     int focused = e->fk == key;
     int j;
     int k;
@@ -660,23 +743,26 @@ static void grid_row(const Editor *e, int key)
 /* Rows ROW_HEAD to ROW_BAND - 1, a row at a time. */
 static void part_grid(const Editor *e, void (*yield)(void))
 {
-    int key;
+    int i;
 
     grid_head(e);
     step(yield);
-    for (key = 0; key < P_COUNT; key++) {
-        grid_row(e, key);
+    for (i = 0; i < GRID_ROWS; i++) {
+        grid_row(e, i);
         step(yield);
     }
 }
 
-/* Rows ROW_BAND to ROW_END: the rule that closes the table (with the operator rules' ends), the selected operator's
-   waveform (under the names) and envelope (under the operators), and the frame's bottom edge. The Waveform|Envelope
-   divider is column L0. */
+/* Rows ROW_BAND to ROW_KEYS - 1. Row ROW_BAND is the Waveform heading and, from column L0, the rule that closes the
+   operator columns. Under it, between the frame's edges and with no bottom edge, are the selected operator's waveform
+   (under the names), with its name over the picture's last row, and envelope (under the operators). The
+   Waveform|Envelope divider is column L0. */
 static void part_band(const Editor *e, void (*yield)(void))
 {
     static signed char wave[BAND_PIXELS][WAVE_W];
     unsigned char hs[ENV_W];
+    const Op *op = &layer_of(e)->v.op[e->cur];
+    int focused = e->fk == P_WAVE;
     int n = ops_of(e);
     int slot = SLOT4 * (4 / n);
     int frame = role(R_DIM);
@@ -686,19 +772,19 @@ static void part_band(const Editor *e, void (*yield)(void))
     int j;
     int r;
 
-    wave_grid(wave, e->sound.v.op[e->cur].v[P_WAVE], rim);
-    env_levels(&e->sound.v.op[e->cur], lines != 0 ? BAND_ROWS * lines - 1 : BAND_PIXELS - 1, hs);
+    wave_grid(wave, op->v[P_WAVE], rim);
+    env_levels(op, lines != 0 ? BAND_ROWS * lines - 1 : BAND_PIXELS - 1, hs);
 
     ground(ROW_BAND, ROW_BAND);
-    scr_fill(0, ROW_BAND, WIDTH, 1, H_LINE[0], frame, SCR_KEEP);
-    scr_put(0, ROW_BAND, "\xC3", frame, SCR_KEEP);
-    scr_put(EDGE, ROW_BAND, "\xB4", frame, SCR_KEEP);
+    scr_put(0, ROW_BAND, "\xB3", frame, SCR_KEEP);
+    if (focused) scr_put(1, ROW_BAND, "\x10", role(R_ACCENT), SCR_KEEP);
+    scr_put(2, ROW_BAND, PARAM_NAME[P_WAVE], role(focused ? R_VALUE : R_TEXT), SCR_KEEP);
+    scr_fill(L0, ROW_BAND, EDGE - L0 + 1, 1, H_LINE[0], frame, SCR_KEEP);
     for (j = 0; j <= n; j++) {
         int x = L0 + j * slot;
 
-        scr_put(x, ROW_BAND, x == EDGE ? "\xB4" : x == L0 ? "\xC5" : "\xC1", rule_colour(e, j), SCR_KEEP);
+        scr_put(x, ROW_BAND, x == EDGE ? "\xB4" : x == L0 ? "\xC3" : "\xC1", rule_colour(e, j), SCR_KEEP);
     }
-    scr_put(1, ROW_BAND, " Waveform ", role(R_TEXT), SCR_KEEP);
     scr_put(ENV_X, ROW_BAND, " Envelope ", role(R_TEXT), SCR_KEEP);
     step(yield);
 
@@ -708,18 +794,15 @@ static void part_band(const Editor *e, void (*yield)(void))
         ground(y, y);
         edges(y, y);
         scr_put(L0, y, "\xB3", frame, SCR_KEEP);
-        wave_row(wave, 2, y, r);
+        wave_row(wave, WAVE_X, y, r);
         if (lines != 0) env_row_blocks(hs, ENV_X, y, r, body, lines);
         else env_row_halves(hs, ENV_X, y, r, rim, body);
+        if (r == BAND_ROWS - 1) {
+            scr_put(WAVE_X, y, WAVE_NAME[op->v[P_WAVE] & 7], role(focused ? R_FOCUSTEXT : R_VALUE),
+                    role(focused ? R_FOCUS : R_GROUND));
+        }
         step(yield);
     }
-
-    ground(ROW_END, ROW_END);
-    scr_fill(0, ROW_END, WIDTH, 1, H_LINE[0], frame, SCR_KEEP);
-    scr_put(0, ROW_END, "\xC0", frame, SCR_KEEP);
-    scr_put(L0, ROW_END, "\xC1", frame, SCR_KEEP);
-    scr_put(EDGE, ROW_END, "\xD9", frame, SCR_KEEP);
-    step(yield);
 }
 
 static void part_bottom(const Editor *e, void (*yield)(void))
@@ -732,47 +815,75 @@ static void part_bottom(const Editor *e, void (*yield)(void))
 /* The parameters the band reads: the waveform and the envelope's six. */
 static const unsigned char BAND_KEYS[] = {P_AR, P_DR, P_SL, P_RR, P_OL, P_WAVE, P_SUS};
 
-/* The parameter row in focus, or -1 when the focus is on another row. */
-static int param_focus(const Editor *e)
+/* The grid row in focus, or -1 when the focus is on none. */
+static int grid_focus(const Editor *e)
 {
-    return e->fk < P_COUNT ? e->fk : -1;
+    return e->fk < P_COUNT && e->fk != P_WAVE ? e->fk : -1;
+}
+
+/* Whether the focus is on row `row` in one state and not in the other. */
+static int focus_differs(const Editor *a, const Editor *b, int row)
+{
+    return (a->fk == row) != (b->fk == row);
+}
+
+/* Whether a value the grid shows differs on any of the first `n` operators. */
+static int grid_differs(const Voice *a, const Voice *b, int n)
+{
+    int i;
+    int k;
+
+    for (k = 0; k < n; k++) {
+        for (i = 0; i < GRID_ROWS; i++) {
+            if (a->op[k].v[GRID_KEYS[i]] != b->op[k].v[GRID_KEYS[i]]) return 1;
+        }
+    }
+    return 0;
 }
 
 unsigned chan_parts(const Editor *before, const Editor *after)
 {
-    const Voice *a = &before->sound.v;
-    const Voice *b = &after->sound.v;
-    unsigned parts = 0;
+    const Layer *was = layer_of(before);
+    const Layer *now = layer_of(after);
+    const Voice *a = &was->v;
+    const Voice *b = &now->v;
     int n = ops_of(after);
+    int shape = ops_of(before) != n;
+    unsigned parts = 0;
     unsigned i;
 
-    if (ops_of(before) != n || before->help != after->help) return SD_ALL;
+    if (before->help != after->help) return SD_ALL;
 
-    if (before->part != after->part || strcmp(before->sound.name, after->sound.name) != 0 ||
-        before->sound.octave != after->sound.octave || (before->fk == F_VARIANT) != (after->fk == F_VARIANT) ||
-        (before->fk == F_OCTAVE) != (after->fk == F_OCTAVE)) {
-        parts |= SD_TOP;
+    if (before->part != after->part || strcmp(before->prog.name, after->prog.name) != 0) parts |= SD_TOP;
+
+    if (shape || before->layer != after->layer || before->prog.layers != after->prog.layers || was->detune != now->detune ||
+        was->interval != now->interval || focus_differs(before, after, F_XFADE) || focus_differs(before, after, F_DETUNE) ||
+        focus_differs(before, after, F_INTERVAL) || focus_differs(before, after, F_VARIANT)) {
+        parts |= SD_LAYER;
     }
+    /* MIDI moves these with the help open too, which covers their row: redrawing it all for them would be for nothing. */
+    if (!after->help && (before->xfade != after->xfade || before->mute != after->mute)) parts |= SD_LAYER;
 
-    if (a->conn != b->conn || a->fb != b->fb || (before->fk == F_CONN) != (after->fk == F_CONN) ||
-        (before->fk == F_FB) != (after->fk == F_FB)) {
+    if (shape || a->conn != b->conn || a->fb != b->fb || focus_differs(before, after, F_CONN) ||
+        focus_differs(before, after, F_FB)) {
         parts |= SD_VOICE;
     }
 
-    if (before->cur != after->cur || a->conn != b->conn || param_focus(before) != param_focus(after) ||
-        memcmp(a->op, b->op, (unsigned)n * sizeof(Op)) != 0) {
+    if (shape || before->cur != after->cur || a->conn != b->conn || grid_focus(before) != grid_focus(after) ||
+        grid_differs(a, b, n)) {
         parts |= SD_GRID;
     }
 
-    if (before->cur != after->cur || a->conn != b->conn) {
+    if (shape || before->cur != after->cur || a->conn != b->conn || focus_differs(before, after, P_WAVE)) {
         parts |= SD_BAND;
     } else {
         for (i = 0; i < sizeof BAND_KEYS && !(parts & SD_BAND); i++) {
             if (a->op[after->cur].v[BAND_KEYS[i]] != b->op[after->cur].v[BAND_KEYS[i]]) parts |= SD_BAND;
         }
     }
-    if (before->piano != after->piano || before->sound.octave != after->sound.octave ||
-        strcmp(before->msg, after->msg) != 0) {
+
+    if (before->piano != after->piano || before->prog.octave != after->prog.octave ||
+        focus_differs(before, after, F_OCTAVE)) {
         parts |= SD_BOTTOM;
     }
     return parts;
@@ -786,6 +897,7 @@ void chan_draw(const Editor *e, const Editor *shown, void (*yield)(void))
 
     if (e->help) parts = SD_ALL;
     if (parts & SD_TOP) part_top(e, yield);
+    if (parts & SD_LAYER) part_layer(e, yield);
     if (parts & SD_VOICE) part_voice(e, yield);
     if (parts & SD_GRID) part_grid(e, yield);
     if (parts & SD_BAND) part_band(e, yield);
@@ -798,7 +910,7 @@ void chan_draw(const Editor *e, const Editor *shown, void (*yield)(void))
 
 static int has_bar(int key)
 {
-    return key != P_WAVE && key != P_TREM && key != P_VIB && key != P_SUS && key != P_KSR;
+    return key != P_TREM && key != P_VIB && key != P_SUS && key != P_KSR;
 }
 
 static void hit_set(SynthHit *h, int kind, int k, int key, int bx, int bw)
@@ -808,6 +920,29 @@ static void hit_set(SynthHit *h, int kind, int k, int key, int bx, int bw)
     h->key = key;
     h->bx = bx;
     h->bw = bw;
+}
+
+/* Whether column `x` is on a field: from its label to the end of its value of `width` cells. */
+static int on_field(int x, int label_x, int value_x, int width)
+{
+    return x >= label_x && x < value_x + width;
+}
+
+/* What column `x` of the layer row is. */
+static void layer_hit(const Editor *e, int x, SynthHit *h)
+{
+    int two = e->prog.layers == 2;
+
+    if (x >= TAB1_X && x < TAB1_X + TAB_W) hit_set(h, SH_LAYER, 0, 0, 0, 0);
+    else if (two && x >= FADER_X && x < FADER_X + FADER_CELLS) hit_set(h, SH_FADER, 0, F_XFADE, FADER_X, FADER_CELLS);
+    else if (two && x >= TAB2_X && x < TAB2_X + TAB_W) hit_set(h, SH_LAYER, 1, 0, 0, 0);
+    else if (!two && x >= ADD_X && x < ADD_X + ADD_W) hit_set(h, SH_ADD, 1, 0, 0, 0);
+    else if (on_field(x, VARIANT_X, VARIANT_VALUE_X, 4)) hit_set(h, SH_FIELD, 0, F_VARIANT, 0, 0);
+    else if (e->layer == 1) {
+        if (x == REMOVE_X) hit_set(h, SH_REMOVE, 0, 0, 0, 0);
+        else if (on_field(x, DETUNE_X, DETUNE_VALUE_X, 3)) hit_set(h, SH_FIELD, 0, F_DETUNE, 0, 0);
+        else if (on_field(x, INTERVAL_X, INTERVAL_VALUE_X, 3)) hit_set(h, SH_FIELD, 0, F_INTERVAL, 0, 0);
+    }
 }
 
 void chan_hit(const Editor *e, int x, int y, SynthHit *h)
@@ -820,16 +955,20 @@ void chan_hit(const Editor *e, int x, int y, SynthHit *h)
     if (y == 0) {
         if (x == TB_PREV) hit_set(h, SH_PREV, 0, 0, 0, 0);
         else if (x == TB_NEXT) hit_set(h, SH_NEXT, 0, 0, 0, 0);
-        else if (x >= TB_VARIANT && x < TB_VARIANT + 12) hit_set(h, SH_VARIANT, 0, 0, 0, 0);
-        else if (x >= TB_OCTAVE && x < TB_OCTAVE + 8) hit_set(h, SH_OCTAVE, 0, 0, 0, 0);
+    } else if (y == ROW_LAYER) {
+        layer_hit(e, x, h);
     } else if (y == ROW_KEYS) {
         if (x >= HELP_X && x <= EDGE) hit_set(h, SH_HELP, 0, 0, 0, 0);
-    } else if (y >= 1 && y < ROW_HEAD) {
+        else if (on_field(x, OCTAVE_X, OCTAVE_VALUE_X, 1)) hit_set(h, SH_FIELD, 0, F_OCTAVE, 0, 0);
+    } else if (y >= ROW_VOICE && y < ROW_HEAD) {
         if (x >= 1 && x < MIDDLE) {
-            hit_set(h, x >= 2 && x <= 19 && y >= 2 ? SH_CONN_CYCLE : SH_CONN, 0, 0, 0, 0);
+            hit_set(h, x >= 2 && x <= 19 && y > ROW_VOICE ? SH_CONN_CYCLE : SH_CONN, 0, 0, 0, 0);
         } else if (x > MIDDLE && x < EDGE) {
-            if (y == 3 && x >= FB_BAR_X && x < FB_BAR_X + BAR_CELLS_FB) hit_set(h, SH_BAR, 0, F_FB, FB_BAR_X, BAR_CELLS_FB);
-            else hit_set(h, SH_FB, 0, 0, 0, 0);
+            if (y == ROW_VOICE + 2 && x >= FB_BAR_X && x < FB_BAR_X + BAR_CELLS_FB) {
+                hit_set(h, SH_BAR, 0, F_FB, FB_BAR_X, BAR_CELLS_FB);
+            } else {
+                hit_set(h, SH_FB, 0, 0, 0, 0);
+            }
         }
     } else if (y == ROW_HEAD) {
         for (k = 0; k < n; k++) {
@@ -838,7 +977,7 @@ void chan_hit(const Editor *e, int x, int y, SynthHit *h)
             if (x >= cx && x < cx + slot - 1) hit_set(h, SH_OPHEAD, k, 0, 0, 0);
         }
     } else if (y > ROW_HEAD && y < ROW_BAND) {
-        int key = y - ROW_HEAD - 1;
+        int key = GRID_KEYS[y - ROW_HEAD - 1];
 
         if (x >= 1 && x < L0) {
             hit_set(h, SH_ROW, 0, key, 0, 0);
@@ -852,7 +991,9 @@ void chan_hit(const Editor *e, int x, int y, SynthHit *h)
             if (has_bar(key) && x >= cx + 4 && x < cx + 4 + bar_w) hit_set(h, SH_BAR, k, key, cx + 4, bar_w);
             else hit_set(h, SH_CELL, k, key, 0, 0);
         }
-    } else if (y > ROW_BAND && y < ROW_END && x >= 2 && x < 2 + WAVE_W) {
-        hit_set(h, SH_ROW, 0, P_WAVE, 0, 0);
+    } else if (y == ROW_BAND) {
+        if (x >= 1 && x < L0) hit_set(h, SH_FIELD, 0, P_WAVE, 0, 0);
+    } else if (y > ROW_BAND && y < ROW_KEYS && x >= WAVE_X && x < WAVE_X + WAVE_W) {
+        hit_set(h, SH_FIELD, 0, P_WAVE, 0, 0);
     }
 }

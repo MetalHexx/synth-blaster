@@ -5,49 +5,54 @@ import { FIRST_VOICES, KEY_ON, QUIT_TAG, chReg, createRegisterModel, opReg } fro
 import { engineSet } from '../lib/engineset.mjs';
 import { pollAllowance } from '../lib/midicheck.mjs';
 import { decodeEvents, describeEvent, encodeEvents, isChannelRow, verifyEngine, WAIT_EXCEPTIONS, WAIT_LIMIT_US, waitExceptionFor } from '../lib/engineverify.mjs';
+import { SHAPE_FOUR, SHAPE_LAYERED } from '../lib/sounds.mjs';
 import { parseMidi } from '../lib/midiparse.mjs';
 import { simulate } from './enginesim.mjs';
-import { markFor, quitImage, screenCells } from './fakeguest.mjs';
+import { freeReleased, markFor, quitImage, screenCells } from './fakeguest.mjs';
 
-const ev = (kind, cause, part, note, voice, four = false) => ({ kind, cause, part, note, voice, four });
+const ev = (kind, cause, part, note, voice, shape = 0, voice2 = -1) => ({ kind, cause, part, note, voice, shape, voice2 });
 
 describe('the event record', () => {
-  test('is 4 bytes: kind and cause, part with the four-op flag, note, voice', () => {
-    const buf = encodeEvents([ev(KIND.ON, REASON.HELD, 3, 0x40, 10, true), ev(KIND.FREE, 0, 15, 127, 17)]);
-    assert.deepEqual([...buf], [0x13, 0x83, 0x40, 10, 0x30, 0x0f, 0x7f, 17]);
+  test('is 5 bytes: kind and cause, part with the shape, note, voice, the second voice or FFh', () => {
+    const buf = encodeEvents([ev(KIND.ON, REASON.HELD, 3, 0x40, 10, SHAPE_FOUR), ev(KIND.ON, REASON.FREE, 6, 60, 6, SHAPE_LAYERED | (SHAPE_FOUR << 1), 0), ev(KIND.FREE, 0, 15, 127, 17)]);
+    assert.deepEqual([...buf], [0x13, 0x13, 0x40, 10, 0xff, 0x11, 0x66, 60, 6, 0, 0x30, 0x0f, 0x7f, 17, 0xff]);
   });
 
   test('decodes what it encodes', () => {
     const events = [
       ev(KIND.ON, REASON.REUSE, 0, 0, 0),
       ev(KIND.OFF, OFF_CAUSE.SENSING, 9, 60, 3),
-      ev(KIND.OFF, OFF_CAUSE.EDIT, 6, 64, 9, true),
-      ev(KIND.CUT, CUT_CAUSE.ALL_SOUND_OFF, 2, 99, 11, true),
+      ev(KIND.OFF, OFF_CAUSE.EDIT, 6, 64, 9, SHAPE_FOUR),
+      ev(KIND.CUT, CUT_CAUSE.ALL_SOUND_OFF, 2, 99, 11, SHAPE_LAYERED | SHAPE_FOUR, 17),
       ev(KIND.FREE, 0, 15, 127, 17),
     ];
     assert.deepEqual(decodeEvents(encodeEvents(events)), events);
   });
 
-  test('a MARK is 4 bytes: kind and cause, the channel, the value, 0', () => {
+  test('a MARK has no shape, voice 0 and no second voice', () => {
     const mark = ev(KIND.MARK, MARK_CAUSE.SNAPSHOT, 9, 3, 0);
-    assert.deepEqual([...encodeEvents([mark])], [0x50, 9, 3, 0]);
-    assert.deepEqual([...encodeEvents([ev(KIND.MARK, MARK_CAUSE.EDIT, 0, 127, 0)])], [0x51, 0, 127, 0]);
+    assert.deepEqual([...encodeEvents([mark])], [0x50, 9, 3, 0, 0xff]);
+    assert.deepEqual([...encodeEvents([ev(KIND.MARK, MARK_CAUSE.EDIT, 0, 127, 0)])], [0x51, 0, 127, 0, 0xff]);
     assert.deepEqual(decodeEvents(encodeEvents([mark])), [mark]);
     assert.throws(() => encodeEvents([ev(6, 0, 0, 0, 0)]), RangeError);
   });
 
   test('refuses part records, and fields that do not fit', () => {
-    assert.throws(() => decodeEvents(Buffer.alloc(6)), RangeError);
+    assert.throws(() => decodeEvents(Buffer.alloc(8)), RangeError);
     assert.throws(() => encodeEvents([ev(KIND.ON, 0, 16, 0, 0)]), RangeError);
     assert.throws(() => encodeEvents([ev(KIND.ON, 0, 0, 128, 0)]), RangeError);
     assert.throws(() => encodeEvents([ev(KIND.ON, 0, 0, 0, 18)]), RangeError);
+    assert.throws(() => encodeEvents([ev(KIND.ON, 0, 0, 0, 0, 8)]), RangeError);
+    assert.throws(() => encodeEvents([ev(KIND.ON, 0, 0, 0, 0, SHAPE_LAYERED, 18)]), RangeError);
   });
 
-  test('describeEvent names the kind, cause, part, note and voice', () => {
+  test('describeEvent names the kind, cause, part, note and voice, and both layers of a layered note', () => {
     assert.equal(describeEvent(ev(KIND.ON, REASON.RELEASED, 6, 40, 3)), 'ON released p6 n40 v3');
-    assert.equal(describeEvent(ev(KIND.CUT, CUT_CAUSE.ALL_SOUND_OFF, 2, 60, 9, true)), 'CUT all-sound-off p2 n60 v9 4op');
+    assert.equal(describeEvent(ev(KIND.CUT, CUT_CAUSE.ALL_SOUND_OFF, 2, 60, 9, SHAPE_FOUR)), 'CUT all-sound-off p2 n60 v9 4op');
+    assert.equal(describeEvent(ev(KIND.ON, REASON.HELD, 6, 40, 6, SHAPE_LAYERED, 7)), 'ON held p6 n40 v6+7 2op+2op');
+    assert.equal(describeEvent(ev(KIND.FREE, 0, 6, 40, 6, SHAPE_LAYERED | (SHAPE_FOUR << 1), 0)), 'FREE p6 n40 v6+0 2op+4op');
     assert.equal(describeEvent(ev(KIND.OFF, OFF_CAUSE.ALL_NOTES_OFF, 1, 61, 4)), 'OFF all-notes-off p1 n61 v4');
-    assert.equal(describeEvent(ev(KIND.OFF, OFF_CAUSE.EDIT, 6, 64, 9, true)), 'OFF edit p6 n64 v9 4op');
+    assert.equal(describeEvent(ev(KIND.OFF, OFF_CAUSE.EDIT, 6, 64, 9, SHAPE_FOUR)), 'OFF edit p6 n64 v9 4op');
     assert.equal(describeEvent(ev(KIND.FREE, 0, 1, 61, 4)), 'FREE p1 n61 v4');
     assert.equal(describeEvent(ev(KIND.MARK, MARK_CAUSE.SNAPSHOT, 0, 3, 0)), 'MARK snapshot p0 n3');
     assert.equal(describeEvent(ev(KIND.MARK, MARK_CAUSE.EDIT, 5, 12, 0)), 'MARK edit p5 n12');
@@ -96,7 +101,8 @@ for (const sensing of ['cable', 'feed']) {
       });
       assert.ok(stats.offs.edit > 0);
       assert.equal(stats.cutsAllSoundOff, count(KIND.CUT, CUT_CAUSE.ALL_SOUND_OFF));
-      assert.ok(stats.pairCuts > 0);
+      assert.ok(stats.pairCuts > 0 && stats.layeredCuts > 0 && stats.layeredTwoCuts > 0);
+      assert.ok(Object.values(stats.layeredOn).every((n) => n > 0));
     });
 
     const snapshotsWith = (change) => sim.report.snapshots.map((s) => ({ ...s, regs: change(Buffer.from(s.regs), s.tag) }));
@@ -121,7 +127,7 @@ for (const sensing of ['cable', 'feed']) {
     test('fails on a missing snapshot', () => {
       const lastTag = set.snapshots;
       const last = sim.report.snapshots.filter((s) => s.tag !== lastTag);
-      assert.match(verdict(withSnapshots(last)).problems[0], new RegExp(`^message \\d+ \\(B\\d 66 ${lastTag.toString(16).toUpperCase().padStart(2, '0')}\\): the report has no snapshot for this marker$`));
+      assert.match(verdict(withSnapshots(last)).problems[0], new RegExp(`^message \\d+ \\(B[0-9A-F] 66 ${lastTag.toString(16).toUpperCase().padStart(2, '0')}\\): the report has no snapshot for this marker$`));
       const middle = sim.report.snapshots.filter((s) => s.tag !== 3);
       assert.match(verdict(withSnapshots(middle)).problems[0], /expected snapshot tag 3, the next one has tag 4/);
     });
@@ -217,11 +223,11 @@ for (const sensing of ['cable', 'feed']) {
     const editMark = (k) => sim.events.findIndex((e) => e.kind === KIND.MARK && e.cause === MARK_CAUSE.EDIT && e.note === k);
 
     test("fails on a guest that never applied an edit: the edited sound's registers are in the snapshot after it", () => {
-      const index = sim.report.snapshots.findIndex((s) => s.tag === 6);
+      const index = sim.report.snapshots.findIndex((s) => s.tag === 7);
       const voice = sim.atSnapshots[index].findIndex((v) => v.state === 'held' && v.part === 0);
       const r = verdict(withSnapshots(sim.report.snapshots.map((s, i) => (i === index ? { ...s, regs: Object.assign(Buffer.from(s.regs), { [opReg(0x40, voice, 0)]: 0x80 | (63 - 40) }) } : s))));
       assert.equal(r.ok, false);
-      assert.match(r.problems[0], new RegExp(`snapshot 6 differs from the register model: .*\\(voice ${voice}, first operator, 40h\\) is 97h, expected ABh`));
+      assert.match(r.problems[0], new RegExp(`snapshot 7 differs from the register model: .*\\(voice ${voice}, first operator, 40h\\) is 97h, expected ABh`));
     });
 
     test('fails on a missing MARK for an edit, and on a missing OFF edit', () => {
@@ -236,8 +242,17 @@ for (const sensing of ['cable', 'feed']) {
       assert.equal(verdict(withEvents(replaceAt(off, { cause: OFF_CAUSE.KEY }))).ok, false);
     });
 
-    test('fails when the four-op mask is not the model\'s at the end', () => {
-      assert.match(verdict({ ...sim.report, engine: { ...sim.report.engine, four: 0 } }).problems.join('\n'), /engine\.four: expected 12, got 0/);
+    test('fails when a mask of the shapes is not the model\'s at the end', () => {
+      const withMask = (name, value) => verdict({ ...sim.report, engine: { ...sim.report.engine, [name]: value } }).problems.join('\n');
+      assert.match(withMask('four', 0), /engine\.four: expected 12, got 0/);
+      assert.match(withMask('four2', 64), /engine\.four2: expected 0, got 64/);
+      assert.match(withMask('layered', 64), /engine\.layered: expected 32772, got 64/);
+      assert.match(withMask('layered', undefined), /engine\.layered: expected 32772, got undefined/);
+    });
+
+    test('fails on a second voice that is not the one the model allows', () => {
+      const at = sim.events.findIndex((e) => e.kind === KIND.ON && e.cause === REASON.FREE && e.voice2 >= 0);
+      assert.match(verdict(withEvents(replaceAt(at, { voice2: sim.events[at].voice }))).problems[0], new RegExp(`^event ${at}: .*\\(layer 2\\) is not in the first non-empty class`));
     });
 
     test('fails on a wrong steal victim, naming the event', () => {
@@ -302,7 +317,7 @@ for (const sensing of ['cable', 'feed']) {
     });
 
     test('fails when a counter is off by one', () => {
-      for (const [section, field] of [['result', 'bytes'], ['result', 'errors'], ['engine', 'notes'], ['engine', 'feed'], ['engine', 'four'], ['engine', 'held'], ['engine', 'sensing']]) {
+      for (const [section, field] of [['result', 'bytes'], ['result', 'errors'], ['engine', 'notes'], ['engine', 'feed'], ['engine', 'four'], ['engine', 'four2'], ['engine', 'layered'], ['engine', 'held'], ['engine', 'sensing']]) {
         const report = { ...sim.report, [section]: { ...sim.report[section], [field]: sim.report[section][field] + 1 } };
         const r = verdict(report);
         assert.equal(r.ok, false, `${section}.${field}`);
@@ -337,6 +352,14 @@ for (const sensing of ['cable', 'feed']) {
       channels[9].pan = sim.report.channels[9].pan === 'R' ? 'L' : 'R';
       const r = verdict({ ...sim.report, channels });
       assert.deepEqual(r.problems, ['CHAN 4: vol is 0, expected ' + sim.report.channels[3].vol, `CHAN 10: pan is ${channels[9].pan}, expected ` + sim.report.channels[9].pan]);
+    });
+
+    test('fails on a CHAN line with another crossfader or mute', () => {
+      const channels = sim.report.channels.map((c) => ({ ...c }));
+      channels[2].xfade += 1;
+      channels[13].mute = 0;
+      const r = verdict({ ...sim.report, channels });
+      assert.deepEqual(r.problems, [`CHAN 3: xfade is ${channels[2].xfade}, expected ${sim.report.channels[2].xfade}`, `CHAN 14: mute is 0, expected ${sim.report.channels[13].mute}`]);
     });
 
     test('fails on CHAN entries that are not the 16 channels in order', () => {
@@ -422,13 +445,17 @@ for (const sensing of ['cable', 'feed']) {
 
     test('fails on an event log that is not whole records, without replaying it', () => {
       const r = verdict({ ...sim.report, bytes: sim.report.bytes.subarray(0, 7) });
-      assert.match(r.problems[0], /not whole 4-byte records/);
+      assert.match(r.problems[0], /not whole 5-byte records/);
       assert.equal(r.stats.events, 0);
     });
 
-    test('fails when the model does not hold one note on every part at allChannelsAt', () => {
-      const r = verifyEngine(args(sim.report, { ...set, allChannelsAt: 0 }));
-      assert.match(r.problems[0], /^event 0: before message 0 .*expected one held note on each of 16 parts/);
+    test("fails when the model does not hold one note on exactly a heldAt mark's parts", () => {
+      const [first, second] = set.heldAt;
+      const problem = (mark) => verifyEngine(args(sim.report, { ...set, heldAt: [mark] })).problems[0];
+      assert.match(problem({ ...first, at: 0 }), /^event 0: before message 0 .*expected one held note on each of parts 0,1,2,3,4,5,6,7, .* on parts none$/);
+      for (const parts of [second.parts.slice(1), [0, ...second.parts]]) {
+        assert.match(problem({ ...second, parts }), /expected one held note on each of parts .*, the model has 8 held on parts 8,9,10,11,12,13,14,15$/);
+      }
     });
   });
 }
@@ -438,7 +465,7 @@ describe('verifyEngine coverage', () => {
     const set = {
       feed: Buffer.alloc(0),
       bytes: Buffer.from([0x90, 60, 100, 0x80, 60, 0]),
-      allChannelsAt: -1,
+      heldAt: [],
       sensingAt: -1,
     };
     const events = [ev(KIND.ON, REASON.FREE, 0, 60, 6), ev(KIND.OFF, OFF_CAUSE.KEY, 0, 60, 6), ev(KIND.FREE, 0, 0, 60, 6)];
@@ -446,16 +473,17 @@ describe('verifyEngine coverage', () => {
       complete: true,
       crcOk: true,
       result: { bytes: 6, overrun: 0, lost: 0, polled: 0, errors: 0 },
-      engine: { four: 12, notes: 1, feed: 0, keyon: 0, held: 0, voices: 0, sensing: 1, wait: 0 },
-      channels: Array.from({ length: 16 }, (_, i) => ({ ch: i + 1, vol: 100, expr: 127, pan: 'C', bend: 0, sus: 0 })),
+      engine: { four: 12, four2: 0, layered: 32772, notes: 1, feed: 0, keyon: 0, held: 0, voices: 0, sensing: 1, wait: 0 },
+      channels: Array.from({ length: 16 }, (_, i) => ({ ch: i + 1, vol: 100, expr: 127, pan: 'C', bend: 0, sus: 0, xfade: 64, mute: 0 })),
       screen: [],
       bytes: encodeEvents(events),
     };
     const { problems } = verifyEngine({ report, set, version: '0.0.1', port: '330' });
     const coverage = problems.filter((p) => p.startsWith('coverage:')).map((p) => p.replace('coverage: the log has no ', ''));
     assert.deepEqual(coverage, [
-      'ON reuse', 'ON released', 'ON held', 'a four-op ON with two CUTs', 'CUT all-sound-off', 'OFF pedal', 'OFF all-notes-off', 'OFF sensing',
-      'OFF edit', 'snapshot compared',
+      'ON reuse', 'ON released', 'ON held', 'a four-op ON with two CUTs', 'ON reuse of a layered note', 'ON free of a layered note',
+      'ON released of a layered note', 'ON held of a layered note', 'CUT of a layered note', 'a layered ON with two CUTs', 'CUT all-sound-off',
+      'OFF pedal', 'OFF all-notes-off', 'OFF sensing', 'OFF edit', 'snapshot compared',
     ]);
   });
 });
@@ -464,7 +492,7 @@ describe('verifyEngine where the log cannot place a FREE', () => {
   const message = (...bytes) => Buffer.from(bytes);
   const buffers = [message(0x90, 60, 100), message(0x80, 60, 64), message(0xb0, 10, 0), message(0xb0, 7, 20), message(0xb0, 102, 1)];
 
-  /** What a faithful guest logs and snapshots for `buffers`, freeing the voices in `frees[i]` right after message i. */
+  /** What a faithful guest logs and snapshots for `buffers`, freeing the released notes right after each message in `frees`. */
   function play(frees) {
     const model = createModel();
     const regs = createRegisterModel();
@@ -477,11 +505,7 @@ describe('verifyEngine where the log cannot place a FREE', () => {
       events.push(...batch);
       regs.step(m, batch, model);
       if (mark) snapshots.push({ tag: mark.note, regs: Buffer.from(regs.image()) });
-      for (const v of frees[i] ?? []) {
-        const { part, note, four } = model.voices()[v];
-        model.free(v);
-        events.push({ kind: KIND.FREE, cause: 0, part, note, voice: v, four });
-      }
+      if (frees.includes(i)) events.push(...freeReleased(model));
     });
     snapshots.push({ tag: QUIT_TAG, regs: Buffer.from(quitImage(regs.image())) });
     return { events, snapshots, model };
@@ -494,18 +518,18 @@ describe('verifyEngine where the log cannot place a FREE', () => {
       complete: true,
       crcOk: true,
       result: { bytes: bytes.length, overrun: 0, lost: 0, polled: 0, errors: 0 },
-      engine: { four: 12, notes: 1, feed: 0, keyon: 0, held: 0, voices: 0, sensing: 1, wait: 0 },
+      engine: { four: 12, four2: 0, layered: 32772, notes: 1, feed: 0, keyon: 0, held: 0, voices: 0, sensing: 1, wait: 0 },
       channels: played.model.parts().map((p, i) => ({ ch: i + 1, ...p })),
       screen: [],
       bytes: encodeEvents(played.events),
       snapshots: change(played.snapshots),
     };
-    const set = { feed: Buffer.alloc(0), bytes, allChannelsAt: -1, sensingAt: -1 };
+    const set = { feed: Buffer.alloc(0), bytes, heldAt: [], sensingAt: -1 };
     return verifyEngine({ report, set, version: '0.0.1', port: '330' }).problems.filter((p) => !/^(coverage|screen):/.test(p));
   }
 
-  const early = play({ 1: [6] });
-  const late = play({ 3: [6] });
+  const early = play([1]);
+  const late = play([3]);
   const c0 = chReg(0xc0, 6);
 
   test('a FREE logged after the controller messages around it passes, though the engine refreshed the voice meanwhile', () => {
@@ -515,7 +539,7 @@ describe('verifyEngine where the log cannot place a FREE', () => {
   });
 
   test('a FREE logged after the marker is not in doubt: the voice is compared in full', () => {
-    const owned = play({ 4: [6] });
+    const owned = play([4]);
     assert.deepEqual(problemsOf(owned), []);
     const [problem] = problemsOf(owned, (snapshots) => snapshots.map((s) => (s.tag === 1 ? { ...s, regs: Object.assign(Buffer.from(s.regs), { [c0]: s.regs[c0] ^ 0x20 }) } : s)));
     assert.match(problem, /snapshot 1 differs from the register model: [0-9A-F]{3}h \(voice 6, C0h\) is /);

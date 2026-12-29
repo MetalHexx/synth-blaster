@@ -1,12 +1,13 @@
 # release
 
-> The package's hand-made file: the manual. `release create` adds the built program and the changelog.
+> The package's hand-made files: the manual and others' licences. `release create` adds the built program and the changelog.
 
 ## What's here
 
 | Path | Role |
 |---|---|
 | `README.TXT` | The manual. Its title carries `@VERSION@`, filled in at build |
+| `LICENSES.TXT` | The licence notices of other people's work in the program (DMXOPL). Copy each from its source, never from memory |
 
 ## Rules
 

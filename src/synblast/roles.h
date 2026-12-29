@@ -15,7 +15,10 @@ typedef enum {
     R_SELECT,      /* the background of the selected row's reverse video */
     R_FOCUS,       /* the background of the focused field */
     R_FOCUSTEXT,   /* text on R_SELECT and R_FOCUS */
-    R_WINDOW,      /* a pop-up window's background: blue, never text */
+    R_WINDOW,      /* a pop-up window's background: blue */
+    R_FADER,       /* the layer crossfader's line: blue */
+    R_HANDLE,      /* its handle: the light magenta of R_MIDI */
+    R_HANDLEBG,    /* the focused handle's background, the handle in reverse video */
     R_COUNT
 } Role;
 

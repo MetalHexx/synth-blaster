@@ -25,7 +25,8 @@
 #define COL_MARK 0
 #define COL_NUMBER 1
 #define COL_NAME 4
-#define COL_SOUND_END 20    /* the selection's reverse video covers the number and the name, up to here */
+#define COL_NAME_END 20     /* the selection's reverse video covers the number and the name, up to here */
+#define COL_LAYERED 20
 #define COL_FOUR 21
 #define COL_LIGHT 26
 #define COL_BLOCKS 28
@@ -33,6 +34,7 @@
 #define COL_BAR 50
 #define COL_VALUE 67
 #define COL_POSITION 71     /* seven cells: " L C R ", with brackets in the spaces beside the current letter */
+#define COL_MUTED 78        /* the last column drawn, after the position: M when a layer is muted */
 
 #define BAR_CELLS 16
 #define VOLUME_MAX OVW_VOLUME_MAX
@@ -111,7 +113,7 @@ static void draw_columns(void)
 {
     clear_row(ROW_COLUMNS);
     put(COL_NUMBER, ROW_COLUMNS, "CH", R_TEXT);
-    put(COL_NAME, ROW_COLUMNS, "SOUND", R_TEXT);
+    put(COL_NAME, ROW_COLUMNS, "PROGRAM", R_TEXT);
     put(COL_BLOCKS, ROW_COLUMNS, "VOICES", R_TEXT);
     put(COL_BAR, ROW_COLUMNS, "VOLUME", R_TEXT);
     put(COL_POSITION - 1, ROW_COLUMNS, "POSITION", R_TEXT);
@@ -164,7 +166,8 @@ static void draw_channel(const ovw_state_t *st, int i)
     number(text, (unsigned long)i + 1, 2);
     put(COL_NUMBER, y, text, R_VALUE);
     put(COL_NAME, y, c->name, R_VALUE);
-    if (is_selected) scr_paint(COL_NUMBER, y, COL_SOUND_END - COL_NUMBER, 1, role(R_FOCUSTEXT), role(R_SELECT));
+    if (is_selected) scr_paint(COL_NUMBER, y, COL_NAME_END - COL_NUMBER, 1, role(R_FOCUSTEXT), role(R_SELECT));
+    if (c->layered) put(COL_LAYERED, y, "\xF0", R_BODY);
     if (c->four) put(COL_FOUR, y, "4-OP", R_BODY);
     if (c->active) scr_put(COL_LIGHT, y, "\x07", role(R_MIDI), role(R_GROUND));
     else scr_put(COL_LIGHT, y, "\x09", role(R_DIM), role(R_GROUND));
@@ -176,6 +179,7 @@ static void draw_channel(const ovw_state_t *st, int i)
     if (is_selected && st->focus == 0) scr_put(COL_VALUE, y, text, role(R_FOCUSTEXT), role(R_FOCUS));
     else put(COL_VALUE, y, text, R_VALUE);
     draw_position(y, c->pan, is_selected && st->focus == 1);
+    if (c->muted) put(COL_MUTED, y, "M", R_VALUE);
 }
 
 /* The voices in use as a bar of FM_VOICES segments, under the channels' own, then n/18. */
@@ -332,6 +336,7 @@ void ovw_fill(ovw_state_t *st)
 {
     engine_part_t part;
     ovw_chan_t *c;
+    unsigned shape;
     int i;
 
     st->version = SYNBLAST_VERSION;
@@ -345,16 +350,19 @@ void ovw_fill(ovw_state_t *st)
     st->selected = selected;
     st->focus = focus;
     st->piano = piano_held();
-    st->octave = engine_sound(selected)->octave;
+    st->octave = engine_program(selected)->octave;
     for (i = 0; i < OVW_CHANNELS; i++) {
         c = &st->chan[i];
         engine_part_state(i, &part);
         c->vol = part.vol;
         c->pan = part.pan;
+        c->muted = part.mute != 0;
         c->voices = (unsigned char)engine_part_voices(i);
         c->active = c->voices > 0;
-        c->four = engine_sound(i)->ops == 4;
-        strncpy(c->name, engine_sound(i)->name, sizeof c->name - 1);
+        shape = program_shape(engine_program(i));
+        c->four = (shape & (SHAPE_FOUR | SHAPE_FOUR << 1)) != 0;
+        c->layered = (shape & SHAPE_LAYERED) != 0;
+        strncpy(c->name, engine_program(i)->name, sizeof c->name - 1);
         c->name[sizeof c->name - 1] = '\0';
     }
 }

@@ -11,6 +11,7 @@
 #define SCAN_N 0x31
 #define SCAN_Z 0x2C
 #define SCAN_C 0x2E
+#define SCAN_SPACE 0x39
 #define SCAN_BREAK 0x46   /* with E0: Ctrl+Break */
 #define SCAN_F1 0x3B
 #define SCAN_F2 0x3C
@@ -20,6 +21,8 @@
 #define SCAN_LEFT 0x4B
 #define SCAN_RIGHT 0x4D
 #define SCAN_DOWN 0x50
+#define SCAN_INS 0x52
+#define SCAN_DEL 0x53
 
 const KeyBinding key_table[] = {
     {KID_UP, K_OVERVIEW, SCAN_UP, 0},
@@ -47,7 +50,10 @@ const KeyBinding key_table[] = {
     {KID_OP3, K_CHANNEL, SCAN_1 + 2, MOD_ALT},
     {KID_OP4, K_CHANNEL, SCAN_1 + 3, MOD_ALT},
     {KID_TAB, K_CHANNEL, SCAN_TAB, 0},
-    {KID_BTAB, K_CHANNEL, SCAN_TAB, MOD_SHIFT},
+    {KID_LAYER, K_CHANNEL, SCAN_TAB, MOD_SHIFT},
+    {KID_LAYER_ADD, K_CHANNEL, SCAN_INS, MOD_SHIFT},
+    {KID_LAYER_DEL, K_CHANNEL, SCAN_DEL, MOD_SHIFT},
+    {KID_LAYER_MUTE, K_CHANNEL, SCAN_SPACE, MOD_SHIFT},
     {KID_CH_PREV, K_CHANNEL, SCAN_LEFT, MOD_CTRL},
     {KID_CH_NEXT, K_CHANNEL, SCAN_RIGHT, MOD_CTRL},
     {KID_OCT_UP, K_CHANNEL, SCAN_UP, MOD_CTRL},
@@ -55,7 +61,9 @@ const KeyBinding key_table[] = {
     {KID_UNDO, K_CHANNEL, SCAN_Z, MOD_CTRL},
     {KID_REDO, K_CHANNEL, SCAN_Y, MOD_CTRL},
     {KID_RANDOM, K_CHANNEL, SCAN_F12, 0},
-    {KID_MUTATE, K_CHANNEL, SCAN_F11, 0},   /* not Ctrl+F12: 86Box sends Ctrl+Alt+Del on it, DOSBox changes speed */
+    {KID_MUTATE, K_CHANNEL, SCAN_F11, 0},
+    {KID_RANDOM_LAYER, K_CHANNEL, SCAN_F12, MOD_SHIFT},   /* Shift: 86Box takes Ctrl+F11 and Ctrl+F12 for itself */
+    {KID_MUTATE_LAYER, K_CHANNEL, SCAN_F11, MOD_SHIFT},
     {KID_HELP, K_CHANNEL, SCAN_F1, 0},
     {KID_VIEW, K_CHANNEL, SCAN_F2, 0},
     {KID_ESC, K_CHANNEL, SCAN_ESC, 0},
@@ -96,18 +104,24 @@ static const unsigned char IDS_UNDO[] = {KID_UNDO, 0};
 static const unsigned char IDS_REDO[] = {KID_REDO, 0};
 static const unsigned char IDS_RANDOM[] = {KID_RANDOM, 0};
 static const unsigned char IDS_MUTATE[] = {KID_MUTATE, 0};
+static const unsigned char IDS_DICE_LAYER[] = {KID_MUTATE_LAYER, KID_RANDOM_LAYER, 0};
+static const unsigned char IDS_LAYER[] = {KID_LAYER, 0};
+static const unsigned char IDS_LAYER_ADD[] = {KID_LAYER_ADD, 0};
+static const unsigned char IDS_LAYER_DEL[] = {KID_LAYER_DEL, 0};
+static const unsigned char IDS_LAYER_MUTE[] = {KID_LAYER_MUTE, 0};
+static const unsigned char IDS_LEAVE[] = {KID_VIEW, KID_ESC, 0};
 
 /* The right column's text starts 16 cells in, after the longest key text, "Ctrl+Left Right". */
 static const HelpRow HELP_OVERVIEW[] = {
     {0, HR_HEADING, "CHANNELS", "", 0},
     {0, HR_KEYS, "Up Down", "previous / next", IDS_UPDOWN},
     {0, HR_KEYS, "Ctrl+Left Right", "same, wrapping", IDS_WRAP},
-    {0, HR_KEYS, "Enter", "edit the sound", IDS_OPEN},
+    {0, HR_KEYS, "Enter", "edit the program", IDS_OPEN},
     {0, HR_KEYS, "F2", "same", IDS_VIEW},
     {0, HR_INFO, "Mouse", "click a row", 0},
     {0, HR_INFO, "", "double-click: edit", 0},
     {0, HR_INFO, "", "", 0},
-    {0, HR_HEADING, "PROGRAM", "", 0},
+    {0, HR_HEADING, "GENERAL", "", 0},
     {0, HR_KEYS, "F1", "this help", IDS_HELP},
     {0, HR_KEYS, "Esc", "quit", IDS_ESC},
     {1, HR_HEADING, "VALUES", "", 0},
@@ -130,7 +144,6 @@ static const HelpRow HELP_CHANNEL[] = {
     {0, HR_KEYS, "Left Right", "value down / up", IDS_LEFTRIGHT},
     {0, HR_KEYS, "Alt+1 to 4", "operator 1 to 4", IDS_OPS},
     {0, HR_KEYS, "Tab", "next operator", IDS_TAB},
-    {0, HR_KEYS, "Shift+Tab", "previous operator", IDS_BTAB},
     {0, HR_INFO, "Mouse", "click to focus, set", 0},
     {0, HR_INFO, "", "", 0},
     {0, HR_HEADING, "CHANNELS", "", 0},
@@ -141,16 +154,24 @@ static const HelpRow HELP_CHANNEL[] = {
     {0, HR_INFO, "Z to M", "lower white keys", 0},
     {0, HR_INFO, "Q to P", "upper white keys", 0},
     {0, HR_INFO, "Black keys", "S D G H J, digits", 0},
-    {1, HR_HEADING, "SOUND", "", 0},
+    {1, HR_HEADING, "PROGRAM", "", 0},
     {1, HR_KEYS, "Ctrl+Up Down", "octave up / down", IDS_OCT},
     {1, HR_KEYS, "Ctrl+Z", "undo", IDS_UNDO},
     {1, HR_KEYS, "Ctrl+Y", "redo", IDS_REDO},
-    {1, HR_KEYS, "F12", "random voice", IDS_RANDOM},
-    {1, HR_KEYS, "F11", "nudge the voice", IDS_MUTATE},
+    {1, HR_KEYS, "F12", "random program", IDS_RANDOM},
+    {1, HR_KEYS, "F11", "nudge the program", IDS_MUTATE},
+    {1, HR_KEYS, "Shift+F11 F12", "this layer only", IDS_DICE_LAYER},
     {1, HR_INFO, "", "", 0},
-    {1, HR_HEADING, "PROGRAM", "", 0},
-    {1, HR_KEYS, "F2", "the overview", IDS_VIEW},
-    {1, HR_KEYS, "Esc", "back to the overview", IDS_ESC},
+    {1, HR_HEADING, "LAYERS", "", 0},
+    {1, HR_KEYS, "Shift+Tab", "other layer", IDS_LAYER},
+    {1, HR_KEYS, "Shift+Ins", "add layer 2", IDS_LAYER_ADD},
+    {1, HR_KEYS, "Shift+Del", "remove layer 2", IDS_LAYER_DEL},
+    {1, HR_KEYS, "Shift+Space", "mute this layer", IDS_LAYER_MUTE},
+    {1, HR_INFO, "Mouse", "click a tab or x", 0},
+    {1, HR_INFO, "Right-click tab", "mute that layer", 0},
+    {1, HR_INFO, "", "", 0},
+    {1, HR_HEADING, "GENERAL", "", 0},
+    {1, HR_KEYS, "F2 or Esc", "back to the overview", IDS_LEAVE},
     {1, HR_KEYS, "F1", "this help", IDS_HELP}
 };
 

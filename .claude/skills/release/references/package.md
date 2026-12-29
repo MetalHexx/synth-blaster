@@ -17,7 +17,7 @@ Everything lands in `build/release/` (replaced on each run):
 
 **The package** is `SYNBLAST.EXE` from `build/`; everything under `release/` except its `AGENTS.md`
 (`@VERSION@` in `README.TXT` is filled in); and a generated `CHANGES.TXT` (dated versions up to the
-package version). So it holds `SYNBLAST.EXE`, `README.TXT` and `CHANGES.TXT`.
+package version). So it holds `SYNBLAST.EXE`, `README.TXT`, `CHANGES.TXT` and `LICENSES.TXT`.
 
 **Checks.** Every text must be ASCII, CRLF, at most 80 columns and have 8.3 names; `.EXE` files are
 binary (names only). A built file that no longer matches `build.json` is refused, and so is an

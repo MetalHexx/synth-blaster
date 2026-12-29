@@ -17,7 +17,7 @@
 #define KID_DOWN 2
 #define KID_CH_PREV 3     /* Ctrl+Left and Ctrl+Right: previous or next channel, wrapping */
 #define KID_CH_NEXT 4
-#define KID_TAB 5         /* overview: focus Volume or Position; channel view: next or previous operator */
+#define KID_TAB 5         /* overview: focus Volume or Position; channel view: next operator */
 #define KID_BTAB 6
 #define KID_LEFT 7        /* the focused value, down or toward L */
 #define KID_RIGHT 8
@@ -33,11 +33,17 @@
 #define KID_OCT_DOWN 18
 #define KID_UNDO 19       /* Ctrl+Z and Ctrl+Y: the channel's own history */
 #define KID_REDO 20
-#define KID_RANDOM 21     /* F12: a random voice for the current shape, played on the last piano key; F11 nudges it */
+#define KID_RANDOM 21     /* F12: a random voice for each layer's shape, played on the last piano key; F11 nudges them */
 #define KID_MUTATE 22
 #define KID_YES 23        /* the prompt: Y quits */
 #define KID_NO 24         /* the prompt: N stays */
 #define KID_PICK 25       /* the prompt and the setup screen: Enter takes the focused button or input */
+#define KID_LAYER 26      /* Shift+Tab: the other layer */
+#define KID_LAYER_ADD 27  /* Shift+Ins and Shift+Del: add and remove layer 2 */
+#define KID_LAYER_DEL 28
+#define KID_RANDOM_LAYER 29   /* Shift+F12 and Shift+F11: as F12 and F11, for the selected layer only */
+#define KID_MUTATE_LAYER 30
+#define KID_LAYER_MUTE 31     /* Shift+Space: mute or unmute the selected layer; Space alone is bound to nothing */
 
 #define KEY_PIANO_KEYS 29 /* the computer keyboard's piano: key 0 is C3, key 28 is E5 */
 

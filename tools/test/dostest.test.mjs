@@ -292,7 +292,7 @@ describe('runDosSuite with a fake DOSBox-X', () => {
     ['badsteal@engine', /event \d+: message \d+ .*expected \[.*CUT.*\], got \[/],
     ['badregs@engine', /snapshot 2 differs from the register model: [0-9A-F]{3}h \(voice \d+, C0h\) is /],
     ['stuck@engine', /engine\.keyon: expected 0, got 1/],
-    ['unrestored@engine', /sound 2: expected its built-in sound \(Finger Bass\), but fb is 5, built-in 4/],
+    ['unrestored@engine', /program 2: expected its built-in program \(Finger Bass\), but fb is 5, built-in 4/],
     ['noshot@engine', /shot prompt: the report lacks prompt\.back and prompt\.card/],
     ['badcard@engine', /shot help: the card's screen differs from what was drawn at row 3 col 10/],
     ['keyheld@engine', /key script report: engine\.held: expected 0, got 1; key script report: engine\.keyon: expected 0, got 1/],
@@ -333,11 +333,11 @@ describe('runDosSuite with a fake DOSBox-X', () => {
     });
   }
 
-  test("a failed case's printout leaves out the bulk lines: DATA, SCREEN, CHAN, SOUND, COUNT, SNAP, REGS, CELLS and VIDEO", async () => {
+  test("a failed case's printout leaves out the bulk lines: DATA, SCREEN, CHAN, PROGRAM, COUNT, SNAP, REGS, CELLS and VIDEO", async () => {
     ctx.env.FAKEDOSBOX_SCRIPT = 'badsteal@engine';
     await runDosSuite(ctx);
     assert.match(streams.out(), /guest: SBLAB RESULT /);
-    assert.doesNotMatch(streams.out(), / SBLAB (DATA|SCREEN|CHAN|SOUND|COUNT|SNAP|REGS|CELLS|VIDEO) /);
+    assert.doesNotMatch(streams.out(), / SBLAB (DATA|SCREEN|CHAN|PROGRAM|COUNT|SNAP|REGS|CELLS|VIDEO) /);
   });
 
   const stalls = [
@@ -418,18 +418,24 @@ describe('runDosSuite with a fake DOSBox-X', () => {
         'SYNBLAST.EXE /DUMP=channel-4op /MONO /OUT=D07.DMP >> SYNBLAST.OUT',
         'SYNBLAST.EXE /DUMP=channel-2op /OUT=D08.DMP >> SYNBLAST.OUT',
         'SYNBLAST.EXE /DUMP=channel-2op /MONO /OUT=D09.DMP >> SYNBLAST.OUT',
-        'SYNBLAST.EXE /DUMP=channel-help /OUT=D10.DMP >> SYNBLAST.OUT',
-        'SYNBLAST.EXE /DUMP=channel-help /MONO /OUT=D11.DMP >> SYNBLAST.OUT',
-        'SYNBLAST.EXE /DUMP=channel-help-2 /OUT=D12.DMP >> SYNBLAST.OUT',
-        'SYNBLAST.EXE /DUMP=channel-help-2 /MONO /OUT=D13.DMP >> SYNBLAST.OUT',
-        'SYNBLAST.EXE /DUMP=setup /OUT=D14.DMP >> SYNBLAST.OUT',
-        'SYNBLAST.EXE /DUMP=setup /MONO /OUT=D15.DMP >> SYNBLAST.OUT',
-        'SYNBLAST.EXE /DUMP=setup-heard /OUT=D16.DMP >> SYNBLAST.OUT',
-        'SYNBLAST.EXE /DUMP=setup-heard /MONO /OUT=D17.DMP >> SYNBLAST.OUT',
+        'SYNBLAST.EXE /DUMP=channel-layer1 /OUT=D10.DMP >> SYNBLAST.OUT',
+        'SYNBLAST.EXE /DUMP=channel-layer1 /MONO /OUT=D11.DMP >> SYNBLAST.OUT',
+        'SYNBLAST.EXE /DUMP=channel-layer2 /OUT=D12.DMP >> SYNBLAST.OUT',
+        'SYNBLAST.EXE /DUMP=channel-layer2 /MONO /OUT=D13.DMP >> SYNBLAST.OUT',
+        'SYNBLAST.EXE /DUMP=channel-fader /OUT=D14.DMP >> SYNBLAST.OUT',
+        'SYNBLAST.EXE /DUMP=channel-fader /MONO /OUT=D15.DMP >> SYNBLAST.OUT',
+        'SYNBLAST.EXE /DUMP=channel-help /OUT=D16.DMP >> SYNBLAST.OUT',
+        'SYNBLAST.EXE /DUMP=channel-help /MONO /OUT=D17.DMP >> SYNBLAST.OUT',
+        'SYNBLAST.EXE /DUMP=channel-help-2 /OUT=D18.DMP >> SYNBLAST.OUT',
+        'SYNBLAST.EXE /DUMP=channel-help-2 /MONO /OUT=D19.DMP >> SYNBLAST.OUT',
+        'SYNBLAST.EXE /DUMP=setup /OUT=D20.DMP >> SYNBLAST.OUT',
+        'SYNBLAST.EXE /DUMP=setup /MONO /OUT=D21.DMP >> SYNBLAST.OUT',
+        'SYNBLAST.EXE /DUMP=setup-heard /OUT=D22.DMP >> SYNBLAST.OUT',
+        'SYNBLAST.EXE /DUMP=setup-heard /MONO /OUT=D23.DMP >> SYNBLAST.OUT',
       ]);
       assert.equal(batch.at(-2), 'ECHO DONE> DONE.TXT');
       assert.doesNotMatch(launched().find((l) => l.name === 'screens').conf, /serial1=/);
-      assert.match(streams.out(), /ok: screens: 18 screens match their references/);
+      assert.match(streams.out(), /ok: screens: 24 screens match their references/);
     });
 
     test('a changed cell fails it, naming the cell with what was expected and what came', async () => {
@@ -468,7 +474,7 @@ describe('runDosSuite with a fake DOSBox-X', () => {
       const written = await screensCase({ writeScreens: true });
       assert.equal(written.ok, true);
       assert.deepEqual(refs(), SCREENS.flatMap((screen) => screen.views.map((view) => `${screen.name}.${view}.scr`)).sort());
-      assert.match(streams.out(), /ok: screens: wrote 18 references/);
+      assert.match(streams.out(), /ok: screens: wrote 24 references/);
       const text = fs.readFileSync(path.join(ctx.repo.screens, 'overview.mono.scr'), 'utf8');
       assert.match(text, /^# SynthBlaster reference screen: overview, mono\n# the overview with sample data/);
       assert.deepEqual(parseScr(text), dumpToCells(screenDump('overview', true)));

@@ -42,7 +42,9 @@ static const struct {
     {"Sustained", "On: holds at Sustain Level until the key is up.", NULL},
     {"Key Scale Rate", "The envelope runs faster on higher notes.", NULL},
     {"Connection", "How operators feed each other: carriers are heard,", "modulators shape them. 2-OP has 2 choices, 4-OP 4."},
-    {"Feedback", "Operator 1 feeds its own output back into itself.", "0 is a pure tone, 7 is buzzy and noisy."}
+    {"Feedback", "Operator 1 feeds itself: 0 is pure, 7 is noisy.", NULL},
+    {"Detune", "Layer 2's fine pitch, 1/32 semitone a step.", NULL},
+    {"Interval", "Layer 2's pitch in semitones: +12 is an octave up.", NULL}
 };
 
 /* The view dimmed to one quiet colour on black, a row at a time. */
