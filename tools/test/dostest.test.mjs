@@ -373,8 +373,8 @@ describe('runDosSuite with a fake DOSBox-X', () => {
         assert.equal(result.ok, true, result.problem ?? '');
         assert.deepEqual(result.cases.filter((c) => c.attempts > 1).map((c) => [c.name, c.attempts]), [[name, 2]]);
         assert.equal(tries(name), 2);
-        assert.match(streams.err(), new RegExp(`warning: ${name}: .*attempt 1 of 3, trying again`));
-        assert.match(streams.out(), new RegExp(`ok: ${name}: .*attempt 2 of 3\\)`));
+        assert.match(streams.err(), new RegExp(`warning: ${name}: .*attempt 1 of 5, trying again`));
+        assert.match(streams.out(), new RegExp(`ok: ${name}: .*attempt 2 of 5\\)`));
         assert.doesNotMatch(streams.err(), /error:/);
         assert.equal(fs.existsSync(caseFile(`${name}-attempt1`, 'dosbox.conf')), true);
       });
@@ -384,9 +384,9 @@ describe('runDosSuite with a fake DOSBox-X', () => {
       ctx.env.FAKEDOSBOX_SCRIPT = 'nohook@keys-hook';
       const result = await runDosSuite(ctx, { timeoutMs: 2000 });
       assert.equal(byName(result)['keys-hook'].ok, false);
-      assert.equal(byName(result)['keys-hook'].attempts, 3);
-      assert.equal(tries('keys-hook'), 3);
-      assert.equal(streams.err().match(/warning: keys-hook: /g).length, 2);
+      assert.equal(byName(result)['keys-hook'].attempts, 5);
+      assert.equal(tries('keys-hook'), 5);
+      assert.equal(streams.err().match(/warning: keys-hook: /g).length, 4);
       assert.equal(streams.err().match(/error: keys-hook: /g).length, 1);
       await assertAllGone();
     });

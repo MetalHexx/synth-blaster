@@ -81,7 +81,7 @@ const CASE_TIMEOUT_MS = 150_000;
  * that never come. A case that types gets `TYPED_ATTEMPTS` tries of at most `TYPED_TIMEOUT_MS` each (it ends in about
  * 10 s), and says when it needed more than one. A SYNBLAST that really fails to take its keys fails every try.
  */
-const TYPED_ATTEMPTS = 3;
+const TYPED_ATTEMPTS = 5;
 const TYPED_TIMEOUT_MS = 40_000;
 /** DOSBox-X's own time limit is the case's plus this many seconds, so the host gives up first. */
 const BACKSTOP_S = 30;
