@@ -399,13 +399,13 @@ void piano_draw(int y, unsigned long held, int octave)
 }
 
 /* The bottom row: the piano strip with what is held, Octave and the help control. */
-static void bottom_bar(const Editor *e)
+static void bottom_bar(unsigned long held, int octave, int octave_focused)
 {
     char oct[8];
 
-    piano_draw(ROW_KEYS, e->piano, e->prog.octave);
-    sprintf(oct, "%d", 4 + e->prog.octave);
-    field(OCTAVE_X, OCTAVE_VALUE_X, ROW_KEYS, "Octave", oct, e->fk == F_OCTAVE);
+    piano_draw(ROW_KEYS, held, octave);
+    sprintf(oct, "%d", 4 + octave);
+    field(OCTAVE_X, OCTAVE_VALUE_X, ROW_KEYS, "Octave", oct, octave_focused);
     scr_put(HELP_X, ROW_KEYS, "F1", role(R_ACCENT), SCR_KEEP);
     scr_put(HELP_X + 3, ROW_KEYS, "Help", role(R_TEXT), SCR_KEEP);
 }
@@ -818,8 +818,15 @@ static void part_band(const Editor *e, void (*yield)(void))
 static void part_bottom(const Editor *e, void (*yield)(void))
 {
     ground(ROW_KEYS, ROW_KEYS);
-    bottom_bar(e);
+    bottom_bar(e->piano, e->prog.octave, e->fk == F_OCTAVE);
     step(yield);
+}
+
+void chan_list_row(unsigned long held, int octave)
+{
+    ground(ROW_KEYS, ROW_KEYS);
+    bottom_bar(held, octave, 0);
+    scr_paint(HELP_X, ROW_KEYS, EDGE - HELP_X + 1, 1, role(R_DIM), role(R_GROUND));
 }
 
 /* The parameters the band reads: the waveform and the envelope's six. */
@@ -968,6 +975,7 @@ void chan_hit(const Editor *e, int x, int y, SynthHit *h)
     if (y == 0) {
         if (x == TB_PREV) hit_set(h, SH_PREV, 0, 0, 0, 0);
         else if (x == TB_NEXT) hit_set(h, SH_NEXT, 0, 0, 0, 0);
+        else if (x >= TB_NAME && x < TB_NAME + TB_NAME_W) hit_set(h, SH_NAME, 0, 0, 0, 0);
     } else if (y == ROW_LAYER) {
         layer_hit(e, x, h);
     } else if (y == ROW_KEYS) {

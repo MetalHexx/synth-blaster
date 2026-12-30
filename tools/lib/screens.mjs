@@ -59,6 +59,14 @@ const CHANNEL_LAYER2_SAMPLE =
 
 const CHANNEL_FADER_SAMPLE = `${LAYERED_BASE}; layer 1 selected and muted, the crossfader focused at 65, one step past the centre`;
 
+const LIST_SAMPLE =
+  `${OVERVIEW_SAMPLE}; the sound list open over it on channel 3: bank F1 General MIDI, programs 17 to 64, program 57 ` +
+  "selected; the piano's C4 and G4 held at octave 4";
+
+const LIST_CHANNEL_SAMPLE =
+  'the sound list open over the channel view of channel-4op: bank F3 Fat Man 4-OP, programs 81 to 128, program 128 selected; ' +
+  "the piano's C4 and G4 held at octave 4";
+
 /**
  * The reference screens, the one list: `name` is what `SYNBLAST /DUMP=` draws, `views` the views checked ('vga' is the
  * colour roles, 'mono' the role table's mono column through `/MONO`), `sample` the state in words for the file's line 2.
@@ -76,6 +84,8 @@ export const SCREENS = [
   { name: 'channel-help-2', views: ['vga', 'mono'], sample: `${CHANNEL_4OP_SAMPLE}; the help window open over it, on its second page` },
   { name: 'setup', views: ['vga', 'mono'], sample: SETUP_SAMPLE },
   { name: 'setup-heard', views: ['vga', 'mono'], sample: SETUP_HEARD_SAMPLE },
+  { name: 'sound-list', views: ['vga', 'mono'], sample: LIST_SAMPLE },
+  { name: 'sound-list-channel', views: ['vga', 'mono'], sample: LIST_CHANNEL_SAMPLE },
 ];
 
 /** The reference file's name for a screen in a view. */

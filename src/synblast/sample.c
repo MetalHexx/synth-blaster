@@ -64,7 +64,7 @@ static const program_t layered = {"Glass Choir", 0, 0, 2, {{4, 0, 0, {1, 5, {
 
 static const char *const screens[] = {"overview", "overview-help", "quit-prompt", "channel-4op", "channel-2op",
                                         "channel-layer1", "channel-layer2", "channel-fader", "channel-help",
-                                        "channel-help-2", "setup", "setup-heard"};
+                                        "channel-help-2", "setup", "setup-heard", "sound-list", "sound-list-channel"};
 
 /* The overview as `ovw_draw` takes it: Sound Blaster MIDI, with the passed-over notice, channel 3 selected with Program
    focused, 11 of 18 voices in use. */
@@ -179,15 +179,36 @@ static void sample_setup(setup_state_t *st, const char *screen)
     }
 }
 
+/* The sound list on channel 3 as list_draw takes it, the piano's C4 and G4 held: over the overview, program 57 of bank F1,
+   in the middle of the columns and of the bank; or over the channel view, program 128 of bank F3, the last. */
+static void sample_list(list_state_t *st, int channel_view)
+{
+    memset(st, 0, sizeof *st);
+    st->part = SAMPLE_SELECTED;
+    st->bank = channel_view ? 2 : 0;
+    st->number = channel_view ? 127 : 56;
+    st->first = channel_view ? 5 : 1;
+    st->piano = KEY(12) | KEY(19);
+    st->channel_view = (unsigned char)channel_view;
+}
+
 int sample_draw(const char *screen)
 {
     ovw_state_t st;
     setup_state_t setup;
+    list_state_t list;
     Editor e;
     const HelpRow *rows;
     int count;
 
     if (!sample_known(screen)) return 0;
+    if (stricmp(screen, "sound-list-channel") == 0) {
+        sample_channel(&e, "channel-4op");
+        chan_draw(&e, NULL, NULL);
+        sample_list(&list, 1);
+        list_draw(&list, NULL, NULL);
+        return 1;
+    }
     if (strnicmp(screen, "setup", 5) == 0) {
         sample_setup(&setup, screen);
         setup_draw(&setup, NULL, NULL);
@@ -206,6 +227,9 @@ int sample_draw(const char *screen)
         help_draw(OVW_HELP_TITLE, rows, count, NULL);
     } else if (stricmp(screen, "quit-prompt") == 0) {
         prompt_draw(PROMPT_STAY, NULL);
+    } else if (stricmp(screen, "sound-list") == 0) {
+        sample_list(&list, 0);
+        list_draw(&list, NULL, NULL);
     }
     return 1;
 }

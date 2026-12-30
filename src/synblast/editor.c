@@ -459,6 +459,7 @@ int editor_event(Editor *e, unsigned event)
     case KID_PGM_NEXT: return EA_PGM_NEXT;
     case KID_BANK_PREV: return EA_BANK_PREV;
     case KID_BANK_NEXT: return EA_BANK_NEXT;
+    case KID_LIST: return EA_LIST;
     case KID_OCT_UP: octave_step(e, 1, repeat); break;
     case KID_OCT_DOWN: octave_step(e, -1, repeat); break;
     case KID_UNDO: editor_undo(e); break;
@@ -503,6 +504,7 @@ int editor_press(Editor *e, const SynthHit *h, int x)
     switch (h->kind) {
     case SH_PREV: return EA_PREV;
     case SH_NEXT: return EA_NEXT;
+    case SH_NAME: return EA_LIST;
     case SH_HELP: editor_help(e, 1); break;
     case SH_LAYER: editor_layer(e, h->k); break;
     case SH_ADD: editor_add_layer(e); break;

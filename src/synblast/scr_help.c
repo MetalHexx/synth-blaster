@@ -15,7 +15,7 @@
 #define LEGEND_ROW 20
 #define NOTE_ROW 21
 
-static const Win OVERVIEW_WIN = {2, 4, 77, 19};
+static const Win OVERVIEW_WIN = {2, 4, 77, 20};
 static const Win CHANNEL_WIN = {2, 1, 77, 22};
 static const Win PROMPT_WIN = {17, 8, 62, 14};
 
@@ -47,8 +47,7 @@ static const struct {
     {"Interval", "Layer 2's pitch in semitones: +12 is an octave up.", NULL}
 };
 
-/* The view dimmed to one quiet colour on black, a row at a time. */
-static void dim_under(void (*yield)(void))
+void dim_under(void (*yield)(void))
 {
     int y;
 

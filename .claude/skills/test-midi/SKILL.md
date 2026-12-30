@@ -24,6 +24,7 @@ a controller without setting up a hardware knob. **Windows only**, with loopMIDI
 
 | Control | Sends | On the machine |
 |---|---|---|
+| Bank, program, Previous, Next, Send | CC 0, then a program change | The channel's bank, number and name change; an open sound list (F3) moves to it |
 | Crossfader slider and its 0, 64, 127 | CC 80 | The fader's handle moves (two-layer programs only) |
 | Mute buttons | CC 81, 82: 127 mutes, 0 unmutes | The tab reads `Muted 1` or `Muted 2`; the overview shows `M` |
 | Sweep back and forth | CC 80, about 100 a second | Whether sound and screen keep up |

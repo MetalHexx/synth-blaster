@@ -45,18 +45,23 @@ const AR_TO_LEVEL = 4;
 const UNDO_STEPS = 10;
 
 /** The channel (1-based) the walk edits and the sounds it leaves behind: see `interfaceScript`. */
-const WALK = { bass: 2, mutated: 3, variant: 4, panned: 5, quieter: 6, layered: 7, restored: 8, rolled: 9, layerNudged: 10, onScreen: 11, history: 12, stepped: 13, other: 14, layerRolled: 16 };
+const WALK = { bass: 2, mutated: 3, variant: 4, panned: 5, quieter: 6, layered: 7, restored: 8, rolled: 9, layerNudged: 10, onScreen: 11, history: 12, stepped: 13, other: 14, listed: 15, layerRolled: 16 };
 
 /**
  * The bank and number (both from 0) the walk leaves a channel on, where that is not the line-up's: F3 6 on channel 4,
- * F3 17 on channel 11, F2 127 on channel 13 and F1 6 on channel 14. `first` is the pick before channel 11's last one.
+ * F3 17 on channel 11, F2 127 on channel 13, F1 6 on channel 14 and F3 99 on channel 15. `first` is the pick before
+ * channel 11's last one.
  */
 const LEFT_ON = {
   variant: { bank: 2, number: 5 },
   onScreen: { bank: 2, number: 16, first: 14 },
   stepped: { bank: 1, number: 126 },
   other: { bank: 0, number: 5 },
+  listed: { bank: 2, number: 98 },
 };
+
+/** The program number (from 0) a `MIDI` step picks on channel `WALK.rolled` while the sound list is open on it. */
+const PICKED_UNDER_LIST = 100;
 
 /** The program the line-up puts on channel `ch` (1-based), as its bank holds it. */
 const lineupProgram = (ch) => BANKS[LINEUP[ch - 1].bank].programs[LINEUP[ch - 1].number];
@@ -88,6 +93,16 @@ function historyByWalk() {
 
 /** Channel `ch`'s line-up program with the layer Shift+Ins adds. */
 const withLayerAdded = (ch) => addLayer(cloneProgram(lineupProgram(ch)));
+
+/**
+ * The program the walk makes of channel `WALK.rolled`'s line-up one, but for the new voices: the added layer, detuned one
+ * step more after the sound list is put back.
+ */
+function rolledByWalk() {
+  const program = withLayerAdded(WALK.rolled);
+  program.layers[1].detune += 1;
+  return program;
+}
 
 /** The program the walk makes of channel `WALK.layered`'s line-up one. */
 function layeredByWalk() {
@@ -139,6 +154,13 @@ function restoredByWalk() {
  * repeat rolls nothing (SHOT `midi`), a pick with the help open, which stays open, an edit of the new program, and a pick
  * for channel 14. On channel 12 one Left more on Output Level than the history keeps, PgDn, one Ctrl+Z more than it
  * keeps, as many redos as it keeps (SHOT `redone`, back on the picked program) and as many undos.
+ *
+ * Then the sound list. F3 on channel 15, from the overview, moves all four ways past a scroll (and once past the last
+ * column, which does nothing), steps a bank and keeps the program with Enter; it is kept again two moves on, then opened,
+ * moved, picked over MIDI, moved and put back with Esc. One Ctrl+Z in the channel view takes back the second keep alone.
+ * On channel 9, muted and its crossfader off centre, on layer 2 with Detune focused, F3 moves over one-layer programs and
+ * a `MIDI` program change picks another (SHOT `list`, the view under it as it was); Esc, and a Right that must land on
+ * layer 2's Detune; then F3 and Enter with no move, which keeps the edits.
  *
  * Last the fades are waited out, then the second AWAIT, and Esc (SHOT `prompt`) and Y to quit. A new voice is all the
  * walk sees of F12 or F11, so it does not tell a roll from a nudge. It has no mouse.
@@ -241,6 +263,20 @@ export function interfaceScript() {
   times(UNDO_STEPS, 'TAP CTRL+Z');
   add('TAP ESC');
 
+  add('; Channel 15, the sound list: all four ways past a scroll, Right past the last column, a bank step, Enter.');
+  times(WALK.listed - WALK.history, 'TAP DOWN');
+  add('TAP F3', 'TAP RIGHT', 'TAP RIGHT', 'TAP RIGHT', 'TAP DOWN', 'TAP DOWN', 'TAP UP', 'TAP LEFT', 'TAP CTRL+PGDN', 'TAP ENTER');
+  add('; Kept again two moves on; then moves and a pick over MIDI, all put back.', 'TAP F3', 'TAP LEFT', 'TAP DOWN', 'TAP ENTER');
+  add('TAP F3', 'TAP DOWN', programChange(WALK.listed, 5), 'TAP RIGHT', 'TAP ESC');
+  add('; One undo takes back the second keep alone.', 'TAP ENTER', 'TAP CTRL+Z', 'TAP ESC');
+
+  add('; Channel 9, muted and faded, on layer 2 with Detune focused: the list over one-layer programs, a pick over MIDI.');
+  times(WALK.listed - WALK.rolled, 'TAP UP');
+  add('TAP ENTER', 'TAP SHIFT+TAB');
+  times(AR_TO_DETUNE, 'TAP UP');
+  add('TAP F3', 'TAP DOWN', 'TAP RIGHT', programChange(WALK.rolled, PICKED_UNDER_LIST), 'WAIT 2', 'SHOT list');
+  add('; Esc puts all of it back, so Right is still Detune on layer 2; Enter with no move keeps the edits.', 'TAP ESC', 'TAP RIGHT', 'TAP F3', 'TAP ENTER', 'TAP ESC');
+
   add(`WAIT ${FADE_TICKS}`, 'AWAIT', '; Quit: channels are edited, so the prompt asks.', 'TAP ESC', 'SHOT prompt', 'TAP Y');
 
   const name = (ch) => lineupProgram(ch).name;
@@ -320,6 +356,16 @@ export function interfaceScript() {
         },
         { name: 'midi', rows: [{ row: 0, col: TOP_BANK_COLUMN, includes: cellsOf({ bank: LEFT_ON.onScreen.bank, number: LEFT_ON.onScreen.first }) }] },
         { name: 'redone', rows: [{ row: 0, col: TOP_BANK_COLUMN, includes: cellsOf({ bank: historySlot.bank, number: historySlot.number + 1 }) }] },
+        {
+          name: 'list',
+          rows: [
+            { row: 0, col: TOP_BANK_COLUMN, includes: cellsOf(LINEUP[WALK.rolled - 1], true) },
+            { row: 1, includes: `Channel ${WALK.rolled}` },
+            { row: 2, includes: `F${LINEUP[WALK.rolled - 1].bank + 1} ${BANKS[LINEUP[WALK.rolled - 1].bank].name}` },
+            { row: 2, includes: '65 to 112 of 128' },
+            { row: 4 + (PICKED_UNDER_LIST % 16), includes: `${PICKED_UNDER_LIST + 1} ${BANKS[LINEUP[WALK.rolled - 1].bank].programs[PICKED_UNDER_LIST].name}` },
+          ],
+        },
         { name: 'prompt', rows: [{ row: 10, includes: 'Quit? Your edits will be lost.' }] },
       ],
       programs: LINEUP.map((_, i) => {
@@ -331,9 +377,10 @@ export function interfaceScript() {
         if (ch === WALK.history) return { ch, is: 'program', program: historyByWalk() };
         if (ch === WALK.stepped) return leftOn(ch, LEFT_ON.stepped);
         if (ch === WALK.other) return leftOn(ch, LEFT_ON.other);
+        if (ch === WALK.listed) return leftOn(ch, LEFT_ON.listed);
         if (ch === WALK.mutated) return { ch, is: 'edited', layers: [1, 2] };
         if (ch === WALK.layerRolled) return { ch, is: 'edited', layers: [2] };
-        if (ch === WALK.rolled) return { ch, is: 'edited', layers: [1, 2], program: withLayerAdded(ch) };
+        if (ch === WALK.rolled) return { ch, is: 'edited', layers: [1, 2], program: rolledByWalk() };
         if (ch === WALK.layerNudged) return { ch, is: 'edited', layers: [1], program: withLayerAdded(ch) };
         return { ch, is: 'lineup' };
       }),

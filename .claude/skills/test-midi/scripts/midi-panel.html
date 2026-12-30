@@ -12,6 +12,7 @@
   label { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin: 6px 0; }
   select, button { font: inherit; background: #222; color: #eee; border: 1px solid #555; border-radius: 6px; padding: 6px 10px; }
   select { min-width: 260px; }
+  input[type=number] { font: inherit; background: #222; color: #eee; border: 1px solid #555; border-radius: 6px; padding: 6px 10px; width: 5em; }
   button { cursor: pointer; }
   button.on { background: #e055e0; color: #000; border-color: #e055e0; }
   input[type=range] { width: 100%; accent-color: #e055e0; height: 36px; }
@@ -31,6 +32,17 @@
   <label>Pass keyboard through from <select id="in"></select></label>
   <label>Channel <select id="ch"></select></label>
   <small>The keyboard and every control below play on this channel.</small>
+</fieldset>
+
+<fieldset>
+  <legend>Program (bank select CC 0, then program change)</legend>
+  <label>Bank <select id="bank"></select></label>
+  <label>Program, 1 to 128 <input id="program" type="number" min="1" max="128" value="1"></label>
+  <div class="row">
+    <button id="prev">Previous</button>
+    <button id="next">Next</button>
+    <button id="pick">Send</button>
+  </div>
 </fieldset>
 
 <fieldset>
@@ -69,7 +81,9 @@ Keep this page visible next to the emulator, or the browser slows the sweep down
 <script>
 const $ = (id) => document.getElementById(id);
 const CHORD = [60, 64, 67];
-const state = Array.from({ length: 16 }, () => ({ x: 64, m1: false, m2: false }));
+// SynthBlaster's banks, in bank select order.
+const BANKS = ['F1 General MIDI', 'F2 Fat Man 2-OP', 'F3 Fat Man 4-OP'];
+const state = Array.from({ length: 16 }, () => ({ x: 64, m1: false, m2: false, bank: 0, program: 1 }));
 let access, out = null, input = null, chordOn = false, sweep = null, direction = 1;
 
 const ch = () => Number($('ch').value);
@@ -85,8 +99,22 @@ function cc(number, value) {
   if (send([0xB0 | ch(), number, value])) log(`sent CC ${number} = ${value} on channel ${ch() + 1}`);
 }
 
+// The bank select goes with every program change: the machine may have had another bank selected since.
+function pickProgram(bank, program) {
+  const s = state[ch()];
+  s.bank = bank;
+  s.program = Math.min(128, Math.max(1, Math.round(program) || 1));
+  if (send([0xB0 | ch(), 0, s.bank])) {
+    send([0xC0 | ch(), s.program - 1]);
+    log(`sent ${BANKS[s.bank]}, program ${s.program} on channel ${ch() + 1}`);
+  }
+  show();
+}
+
 function show() {
   const s = state[ch()];
+  $('bank').value = s.bank;
+  $('program').value = s.program;
   $('fader').value = s.x;
   $('value').textContent = s.x;
   for (const layer of [1, 2]) {
@@ -151,6 +179,12 @@ function refresh() {
 }
 
 $('ch').replaceChildren(...Array.from({ length: 16 }, (_, i) => new Option(String(i + 1), i)));
+$('bank').replaceChildren(...BANKS.map((name, i) => new Option(name, i)));
+$('bank').onchange = () => pickProgram(Number($('bank').value), state[ch()].program);
+$('program').onchange = () => pickProgram(state[ch()].bank, Number($('program').value));
+$('prev').onclick = () => pickProgram(state[ch()].bank, state[ch()].program - 1);
+$('next').onclick = () => pickProgram(state[ch()].bank, state[ch()].program + 1);
+$('pick').onclick = () => pickProgram(state[ch()].bank, state[ch()].program);
 let lastChannel = 0;
 $('ch').onchange = () => { stopSweep(); release(lastChannel); lastChannel = ch(); show(); };
 $('out').onchange = pick;

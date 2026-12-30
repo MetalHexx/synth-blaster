@@ -11,6 +11,8 @@
 #define K_CHANNEL 3    /* the channel view: one channel's sound */
 #define K_PROMPT 4     /* the quit prompt: its buttons are Quit and Stay; it has no help rows */
 #define K_SETUP 5      /* the setup screen: Up and Down move between the inputs, Enter takes one, Esc quits; no help rows */
+#define K_LIST 6       /* the sound list: the arrows move, Ctrl+PgUp and Ctrl+PgDn change bank, Enter keeps the program,
+                          Esc puts back what was there; its keys are on its own last row, so no help rows */
 
 /* Binding ids. */
 #define KID_UP 1          /* previous channel (overview) or row (channel view), stopping at the first */
@@ -37,7 +39,8 @@
 #define KID_MUTATE 22
 #define KID_YES 23        /* the prompt: Y quits */
 #define KID_NO 24         /* the prompt: N stays */
-#define KID_PICK 25       /* the prompt and the setup screen: Enter takes the focused button or input */
+#define KID_PICK 25       /* the prompt, the setup screen and the sound list: Enter takes the focused button, input or
+                             program */
 #define KID_LAYER 26      /* Shift+Tab: the other layer */
 #define KID_LAYER_ADD 27  /* Shift+Ins and Shift+Del: add and remove layer 2 */
 #define KID_LAYER_DEL 28
@@ -48,6 +51,7 @@
 #define KID_PGM_NEXT 33
 #define KID_BANK_PREV 34      /* Ctrl+PgUp and Ctrl+PgDn: the same number in the bank before or after */
 #define KID_BANK_NEXT 35
+#define KID_LIST 36           /* F3: the sound list of the selected channel */
 
 #define KEY_PIANO_KEYS 29 /* the computer keyboard's piano: key 0 is C3, key 28 is E5 */
 

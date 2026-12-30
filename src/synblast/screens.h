@@ -62,7 +62,7 @@ int ovw_focus(void);
 void ovw_set_focus(int focus);
 
 /* What a cell of the overview is, for the mouse. */
-enum { OVW_HIT_NONE, OVW_HIT_ROW, OVW_HIT_BAR, OVW_HIT_POSITION, OVW_HIT_BANK, OVW_HIT_PROGRAM };
+enum { OVW_HIT_NONE, OVW_HIT_ROW, OVW_HIT_BAR, OVW_HIT_POSITION, OVW_HIT_BANK, OVW_HIT_PROGRAM, OVW_HIT_NAME };
 
 typedef struct {
     int kind;      /* OVW_HIT_* */
@@ -71,8 +71,8 @@ typedef struct {
     int value;     /* OVW_HIT_BAR: the volume it sets, 0-127; OVW_HIT_POSITION: 'L', 'C' or 'R' */
 } ovw_hit_t;
 
-/* What lies at cell (x, y): a channel's bank, its program number, its volume bar, its position letters L, C and R, or
-   anywhere else on its row. */
+/* What lies at cell (x, y): a channel's bank, its program number, its program's name, its volume bar, its position
+   letters L, C and R, or anywhere else on its row. */
 int ovw_hit(int x, int y, ovw_hit_t *hit);
 
 /* The bar's cell under column `x` (clamped to the bar's ends) and the volume that sets, rounded to the nearest. */
@@ -88,6 +88,10 @@ typedef struct { int x0, y0, x1, y1; } Win;
 /* The window's body and frame (a single box in R_VALUE on R_WINDOW), `title` on its top line and `right` (NULL for none)
    at the top right. The overview's help, the quit prompt and the setup screen are drawn with it. */
 void window_draw(const Win *w, const char *title, const char *right);
+
+/* Dims what the back buffer holds to one quiet colour on black, rows 0 to 23, calling `yield` (when not NULL) after
+   each row. Row 24 stays as it is. */
+void dim_under(void (*yield)(void));
 
 /* The overview's help overlay over what the back buffer holds: dims it, then draws a window of `title` with the key
    table `rows` (`count` of them) and its footer. Calls `yield` (when not NULL) between pieces. */
@@ -148,6 +152,44 @@ void chan_hit(const Editor *e, int x, int y, SynthHit *h);
 #define FADER_CELLS 13
 int chan_fader_cell(int xfade);
 int chan_fader_value(int cell);
+
+/* The channel view's row 24 under the sound list: the piano strip and Octave, lit and unfocused, and F1 Help dimmed,
+   F1 doing nothing there. */
+void chan_list_row(unsigned long held, int octave);
+
+/* The sound list, a window over either view: the bank between two arrows, and 48 of its programs in three columns of
+   LIST_ROWS, the channel's own selected. Over row 24 it keeps the view's piano strip lit. */
+#define LIST_ROWS 16
+
+typedef struct {
+    int part;                     /* the channel, 0-15 */
+    unsigned char bank, number;   /* the program picked on it, both from 0: the selection */
+    unsigned char first;          /* the first of the eight columns shown, 0 to 5 */
+    unsigned long piano;          /* the piano keys held (bit k is key k) */
+    signed char octave;           /* the octave of the channel's program, which shifts the names of the held keys */
+    unsigned char channel_view;   /* the view underneath is the channel view */
+} list_state_t;
+
+/* Starts the list on channel `part` (0-15), over the channel view or the overview: the program's column as far right as
+   it goes. */
+void list_open(int part, int channel_view);
+
+/* Fills `st` from the engine and the piano. The columns scroll only when the selection would leave them. */
+void list_fill(list_state_t *st);
+
+/* Non-zero when the two states would draw differently. */
+int list_differs(const list_state_t *a, const list_state_t *b);
+
+/* With `shown` NULL, dims the view the back buffer holds and draws the window and row 24; else only what differs from
+   `shown`, the view left as it is. Calls `yield` (when not NULL) after each row. */
+void list_draw(const list_state_t *st, const list_state_t *shown, void (*yield)(void));
+
+/* What a cell of the list is, for the mouse. LIST_HIT_LEFT and LIST_HIT_RIGHT are the arrows beside the columns, while
+   there are programs that way. */
+enum { LIST_HIT_NONE, LIST_HIT_PROGRAM, LIST_HIT_BANK_PREV, LIST_HIT_BANK_NEXT, LIST_HIT_LEFT, LIST_HIT_RIGHT };
+
+/* What lies at cell (x, y) of the list as `st` shows it; for LIST_HIT_PROGRAM, `*number` is the program (0-127). */
+int list_hit(const list_state_t *st, int x, int y, int *number);
 
 /* The piano strip on row y of the back buffer, from column 1 to the held notes' names: 29 keys from C3, those in bit
    order of `held` lit (a bullet on a mono view, so that colour is not what shows it), and the names of the held keys from

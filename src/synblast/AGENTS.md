@@ -12,7 +12,7 @@
 | `video.c` `roles.c` `meter.c` | The screen layer (far back buffer and shadow, row flush, mono, soft font); the one colour table; the wait meter |
 | `kbd.c` `keys.c` `mouse.c` | The INT 9 hook and its ring; the one key-binding table, with the help rows; the INT 33h mouse |
 | `editor.c` `undo.c` `dice.c` | The channel view's editor (no drawing; `settle` keeps its selected layer and operator on what the program has), per-channel undo, Random and Mutate |
-| `ui.c` `scr_*.c` `screens.h` | The loop's interface pass; one screen each (state and drawing; `scr_midi.c` is the setup screen). `sample.c` holds the sample state `/DUMP=` draws: a new screen goes there and in `SCREENS` (`tools/lib/screens.mjs`) |
+| `ui.c` `scr_*.c` `screens.h` | The loop's interface pass; one screen each (state and drawing; `scr_midi.c` is the setup screen, `scr_list.c` the sound list). `sample.c` holds the sample state `/DUMP=` draws: a new screen goes there and in `SCREENS` (`tools/lib/screens.mjs`) |
 
 ## Rules
 
@@ -27,18 +27,18 @@
   compose calls `ui_yield()` at least once per row, and `video_flush` between rows: a region loop without it breaks the wait budget.
 - **Open, leave and move never cut a note:** no `engine_silence` or release in `editor.c` or the channel paths of `ui.c`. Every edit ends in `engine_set_program`; only `engine_pick` and `engine_restore` change which program a channel holds, leaving its sounding notes behind (never rewritten, only silenced). The interface picks only when the bank or number changes: a pick of the slot a channel is on puts the factory program back over its edits.
 - **Undo is keyed by the channel, never the editor.** An edit pushes the program it replaces (`undo_edit`, before
-  `engine_set_program`); a held key or one drag is one step; every focus, operator or layer move is an `undo_break`. A step carries its bank and number, a pick is a step of its own (`engine_on_pick`, on the MIDI path) and the open view follows it (`editor_follow`): `Editor.slot` and `edited` are for drawing, so read the slot from `engine_part_state`.
+  `engine_set_program`); a held key or one drag is one step; every focus, operator or layer move is an `undo_break`. A step carries its bank and number, a pick is a step of its own (`engine_on_pick`, on the MIDI path) and the open view follows it (`editor_follow`): `Editor.slot` and `edited` are for drawing, so read the slot from `engine_part_state`. While the sound list is open its channel records and follows nothing: Enter records one step from the program found, Esc none, and the view follows on closing.
 - **Hand changes go through `engine_message`** (the piano; controllers 7, 10 and 80-82), never engine state: the last one wins.
   `piano_release` ends held piano keys, on their own channel, before a view or channel change and before the help or prompt.
 - **Keys come from the one table in `keys.c`:** a new `K_OVERVIEW` or `K_CHANNEL` binding is a table row and a help row; the
-  piano (`key_piano`) has PLAYING help rows. Key lists: `keys.c` and [the player guide](../../docs/guide/playing.md).
+  piano (`key_piano`) has PLAYING help rows. The sound list (`K_LIST`) is no overlay: the piano plays, and every mouse button is its own. Key lists: `keys.c` and [the player guide](../../docs/guide/playing.md).
 - **Quit:** Ctrl+C and Ctrl+Break leave at once, silently, in every mode; Esc in the overview asks first after an edit. **Interrupt files** (`kbd.c`) follow [the handler rules](../AGENTS.md): `on_key` queues each key with its modifiers (`kbd_mods`), then far-calls INT 9.
 - **The meter owns timer channel 0** from `meter_init` to `meter_done`. `meter_begin` and `meter_end` bracket each
   `input_service`, so a wait never includes its run time. In `/CHECK`, `meter_skip()` follows anything but the main loop.
 - **Roles, not colours:** colour never carries a meaning alone; focus and selection also have a symbol or reverse video.
 - **Soft-font codes `C7 CA CB CC CE CF D0`-`D8` are the 15 sixteenth blocks** (`VIDEO_BLOCK`), loaded on EGA and VGA; without
   them (`video_block_lines() == 0`) draw half blocks. No screen draws those codes as text.
-- **The 64 KB data group must hold:** the back buffer, shadow, undo and banks are far. `DGROUP` is 7580h in
+- **The 64 KB data group must hold:** the back buffer, shadow, undo and banks are far. `DGROUP` is 7740h in
   `build/SYNBLAST.MAP`. An undo step is a program and its slot, 128 bytes, so the history costs 40,960 bytes of far memory.
 
 ## Pitfalls
@@ -50,7 +50,7 @@
 
 ```sh
 synblast build run
-synblast test run --suite dos   # keys-hook, hand-set, the setup-* and refuse-usage cases and the 24 reference screens (--write-screens rewrites them)
+synblast test run --suite dos   # keys-hook, hand-set, the setup-* and refuse-usage cases and the 28 reference screens (--write-screens rewrites them)
 synblast engine check           # SCREEN rows, read-back and wait, every machine: see the root AGENTS.md, "Which checks to run"
 # By hand: Esc restores font, cursor, blink and clock; Ctrl+C and Ctrl+Break leave at once; a held note follows an edit.
 ```

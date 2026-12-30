@@ -190,7 +190,7 @@ bars), never a higher limit. Longest wait, report B, in microseconds (report A's
 `mirror-msdos` 1,341 to 1,370; `mirror-freedos` 1,357 to 1,368; `ega-msdos` 3,989 to 4,017; `hercules-msdos` 321 to 407; `sbpro2-msdos` 1,348 to 1,367.
 
 **Agreed exception: `slow-386sx`.** The meter marks the start and the end of every MIDI service, so a wait is only time
-SYNBLAST spent away from MIDI. On the 386SX it reads 5,911 to 6,975 us in report A and 15,305 to 17,142 us in report B (none,
+SYNBLAST spent away from MIDI. On the 386SX it reads 5,911 to 7,040 us in report A and 15,305 to 17,142 us in report B (none,
 emm386 and jemm, each route), so a drawing piece of the interface walk is slower than the limit there. One report A (none,
 MPU-401) read 15,198 us; three repeats read 6,025 to 6,053. The operator accepted the exception earlier (by hand: 7 channels
 at 999 bpm, random programs, stayed responsive; CC storms not tried). `WAIT_EXCEPTIONS` (`engineverify.mjs`) names it with a

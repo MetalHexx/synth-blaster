@@ -11,17 +11,17 @@ glyphs
 │►│ Tab             next operator        F12             random program      ││ 
 │ │ PgUp PgDn       program down / up    F11             nudge the program   ││ 
 │ │ Ctrl+PgUp PgDn  bank down / up       Shift+F11 F12   this layer only     ││ 
-│ │ Mouse           click to focus, set                                      ││ 
-│ │                                      LAYERS                              ││ 
-│ │ CHANNELS                             Shift+Tab       other layer         ││ 
-│ │ Ctrl+Left Right previous / next      Shift+Ins       add layer 2         ││ 
-│ │ Mouse           click ◄ or ►         Shift+Del       remove layer 2      ││ 
-│ │                                      Shift+Space     mute this layer     ││ 
-│ │ PLAYING                              Mouse           click a tab or x    ││ 
-│ │ Z to M          lower white keys     Right-click tab mute that layer     ││ 
-│ │ Q to P          upper white keys                                         │┤ 
-│ │ Black keys      S D G H J, digits    GENERAL                             ││ 
-│ │                                      F2 or Esc       back to the overview││ 
+│ │ F3              sound list                                               ││ 
+│ │ Mouse           click to focus, set  LAYERS                              ││ 
+│ │                                      Shift+Tab       other layer         ││ 
+│ │ CHANNELS                             Shift+Ins       add layer 2         ││ 
+│ │ Ctrl+Left Right previous / next      Shift+Del       remove layer 2      ││ 
+│ │ Mouse           click ◄ or ►         Shift+Space     mute this layer     ││ 
+│ │                                      Mouse           click a tab or x    ││ 
+│ │ PLAYING                              Right-click tab mute that layer     ││ 
+│ │ Z to M          lower white keys                                         │┤ 
+│ │ Q to P          upper white keys     GENERAL                             ││ 
+│ │ Black keys      S D G H J, digits    F2 or Esc       back to the overview││ 
 │ │                                      F1              this help           ││ 
 │ └─────────────────────────── ◄ ► page   F1 or Esc closes ──────────────────┘│ 
 │ Even-abs-sine       │╬╫                 ╫╓╘╥╨╬╠╩____________________________│ 

@@ -358,6 +358,8 @@ int ovw_hit(int x, int y, ovw_hit_t *hit)
         hit->kind = OVW_HIT_BANK;
     } else if (x >= COL_PROGRAM && x < COL_PROGRAM + FIELD_CELLS) {
         hit->kind = OVW_HIT_PROGRAM;
+    } else if (x >= COL_NAME && x < COL_EDITED) {
+        hit->kind = OVW_HIT_NAME;
     } else if (x >= COL_BAR && x < COL_BAR + BAR_CELLS) {
         hit->kind = OVW_HIT_BAR;
         ovw_bar_at(x, &hit->column, &hit->value);

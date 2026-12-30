@@ -10,7 +10,7 @@
 /* Starts the interface for input `route` (INPUT_MPU or INPUT_SB) at `port`, in check mode or not, with the mouse when
    `mouse` (mouse_init found a driver) and its pointer showing, and `notice` (OVW_NOTICE_*, screens.h) on the overview's
    notice row. The screen layer, the keyboard and the meter are open by now. From here on every change of program the
-   engine picks is an undo step (engine_on_pick). */
+   engine picks is an undo step (engine_on_pick), but for those of the channel the sound list is open on. */
 void ui_open(int route, unsigned port, int check, int mouse, int notice);
 
 /* Lab only. In check mode Esc at the overview quits (after the prompt, when a sound was edited) only while `allowed` is
@@ -21,8 +21,8 @@ void ui_allow_quit(int allowed);
    piece of drawing calls it. */
 void ui_yield(void);
 
-/* One pass of the interface, from the loop. Drains the key events and reads the mouse once, then draws the overview (or
-   the help over it) if what it shows has changed: at once after a key or the mouse, and for a change that MIDI makes at
+/* One pass of the interface, from the loop. Drains the key events and reads the mouse once, then draws the view or the
+   sound list over it if what it shows has changed: at once after a key or the mouse, and for a change that MIDI makes at
    most once per BIOS tick, so the rate does not grow with the load. Keys and the mouse set volume and position through
    the engine, as MIDI does, and keys pick programs through it. Returns QUIT_NONE, QUIT_ESC (Esc, except in check mode unless ui_allow_quit) or QUIT_INTERRUPTED (Ctrl+C or
    Ctrl+Break, at once, in any mode). */

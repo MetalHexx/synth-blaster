@@ -54,11 +54,28 @@ static int drag_x;           /* the cell the drag last set */
 static int drag_layer;       /* the layer that bar belongs to: selecting another ends the drag */
 static int click_chan = -1;  /* the overview row last clicked, for a double-click, or -1 */
 static unsigned long click_tick;
-static int repicked;         /* a pick changed the program of the channel on screen, which the editor has yet to follow */
+static int repicked;        /* a pick changed the program of the channel on screen, which the editor has yet to follow */
 
-/* engine_on_pick, on the MIDI path too: a change of program is an undo step of its own. */
+static int list_up;          /* the sound list is open over `view` */
+static struct {
+    int part;                  /* the channel the list is on */
+    program_t program;         /* its program, slot, mutes and crossfader when the list opened */
+    slot_t slot;
+    unsigned char mute, xfade;
+} found;
+static list_state_t list_now;
+static list_state_t list_shown;
+static int list_have_shown;
+static int list_by_click;    /* a click opened the list: a press within the double-click time of that one is ignored */
+static unsigned long list_opened_tick;
+static int list_click = -1;  /* the program last clicked in the list, for a double-click, or -1 */
+static unsigned long list_click_tick;
+
+/* engine_on_pick, on the MIDI path too: a change of program is an undo step of its own, but for the sound list's channel,
+   whose moves are one step when the list is kept and none when it is put back. */
 static void record_pick(int part, const program_t *before, slot_t from)
 {
+    if (list_up && part == found.part) return;
     undo_break(part);
     undo_edit(part, before, from, 0, 0);
     undo_break(part);
@@ -165,8 +182,8 @@ static void step_fader(int part, int dir)
     set_fader(part, chan_fader_cell(cur.xfade) + dir);
 }
 
-/* The program before or after on channel `part`. At an end the channel keeps what it has: a pick of the slot it is on
-   would put the factory program back over its edits. */
+/* The program `dir` along from channel `part`'s. Past either end the channel keeps what it has: a pick of the slot it is
+   on would put the factory program back over its edits. */
 static void step_program(int part, int dir)
 {
     engine_part_t cur;
@@ -211,6 +228,128 @@ static void step_value(int dir)
     }
 }
 
+/* Brings the channel view's Editor up to the channel's controllers and program slot, which it holds for drawing. */
+static void fill_channel(void)
+{
+    engine_part_t cur;
+
+    engine_part_state(ed.part, &cur);
+    ed.xfade = cur.xfade;
+    ed.mute = cur.mute;
+    ed.slot.bank = cur.bank;
+    ed.slot.number = cur.number;
+    ed.edited = cur.edited;
+    ed.piano = piano_held();
+}
+
+/* Opens the sound list on the selected channel, over the view showing. It changes nothing, and a held piano key keeps
+   sounding. Any drag ends: a bar still held would edit the program under the list and write the old one back. */
+static void open_list(int by_click)
+{
+    engine_part_t cur;
+
+    found.part = view == VIEW_CHANNEL ? ed.part : ovw_selected();
+    engine_part_state(found.part, &cur);
+    found.program = *engine_program(found.part);
+    found.slot.bank = cur.bank;
+    found.slot.number = cur.number;
+    found.mute = cur.mute;
+    found.xfade = cur.xfade;
+    if (view == VIEW_CHANNEL) fill_channel();
+    list_open(found.part, view == VIEW_CHANNEL);
+    list_up = 1;
+    list_have_shown = 0;
+    list_by_click = by_click;
+    list_opened_tick = clock_now();
+    list_click = -1;
+    drag_chan = -1;
+    drag_hit.kind = SH_NONE;
+    click_chan = -1;
+}
+
+/* Closes the sound list. `keep` records one undo step when the channel's program or slot is no longer the one found;
+   otherwise those are put back, then the crossfader and mutes, and nothing is touched when nothing changed. The view
+   underneath then follows the program once, and is drawn again. */
+static void close_list(int keep)
+{
+    int part = found.part;
+    engine_part_t cur;
+    int moved;
+    int k;
+
+    engine_part_state(part, &cur);
+    moved = cur.bank != found.slot.bank || cur.number != found.slot.number ||
+            memcmp(engine_program(part), &found.program, sizeof found.program) != 0;
+    if (keep && moved) {
+        undo_break(part);
+        undo_edit(part, &found.program, found.slot, 0, 0);
+        undo_break(part);
+    } else if (!keep) {
+        /* The program first: it clears the mutes and centres the crossfader, and a one-layer one ignores some of them. */
+        if (moved) engine_restore(part, &found.program, found.slot);
+        engine_part_state(part, &cur);
+        if (cur.xfade != found.xfade) set_controller(part, CC_XFADE, found.xfade);
+        for (k = 0; k < LAYERS; k++) {
+            if ((cur.mute ^ found.mute) >> k & 1) set_controller(part, CC_MUTE1 + k, (found.mute >> k & 1) ? 127 : 0);
+        }
+    }
+    list_up = 0;
+    if (view == VIEW_CHANNEL) {
+        editor_follow(&ed, engine_program(part));
+        ed_have_shown = 0;
+    } else {
+        have_shown = 0;
+    }
+}
+
+/* A key with the sound list open; every one but those of K_LIST does nothing. */
+static void list_key(unsigned event)
+{
+    switch (key_lookup(K_LIST, event, key_mods())) {
+    case KID_UP: step_program(found.part, -1); break;
+    case KID_DOWN: step_program(found.part, 1); break;
+    case KID_LEFT: step_program(found.part, -LIST_ROWS); break;
+    case KID_RIGHT: step_program(found.part, LIST_ROWS); break;
+    case KID_BANK_PREV: step_bank(found.part, -1); break;
+    case KID_BANK_NEXT: step_bank(found.part, 1); break;
+    case KID_PICK: close_list(1); return;
+    case KID_ESC: close_list(0); return;
+    default: return;
+    }
+    list_fill(&list_now);   /* so that keys queued together scroll the columns as they would one at a time */
+}
+
+/* A press of the left button at cell (x, y) with the sound list open: a click on a program moves to it and a double-click
+   keeps it, and the bank's arrows and the columns' do what their keys do. Anywhere else does nothing, so that no click
+   keeps or loses a program by accident. */
+static void press_list(int x, int y)
+{
+    engine_part_t cur;
+    int number;
+    int hit;
+
+    if (list_by_click && !clock_elapsed(list_opened_tick, DOUBLE_CLICK_TICKS)) return;
+    if (!list_have_shown) return;
+    hit = list_hit(&list_shown, x, y, &number);
+    if (hit == LIST_HIT_PROGRAM) {
+        engine_part_state(found.part, &cur);
+        if (number != cur.number) engine_pick(found.part, cur.bank, number);
+        if (number == list_click && !clock_elapsed(list_click_tick, DOUBLE_CLICK_TICKS)) {
+            close_list(1);
+            return;
+        }
+        list_click = number;
+        list_click_tick = clock_now();
+    } else {
+        list_click = -1;
+        if (hit == LIST_HIT_BANK_PREV) step_bank(found.part, -1);
+        else if (hit == LIST_HIT_BANK_NEXT) step_bank(found.part, 1);
+        else if (hit == LIST_HIT_LEFT) step_program(found.part, -LIST_ROWS);
+        else if (hit == LIST_HIT_RIGHT) step_program(found.part, LIST_ROWS);
+    }
+    list_fill(&list_now);
+}
+
 /* Moves the overview's selection. The piano's held keys are released first, on the channel they started on. */
 static void select_channel(int channel)
 {
@@ -241,7 +380,7 @@ static void leave_channel(void)
 }
 
 /* What an editor key or click asked of the view: leave, another channel (wrapping) loaded from its working program, or a
-   mute, crossfader, program or bank step of this one. */
+   mute, crossfader, program or bank step of this one. EA_LIST from the keyboard opens the sound list. */
 static void channel_action(int act)
 {
     int part;
@@ -261,6 +400,8 @@ static void channel_action(int act)
         step_program(ed.part, act == EA_PGM_PREV ? -1 : 1);
     } else if (act == EA_BANK_PREV || act == EA_BANK_NEXT) {
         step_bank(ed.part, act == EA_BANK_PREV ? -1 : 1);
+    } else if (act == EA_LIST) {
+        open_list(0);
     }
 }
 
@@ -333,6 +474,7 @@ static int run_binding(int id)
     case KID_BANK_NEXT: step_bank(at, 1); break;
     case KID_OPEN:
     case KID_VIEW: open_channel(at); break;
+    case KID_LIST: open_list(0); break;
     case KID_HELP:
         piano_release();
         help_open = 1;
@@ -349,13 +491,17 @@ static int run_binding(int id)
     return QUIT_NONE;
 }
 
-/* One key event: the piano takes it, else the quit prompt, the channel view's editor or the overview. Returns QUIT_ESC
-   when it quits. */
+/* One key event: the piano takes it, else the sound list, the quit prompt, the channel view's editor or the overview.
+   Returns QUIT_ESC when it quits. */
 static int take_key(unsigned event)
 {
     int id;
 
     if (piano_event(view == VIEW_CHANNEL ? ed.part : ovw_selected(), !overlay_open(), event)) return QUIT_NONE;
+    if (list_up) {
+        list_key(event);
+        return QUIT_NONE;
+    }
     if (prompt_open) return prompt_key(event);
     if (view == VIEW_CHANNEL) {
         channel_action(editor_event(&ed, event));
@@ -381,16 +527,23 @@ static int drain_keys(int *acted)
 }
 
 /* A press of the left button at cell (x, y) in the channel view: the help turns its page, or closes when the click is
-   outside it; otherwise the editor takes the click, and a bar or the crossfader pressed is dragged while the button stays
-   down. */
+   outside it; the program's name opens the sound list; otherwise the editor takes the click, and a bar or the crossfader
+   pressed is dragged while the button stays down. */
 static void press_channel(int x, int y)
 {
+    int act;
+
     if (ed.help) {
         editor_help(&ed, chan_help_hit(x, y) ? 3 - ed.help : 0);
         return;
     }
     chan_hit(&ed, x, y, &drag_hit);
-    channel_action(editor_press(&ed, &drag_hit, x));
+    act = editor_press(&ed, &drag_hit, x);
+    if (act == EA_LIST) {
+        open_list(1);
+        return;
+    }
+    channel_action(act);
     if (drag_hit.kind == SH_FADER) set_fader(ed.part, x - drag_hit.bx);
     drag_x = x;
     drag_layer = ed.layer;
@@ -423,6 +576,10 @@ static int press_overview(int x, int y)
     }
     if (ovw_hit(x, y, &hit) == OVW_HIT_NONE) return QUIT_NONE;
     select_channel(hit.chan);
+    if (hit.kind == OVW_HIT_NAME) {
+        open_list(1);
+        return QUIT_NONE;
+    }
     if (hit.kind == OVW_HIT_BAR || hit.kind == OVW_HIT_POSITION) {
         click_chan = -1;
     } else if (hit.chan == click_chan && !clock_elapsed(click_tick, DOUBLE_CLICK_TICKS)) {
@@ -468,15 +625,18 @@ static int mouse_pass(int *quit)
     int buttons;
     int down;
     int right;
+    int listed;
     int acted = 0;
 
     if (!have_mouse) return 0;
     buttons = mouse_read(&x, &y);
     down = buttons & BUTTON_LEFT;
     right = buttons & BUTTON_RIGHT;
+    listed = list_up;
     if (drag_hit.kind == SH_BAR && ed.layer != drag_layer) drag_hit.kind = SH_NONE;
     if (down && !button_was_down) {
-        if (view == VIEW_CHANNEL) press_channel(x, y);
+        if (listed) press_list(x, y);
+        else if (view == VIEW_CHANNEL) press_channel(x, y);
         else *quit = press_overview(x, y);
         acted = 1;
     } else if (down && view == VIEW_OVERVIEW && drag_chan >= 0 && !help_open && !prompt_open) {
@@ -491,7 +651,7 @@ static int mouse_pass(int *quit)
         drag_x = x;
         acted = 1;
     }
-    if (right && !right_was_down && view == VIEW_CHANNEL) {
+    if (right && !right_was_down && view == VIEW_CHANNEL && !listed && !list_up) {
         right_press_channel(x, y);
         acted = 1;
     }
@@ -537,15 +697,7 @@ static void show_overview(void)
    help is open). */
 static void show_channel(void)
 {
-    engine_part_t cur;
-
-    engine_part_state(ed.part, &cur);
-    ed.xfade = cur.xfade;
-    ed.mute = cur.mute;
-    ed.slot.bank = cur.bank;
-    ed.slot.number = cur.number;
-    ed.edited = cur.edited;
-    ed.piano = piano_held();
+    fill_channel();
     if (ed_have_shown && chan_parts(&ed_shown, &ed) == 0) return;
     chan_draw(&ed, ed_have_shown ? &ed_shown : NULL, ui_yield);
     video_flush(ui_yield);
@@ -553,10 +705,31 @@ static void show_channel(void)
     ed_have_shown = 1;
 }
 
+/* Draws the sound list if what it shows has changed. When it opens, the view under it is drawn once, then the window;
+   after that the view is left as it was until the list closes, so MIDI cannot make it redraw. */
+static void show_list(void)
+{
+    list_fill(&list_now);
+    if (list_have_shown && !list_differs(&list_now, &list_shown)) return;
+    if (!list_have_shown) {
+        if (view == VIEW_CHANNEL) {
+            chan_draw(&ed, NULL, ui_yield);
+        } else {
+            ovw_fill(&now);
+            ovw_draw(&now, NULL, ui_yield);
+        }
+    }
+    list_draw(&list_now, list_have_shown ? &list_shown : NULL, ui_yield);
+    video_flush(ui_yield);
+    list_shown = list_now;
+    list_have_shown = 1;
+}
+
 int ui_pass(void)
 {
     unsigned long tick;
     int quit;
+    int drawn;
     int acted = 0;
 
     if (isr_break_seen()) return QUIT_INTERRUPTED;
@@ -570,9 +743,11 @@ int ui_pass(void)
     if (quit != QUIT_NONE) return quit;
 
     tick = clock_now();
-    if ((view == VIEW_CHANNEL ? ed_have_shown : have_shown) && !acted && tick == checked_at) return QUIT_NONE;
+    drawn = list_up ? list_have_shown : view == VIEW_CHANNEL ? ed_have_shown : have_shown;
+    if (drawn && !acted && tick == checked_at) return QUIT_NONE;
     checked_at = tick;
-    if (view == VIEW_CHANNEL) show_channel();
+    if (list_up) show_list();
+    else if (view == VIEW_CHANNEL) show_channel();
     else show_overview();
     return QUIT_NONE;
 }

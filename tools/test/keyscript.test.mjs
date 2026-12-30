@@ -5,6 +5,7 @@ import { LINEUP, engineSet } from '../lib/engineset.mjs';
 import { waitExceptionFor } from '../lib/engineverify.mjs';
 import { decodeReport } from '../lib/guestlink.mjs';
 import { interfaceScript, verifyKeys } from '../lib/keyscript.mjs';
+import { DETUNE_ADDED } from '../lib/sounds.mjs';
 import { engineReport, keysReport, parseKeyScript } from './fakeguest.mjs';
 
 const prefixed = (lines) => lines.map((text) => `SBLAB ${text}`);
@@ -59,7 +60,7 @@ describe('interfaceScript', () => {
     assert.deepEqual([...down], []);
   });
 
-  test('expects channels 3, 9, 10 and 16 revoiced in their layers, 4, 7, 8 and 11 to 14 as the walk makes them and the rest on the line-up, channel 5 at L and channel 6 five steps quieter', () => {
+  test('expects channels 3, 9, 10 and 16 revoiced in their layers, 4, 7, 8 and 11 to 15 as the walk makes them and the rest on the line-up, channel 5 at L and channel 6 five steps quieter', () => {
     assert.deepEqual(expect.programs.filter((p) => p.is !== 'lineup').map((p) => [p.ch, p.is, p.layers]), [
       [3, 'edited', [1, 2]],
       [4, 'program', undefined],
@@ -71,6 +72,7 @@ describe('interfaceScript', () => {
       [12, 'program', undefined],
       [13, 'program', undefined],
       [14, 'program', undefined],
+      [15, 'program', undefined],
       [16, 'edited', [2]],
     ]);
     const restored = expect.programs[7].program;
@@ -97,7 +99,7 @@ describe('interfaceScript', () => {
 
   test('expects the banks and numbers the walk leaves, edited only where an edit followed the pick', () => {
     const moved = expect.programs.filter((p) => p.slot).map((p) => [p.ch, p.slot.bank, p.slot.number, p.edited]);
-    assert.deepEqual(moved, [[4, 2, 5, false], [11, 2, 16, true], [13, 1, 126, false], [14, 0, 5, false]]);
+    assert.deepEqual(moved, [[4, 2, 5, false], [11, 2, 16, true], [13, 1, 126, false], [14, 0, 5, false], [15, 2, 98, false]]);
     const { program } = expect.programs[11];
     assert.equal(program.layers[0].op[0].OL, LINED_UP[11].layers[0].op[0].OL - 2, "channel 12 stops two edits down: the history keeps ten steps");
   });
@@ -414,6 +416,20 @@ describe('verifyKeys', () => {
     channel(8).mute = 3;
     channel(9).xfade = 64;
     assert.deepEqual(verify(given).problems, ['CHAN 8: mute: expected 1, got 3', 'CHAN 9: xfade: expected 21, got 64']);
+  });
+
+  test('names a wrong slot, mute or undo step left by the sound list', () => {
+    const given = report();
+    const channel = (ch) => given.channels.find((c) => c.ch === ch);
+    channel(15).pgm = 82; // what the last Ctrl+Z would leave if the list recorded a step for each move
+    channel(9).mute = 0; // the mutes Esc did not put back
+    const at = given.programs.findIndex((line) => line.ch === 9 && line.layer === 2);
+    given.programs[at] = { ...given.programs[at], detune: DETUNE_ADDED }; // the Right after Esc missed layer 2's Detune
+    assert.deepEqual(verify(given).problems, [
+      `program 9: expected the program the walk makes of ${LINED_UP[8].name} with a new voice in layer 1 and 2, but layer 2 detune is ${DETUNE_ADDED}, expected ${DETUNE_ADDED + 1}`,
+      'CHAN 15: pgm: expected 98, got 82',
+      'CHAN 9: mute: expected 3, got 0',
+    ]);
   });
 
   test('judges the hand-set CHAN values: the position absolutely, the volume against report A, clamped to 0-127', () => {
