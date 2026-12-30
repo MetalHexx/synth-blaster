@@ -3,6 +3,24 @@
 > Orientation for AI agents and human contributors. Read this first; each folder's own
 > `AGENTS.md` holds the detail for that folder.
 
+## Which checks to run
+
+> [!IMPORTANT]
+> **Planners and subagents: the full lab matrix runs ONCE, at final review. Not per task, not per phase.**
+>
+> **Why:** it takes 50 minutes or more, and its combinations replay the same MIDI set under different boots and
+> routes. Rerunning it at each step adds hours for little new coverage. The one run at the end still checks everything.
+
+| When | Run |
+|---|---|
+| While coding | Only the test files in play: `node --test tools/test/<file>.test.mjs` |
+| Task done | The tools suite. If `src/` changed, also `build run` and the DOS suite. If the note path, MIDI service or drawing changed, also one lab combination: `engine check slow-386sx --boot none --route mpu` |
+| Task review or fix | Only what the change or finding touches |
+| Phase review | The tools and DOS suites, then `engine check` on `slow-386sx` (`--boot none --route mpu`), `mirror-msdos` (`--boot emm386 --route sb`) and `mirror-msdos` (`--boot jemm --route mpu`). If drawing changed, one combination each on `ega-msdos` and `hercules-msdos` too |
+| Final review | The full matrix, once: `engine check` on every free machine. After a fix, rerun only what failed |
+
+**Planners:** write these checks, and no more, into handoffs and exit criteria. **Subagents:** run your row. Run the tools and DOS suites one after the other: run together, the DOS suite can time out.
+
 ## 1. Overview
 
 What exists: `SYNBLAST.EXE`, a DOS program that plays an OPL3 Sound Blaster's FM chip from MIDI on its MPU-401 or
@@ -112,20 +130,7 @@ build rules and [tools/AGENTS.md](tools/AGENTS.md) covers how the CLI is put tog
 - `synblast test run --suite dos` checks `SYNBLAST.EXE`'s help, its engine fed from a file and then driven through every view and command by a key script, Esc and the volume and position keys typed through DOSBox-X's keyboard, both refusals and every screen against `tests/screens/` (`--write-screens` rewrites them), in DOSBox-X. It sends no MIDI and plays no sound.
 - Tests build their own fixtures in a temp folder; no binary fixtures are committed.
 - CI runs on every PR as `tools (windows-latest)`, `tools (ubuntu-latest)` and `tools (macos-latest)`, the three checks the `main` ruleset requires. Each runs `env check`, `version check`, the tools suite, `tool fetch open-watcom`, `build run`, `release create --skip-build`, `site create --offline` with `site check`, and `repo check --strict`. Ubuntu also runs `fsck.fat` on the floppy image; Windows also runs `tool fetch dosbox-x` and the `dos` suite.
-
-### Which checks to run
-
-Run the smallest set that covers the change. The full lab matrix takes about an hour, so it runs once.
-
-| When | Run |
-|---|---|
-| While coding | Only the test files in play: `node --test tools/test/<file>.test.mjs` |
-| Task done | The tools suite. If `src/` changed, also `build run` and the DOS suite. If the note path, MIDI service or drawing changed, also one lab combination: `engine check slow-386sx --boot none --route mpu` |
-| Task review or fix | Only what the change or finding touches |
-| Phase review | The tools and DOS suites, then `engine check` on `slow-386sx` (`--boot none --route mpu`), `mirror-msdos` (`--boot emm386 --route sb`) and `mirror-msdos` (`--boot jemm --route mpu`). If drawing changed, one combination each on `ega-msdos` and `hercules-msdos` too |
-| Final review | The full matrix, once: `engine check` on every free machine. After a fix, rerun only what failed |
-
-Run the tools and DOS suites one after the other: run together, the DOS suite can time out.
+- [Which checks to run when](#which-checks-to-run) is at the top of this file.
 
 ## 8. Commits & PRs
 
