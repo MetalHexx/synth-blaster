@@ -1,11 +1,14 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { CliError, UsageError } from '../lib/cli.mjs';
-import { DOS_CASES, runDosSuite } from '../lib/dostest.mjs';
 import { runProcess } from '../lib/run.mjs';
 
 const TOOLS_GLOB = 'tools/test/**/*.test.mjs';
 const ANSI = /\x1b\[[0-9;]*[A-Za-z]/g;
+
+// Loaded when a verb needs it, not at the top: it converts the repo's factory banks, and a bad bank file must not take
+// down the commands that don't use them.
+const dostest = () => import('../lib/dostest.mjs');
 
 /** The tools suite's test files: every `*.test.mjs` under tools/test. */
 function toolTestFiles(root) {
@@ -53,7 +56,9 @@ async function runTools(ctx, repo) {
 }
 
 async function runSuite(ctx, repo, suite) {
-  const result = suite === 'dos' ? await runDosSuite(ctx, { writeScreens: ctx.opts['write-screens'] }) : await runTools(ctx, repo);
+  const result = suite === 'dos'
+    ? await (await dostest()).runDosSuite(ctx, { writeScreens: ctx.opts['write-screens'] })
+    : await runTools(ctx, repo);
   if (result.ok) ctx.log.ok(`${suite} tests passed`);
   else ctx.log.error(`${suite} tests failed${result.problem ? `: ${result.problem}` : ''}`);
   return result;
@@ -80,7 +85,7 @@ export default {
           {
             suite: 'dos',
             files: null,
-            runs: `SYNBLAST.EXE in headless DOSBox-X, ${DOS_CASES.length} cases (Windows only)`,
+            runs: `SYNBLAST.EXE in headless DOSBox-X, ${(await dostest()).DOS_CASES.length} cases (Windows only)`,
           },
         ],
       }),

@@ -1,5 +1,8 @@
 import { UsageError } from '../lib/cli.mjs';
-import { passedLine, renderEngineReport, runEngineCheck } from '../lib/enginecheck.mjs';
+
+// Loaded when the verb runs, not at the top: it converts the repo's factory banks, and a bad bank file must not take
+// down the commands that don't use them.
+const enginecheck = () => import('../lib/enginecheck.mjs');
 
 async function checkVerb(ctx) {
   const raw = ctx.opts.timeout;
@@ -9,6 +12,7 @@ async function checkVerb(ctx) {
     if (!Number.isFinite(seconds) || seconds <= 0) throw new UsageError(`--timeout must be a number of seconds above 0 (got '${raw}')`);
     timeoutMs = seconds * 1000;
   }
+  const { runEngineCheck } = await enginecheck();
   return runEngineCheck(ctx, { timeoutMs });
 }
 
@@ -37,7 +41,8 @@ export default {
         'synblast engine check sbpro2-msdos --route sb',
       ],
       run: checkVerb,
-      render: (data, log) => {
+      render: async (data, log) => {
+        const { passedLine, renderEngineReport } = await enginecheck();
         renderEngineReport(data, log);
         log.ok(passedLine(data.combinations));
       },

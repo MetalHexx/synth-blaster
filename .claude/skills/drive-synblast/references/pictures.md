@@ -16,7 +16,7 @@ so they must read the version being released. Retake the set whenever a screen c
 
 1. Quit SYNBLAST, `D:\ENV\CTMOUSE /U`, `SYNBLAST` ([the pointer](86box.md#pitfalls)). A fresh deploy has no
    `SYNBLAST.CFG`, so the setup screen answers: `shot setup` (MPU-401 chosen, no pointer, no "or click one" hint), then
-   Enter: every channel has its built-in program.
+   Enter: every channel has its program of the Default multi (`default` in `src/banks/banks.json`).
 2. **The overview:** hold chords on nine channels, with different volumes (controller 7) and positions (10), and shoot
    while they sound (`17/18` voices):
 
@@ -26,7 +26,7 @@ so they must read the version being released. Retake the set whenever a screen c
    sleep 5; powershell ... vm-keys.ps1 -Vm mirror-msdos 'shot overview'
    ```
 
-3. **The layers:** Enter on channel 3 (Warm Strings), Shift+Tab, Up five times to Detune, `shot channel-layers`, Esc.
+3. **The layers:** Enter on channel 3 (Strings, two layers), Shift+Tab, Up five times to Detune, `shot channel-layers`, Esc.
 4. **The rolls:** Enter on channel 9, **Alt+2** (the carrier: its envelope draws in cyan, a modulator's in grey),
    then 30 times `down F12`, `wait 150`, `shot two-NN`, `up F12`, `wait 120`. For 4-OP: Up three times to Variant,
    Right, **Alt+4** (a carrier in every connection), the same as `four-NN`. Quit (Esc twice, `tap Y` if asked).

@@ -17,13 +17,13 @@ export function removeDir(dir) {
 }
 
 /**
- * Runs the real `tools/synblast.mjs` in a child process. `SYNBLAST_HOME` is a throwaway temp folder
- * unless `env` overrides it, and colour is off.
+ * Runs the real `tools/synblast.mjs`, or the copy of it at `script`, in a child process. `SYNBLAST_HOME` is a
+ * throwaway temp folder unless `env` overrides it, and colour is off.
  */
-export function runSynblast(args, { env = {}, cwd, input } = {}) {
+export function runSynblast(args, { env = {}, cwd, input, script = entry } = {}) {
   const ownHome = env.SYNBLAST_HOME === undefined ? makeTempDir('synblast-home-') : undefined;
   try {
-    const result = spawnSync(process.execPath, [entry, ...args], {
+    const result = spawnSync(process.execPath, [script, ...args], {
       cwd,
       input,
       encoding: 'utf8',

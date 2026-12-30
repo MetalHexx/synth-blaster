@@ -7,9 +7,10 @@ import { fileURLToPath } from 'node:url';
 import { BANKS, DEFAULTS, readBanks } from '../lib/banks.mjs';
 import { CliError } from '../lib/cli.mjs';
 import { operatorRegs } from '../lib/engineregs.mjs';
-import { makeTempDir, removeDir } from './helpers.mjs';
+import { makeTempDir, removeDir, runSynblast } from './helpers.mjs';
 
-const DIR = fileURLToPath(new URL('../../src/banks', import.meta.url));
+const ROOT = fileURLToPath(new URL('../..', import.meta.url));
+const DIR = path.join(ROOT, 'src', 'banks');
 const source = (file) => fs.readFileSync(path.join(DIR, file));
 const list = () => JSON.parse(source('banks.json').toString('utf8'));
 const [GENERAL_MIDI, TWO_OP, FOUR_OP] = BANKS;
@@ -107,6 +108,32 @@ describe('the factory banks', () => {
     assert.deepEqual(at(TWO_OP, 1).layers[0].op.map((o) => o.OL), [48, 57]);
     const [layer] = at(FOUR_OP, 1).layers;
     assert.deepEqual([layer.op.map((o) => o.OL), layer.conn, layer.fb], [[48, 60, 38, 62], 2, 4]);
+  });
+});
+
+describe('a bank file that cannot be converted', () => {
+  // A copy of the CLI and its banks, since the factory banks are the ones beside it.
+  const root = makeTempDir();
+  after(() => removeDir(root));
+  for (const item of ['package.json', 'CHANGELOG.md', 'tools', path.join('src', 'banks')]) {
+    fs.cpSync(path.join(ROOT, item), path.join(root, item), { recursive: true });
+  }
+  fs.appendFileSync(path.join(root, 'src', 'banks', 'fatman-2op.woplx'), 'junk\n');
+  const synblast = (...args) => runSynblast(args, { script: path.join(root, 'tools', 'synblast.mjs') });
+
+  test('leaves alone the commands that do not use the banks', () => {
+    for (const args of [['--help'], ['version', 'show', '--json']]) {
+      const result = synblast(...args);
+      assert.equal(result.code, 0, `${args.join(' ')}: ${result.stderr}`);
+    }
+  });
+
+  test('fails a command that does, naming the file in the JSON envelope', () => {
+    const result = synblast('engine', 'check', '--json');
+    assert.equal(result.code, 1);
+    const { ok, error } = JSON.parse(result.stdout);
+    assert.equal(ok, false);
+    assert.match(error.message, /fatman-2op\.woplx: unexpected lines/);
   });
 });
 
