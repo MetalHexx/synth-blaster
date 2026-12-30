@@ -59,6 +59,8 @@ its programs, with the channel's own highlighted. Every move picks at once.
 | Enter | Keep it, and close the list |
 | Esc | Put back what was there, and close |
 
+![The sound list over channel 3's channel view: bank F1 General MIDI, programs 17 to 64 in three columns, with 50 Slow Strings highlighted](../images/interface/sound-list.png)
+
 With a mouse driver loaded before `SYNBLAST` starts:
 
 | Click | Does |
