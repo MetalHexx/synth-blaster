@@ -39,17 +39,17 @@ static const struct {
 #define SAMPLE_LAYERED_PART 8
 #define SAMPLE_TWO_PART 11
 
-static const program_t four_op = {"Warm Strings", -1, 1, {{4, 0, 0, {2, 3, {
+static const program_t four_op = {"Warm Strings", -1, 0, 1, {{4, 0, 0, {2, 3, {
     {{7, 2, 13, 4, 45, 0, 1, 0, 0, 1, 1, 0}},
     {{11, 5, 9, 6, 28, 2, 0, 5, 0, 1, 0, 1}},
     {{8, 3, 12, 5, 30, 1, 13, 7, 1, 0, 1, 0}},
     {{15, 8, 14, 12, 58, 3, 11, 3, 1, 0, 0, 1}}}}}}};
 
-static const program_t two_op = {"Bell", 1, 1, {{2, 0, 0, {1, 5, {
+static const program_t two_op = {"Bell", 1, 0, 1, {{2, 0, 0, {1, 5, {
     {{15, 4, 5, 8, 53, 1, 6, 3, 0, 0, 0, 0}},
     {{13, 2, 11, 5, 51, 2, 1, 6, 1, 0, 0, 1}}}}}}};
 
-static const program_t layered = {"Glass Choir", 0, 2, {{4, 0, 0, {1, 5, {
+static const program_t layered = {"Glass Choir", 0, 0, 2, {{4, 0, 0, {1, 5, {
     {{9, 4, 11, 5, 40, 0, 2, 4, 0, 1, 1, 0}},
     {{6, 2, 13, 4, 52, 0, 1, 0, 0, 1, 1, 0}},
     {{7, 3, 12, 5, 33, 1, 3, 1, 1, 0, 1, 0}},

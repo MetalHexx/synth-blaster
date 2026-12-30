@@ -93,6 +93,20 @@ function cSources(repo, target) {
   return found.map((f) => f.file);
 }
 
+/**
+ * Writes `build/gen/bankdata.h`, the factory banks `src/synblast/bank.c` includes, from `src/banks/`. Nothing when there
+ * is no `banks.json`, as in the tests' fixture repos.
+ */
+async function writeBankData(repo) {
+  const dir = path.join(repo.src, 'banks');
+  if (!fs.existsSync(path.join(dir, 'banks.json'))) return;
+  // Loaded here, not at the top: loading it converts the repo's banks, which only a build should pay for or fail on.
+  const { readBanks, bankHeader } = await import('./banks.mjs');
+  const genDir = path.join(repo.build, 'gen');
+  fs.mkdirSync(genDir, { recursive: true });
+  fs.writeFileSync(path.join(genDir, 'bankdata.h'), bankHeader(readBanks(dir)));
+}
+
 const sha256 = (file) => crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
 
 /** Compiles every target in `src/targets.json` into `build/` and writes `build/build.json`. Returns that summary. */
@@ -105,6 +119,7 @@ export async function buildTargets(ctx) {
   const watcom = await resolveWatcom(ctx);
   const compiler = { bin: watcom.bin, version: await watcomVersion(watcom) };
   fs.mkdirSync(repo.build, { recursive: true });
+  await writeBankData(repo);
 
   const built = [];
   for (const target of targets) {

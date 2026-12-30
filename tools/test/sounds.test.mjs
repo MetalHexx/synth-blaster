@@ -91,12 +91,14 @@ describe('setOps', () => {
 });
 
 describe('adding and removing a layer', () => {
-  test('adds a copy of layer 1, detuned by what a new layer gets, at interval 0', () => {
+  test('adds a copy of layer 1, at its interval so the two stay in tune, detuned by what a new layer gets', () => {
     const p = cloneProgram(PROGRAMS[JAZZ_ELECTRIC]);
     p.layers[0].interval = 5;
+    p.fixed = 77;
     addLayer(p);
+    assert.equal(p.fixed, 77);
     assert.equal(p.layers.length, 2);
-    assert.deepEqual(p.layers[1], { ...p.layers[0], detune: DETUNE_ADDED, interval: 0 });
+    assert.deepEqual(p.layers[1], { ...p.layers[0], detune: DETUNE_ADDED });
     p.layers[1].op[0].OL = 1;
     assert.notEqual(p.layers[0].op[0].OL, 1, 'its operators are its own');
   });

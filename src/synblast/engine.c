@@ -118,12 +118,13 @@ static void emit(int kind, int cause, int v)
     engine_on_event(&e);
 }
 
-/* The registers of a layer's pitch: the F-number and block for `note` semitones plus the program's octave, the layer's
-   interval and detune, and the part's bend. */
+/* The registers of a layer's pitch: the F-number and block for `note` semitones plus the program's octave (a
+   fixed-pitch program's own note instead of both), the layer's interval and detune, and the part's bend. */
 static void pitch_regs(int part, int note, const Layer *l, unsigned char *lo, unsigned char *hi)
 {
     int steps = (part_state[part].bend + 8192 + 64) / 128 - 64;   /* 1/32 semitones, -64 to 64 */
-    int p = (note + working[part].octave * 12 + l->interval + PITCH_LIFT) * 32 + steps + l->detune;
+    int played = working[part].fixed ? working[part].fixed : note + working[part].octave * 12;
+    int p = (played + l->interval + PITCH_LIFT) * 32 + steps + l->detune;
     int semi = p / 32;
     int key = semi % 12;
     int block = semi / 12 - (key < 7 ? 9 : 8);

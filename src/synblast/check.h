@@ -75,8 +75,8 @@ int check_shot(const char *name);
 
 /* Sends report B's first half, before the caller silences the chip: RESULT and ENGINE (the counters since start; held,
    voices and keyon as they are now), CHAN and then PROGRAM <ch>.<layer> <hex> for each layer of each part's working
-   program (layer 1 or 2, 55 bytes: octave, layers, ops, detune, interval, conn, fb, then the 12 values of each of 4
-   operators in P_* order), and for each shot CELLS <name>.back and CELLS <name>.card. check_finish then sends the quit
+   program (layer 1 or 2, 56 bytes: octave, fixed, layers, ops, detune, interval, conn, fb, then the 12 values of each
+   of 4 operators in P_* order), and for each shot CELLS <name>.back and CELLS <name>.card. check_finish then sends the quit
    snapshot and END with the CRC of an empty log. */
 void check_report_keys(void);
 

@@ -234,7 +234,7 @@ export function interfaceScript() {
 
 /**
  * Where a channel's program (`lines`, its PROGRAM lines' fields) differs from `program`, as short phrases: the octave, the
- * number of layers, and each layer's operators, detune, interval, connection, feedback and operator values, named by its
+ * fixed note, the number of layers, and each layer's operators, detune, interval, connection, feedback and operator values, named by its
  * layer unless `program` has only layer 1. `wanted` names `program`'s values in the phrases. A layer in `revoiced`
  * (1-based) must instead have another connection, feedback or operator value than `program`'s.
  */
@@ -245,6 +245,7 @@ function differences(lines, program, wanted, revoiced = []) {
     if (got !== want) into.push(`${label} is ${got}, ${wanted} ${want}`);
   };
   check('octave', first.octave, program.octave);
+  check('fixed', first.fixed, program.fixed);
   check('layers', first.layers, program.layers.length);
   if (lines.length !== first.layers) found.push(`${lines.length} PROGRAM lines came for ${first.layers} layers`);
   program.layers.forEach((layer, j) => {

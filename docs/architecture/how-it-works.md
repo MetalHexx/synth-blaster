@@ -63,7 +63,7 @@ The Choir Pad program is adapted from DMXOPL by Sneakernets, <https://github.com
 MIT licence, Copyright (c) 2017. Channel 10 is an ordinary channel: there is no drum kit.
 
 - **A released note keeps its voices** until its fade ends. The fade's length comes from the slowest release
-  among the operators you hear, in either layer.
+  among the operators you hear, in either layer; one with Attack Rate 0 never sounds, so it does not count.
 - **Two-operator layers take the voices that never join first**, so pairs stay free for
   four-operator layers.
 - **A note beyond the chip's range** plays in the nearest octave it can.

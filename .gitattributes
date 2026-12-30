@@ -13,3 +13,4 @@ env/dos/**/*.TXT text eol=crlf
 *.png binary
 *.jpg binary
 *.woff binary
+*.op2 binary

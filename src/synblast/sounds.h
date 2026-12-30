@@ -20,7 +20,7 @@ typedef struct { unsigned char conn, fb; Op op[4]; } Voice;
 
 typedef struct {
     unsigned char ops;       /* 2 or 4 */
-    signed char detune;      /* both added to this layer's pitch; 0 on layer 1 of every program today */
+    signed char detune;      /* both added to this layer's pitch */
     signed char interval;
     Voice v;
 } Layer;
@@ -29,9 +29,10 @@ typedef struct {
 typedef struct {
     char name[17];           /* at most 16 characters: the overview's PROGRAM column */
     signed char octave;      /* whole octaves, -4 to +3, for both layers */
+    unsigned char fixed;     /* the MIDI note (1-127) the program plays on every key, or 0 */
     unsigned char layers;    /* 1 or 2 */
     Layer layer[LAYERS];     /* layer[1] is all zero while `layers` is 1: programs are compared with memcmp */
-} program_t;                 /* 125 bytes, no padding */
+} program_t;                 /* 126 bytes, no padding */
 
 #define PROGRAMS 16
 
@@ -50,7 +51,7 @@ unsigned program_shape(const program_t *p);
    Does nothing when l already has `ops` operators. */
 void layer_set_ops(Layer *l, int ops);
 
-/* Layer 2 becomes a copy of layer 1, detuned by DETUNE_ADDED, at interval 0. Nothing when p has two layers. */
+/* Layer 2 becomes a copy of layer 1, at its interval, detuned by DETUNE_ADDED. Nothing when p has two layers. */
 void program_add_layer(program_t *p);
 
 /* Zeroes layer 2. Nothing when p has one layer. */
@@ -68,7 +69,8 @@ unsigned voice_carriers(const Voice *v, int ops);
 /* Bit k set when op[k] of the layer is heard. */
 unsigned layer_carriers(const Layer *l);
 
-/* BIOS ticks a released note takes to fade: the slowest carrier's release to 48 dB down, of either layer, 1 to 55. */
+/* BIOS ticks a released note takes to fade: the slowest carrier's release to 48 dB down, of either layer, 1 to 55.
+   A carrier with attack rate 0 never sounds and does not count. */
 unsigned program_fade_ticks(const program_t *p);
 
 #endif

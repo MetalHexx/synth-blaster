@@ -19,7 +19,7 @@ const SUB_BASS = 11;
 
 /** One operator's values in the order AR DR SL RR OL KSL MULT WAVE TREM VIB SUS KSR. */
 const op = (...values) => Object.fromEntries(['AR', 'DR', 'SL', 'RR', 'OL', 'KSL', 'MULT', 'WAVE', 'TREM', 'VIB', 'SUS', 'KSR'].map((field, i) => [field, values[i]]));
-const oneLayer = (name, ops, octave, conn, fb, ...operators) => ({ name, octave, layers: [{ ops, detune: 0, interval: 0, conn, fb, op: operators }] });
+const oneLayer = (name, ops, octave, conn, fb, ...operators) => ({ name, octave, fixed: 0, layers: [{ ops, detune: 0, interval: 0, conn, fb, op: operators }] });
 
 /** The bank these tests play, one layer each, so that the built-in programs can change: every part is the piano but the three the tests name. */
 const PIANO = oneLayer('Piano', 2, 0, 0, 3, op(15, 6, 8, 6, 40, 1, 1, 0, 0, 0, 0, 1), op(15, 4, 4, 6, 63, 1, 1, 0, 0, 0, 0, 1));
@@ -384,6 +384,43 @@ describe('describeRegister', () => {
       }
     }
     assert.equal(seen.size, 180);
+  });
+});
+
+describe('a fixed-pitch program', () => {
+  const fixed = (change = {}) => BANK.map(() => ({ ...PIANO, fixed: 60, ...change }));
+  /** A0h and B0h of the first voice a note-on of `key` takes, after the `before` messages. */
+  const struck = (programs, key, ...before) => {
+    const r = rig(programs);
+    for (const message of before) r.send(message);
+    r.send(on(GRAND_PIANO, key, 127));
+    return [r.reg(chReg(0xa0, 6)), r.reg(chReg(0xb0, 6))];
+  };
+
+  test('plays its own note on every key, whatever its octave', () => {
+    const middle = struck(BANK, 60);
+    assert.deepEqual([struck(fixed(), 30), struck(fixed(), 90), struck(fixed({ octave: 2 }), 90)], [middle, middle, middle]);
+  });
+
+  test('still bends', () => {
+    const up = bend(GRAND_PIANO, 4096);
+    assert.deepEqual(struck(fixed(), 30, up), struck(BANK, 60, up));
+    assert.notDeepEqual(struck(fixed(), 30, up), struck(fixed(), 30));
+  });
+
+  test("still adds a layer's interval and detune", () => {
+    const [layer] = PIANO.layers;
+    const moved = [{ ...layer, interval: 12, detune: 16 }];
+    assert.deepEqual(struck(fixed({ layers: moved }), 30), struck(BANK.map((p) => ({ ...p, layers: moved })), 60));
+  });
+
+  test('keeps two keys as two notes on their own voices', () => {
+    const r = rig(fixed());
+    const [first] = r.send(on(GRAND_PIANO, 30));
+    const [second] = r.send(on(GRAND_PIANO, 90));
+    assert.notEqual(first.voice, second.voice);
+    assert.deepEqual([r.reg(chReg(0xa0, first.voice)), r.reg(chReg(0xb0, first.voice))], [r.reg(chReg(0xa0, second.voice)), r.reg(chReg(0xb0, second.voice))]);
+    assert.ok(r.reg(chReg(0xb0, second.voice)) & KEY_ON);
   });
 });
 

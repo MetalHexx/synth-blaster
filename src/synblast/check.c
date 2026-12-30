@@ -34,7 +34,7 @@
 #define SNAP_BYTES   (1u + SNAP_REGS)
 #define QUIT_TAG     255
 #define SHOT_NAME    8u
-#define LAYER_BYTES  (7u + 4u * P_COUNT)
+#define LAYER_BYTES  (8u + 4u * P_COUNT)
 
 extern unsigned machine_status_word(void);
 #pragma aux machine_status_word = "smsw ax" value [ax];
@@ -391,21 +391,22 @@ int check_shot(const char *name)
     return 1;
 }
 
-/* The 55-byte record of layer `k` of `p`: octave, layers, ops, detune, interval, conn, fb, then each operator's values
-   in P_* order. */
+/* The 56-byte record of layer `k` of `p`: octave, fixed, layers, ops, detune, interval, conn, fb, then each operator's
+   values in P_* order. */
 static void layer_record(const program_t *p, int k, unsigned char *out)
 {
     const Layer *l = &p->layer[k];
     unsigned op;
 
     out[0] = (unsigned char)p->octave;
-    out[1] = p->layers;
-    out[2] = l->ops;
-    out[3] = (unsigned char)l->detune;
-    out[4] = (unsigned char)l->interval;
-    out[5] = l->v.conn;
-    out[6] = l->v.fb;
-    for (op = 0; op < 4; op++) memcpy(out + 7 + op * P_COUNT, l->v.op[op].v, P_COUNT);
+    out[1] = p->fixed;
+    out[2] = p->layers;
+    out[3] = l->ops;
+    out[4] = (unsigned char)l->detune;
+    out[5] = (unsigned char)l->interval;
+    out[6] = l->v.conn;
+    out[7] = l->v.fb;
+    for (op = 0; op < 4; op++) memcpy(out + 8 + op * P_COUNT, l->v.op[op].v, P_COUNT);
 }
 
 void check_report_keys(void)

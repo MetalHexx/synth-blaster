@@ -8,6 +8,7 @@
 |---|---|
 | `main.c` | Options (`/SB`, `/MPU`, `/SETUP`, `/MONO`, `/CHECK`, `/FEED=`, `/KEYS=`; lab-only `/DUMP=<screen> /OUT=<file>`), the input decision, startup and cleanup order, the loop |
 | `config.c` `setup.c` | `SYNBLAST.CFG` and the quiet disk-error handler; the setup screen's loop (its listening, keys and mouse) |
+| `bank.c` | The factory banks as far data (from `build/gen/bankdata.h`): copy a program out (`_fmemcpy`, assignment), compare with `_fmemcmp`, keep no near pointer to one |
 | `video.c` `roles.c` `meter.c` | The screen layer (far back buffer and shadow, row flush, mono, soft font); the one colour table; the wait meter |
 | `kbd.c` `keys.c` `mouse.c` | The INT 9 hook and its ring; the one key-binding table, with the help rows; the INT 33h mouse |
 | `editor.c` `undo.c` `dice.c` | The channel view's editor (no drawing; `settle` keeps its selected layer and operator on what the program has), per-channel undo, Random and Mutate |
@@ -31,15 +32,14 @@
   `piano_release` ends held piano keys, on their own channel, before a view or channel change and before the help or prompt.
 - **Keys come from the one table in `keys.c`:** a new `K_OVERVIEW` or `K_CHANNEL` binding is a table row and a help row; the
   piano (`key_piano`) has PLAYING help rows. Key lists: `keys.c` and [the player guide](../../docs/guide/playing.md).
-- **Quit:** Ctrl+C and Ctrl+Break leave at once, silently, in every mode; Esc in the overview asks first after an edit.
-- **Interrupt files** (`kbd.c`) follow [the handler rules](../AGENTS.md). `on_key` queues each key with its modifiers (`kbd_mods`), then far-calls INT 9.
+- **Quit:** Ctrl+C and Ctrl+Break leave at once, silently, in every mode; Esc in the overview asks first after an edit. **Interrupt files** (`kbd.c`) follow [the handler rules](../AGENTS.md): `on_key` queues each key with its modifiers (`kbd_mods`), then far-calls INT 9.
 - **The meter owns timer channel 0** from `meter_init` to `meter_done`. `meter_begin` and `meter_end` bracket each
   `input_service`, so a wait never includes its run time. In `/CHECK`, `meter_skip()` follows anything but the main loop.
 - **Roles, not colours:** colour never carries a meaning alone; focus and selection also have a symbol or reverse video.
 - **Soft-font codes `C7 CA CB CC CE CF D0`-`D8` are the 15 sixteenth blocks** (`VIDEO_BLOCK`), loaded on EGA and VGA; without
   them (`video_block_lines() == 0`) draw half blocks. No screen draws those codes as text.
-- **The 64 KB data group must hold:** the back buffer, shadow and undo are far (`_fmalloc`). `DGROUP` is 7A40h in
-  `build/SYNBLAST.MAP`. A program is 125 bytes, so the undo history costs 40,000 bytes of far memory.
+- **The 64 KB data group must hold:** the back buffer, shadow, undo and banks are far. `DGROUP` is 7AB0h in
+  `build/SYNBLAST.MAP`. A program is 126 bytes, so the undo history costs 40,320 bytes of far memory.
 
 ## Pitfalls
 

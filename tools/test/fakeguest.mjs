@@ -391,18 +391,19 @@ export function parseKeyScript(text) {
   return { steps };
 }
 
-/** Layer `k` of a program as the 55-byte PROGRAM record: octave, layers, ops, detune, interval, conn, fb, then 12 values for each of 4 operators. */
+/** Layer `k` of a program as the 56-byte PROGRAM record: octave, fixed, layers, ops, detune, interval, conn, fb, then 12 values for each of 4 operators. */
 function layerRecord(program, k) {
   const layer = program.layers[k];
-  const record = Buffer.alloc(55);
+  const record = Buffer.alloc(56);
   record.writeInt8(program.octave, 0);
-  record.writeUInt8(program.layers.length, 1);
-  record.writeUInt8(layer.ops, 2);
-  record.writeInt8(layer.detune, 3);
-  record.writeInt8(layer.interval, 4);
-  record.writeUInt8(layer.conn, 5);
-  record.writeUInt8(layer.fb, 6);
-  layer.op.forEach((o, j) => Object.values(o).forEach((value, i) => record.writeUInt8(value, 7 + j * 12 + i)));
+  record.writeUInt8(program.fixed, 1);
+  record.writeUInt8(program.layers.length, 2);
+  record.writeUInt8(layer.ops, 3);
+  record.writeInt8(layer.detune, 4);
+  record.writeInt8(layer.interval, 5);
+  record.writeUInt8(layer.conn, 6);
+  record.writeUInt8(layer.fb, 7);
+  layer.op.forEach((o, j) => Object.values(o).forEach((value, i) => record.writeUInt8(value, 8 + j * 12 + i)));
   return record;
 }
 

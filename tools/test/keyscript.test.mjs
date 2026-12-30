@@ -258,6 +258,7 @@ describe('verifyKeys', () => {
     assert.deepEqual(problems(2, { interval: 0 }), wrong('layer 2 interval is 0, expected 1'));
     assert.deepEqual(problems(2, { ops: 2 }), wrong('layer 2 ops is 2, expected 4'));
     assert.deepEqual(problems(1, { detune: 4 }), wrong('layer 1 detune is 4, expected 0'));
+    assert.deepEqual(problems(1, { fixed: 60 }), wrong('fixed is 60, expected 0'));
   });
 
   test('names a layer the program the walk made has lost', () => {

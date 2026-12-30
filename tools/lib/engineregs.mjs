@@ -102,7 +102,7 @@ export function describeRegister(reg) {
 }
 
 /** One operator's 20h, 40h, 60h, 80h and E0h values from its editor values. */
-function operatorRegs(o) {
+export function operatorRegs(o) {
   return [
     ((o.TREM & 1) << 7) | ((o.VIB & 1) << 6) | ((o.SUS & 1) << 5) | ((o.KSR & 1) << 4) | (o.MULT & 15),
     (KSL_BITS[o.KSL & 3] << 6) | (63 - (o.OL & 63)),
@@ -118,10 +118,11 @@ function heardOperators(layer) {
   return layer.conn & 1 ? [0, 1] : [1];
 }
 
-/** A0h and B0h, without the key bit, of `note` on `layer` of a program with `octave`, with the part's `bend`. */
-function pitchRegs(note, octave, bend, layer) {
+/** A0h and B0h, without the key bit, of `note` on `layer` of `program`, with the part's `bend`; a fixed-pitch program plays its own note. */
+function pitchRegs(note, program, bend, layer) {
   const steps = Math.floor((bend + 8192 + 64) / 128) - 64;
-  const p = (note + octave * 12 + layer.interval + PITCH_LIFT) * 32 + steps + layer.detune;
+  const played = program.fixed || note + program.octave * 12;
+  const p = (played + layer.interval + PITCH_LIFT) * 32 + steps + layer.detune;
   const semitone = Math.floor(p / 32);
   const key = semitone % 12;
   let block = Math.floor(semitone / 12) - (key < 7 ? 9 : 8);
@@ -181,7 +182,7 @@ export function createRegisterModel({ programs = PROGRAMS } = {}) {
   };
 
   const writePitch = (v, part, layer, note, bend, key) => {
-    const [lo, hi] = pitchRegs(note, working[part].octave, bend, working[part].layers[layer]);
+    const [lo, hi] = pitchRegs(note, working[part], bend, working[part].layers[layer]);
     regs[chReg(0xa0, v)] = lo;
     regs[chReg(0xb0, v)] = hi | key;
   };

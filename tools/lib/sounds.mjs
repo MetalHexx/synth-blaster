@@ -13,8 +13,11 @@ export const SHAPE_LAYERED = 4;
  * 3 = AM-AM. `ops` is 2 or 4, and `op` holds that many operators.
  */
 const layer = (ops, detune, interval, conn, fb, ...operators) => ({ ops, detune, interval, conn, fb, op: operators });
-/** A built-in program, `{ name, octave, layers }` with one or two layers. `octave` (-4 to +3) is added to every note, in whole octaves, on every layer. */
-const layered = (name, octave, ...layers) => ({ name, octave, layers });
+/**
+ * A built-in program, `{ name, octave, fixed, layers }` with one or two layers. `octave` (-4 to +3) is added to every
+ * note, in whole octaves, on every layer. `fixed` is the MIDI note a program plays on every key, or 0: no built-in has one.
+ */
+const layered = (name, octave, ...layers) => ({ name, octave, fixed: 0, layers });
 /** A built-in program of one layer, neither detuned nor at an interval. */
 const program = (name, ops, octave, conn, fb, ...operators) => layered(name, octave, layer(ops, 0, 0, conn, fb, ...operators));
 
@@ -75,11 +78,11 @@ export function setOps(layer, ops) {
   return layer;
 }
 
-/** Gives `p` a second layer, a copy of its first detuned by `DETUNE_ADDED` at interval 0; nothing when it has two. Returns `p`. */
+/** Gives `p` a second layer, a copy of its first, at its interval, detuned by `DETUNE_ADDED`; nothing when it has two. Returns `p`. */
 export function addLayer(p) {
   if (p.layers.length === 1) {
     const [copy] = cloneProgram(p).layers;
-    p.layers.push({ ...copy, detune: DETUNE_ADDED, interval: 0 });
+    p.layers.push({ ...copy, detune: DETUNE_ADDED });
   }
   return p;
 }
