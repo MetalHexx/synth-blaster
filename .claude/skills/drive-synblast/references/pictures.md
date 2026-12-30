@@ -17,12 +17,12 @@ so they must read the version being released; the other shots show none. Retake 
 1. Quit SYNBLAST, `D:\ENV\CTMOUSE /U`, `SYNBLAST` ([the pointer](86box.md#pitfalls)). A fresh deploy has no
    `SYNBLAST.CFG`, so the setup screen answers: `shot setup` (MPU-401 chosen, no pointer, no "or click one" hint), then
    Enter: every channel has its program of the Default multi (`default` in `src/banks/banks.json`).
-2. **The overview:** hold chords on nine channels, with different volumes (controller 7) and positions (10), and shoot
-   while they sound (`17/18` voices):
+2. **The overview:** hold a note on each of nine channels, with different volumes (controller 7) and positions (10),
+   and shoot while they sound (`17/18` voices):
 
    ```sh
    node .claude/skills/drive-synblast/scripts/play.mjs --hold 16 --cc 1:7=112 --cc 2:7=92 --cc 3:7=80 --cc 9:7=60 \
-     --cc 2:10=28 --cc 3:10=12 --cc 4:10=100 --cc 8:10=118 1:C4,E4,G4 2:C2 3:G3,B3 4:E4 5:D4 8:C6 9:A4 11:E3 13:G4 &
+     --cc 2:10=28 --cc 3:10=12 --cc 4:10=100 --cc 8:10=118 1:C4 2:C2 3:G3 4:E4 5:D4 8:C6 9:A4 11:E3 12:C2 &
    sleep 5; powershell ... vm-keys.ps1 -Vm mirror-msdos 'shot overview'
    ```
 
