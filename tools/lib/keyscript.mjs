@@ -16,6 +16,10 @@ const PAIRS_PER_ROW = 6;
 const VOLUME_PRESSES = 5;
 /** The BIOS ticks that outlast the longest fade (55). */
 const FADE_TICKS = 60;
+/** The BIOS ticks that outlast `CLAVINET`'s fade (3), and are far short of the one its silent carrier would give (55). */
+const SHORT_FADE_TICKS = 10;
+/** F1 8: one of its carriers has attack rate 0 and a release rate that would take the longest fade. */
+const CLAVINET = { bank: 0, number: 7 };
 const VOLUME_MAX = 127;
 const CELL_BYTES = 4000;
 const COLS = 80;
@@ -162,8 +166,18 @@ function restoredByWalk() {
  * a `MIDI` program change picks another (SHOT `list`, the view under it as it was); Esc, and a Right that must land on
  * layer 2's Detune; then F3 and Enter with no move, which keeps the edits.
  *
- * Last the fades are waited out, then the second AWAIT, and Esc (SHOT `prompt`) and Y to quit. A new voice is all the
- * walk sees of F12 or F11, so it does not tell a roll from a nudge. It has no mouse.
+ * Then the fades are waited out, and the second AWAIT. What follows is judged by what still sounds at the end, so it
+ * runs after the lab's load, whose all-notes-off would release a held note and whose notes would still be fading.
+ *
+ * A pick of the program a channel is on is a change of program, and so are its undo and redo: on channel 1 an edit, the
+ * pick, a note over `MIDI` and Ctrl+Z, then the edit's undo; on channel 2 an edit, the pick, its undo, a note and Ctrl+Y.
+ * Neither note gets a note-off, so one that is not released is still held at the end. Both channels end on their line-up
+ * programs.
+ *
+ * Last, those notes' fades are waited out, and channel 6 picks `CLAVINET`, plays and releases a note, goes back to its
+ * line-up program and waits `SHORT_FADE_TICKS`: its voices are free by the end only if the carrier that never sounds does
+ * not lengthen the fade. Then Esc (SHOT `prompt`) and Y to quit. A new voice is all the walk sees of F12 or F11, so it
+ * does not tell a roll from a nudge. It has no mouse.
  *
  * `expect`: `shots` (each shot's `rows`: a row number and the text it must hold, `includes`, or must not, `lacks`,
  * judged from column `col` to the row's end when it names one),
@@ -277,7 +291,16 @@ export function interfaceScript() {
   add('TAP F3', 'TAP DOWN', 'TAP RIGHT', programChange(WALK.rolled, PICKED_UNDER_LIST), 'WAIT 2', 'SHOT list');
   add('; Esc puts all of it back, so Right is still Detune on layer 2; Enter with no move keeps the edits.', 'TAP ESC', 'TAP RIGHT', 'TAP F3', 'TAP ENTER', 'TAP ESC');
 
-  add(`WAIT ${FADE_TICKS}`, 'AWAIT', '; Quit: channels are edited, so the prompt asks.', 'TAP ESC', 'SHOT prompt', 'TAP Y');
+  add(`WAIT ${FADE_TICKS}`, 'AWAIT', '; A pick of the program channel 1 is on is a change of program, and so is its undo: the note gets no note-off.');
+  times(WALK.rolled - 1, 'TAP UP');
+  add('TAP ENTER', 'TAP CTRL+DOWN', programChange(1, LINEUP[0].number), midi(0x90, 60, 100), 'TAP CTRL+Z', 'TAP CTRL+Z');
+  add('; The same on channel 2 for the redo.', 'TAP CTRL+RIGHT', 'TAP CTRL+DOWN', programChange(2, LINEUP[1].number), 'TAP CTRL+Z', midi(0x91, 60, 100), 'TAP CTRL+Y', 'TAP ESC');
+
+  add(`WAIT ${FADE_TICKS}`, '; Channel 6, Clavinet of the first bank: a released note is over long before the longest fade.');
+  const { quieter } = WALK;
+  add(...select(quieter, CLAVINET), midi(0x90 | (quieter - 1), 60, 100), midi(0x80 | (quieter - 1), 60, 64));
+  add(...select(quieter, LINEUP[quieter - 1]), `WAIT ${SHORT_FADE_TICKS}`);
+  add('; Quit: channels are edited, so the prompt asks.', 'TAP ESC', 'SHOT prompt', 'TAP Y');
 
   const name = (ch) => lineupProgram(ch).name;
   const historySlot = LINEUP[WALK.history - 1];

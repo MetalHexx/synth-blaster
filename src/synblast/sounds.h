@@ -27,7 +27,7 @@ typedef struct {
 
 /* What a channel plays: a sound of one or two layers. */
 typedef struct {
-    char name[17];           /* at most 16 characters: the overview's PROGRAM column */
+    char name[17];           /* at most 16 characters: the overview's NAME column */
     signed char octave;      /* whole octaves, -4 to +3, for both layers */
     unsigned char fixed;     /* the MIDI note (1-127) the program plays on every key, or 0 */
     unsigned char layers;    /* 1 or 2 */

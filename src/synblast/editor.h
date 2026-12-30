@@ -2,8 +2,9 @@
    editing keys change it; the functions below are those changes: focus, values, layers, the mouse, the keys. They draw
    nothing. The view shows and edits one layer at a time, the selected one, and the octave both layers share.
    Every edit ends in engine_set_program, so notes already sounding follow it at once, and is one step of the channel's
-   undo history; undo and redo across a change of program end in engine_restore. Nothing here cuts a note; the only
-   releases are the piano's own. The piano, which plays through engine_message, is at the end.
+   undo history; undo and redo across a change of program end in engine_restore. Nothing here cuts a note. Notes are
+   released by the piano letting go of its own, by undo or redo over a change of program, and by a change of shape (a
+   layer added or removed, or its Variant switched). The piano, which plays through engine_message, is at the end.
    SPDX-License-Identifier: MIT */
 #ifndef SYNBLAST_EDITOR_H
 #define SYNBLAST_EDITOR_H
@@ -121,7 +122,7 @@ int editor_press(Editor *e, const SynthHit *h, int x);
 void editor_help(Editor *e, int page);
 
 /* Ctrl+Z and Ctrl+Y: restores the channel's previous or next program from its own history, putting the selection right
-   for it: through engine_restore when that step came from another bank or number, else through engine_set_program.
+   for it: through engine_restore when the step was a change of program, else through engine_set_program.
    Nothing when there is none. */
 void editor_undo(Editor *e);
 void editor_redo(Editor *e);

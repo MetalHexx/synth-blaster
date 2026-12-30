@@ -120,16 +120,16 @@ for (const sensing of ['cable', 'feed']) {
       }
     });
 
-    test('carries its snapshot markers: tags count up from 1, one ending steal, one ending controllers, four in registers, eleven in edits, fourteen in layers, twenty-seven in mix, twenty-two in picks', () => {
+    test('carries its snapshot markers: tags count up from 1, one ending steal, one ending controllers, four in registers, eleven in edits, fourteen in layers, twenty-seven in mix, twenty-three in picks', () => {
       const markers = markersOf(parseMidi(Buffer.concat([set.feed, set.bytes])).messages);
-      assert.deepEqual(markers.map((m) => m.d1), upTo(80));
+      assert.deepEqual(markers.map((m) => m.d1), upTo(81));
       assert.ok(markers.length <= 96, 'the program stores 96');
       assert.equal(set.snapshots, markers.length);
       const inPart = (name) => markersOf(parseMidi(Buffer.concat(set.parts.find((p) => p.name === name).messages)).messages).map((m) => m.d1);
       assert.deepEqual([inPart('steal'), inPart('controllers'), inPart('registers'), inPart('edits')], [[1], [2], [3, 4, 5, 6], [7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]]);
       assert.deepEqual(inPart('layers'), upTo(31).slice(17));
       assert.deepEqual(inPart('mix'), upTo(58).slice(31));
-      assert.deepEqual(inPart('picks'), upTo(80).slice(58));
+      assert.deepEqual(inPart('picks'), upTo(81).slice(58));
       const controllers = set.parts.find((p) => p.name === 'controllers').messages.filter((m) => !isRealtime(m));
       assert.equal(controllers.at(-34)[1], SNAP_CC, 'only channel 3\'s edit comes between the marker and the clearing block');
       assert.deepEqual(markersOf(parseMidi(set.feed).messages), [], 'the feed has none');
@@ -343,7 +343,7 @@ for (const sensing of ['cable', 'feed']) {
 
     test('the picks part snapshots notes left behind sounding and silenced, held notes of every bank, and a fixed pitch', () => {
       const first = sim.report.snapshots.findIndex((s) => s.tag === 59);
-      const picked = sim.atSnapshots.slice(first, first + 22).map((voices, i) => ({ voices, regs: sim.report.snapshots[first + i].regs }));
+      const picked = sim.atSnapshots.slice(first, first + 23).map((voices, i) => ({ voices, regs: sim.report.snapshots[first + i].regs }));
       for (const audible of [true, false]) {
         assert.ok(picked.some(({ voices, regs }) => voices.some((voice, v) => voice.leftBehind && Boolean(regs[chReg(0xc0, v)] & 0x30) === audible)), `left behind, audible ${audible}`);
       }
@@ -562,7 +562,7 @@ describe("engineSet, sensing: 'feed-only'", () => {
 
   test('holds the same markers, in the feed', () => {
     assert.equal(only.snapshots, cable.snapshots);
-    assert.deepEqual(markersOf(parseMidi(only.feed).messages).map((m) => m.d1), upTo(80));
+    assert.deepEqual(markersOf(parseMidi(only.feed).messages).map((m) => m.d1), upTo(81));
   });
 
   test('has nothing for the cable', () => {

@@ -29,7 +29,7 @@ describe('interfaceScript', () => {
     assert.equal(kinds('AWAIT').length, 2);
     assert.deepEqual(kinds('SHOT').map((step) => step.name), expect.shots.map((shot) => shot.name));
     const last = index((step) => step.kind === 'AWAIT' && step !== steps[0]);
-    assert.deepEqual(steps.slice(last + 1).map((step) => step.kind), ['TAP', 'SHOT', 'TAP']);
+    assert.deepEqual(steps.slice(last + 1).map((step) => step.kind).slice(-3), ['TAP', 'SHOT', 'TAP']);
     assert.deepEqual(steps.at(-1).keys, [0x15]);
   });
 

@@ -577,8 +577,8 @@ const SELECTED = 0;
  * under a held, a sustained and a fading note, which every controller and a note-on for a fading key then leave alone, and
  * the first program coming back to them; picks of other shapes; a pick from a muted, faded-over two-layer program, a
  * crossfader end after it, an edit after it, and the same program again while edited and unedited; a bank select alone,
- * one serving two program changes, CC 32 and CC 121; banks that don't exist; and a fixed-pitch program. It ends with every
- * channel on its line-up program.
+ * one serving two program changes, CC 32 and CC 121; banks that don't exist; a fixed-pitch program; and a layer added to
+ * a program with an interval. It ends with every channel on its line-up program.
  */
 function picksPart(b) {
   b.part('picks');
@@ -692,6 +692,13 @@ function picksPart(b) {
   pick(SELECTED, 0, 125);
   on(SELECTED, 30, 90);
   b.send(bend(SELECTED, 4000));
+  snapshot();
+
+  // A layer added to a one-layer program with an interval (Tinkle Bell, up a fourth): layer 2 sounds at that interval too.
+  silence(SELECTED);
+  pick(SELECTED, 0, 112);
+  cc(SELECTED, EDIT_CC, 12);
+  on(SELECTED, 60);
   snapshot();
 
   for (const ch of [PICKED, PICKED_LAYERS, SELECTED]) pick(ch, LINEUP[ch].bank, LINEUP[ch].number);

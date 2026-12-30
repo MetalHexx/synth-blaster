@@ -76,9 +76,7 @@ static unsigned long list_click_tick;
 static void record_pick(int part, const program_t *before, slot_t from)
 {
     if (list_up && part == found.part) return;
-    undo_break(part);
-    undo_edit(part, before, from, 0, 0);
-    undo_break(part);
+    undo_pick(part, before, from);
     if (view == VIEW_CHANNEL && part == ed.part) repicked = 1;
 }
 
@@ -281,9 +279,7 @@ static void close_list(int keep)
     moved = cur.bank != found.slot.bank || cur.number != found.slot.number ||
             memcmp(engine_program(part), &found.program, sizeof found.program) != 0;
     if (keep && moved) {
-        undo_break(part);
-        undo_edit(part, &found.program, found.slot, 0, 0);
-        undo_break(part);
+        undo_pick(part, &found.program, found.slot);
     } else if (!keep) {
         /* The program first: it clears the mutes and centres the crossfader, and a one-layer one ignores some of them. */
         if (moved) engine_restore(part, &found.program, found.slot);

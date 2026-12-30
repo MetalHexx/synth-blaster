@@ -13,16 +13,16 @@ glyphs
 │ │ Ctrl+PgUp PgDn  bank down / up       Shift+F11 F12   this layer only     ││ 
 │ │ F3              sound list                                               ││ 
 │ │ Mouse           click to focus, set  LAYERS                              ││ 
-│ │                                      Shift+Tab       other layer         ││ 
-│ │ CHANNELS                             Shift+Ins       add layer 2         ││ 
-│ │ Ctrl+Left Right previous / next      Shift+Del       remove layer 2      ││ 
-│ │ Mouse           click ◄ or ►         Shift+Space     mute this layer     ││ 
-│ │                                      Mouse           click a tab or x    ││ 
-│ │ PLAYING                              Right-click tab mute that layer     ││ 
-│ │ Z to M          lower white keys                                         │┤ 
-│ │ Q to P          upper white keys     GENERAL                             ││ 
-│ │ Black keys      S D G H J, digits    F2 or Esc       back to the overview││ 
-│ │                                      F1              this help           ││ 
+│ │                 click a name: list   Shift+Tab       other layer         ││ 
+│ │                                      Shift+Ins       add layer 2         ││ 
+│ │ CHANNELS                             Shift+Del       remove layer 2      ││ 
+│ │ Ctrl+Left Right previous / next      Shift+Space     mute this layer     ││ 
+│ │ Mouse           click ◄ or ►         Mouse           click a tab or x    ││ 
+│ │                                      Right-click tab mute that layer     ││ 
+│ │ PLAYING                                                                  │┤ 
+│ │ Z to M          lower white keys     GENERAL                             ││ 
+│ │ Q to P          upper white keys     F2 or Esc       back to the overview││ 
+│ │ Black keys      S D G H J, digits    F1              this help           ││ 
 │ └─────────────────────────── ◄ ► page   F1 or Esc closes ──────────────────┘│ 
 │ Even-abs-sine       │╬╫                 ╫╓╘╥╨╬╠╩____________________________│ 
  ♫  ▀ ▀▌ ▀ ▀ ▀▌ ▀ ▀▌ ▀ ▀ ▀▌ ▀ ▀  C3 G3                        Octave 3  F1 Help 
@@ -40,12 +40,12 @@ fg
 88FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF87
 88FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFBBBBBBFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF87
 88FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF87
+88FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF87
 88FFBBBBBBBBFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF87
 88FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF87
 88FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF87
 88FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF87
 88FFBBBBBBBFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF87
-88FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF87
 88FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFBBBBBBBFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF87
 88FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF87
 88FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF87

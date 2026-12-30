@@ -357,15 +357,16 @@ int piano_event(int part, int playing, unsigned event)
 /* ---- History and the dice ---- */
 
 /* Ctrl+Z and Ctrl+Y: swaps the working program and its slot with the channel's previous or next step, and the chip
-   follows. A step from another slot is a change of program; one from the same slot an edit. */
+   follows. Stepping over a change of program, to the same slot or another, is one itself and releases the channel's
+   held notes; stepping over an edit releases them only when it changes the program's shape. */
 static void history_step(Editor *e, int redo)
 {
-    slot_t was = slot_of(e->part);
-    slot_t slot = was;
+    slot_t slot = slot_of(e->part);
+    int step = redo ? undo_redo(e->part, &e->prog, &slot) : undo_undo(e->part, &e->prog, &slot);
 
-    if (!(redo ? undo_redo(e->part, &e->prog, &slot) : undo_undo(e->part, &e->prog, &slot))) return;
+    if (step == 0) return;
     settle(e);
-    if (slot.bank != was.bank || slot.number != was.number) engine_restore(e->part, &e->prog, slot);
+    if (step == UNDO_PICK) engine_restore(e->part, &e->prog, slot);
     else engine_set_program(e->part, &e->prog);
 }
 

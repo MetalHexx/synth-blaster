@@ -23,9 +23,9 @@ void ui_yield(void);
 
 /* One pass of the interface, from the loop. Drains the key events and reads the mouse once, then draws the view or the
    sound list over it if what it shows has changed: at once after a key or the mouse, and for a change that MIDI makes at
-   most once per BIOS tick, so the rate does not grow with the load. Keys and the mouse set volume and position through
-   the engine, as MIDI does, and keys pick programs through it. Returns QUIT_NONE, QUIT_ESC (Esc, except in check mode unless ui_allow_quit) or QUIT_INTERRUPTED (Ctrl+C or
-   Ctrl+Break, at once, in any mode). */
+   most once per BIOS tick, so the rate does not grow with the load. Keys and the mouse set volume and position and pick
+   programs (from the fields, by key or in the sound list) through the engine, as MIDI does. Returns QUIT_NONE, QUIT_ESC
+   (Esc, except in check mode unless ui_allow_quit) or QUIT_INTERRUPTED (Ctrl+C or Ctrl+Break, at once, in any mode). */
 int ui_pass(void);
 
 #endif
