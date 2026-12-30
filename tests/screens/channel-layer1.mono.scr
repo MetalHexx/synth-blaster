@@ -1,7 +1,7 @@
 # SynthBlaster reference screen: channel-layer1, mono
-# the channel view of channel 9 with sample data: the two-layer program Glass Choir, octave 4, no piano key held; layer 1 selected (four-op, AM-FM, feedback 5), Waveform focused (operator 1's Even-sine); layer 2 muted, the crossfader at 1, one step short of the layer 1 end
+# the channel view of channel 9 with sample data: the two-layer program Glass Choir from F1 92, octave 4, no piano key held; layer 1 selected (four-op, AM-FM, feedback 5), Waveform focused (operator 1's Even-sine); layer 2 muted, the crossfader at 1, one step short of the layer 1 end
 glyphs
- Channel ◄  9 ►  Program Glass Choir                                            
+ Channel ◄  9 ►  Program F1   92 Glass Choir                                    
   Layer 1  ─█───────────  Muted 2                                 Variant 4-OP  
 ┌ Connection ─────────────────────────────────────┬ Feedback ─────────────────┐ 
 │ ▐1▌────────────┐       AM-FM                    │ ┌─◄─┐                     │ 
@@ -27,7 +27,7 @@ glyphs
 │ Even-sine           │╬╓                                        ╫╒╥╨╠╩_______│ 
  ♫  ▀ ▀▌ ▀ ▀ ▀▌ ▀ ▀▌ ▀ ▀ ▀▌ ▀ ▀                               Octave 4  F1 Help 
 fg
-777777777F7FF7F7777777777FFFFFFFFFFFFFFFF777777777777777777777777777777777777777
+777777777F7FF7F7777777777FF77FFF7FFFFFFFFFFFFFFFF7777777777777777777777777777777
 700000000077F7777777777777777777777777777777777777777777777777777777777777FFFF77
 87777777777778888888888888888888888888888888888888877777777778888888888888888887
 87F0F88888888888887777777FFFFF77777777777777777777878888877777777777777777777787

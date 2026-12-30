@@ -6,27 +6,42 @@
 #include "engine.h"
 #include "undo.h"
 
-/* Channel p's undo snapshots are pool[p * 2 * UNDO_MAX ...] and its redo snapshots the UNDO_MAX after them. */
-static program_t __far *pool;
+typedef struct { program_t prog; slot_t from; } step_t;   /* 128 bytes: the pool is 40,960, one far block */
+
+/* Channel p's steps are pool[p * 2 * UNDO_MAX ...]: its undo steps in a ring, so that a push onto a full history moves
+   nothing, then its redo steps in a stack, which never holds more than the ring gave it. */
+static step_t __far *pool;
+static int undo_next[PARTS];    /* the ring's place for the next push */
 static int undo_count[PARTS];
 static int redo_count[PARTS];
 static unsigned last_key[PARTS];
 static int have_key[PARTS];
 
-static program_t __far *undo_of(int part)
+static step_t __far *undo_of(int part)
 {
     return pool + part * 2 * UNDO_MAX;
 }
 
-static program_t __far *redo_of(int part)
+static step_t __far *redo_of(int part)
 {
     return undo_of(part) + UNDO_MAX;
+}
+
+/* A step onto the ring, over the oldest one when it is full. */
+static void push(int part, const program_t *prog, slot_t from)
+{
+    step_t __far *s = undo_of(part) + undo_next[part];
+
+    s->prog = *prog;
+    s->from = from;
+    undo_next[part] = (undo_next[part] + 1) % UNDO_MAX;
+    if (undo_count[part] < UNDO_MAX) undo_count[part]++;
 }
 
 int undo_init(void)
 {
     undo_done();
-    pool = (program_t __far *)_fmalloc(sizeof(program_t) * PARTS * 2 * UNDO_MAX);
+    pool = (step_t __far *)_fmalloc(sizeof(step_t) * PARTS * 2 * UNDO_MAX);
     return pool != NULL;
 }
 
@@ -34,6 +49,7 @@ void undo_done(void)
 {
     if (pool != NULL) _ffree(pool);
     pool = NULL;
+    memset(undo_next, 0, sizeof undo_next);
     memset(undo_count, 0, sizeof undo_count);
     memset(redo_count, 0, sizeof redo_count);
     memset(have_key, 0, sizeof have_key);
@@ -44,38 +60,44 @@ void undo_break(int part)
     have_key[part] = 0;
 }
 
-void undo_edit(int part, const program_t *before, unsigned key, int repeat)
+void undo_edit(int part, const program_t *before, slot_t from, unsigned key, int repeat)
 {
     int same = repeat && have_key[part] && last_key[part] == key;
-    program_t __far *u;
 
     if (pool == NULL) return;
     last_key[part] = key;
     have_key[part] = 1;
     if (same) return;
-    u = undo_of(part);
-    if (undo_count[part] == UNDO_MAX) {
-        _fmemmove(u, u + 1, sizeof(program_t) * (UNDO_MAX - 1));
-        undo_count[part]--;
-    }
-    u[undo_count[part]++] = *before;
+    push(part, before, from);
     redo_count[part] = 0;
 }
 
-int undo_undo(int part, program_t *cur)
+int undo_undo(int part, program_t *cur, slot_t *from)
 {
+    step_t __far *s;
+
     if (pool == NULL || undo_count[part] == 0) return 0;
-    redo_of(part)[redo_count[part]++] = *cur;
-    *cur = undo_of(part)[--undo_count[part]];
+    s = redo_of(part) + redo_count[part]++;
+    s->prog = *cur;
+    s->from = *from;
+    undo_next[part] = (undo_next[part] + UNDO_MAX - 1) % UNDO_MAX;
+    undo_count[part]--;
+    s = undo_of(part) + undo_next[part];
+    *cur = s->prog;
+    *from = s->from;
     have_key[part] = 0;
     return 1;
 }
 
-int undo_redo(int part, program_t *cur)
+int undo_redo(int part, program_t *cur, slot_t *from)
 {
+    step_t __far *s;
+
     if (pool == NULL || redo_count[part] == 0) return 0;
-    undo_of(part)[undo_count[part]++] = *cur;
-    *cur = redo_of(part)[--redo_count[part]];
+    push(part, cur, *from);
+    s = redo_of(part) + --redo_count[part];
+    *cur = s->prog;
+    *from = s->from;
     have_key[part] = 0;
     return 1;
 }

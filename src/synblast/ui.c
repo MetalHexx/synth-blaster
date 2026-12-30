@@ -5,6 +5,7 @@
 #include "../common/clock.h"
 #include "../common/isr.h"
 #include "../common/parse.h"
+#include "bank.h"
 #include "editor.h"
 #include "engine.h"
 #include "input.h"
@@ -13,6 +14,7 @@
 #include "meter.h"
 #include "mouse.h"
 #include "screens.h"
+#include "undo.h"
 #include "video.h"
 
 #define CC_VOLUME 7
@@ -20,8 +22,6 @@
 #define PAN_LEFT 0
 #define PAN_CENTRE 64
 #define PAN_RIGHT 127
-#define FOCUS_VOLUME 0
-#define FOCUS_POSITION 1
 #define DOUBLE_CLICK_TICKS 9   /* two clicks on a row this close (about half a second) are a double-click */
 #define BUTTON_LEFT 1          /* mouse_read's bits */
 #define BUTTON_RIGHT 2
@@ -54,6 +54,25 @@ static int drag_x;           /* the cell the drag last set */
 static int drag_layer;       /* the layer that bar belongs to: selecting another ends the drag */
 static int click_chan = -1;  /* the overview row last clicked, for a double-click, or -1 */
 static unsigned long click_tick;
+static int repicked;         /* a pick changed the program of the channel on screen, which the editor has yet to follow */
+
+/* engine_on_pick, on the MIDI path too: a change of program is an undo step of its own. */
+static void record_pick(int part, const program_t *before, slot_t from)
+{
+    undo_break(part);
+    undo_edit(part, before, from, 0, 0);
+    undo_break(part);
+    if (view == VIEW_CHANNEL && part == ed.part) repicked = 1;
+}
+
+/* Brings the channel view up to a pick of its channel. A held button's drag ends: the bar under the pointer may be gone. */
+static void follow_pick(void)
+{
+    if (!repicked) return;
+    repicked = 0;
+    editor_follow(&ed, engine_program(ed.part));
+    drag_hit.kind = SH_NONE;
+}
 
 void ui_open(int route, unsigned port, int check, int mouse, int notice)
 {
@@ -66,6 +85,7 @@ void ui_open(int route, unsigned port, int check, int mouse, int notice)
     view = VIEW_OVERVIEW;
     drag_chan = -1;
     drag_hit.kind = SH_NONE;
+    engine_on_pick = record_pick;
     have_mouse = mouse;
     if (have_mouse) {
         buttons = mouse_read(&x, &y);
@@ -145,15 +165,43 @@ static void step_fader(int part, int dir)
     set_fader(part, chan_fader_cell(cur.xfade) + dir);
 }
 
-/* Left or Right on the focused value: volume one step, or the position one letter toward L or R. */
+/* The program before or after on channel `part`. At an end the channel keeps what it has: a pick of the slot it is on
+   would put the factory program back over its edits. */
+static void step_program(int part, int dir)
+{
+    engine_part_t cur;
+    int number;
+
+    engine_part_state(part, &cur);
+    number = (int)cur.number + dir;
+    if (number >= 0 && number < BANK_PROGRAMS) engine_pick(part, cur.bank, number);
+}
+
+/* The same number in the bank before or after on channel `part`, and nothing when there is none. */
+static void step_bank(int part, int dir)
+{
+    engine_part_t cur;
+    int bank;
+
+    engine_part_state(part, &cur);
+    bank = bank_next(cur.bank, dir);
+    if (bank != cur.bank) engine_pick(part, bank, cur.number);
+}
+
+/* Left or Right on the focused field: the bank, program or volume one step, or the position one letter toward L or R. */
 static void step_value(int dir)
 {
     int part = ovw_selected();
+    int focus = ovw_focus();
     engine_part_t cur;
     int vol;
 
     engine_part_state(part, &cur);
-    if (ovw_focus() == FOCUS_VOLUME) {
+    if (focus == OVW_FOCUS_BANK) {
+        step_bank(part, dir);
+    } else if (focus == OVW_FOCUS_PROGRAM) {
+        step_program(part, dir);
+    } else if (focus == OVW_FOCUS_VOLUME) {
         vol = (int)cur.vol + dir;
         if (vol >= 0 && vol <= OVW_VOLUME_MAX) set_volume(part, vol);
     } else if (dir < 0) {
@@ -193,7 +241,7 @@ static void leave_channel(void)
 }
 
 /* What an editor key or click asked of the view: leave, another channel (wrapping) loaded from its working program, or a
-   mute or crossfader step of this one. */
+   mute, crossfader, program or bank step of this one. */
 static void channel_action(int act)
 {
     int part;
@@ -209,6 +257,10 @@ static void channel_action(int act)
         toggle_mute(ed.part, ed.layer);
     } else if (act == EA_FADE_LEFT || act == EA_FADE_RIGHT) {
         step_fader(ed.part, act == EA_FADE_LEFT ? -1 : 1);
+    } else if (act == EA_PGM_PREV || act == EA_PGM_NEXT) {
+        step_program(ed.part, act == EA_PGM_PREV ? -1 : 1);
+    } else if (act == EA_BANK_PREV || act == EA_BANK_NEXT) {
+        step_bank(ed.part, act == EA_BANK_PREV ? -1 : 1);
     }
 }
 
@@ -271,10 +323,14 @@ static int run_binding(int id)
     case KID_DOWN: select_channel(at + 1); break;
     case KID_CH_PREV: select_channel((at + OVW_CHANNELS - 1) % OVW_CHANNELS); break;
     case KID_CH_NEXT: select_channel((at + 1) % OVW_CHANNELS); break;
-    case KID_TAB:
-    case KID_BTAB: ovw_set_focus(!ovw_focus()); break;
+    case KID_TAB: ovw_set_focus((ovw_focus() + 1) % OVW_FOCUS_COUNT); break;
+    case KID_BTAB: ovw_set_focus((ovw_focus() + OVW_FOCUS_COUNT - 1) % OVW_FOCUS_COUNT); break;
     case KID_LEFT: step_value(-1); break;
     case KID_RIGHT: step_value(1); break;
+    case KID_PGM_PREV: step_program(at, -1); break;
+    case KID_PGM_NEXT: step_program(at, 1); break;
+    case KID_BANK_PREV: step_bank(at, -1); break;
+    case KID_BANK_NEXT: step_bank(at, 1); break;
     case KID_OPEN:
     case KID_VIEW: open_channel(at); break;
     case KID_HELP:
@@ -293,28 +349,33 @@ static int run_binding(int id)
     return QUIT_NONE;
 }
 
+/* One key event: the piano takes it, else the quit prompt, the channel view's editor or the overview. Returns QUIT_ESC
+   when it quits. */
+static int take_key(unsigned event)
+{
+    int id;
+
+    if (piano_event(view == VIEW_CHANNEL ? ed.part : ovw_selected(), !overlay_open(), event)) return QUIT_NONE;
+    if (prompt_open) return prompt_key(event);
+    if (view == VIEW_CHANNEL) {
+        channel_action(editor_event(&ed, event));
+        return QUIT_NONE;
+    }
+    id = key_lookup(help_open ? K_HELP : K_OVERVIEW, event, key_mods());
+    return id == 0 ? QUIT_NONE : run_binding(id);
+}
+
 /* Takes every queued key event, so a repeating key coalesces into one draw. `*acted` is set when one was a binding. */
 static int drain_keys(int *acted)
 {
     unsigned event;
     int quit = QUIT_NONE;
-    int id;
 
     while (kbd_next(&event)) {
         if (key_is_break(event)) return QUIT_INTERRUPTED;
         *acted = 1;
-        if (piano_event(view == VIEW_CHANNEL ? ed.part : ovw_selected(), !overlay_open(), event)) continue;
-        if (prompt_open) {
-            if (prompt_key(event) == QUIT_ESC) quit = QUIT_ESC;
-            continue;
-        }
-        if (view == VIEW_CHANNEL) {
-            channel_action(editor_event(&ed, event));
-            continue;
-        }
-        id = key_lookup(help_open ? K_HELP : K_OVERVIEW, event, key_mods());
-        if (id == 0) continue;
-        if (run_binding(id) == QUIT_ESC) quit = QUIT_ESC;
+        if (take_key(event) == QUIT_ESC) quit = QUIT_ESC;
+        follow_pick();   /* the next key is for the program this one may have picked */
     }
     return quit;
 }
@@ -362,7 +423,7 @@ static int press_overview(int x, int y)
     }
     if (ovw_hit(x, y, &hit) == OVW_HIT_NONE) return QUIT_NONE;
     select_channel(hit.chan);
-    if (hit.kind != OVW_HIT_ROW) {
+    if (hit.kind == OVW_HIT_BAR || hit.kind == OVW_HIT_POSITION) {
         click_chan = -1;
     } else if (hit.chan == click_chan && !clock_elapsed(click_tick, DOUBLE_CLICK_TICKS)) {
         open_channel(hit.chan);
@@ -371,13 +432,17 @@ static int press_overview(int x, int y)
         click_chan = hit.chan;
         click_tick = clock_now();
     }
-    if (hit.kind == OVW_HIT_BAR) {
-        ovw_set_focus(FOCUS_VOLUME);
+    if (hit.kind == OVW_HIT_BANK) {
+        ovw_set_focus(OVW_FOCUS_BANK);
+    } else if (hit.kind == OVW_HIT_PROGRAM) {
+        ovw_set_focus(OVW_FOCUS_PROGRAM);
+    } else if (hit.kind == OVW_HIT_BAR) {
+        ovw_set_focus(OVW_FOCUS_VOLUME);
         set_volume(hit.chan, hit.value);
         drag_chan = hit.chan;
         drag_column = hit.column;
     } else if (hit.kind == OVW_HIT_POSITION) {
-        ovw_set_focus(FOCUS_POSITION);
+        ovw_set_focus(OVW_FOCUS_POSITION);
         set_position(hit.chan, hit.value == 'L' ? PAN_LEFT : (hit.value == 'R' ? PAN_RIGHT : PAN_CENTRE));
     }
     return QUIT_NONE;
@@ -477,6 +542,9 @@ static void show_channel(void)
     engine_part_state(ed.part, &cur);
     ed.xfade = cur.xfade;
     ed.mute = cur.mute;
+    ed.slot.bank = cur.bank;
+    ed.slot.number = cur.number;
+    ed.edited = cur.edited;
     ed.piano = piano_held();
     if (ed_have_shown && chan_parts(&ed_shown, &ed) == 0) return;
     chan_draw(&ed, ed_have_shown ? &ed_shown : NULL, ui_yield);
@@ -492,9 +560,13 @@ int ui_pass(void)
     int acted = 0;
 
     if (isr_break_seen()) return QUIT_INTERRUPTED;
+    follow_pick();   /* what MIDI picked since the last pass, in the main loop or between the rows of a draw */
     quit = drain_keys(&acted);
     if (quit != QUIT_NONE) return quit;
-    if (mouse_pass(&quit)) acted = 1;
+    if (mouse_pass(&quit)) {
+        follow_pick();
+        acted = 1;
+    }
     if (quit != QUIT_NONE) return quit;
 
     tick = clock_now();

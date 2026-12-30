@@ -7,23 +7,27 @@
 #include "keyscr.h"
 #include "../common/clock.h"
 #include "../common/link.h"
+#include "../common/parse.h"
 #include "check.h"
+#include "engine.h"
 #include "kbd.h"
 
 #define MAX_STEPS 1024u
 #define LINE_BYTES 128
 #define MAX_COMBO 4          /* up to three modifiers and the key */
+#define MAX_EVENTS 8         /* a CHORD's presses and releases: one combination of MAX_COMBO, or shorter ones */
 #define SHOT_NAME_MAX 8
 #define MAX_TICKS 65535UL
 
-enum { STEP_TAP, STEP_CHORD, STEP_DOWN, STEP_UP, STEP_WAIT, STEP_SHOT, STEP_AWAIT };
+enum { STEP_TAP, STEP_CHORD, STEP_DOWN, STEP_UP, STEP_WAIT, STEP_SHOT, STEP_MIDI, STEP_AWAIT };
 
-/* TAP and CHORD: `count` events in `ev`, the modifiers then the key. DOWN and UP: one event. WAIT: ev[0] is the ticks.
-   SHOT: ev[0] is the shot's place in `names`. */
+/* TAP: `count` events in `ev`, the modifiers then the key. CHORD: `count` events as they are sent, presses and releases.
+   DOWN and UP: one event. WAIT: ev[0] is the ticks. SHOT: ev[0] is the shot's place in `names`. MIDI: `count` bytes, the
+   status first. */
 typedef struct {
     unsigned char kind;
     unsigned char count;
-    unsigned ev[MAX_COMBO];
+    unsigned ev[MAX_EVENTS];
 } step_t;
 
 typedef struct {
@@ -141,6 +145,57 @@ static int parse_tap(char *combo, step_t *s, unsigned char kind, const char *ver
     return 1;
 }
 
+/* CHORD's `combos`, joined by commas: the events of each in turn, its presses and then its releases, for one pass. */
+static int parse_chord(char *combos, step_t *s)
+{
+    step_t one;
+    char *next;
+    unsigned i;
+
+    s->kind = STEP_CHORD;
+    s->count = 0;
+    do {
+        next = strchr(combos, ',');
+        if (next) *next++ = '\0';
+        if (parse_tap(combos, &one, STEP_CHORD, "CHORD") < 0) return -1;
+        if (s->count + 2 * one.count > MAX_EVENTS) return bad("a CHORD has at most 8 events");
+        for (i = 0; i < one.count; i++) s->ev[s->count++] = one.ev[i];
+        for (i = one.count; i-- > 0;) s->ev[s->count++] = one.ev[i] | KBD_BREAK;
+        combos = next;
+    } while (combos);
+    return 1;
+}
+
+static int hex_digit(char c)
+{
+    if (c >= '0' && c <= '9') return c - '0';
+    c = (char)toupper((unsigned char)c);
+    return c >= 'A' && c <= 'F' ? c - 'A' + 10 : -1;
+}
+
+/* MIDI's argument: a channel message in hex, with as many data bytes as its status takes. */
+static int parse_midi(const char *arg, step_t *s)
+{
+    size_t n = strlen(arg);
+    unsigned i;
+    int high;
+    int low;
+
+    s->kind = STEP_MIDI;
+    if (n == 4 || n == 6) {
+        s->count = (unsigned char)(n / 2);
+        for (i = 0; i < s->count; i++) {
+            high = hex_digit(arg[2 * i]);
+            low = hex_digit(arg[2 * i + 1]);
+            if (high < 0 || low < 0) break;
+            s->ev[i] = (unsigned)(high << 4 | low);
+            if (i == 0 ? s->ev[i] < 0x80 || s->ev[i] > 0xEF : s->ev[i] > 0x7F) break;
+        }
+        if (i == s->count && s->count == ((s->ev[0] & 0xE0) == 0xC0 ? 2 : 3)) return 1;
+    }
+    return bad("MIDI takes a channel message of 2 or 3 bytes in hex");
+}
+
 static int parse_wait(const char *arg, step_t *s)
 {
     const char *p;
@@ -171,7 +226,7 @@ static int parse_shot(char *name, step_t *s)
     for (i = 0; i < shots; i++) {
         if (strcmp(names[i], name) == 0) return bad("a shot name can be used once");
     }
-    if (shots == CHECK_MAX_SHOTS) return bad("at most 10 shots");
+    if (shots == CHECK_MAX_SHOTS) return bad("at most 16 shots");
     strcpy(names[shots], name);
     s->kind = STEP_SHOT;
     s->count = 1;
@@ -208,9 +263,10 @@ static int parse_line(char *line, step_t *s)
         return 1;
     }
     if (stricmp(verb, "TAP") == 0) return parse_tap(arg, s, STEP_TAP, "TAP");
-    if (stricmp(verb, "CHORD") == 0) return parse_tap(arg, s, STEP_CHORD, "CHORD");
+    if (stricmp(verb, "CHORD") == 0) return parse_chord(arg, s);
     if (stricmp(verb, "WAIT") == 0) return parse_wait(arg, s);
     if (stricmp(verb, "SHOT") == 0) return parse_shot(arg, s);
+    if (stricmp(verb, "MIDI") == 0) return parse_midi(arg, s);
     if (stricmp(verb, "DOWN") == 0 || stricmp(verb, "UP") == 0) {
         if (*arg == '\0') return bad("DOWN and UP need a key");
         if (!key_code(arg, &code)) return unknown_key(arg);
@@ -284,16 +340,24 @@ static int tap(const step_t *s)
     return at == (mods ? 3u : 2u);
 }
 
-/* CHORD: every event of the combination in one pass, so all of them are queued before the interface looks at the first. */
+/* CHORD: every event of the step in one pass, so all of them are queued before the interface looks at the first. */
 static void chord(const step_t *s)
 {
-    unsigned mods = s->count - 1u;
     unsigned i;
 
-    for (i = 0; i < mods; i++) kbd_inject(s->ev[i]);
-    kbd_inject(s->ev[mods]);
-    kbd_inject(s->ev[mods] | KBD_BREAK);
-    for (i = mods; i-- > 0;) kbd_inject(s->ev[i] | KBD_BREAK);
+    for (i = 0; i < s->count; i++) kbd_inject(s->ev[i]);
+}
+
+/* MIDI: the step's channel message into the engine, between two passes of the interface, as the cable's arrive. */
+static void midi(const step_t *s)
+{
+    parse_msg_t m;
+
+    m.kind = PARSE_CHANNEL;
+    m.status = (unsigned char)s->ev[0];
+    m.d0 = (unsigned char)s->ev[1];
+    m.d1 = (unsigned char)(s->count > 2 ? s->ev[2] : 0);
+    engine_message(&m);
 }
 
 int keyscr_step(void)
@@ -328,6 +392,10 @@ int keyscr_step(void)
         break;
     case STEP_SHOT:
         if (!check_shot(names[s.ev[0]])) exit(1);
+        done = 1;
+        break;
+    case STEP_MIDI:
+        midi(&s);
         done = 1;
         break;
     default:

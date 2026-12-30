@@ -13,8 +13,12 @@ typedef struct {
     unsigned char vol, pan, voices, active;   /* pan 'L' 'C' 'R'; active: the channel sounds (voices > 0) */
     unsigned char four, layered;              /* the program: a layer of it is four-operator; it has two layers */
     unsigned char muted;                      /* a layer of it is muted */
+    unsigned char bank, number, edited;       /* the program picked on it, both from 0; its program differs from that */
     char name[17];
 } ovw_chan_t;
+
+/* The overview's fields of a channel, left to right: the order Tab goes through them. */
+enum { OVW_FOCUS_BANK, OVW_FOCUS_PROGRAM, OVW_FOCUS_VOLUME, OVW_FOCUS_POSITION, OVW_FOCUS_COUNT };
 
 /* A notice on the overview's row 21, about how the input was chosen. */
 enum { OVW_NOTICE_NONE, OVW_NOTICE_PASSED, OVW_NOTICE_UNSAVED };
@@ -28,7 +32,7 @@ typedef struct {
     int check;                    /* check mode: the hints row says so */
     int notice;                   /* OVW_NOTICE_*: PASSED says the saved MPU-401 was passed over for Sound Blaster MIDI,
                                      UNSAVED that the choice could not be saved */
-    int selected, focus;          /* channel 0-15; focus 0 = Volume, 1 = Position */
+    int selected, focus;          /* channel 0-15; focus OVW_FOCUS_* */
     unsigned long piano;          /* the piano keys held on the selected channel (bit k is key k) */
     signed char octave;           /* the selected channel's own octave, which shifts the names of the held keys */
     ovw_chan_t chan[OVW_CHANNELS];
@@ -36,10 +40,11 @@ typedef struct {
 
 /* The overview, in 80x25 and never in the last column. Rows: 0 the header, 1 the column heads, 2 to 17 the channels, 19
    the voices total, 21 the notice, 23 the key hints, 24 the piano strip. A channel's row starts with its marker cell (the
-   selection mark, or a space), then its number right-aligned in two cells, then a space. */
+   selection mark, or a space), then its number right-aligned in two cells, then a space; then its bank, program number,
+   name and `*`, the layer and four-operator marks, the activity light, its voices, volume, position and mute. */
 
 /* Starts the overview for input `route` (INPUT_MPU or INPUT_SB) at `port`, in check mode or not, with channel 1 selected
-   and Volume focused, and `notice` (OVW_NOTICE_*) on row 21. */
+   and Program focused, and `notice` (OVW_NOTICE_*) on row 21. */
 void ovw_open(int route, unsigned port, int check, int notice);
 
 /* Fills `st` from the engine, ring_overruns() and parse_errors(), and from the overview's own route, port, mode, notice,
@@ -49,15 +54,15 @@ void ovw_fill(ovw_state_t *st);
 /* Non-zero when the two states would draw differently. */
 int ovw_differs(const ovw_state_t *a, const ovw_state_t *b);
 
-/* The selected channel (0-15) and the focused field (0 = Volume, 1 = Position), which the overview owns. A selection out
-   of range is clamped, and a focus is taken as 0 or 1. */
+/* The selected channel (0-15) and the focused field (OVW_FOCUS_*), which the overview owns. Out of range, either is
+   clamped. */
 int ovw_selected(void);
 void ovw_select(int channel);
 int ovw_focus(void);
 void ovw_set_focus(int focus);
 
 /* What a cell of the overview is, for the mouse. */
-enum { OVW_HIT_NONE, OVW_HIT_ROW, OVW_HIT_BAR, OVW_HIT_POSITION };
+enum { OVW_HIT_NONE, OVW_HIT_ROW, OVW_HIT_BAR, OVW_HIT_POSITION, OVW_HIT_BANK, OVW_HIT_PROGRAM };
 
 typedef struct {
     int kind;      /* OVW_HIT_* */
@@ -66,7 +71,8 @@ typedef struct {
     int value;     /* OVW_HIT_BAR: the volume it sets, 0-127; OVW_HIT_POSITION: 'L', 'C' or 'R' */
 } ovw_hit_t;
 
-/* What lies at cell (x, y): a channel's volume bar, its position letters L, C and R, or anywhere else on its row. */
+/* What lies at cell (x, y): a channel's bank, its program number, its volume bar, its position letters L, C and R, or
+   anywhere else on its row. */
 int ovw_hit(int x, int y, ovw_hit_t *hit);
 
 /* The bar's cell under column `x` (clamped to the bar's ends) and the volume that sets, rounded to the nearest. */
@@ -109,7 +115,7 @@ int prompt_hit(int x, int y);
 #define OVW_HELP_TITLE "Help \xFA" " Overview"
 
 /* The channel view of the channel in an Editor, showing its selected layer: row 0 the channel and its arrows and the
-   program's name, row 1 the layer tabs (a muted layer's reads "Muted"), with the crossfader between them while there are
+   program's bank, number, name and `*`, row 1 the layer tabs (a muted layer's reads "Muted"), with the crossfader between them while there are
    two layers, and the layer's Detune, Interval and Variant, rows 2 to 5 Connection and Feedback, rows 6 to 17 the
    parameter grid, rows 18 to 23 the waveform and the envelope of the focused operator, row 24 the piano strip, Octave and
    the help control. It draws from the Editor alone, never the engine, and never in the last column. Drawn in parts that

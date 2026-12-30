@@ -91,17 +91,17 @@ const POLL_MS = 50;
 const SHOWN_LINES = 20;
 
 /**
- * The keys of the hand-set case, typed at the overview: channel 1's volume up two, its position to the right, then channel
- * 2's volume down one. Left and Right act on the focused field and Tab changes it, so what each key does depends on the
- * ones before it.
+ * The keys of the hand-set case, typed at the overview: channel 1's program up one, its volume up two and its position to
+ * the right, then channel 2's volume down one. Left and Right act on the focused field and Tab moves to the next (Program,
+ * where the overview opens, then Volume, Position, Bank), so what each key does depends on the ones before it.
  */
-const HAND_KEYS = ['right', 'right', 'tab', 'right', 'down', 'tab', 'left'];
+const HAND_KEYS = ['right', 'tab', 'right', 'right', 'tab', 'right', 'down', 'tab', 'tab', 'tab', 'left'];
 
 /**
  * The cases, in the order they run. `expect` is what SYNBLAST must do on that card; without it, it is only asked for its
  * help, unless `typed`: the key names (AUTOTYPE's) typed through the emulated keyboard at a SYNBLAST run, which must take
  * them and quit, giving DOS back; or `hand`: keys typed at a `/CHECK` run with no feed, whose CHAN lines must show the
- * volume and position they set; or `screens`: one run that dumps every screen of `SCREENS` in each of its views, for the
+ * program, volume and position they set; or `screens`: one run that dumps every screen of `SCREENS` in each of its views, for the
  * host to compare with the references. With `keyScript`, a case that plays also runs the interface walk of `lib/keyscript`
  * after the engine's report, which `verifyKeys` judges. `args` go after `/CHECK`, or after `SYNBLAST` for a typed case.
  * `engine-sb` is the run on Sound Blaster MIDI (its BLASTER has no P field). `usage` is the list of `USAGE_ERRORS` to run,
@@ -279,12 +279,12 @@ function judgeScreens({ dir, refs, writeScreens }) {
 
 /**
  * The hand-set case's verdict: the CHAN lines of the report must hold the engine's start (the Default multi, unedited,
- * channel 10 at volume 0) with the volume and position the typed `keys` set (see `HAND_KEYS`), which is what the same
- * changes as MIDI controllers 7 and 10 would give.
+ * channel 10 at volume 0) with the program, volume and position the typed `keys` set (see `HAND_KEYS`), which is what the
+ * same changes as a program change and MIDI controllers 7 and 10 would give.
  */
 function judgeHand(keys, report) {
   const want = createModel().parts().map(({ vol, pan, bank, pgm, edited }) => ({ vol, pan, bank, pgm, edited }));
-  want[0] = { ...want[0], vol: want[0].vol + 2, pan: 'R' };
+  want[0] = { ...want[0], pgm: want[0].pgm + 1, vol: want[0].vol + 2, pan: 'R' };
   want[1].vol -= 1;
   const problems = [];
   if (report.channels.length !== want.length) problems.push(`the report has ${report.channels.length} CHAN lines, wanted ${want.length}`);
@@ -297,7 +297,7 @@ function judgeHand(keys, report) {
       if (got[field] !== expected[field]) problems.push(`channel ${i + 1}: ${field} ${got[field]}, wanted ${expected[field]}`);
     }
   });
-  const detail = `${keys.join(' ')} typed set channel 1 to volume ${want[0].vol} and position ${want[0].pan}, channel 2 to volume ${want[1].vol}`;
+  const detail = `${keys.join(' ')} typed set channel 1 to program ${want[0].pgm + 1}, volume ${want[0].vol} and position ${want[0].pan}, channel 2 to volume ${want[1].vol}`;
   return { problems, detail };
 }
 

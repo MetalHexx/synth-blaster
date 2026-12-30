@@ -82,7 +82,7 @@ synblast test run --suite dos            # about 30 seconds, no window and no so
 | `engine` | Play the engine test set from a file and report what the engine's reference model expects |
 | `engine-sb` | Play the same set from Sound Blaster MIDI, on a `BLASTER` with no `P` field, and report READY with `route=SB` |
 | `keys-hook` | Quit when Enter (opens a channel), Left (edits it), Esc (leaves it), Esc (asks before quitting) and Y are typed on the emulated keyboard, run as `SYNBLAST /MPU` so it never stops at the setup screen, which proves its keyboard hook; it sees only that SYNBLAST quits, not the prompt |
-| `hand-set` | Report the volume and position that typed keys set on channels 1 and 2, as the same changes by MIDI would |
+| `hand-set` | Report the program, volume and position that typed keys set on channels 1 and 2, as the same changes by MIDI would |
 | `setup-hand` | On a first run with no `P` field, show the setup screen, take Sound Blaster MIDI on Enter, save `VERSION=1` and `INPUT=SB` in `SYNBLAST.CFG` beside the program, and quit on Esc |
 | `setup-saved` | Start straight into the overview from the `SYNBLAST.CFG` that `setup-hand` wrote (Enter, Esc, Esc), and leave the file byte for byte as it was |
 | `setup-passed` | Pass over a saved MPU-401 on a `BLASTER` with no `P` field and play from Sound Blaster MIDI (Enter, Esc, Esc at the overview), leaving the file as it was; a run that asked would take Sound Blaster MIDI with the Enter and rewrite it |

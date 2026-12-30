@@ -1,12 +1,14 @@
 /* The channel view's editor, from ReBeep Studio's. `Editor` is one channel's program as the channel view draws it and the
    editing keys change it; the functions below are those changes: focus, values, layers, the mouse, the keys. They draw
    nothing. The view shows and edits one layer at a time, the selected one, and the octave both layers share.
-   Every change that alters the sound ends in engine_set_program, so notes already sounding follow it at once, and is one
-   step of the channel's undo history. Nothing here cuts a note; the only releases are the piano's own. The piano, which
-   plays through engine_message, is at the end. SPDX-License-Identifier: MIT */
+   Every edit ends in engine_set_program, so notes already sounding follow it at once, and is one step of the channel's
+   undo history; undo and redo across a change of program end in engine_restore. Nothing here cuts a note; the only
+   releases are the piano's own. The piano, which plays through engine_message, is at the end.
+   SPDX-License-Identifier: MIT */
 #ifndef SYNBLAST_EDITOR_H
 #define SYNBLAST_EDITOR_H
 
+#include "bank.h"
 #include "sounds.h"
 
 /* Rows that are not parameters. The walk: crossfader, detune, interval, variant, connection, feedback, the eleven
@@ -31,11 +33,14 @@ typedef struct {
     unsigned long piano;          /* the piano keys held (bit k is key k), set by the caller for drawing: not the editor's */
     unsigned char xfade, mute;    /* the channel's crossfader (0-127) and mutes (bit k for layer k + 1), set by the caller
                                      for drawing: playing controls, not part of the program or the editor's */
+    slot_t slot;                  /* the bank and number the channel's program came from, and whether it differs from */
+    int edited;                   /* that: set by the caller for drawing, and never read for anything else */
 } Editor;
 
 /* What the keys and the mouse ask the caller for. EA_MUTE mutes or unmutes the selected layer; EA_FADE_LEFT and
-   EA_FADE_RIGHT move the crossfader's handle one cell. */
-enum { EA_NONE, EA_OVERVIEW, EA_PREV, EA_NEXT, EA_MUTE, EA_FADE_LEFT, EA_FADE_RIGHT };
+   EA_FADE_RIGHT move the crossfader's handle one cell; the last four step the channel's program or bank. */
+enum { EA_NONE, EA_OVERVIEW, EA_PREV, EA_NEXT, EA_MUTE, EA_FADE_LEFT, EA_FADE_RIGHT, EA_PGM_PREV, EA_PGM_NEXT, EA_BANK_PREV,
+       EA_BANK_NEXT };
 
 /* What a cell of the channel view is, from chan_hit. `k` is an operator (the layer for SH_LAYER), `key` a P_* or F_* row;
    a bar covers `bw` cells from column `bx`. SH_PREV and SH_NEXT are the top row's channel arrows; SH_LAYER is a layer's
@@ -56,6 +61,10 @@ void editor_open(Editor *e, int part, const program_t *p);
    the end its last, and Detune or Interval on layer 1, or the crossfader on a one-layer program, becomes Variant. The
    engine is not called. */
 void editor_goto(Editor *e, int part, const program_t *p);
+
+/* Loads `p`, the program a pick or a restore put on the editor's channel, and puts the selection right as editor_goto
+   does. Everything else stays, the help and the last key among them. The engine is not called. */
+void editor_follow(Editor *e, const program_t *p);
 
 /* Moves the focus up (-1) or down (1) one row, stopping at both ends: crossfader, detune, interval, variant, connection,
    feedback, the parameters, waveform, octave. Detune and interval are skipped while layer 1 is selected, the crossfader
@@ -96,7 +105,8 @@ int editor_bar(Editor *e, int k, int key, int bx, int bw, int x, int repeat);
    close it, Left and Right turn the page). Ctrl+Up and Ctrl+Down change the program's octave by one: an edit like the
    Octave row's. Shift+Tab selects the other layer, Shift+Ins adds layer 2 and Shift+Del removes it.
    Returns an EA_*: EA_OVERVIEW for F2 and Esc, EA_PREV and EA_NEXT for Ctrl+Left and Ctrl+Right, EA_MUTE for Shift+Space
-   (a repeat of it does nothing) and EA_FADE_LEFT or EA_FADE_RIGHT for Left or Right on the focused crossfader. */
+   (a repeat of it does nothing), EA_FADE_LEFT or EA_FADE_RIGHT for Left or Right on the focused crossfader, EA_PGM_PREV
+   and EA_PGM_NEXT for PgUp and PgDn, and EA_BANK_PREV and EA_BANK_NEXT for Ctrl+PgUp and Ctrl+PgDn. */
 int editor_event(Editor *e, unsigned event);
 
 /* A click on the channel view: focus, set or step what is under it, or select, add or remove a layer. A second click on a
@@ -108,8 +118,9 @@ int editor_press(Editor *e, const SynthHit *h, int x);
 /* Opens the help on `page` (1 or 2), or closes it with 0. Opening releases the piano's held keys first. */
 void editor_help(Editor *e, int page);
 
-/* Ctrl+Z and Ctrl+Y: restores the channel's previous or next program from its own history through engine_set_program,
-   putting the selection right for it; nothing when there is none. */
+/* Ctrl+Z and Ctrl+Y: restores the channel's previous or next program from its own history, putting the selection right
+   for it: through engine_restore when that step came from another bank or number, else through engine_set_program.
+   Nothing when there is none. */
 void editor_undo(Editor *e);
 void editor_redo(Editor *e);
 

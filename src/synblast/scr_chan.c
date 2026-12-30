@@ -37,14 +37,18 @@
 
 #define H_LINE "\xC4"
 
-/* The top row's fixed columns: the channel and its arrows, the program's name. */
+/* The top row's fixed columns: the channel and its arrows, then where its program came from (bank and number), the
+   program's name and the mark of an edited one. */
 #define TB_CHANNEL 1
 #define TB_PREV 9
 #define TB_NUMBER 11
 #define TB_NEXT 14
 #define TB_PROGRAM 17
-#define TB_NAME 25
+#define TB_BANK 25
+#define TB_PGM 29
+#define TB_NAME 33
 #define TB_NAME_W 16
+#define TB_EDITED 49
 
 /* The layer row: the two tabs with the crossfader between them and the x that removes layer 2, or with one layer the
    first tab and the one that adds layer 2; then each field's label and value columns. */
@@ -258,6 +262,7 @@ static void value_text(int x, int y, const char *t, int focused, Role fg)
 static void top_bar(const Editor *e)
 {
     char text[24];
+    char label[5];
 
     scr_put(TB_CHANNEL, 0, "Channel", role(R_TEXT), SCR_KEEP);
     scr_put(TB_PREV, 0, "\x11", role(R_ACCENT), SCR_KEEP);
@@ -265,8 +270,13 @@ static void top_bar(const Editor *e)
     scr_put(TB_NUMBER, 0, text, role(R_VALUE), SCR_KEEP);
     scr_put(TB_NEXT, 0, "\x10", role(R_ACCENT), SCR_KEEP);
     scr_put(TB_PROGRAM, 0, "Program", role(R_TEXT), SCR_KEEP);
+    bank_label(e->slot.bank, label);
+    scr_put(TB_BANK, 0, label, role(R_VALUE), SCR_KEEP);
+    sprintf(text, "%3u", e->slot.number + 1);
+    scr_put(TB_PGM, 0, text, role(R_VALUE), SCR_KEEP);
     sprintf(text, "%-*.*s", TB_NAME_W, TB_NAME_W, e->prog.name);
     scr_put(TB_NAME, 0, text, role(R_VALUE), SCR_KEEP);
+    if (e->edited) scr_put(TB_EDITED, 0, "*", role(R_VALUE), SCR_KEEP);
 }
 
 /* A value outside the grid: its label at column `x`, the value at `value_x`, in reverse video when focused. */
@@ -854,7 +864,10 @@ unsigned chan_parts(const Editor *before, const Editor *after)
 
     if (before->help != after->help) return SD_ALL;
 
-    if (before->part != after->part || strcmp(before->prog.name, after->prog.name) != 0) parts |= SD_TOP;
+    if (before->part != after->part || before->slot.bank != after->slot.bank || before->slot.number != after->slot.number ||
+        before->edited != after->edited || strcmp(before->prog.name, after->prog.name) != 0) {
+        parts |= SD_TOP;
+    }
 
     if (shape || before->layer != after->layer || before->prog.layers != after->prog.layers || was->detune != now->detune ||
         was->interval != now->interval || focus_differs(before, after, F_XFADE) || focus_differs(before, after, F_DETUNE) ||

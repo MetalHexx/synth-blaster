@@ -5,7 +5,7 @@
 
 /* Contexts. K_GLOBAL bindings work in every context. */
 #define K_GLOBAL 0
-#define K_OVERVIEW 1   /* the overview: channels and their volume and position */
+#define K_OVERVIEW 1   /* the overview: channels and their bank, program, volume and position */
 #define K_HELP 2       /* the help overlay: F1 and Esc close it, as its frame says; it has no help rows of its own.
                           Left and Right turn the channel view's help from page to page and do nothing in the overview's. */
 #define K_CHANNEL 3    /* the channel view: one channel's sound */
@@ -17,8 +17,8 @@
 #define KID_DOWN 2
 #define KID_CH_PREV 3     /* Ctrl+Left and Ctrl+Right: previous or next channel, wrapping */
 #define KID_CH_NEXT 4
-#define KID_TAB 5         /* overview: focus Volume or Position; channel view: next operator */
-#define KID_BTAB 6
+#define KID_TAB 5         /* overview: the next field; channel view: next operator */
+#define KID_BTAB 6        /* overview: the previous field */
 #define KID_LEFT 7        /* the focused value, down or toward L */
 #define KID_RIGHT 8
 #define KID_HELP 9
@@ -44,6 +44,10 @@
 #define KID_RANDOM_LAYER 29   /* Shift+F12 and Shift+F11: as F12 and F11, for the selected layer only */
 #define KID_MUTATE_LAYER 30
 #define KID_LAYER_MUTE 31     /* Shift+Space: mute or unmute the selected layer; Space alone is bound to nothing */
+#define KID_PGM_PREV 32       /* PgUp and PgDn: the program before or after on the selected channel, stopping at the ends */
+#define KID_PGM_NEXT 33
+#define KID_BANK_PREV 34      /* Ctrl+PgUp and Ctrl+PgDn: the same number in the bank before or after */
+#define KID_BANK_NEXT 35
 
 #define KEY_PIANO_KEYS 29 /* the computer keyboard's piano: key 0 is C3, key 28 is E5 */
 

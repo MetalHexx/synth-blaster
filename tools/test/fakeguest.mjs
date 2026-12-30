@@ -59,24 +59,34 @@ export const helpText = (version) =>
     '',
   ].join('\r\n');
 
+/** The overview's fields of a channel, in the order Tab goes through them. */
+const FIELDS = ['bank', 'program', 'volume', 'position'];
+
 /**
  * The MIDI bytes SYNBLAST's overview sends its engine for `keys` (AUTOTYPE's names) typed at it, as `src/synblast/ui.c`
- * does: channel 1 selected with Volume focused; Up and Down pick a channel, Tab swaps the focus, Left and Right lower or
- * raise the volume by one (controller 7) or move the position one letter (controller 10, 0, 64 or 127).
+ * does: channel 1 selected with Program focused; Up and Down pick a channel, Tab moves to the next of `FIELDS`, and Left
+ * and Right step the bank or program (here the bank select and program change that pick it), lower or raise the volume by
+ * one (controller 7) or move the position one letter (controller 10, 0, 64 or 127).
  */
 export function handCable(keys) {
-  const parts = createModel().parts().map(({ vol, pan }) => ({ vol, pan }));
+  const parts = createModel().parts().map(({ vol, pan, bank, pgm }) => ({ vol, pan, bank, pgm }));
   const bytes = [];
   let selected = 0;
-  let onPosition = false;
+  let focus = FIELDS.indexOf('program');
   for (const key of keys) {
     const part = parts[selected];
     if (key === 'up') selected = Math.max(0, selected - 1);
     else if (key === 'down') selected = Math.min(parts.length - 1, selected + 1);
-    else if (key === 'tab') onPosition = !onPosition;
+    else if (key === 'tab') focus = (focus + 1) % FIELDS.length;
     else if (key === 'left' || key === 'right') {
       const dir = key === 'left' ? -1 : 1;
-      if (!onPosition) {
+      if (FIELDS[focus] === 'bank' || FIELDS[focus] === 'program') {
+        const bank = part.bank + (FIELDS[focus] === 'bank' ? dir : 0);
+        const pgm = part.pgm + (FIELDS[focus] === 'program' ? dir : 0);
+        if (bank < 0 || bank >= BANKS.length || pgm < 0 || pgm > 127) continue;
+        Object.assign(part, { bank, pgm });
+        bytes.push(0xb0 | selected, 0, bank, 0xc0 | selected, pgm);
+      } else if (FIELDS[focus] === 'volume') {
         if (part.vol + dir < 0 || part.vol + dir > 127) continue;
         part.vol += dir;
         bytes.push(0xb0 | selected, 7, part.vol);
@@ -157,22 +167,26 @@ const POSITION_CELLS = { L: '[L]C R ', C: ' L[C]R ', R: ' L C[R]' };
 /**
  * The 25 rows of the overview SYNBLAST shows once a run is over, as the check reports them: what the card's memory holds,
  * a byte outside 20h-7Eh sent as '.', trailing spaces dropped. `parts` is the model's, `programs` the 16 working programs. Every
- * channel is silent, and the first is the selected one. A row's cells follow `src/synblast/scr_ovw.c`.
+ * channel is silent, and the first is the selected one, its program number focused. A row's cells follow
+ * `src/synblast/scr_ovw.c`.
  */
 export function overviewRows({ version, route = 'mpu', port, parts, programs }) {
   const rows = Array.from({ length: 25 }, () => Array(80).fill(' '));
   const put = (y, x, text) => [...text].forEach((ch, k) => { rows[y][x + k] = ch; });
   put(0, 1, `SYNTH-BLASTER ${version}  OPL3  ${INPUT_NAMES[route]} at ${port}h  Dropped 0  Errors 0`);
-  for (const [x, head] of [[1, 'CH'], [4, 'PROGRAM'], [28, 'VOICES'], [50, 'VOLUME'], [70, 'POSITION']]) put(1, x, head);
+  for (const [x, head] of [[1, 'CH BNK PGM NAME'], [37, 'VOICES'], [50, 'VOLUME'], [70, 'POSITION']]) put(1, x, head);
   parts.forEach((p, i) => {
     const y = 2 + i;
-    if (i === 0) put(y, 0, '.');
     put(y, 1, String(i + 1).padStart(2));
-    put(y, 4, programs[i].name);
-    if (programs[i].layers.length > 1) put(y, 20, '.');
-    if (programs[i].layers.some((layer) => layer.ops === 4)) put(y, 21, '4-OP');
-    put(y, 26, '.');
-    put(y, 47, ' 0');
+    put(y, 4, `F${p.bank + 1}`);
+    put(y, 8, String(p.pgm + 1).padStart(3));
+    put(y, 12, programs[i].name);
+    if (i === 0) for (const [x, mark] of [[0, '.'], [7, '.'], [11, '.']]) put(y, x, mark);
+    if (p.edited) put(y, 28, '*');
+    if (programs[i].layers.length > 1) put(y, 30, '.');
+    if (programs[i].layers.some((layer) => layer.ops === 4)) put(y, 31, '4-OP');
+    put(y, 35, '.');
+    put(y, 46, ' 0');
     put(y, 50, '.'.repeat(16));
     put(y, 67, String(p.vol).padStart(3));
     put(y, 71, POSITION_CELLS[p.pan]);
@@ -202,7 +216,7 @@ export function screenCells(rows, display = 'vga') {
   for (let y = 0; y < 25; y++) {
     for (let x = 0; x < 80; x++) {
       back[(y * 80 + x) * 2] = (rows[y] ?? '').charCodeAt(x) || 0x20;
-      back[(y * 80 + x) * 2 + 1] = y === 0 ? 0x0b : y === 2 && x >= 1 && x < 20 ? 0x70 : 0x07;
+      back[(y * 80 + x) * 2 + 1] = y === 0 ? 0x0b : y === 2 && x >= 1 && x < 28 ? 0x70 : 0x07;
     }
   }
   return { video: { ...VIDEO[display] }, back, card: display === 'mono' ? monoCardCells(back) : Buffer.from(back) };
@@ -341,12 +355,39 @@ const KEY_CODES = {
 const MODIFIERS = new Set(['CTRL', 'ALT', 'SHIFT']);
 const MAX_STEPS = 1024;
 const MAX_LINE = 127;
-const MAX_SHOTS = 10;
+const MAX_SHOTS = 16;
+/** The presses and releases one CHORD may send. */
+const MAX_EVENTS = 8;
+
+/** A combination's scan codes, the modifiers first, or `{ why }` it is no combination for `verb`. */
+function readCombo(combo, verb) {
+  if (combo === '') return { why: `${verb} needs a key` };
+  const parts = combo.split('+');
+  const keys = [];
+  for (const [k, part] of parts.entries()) {
+    if (part === '') return { why: 'a key name is missing in the combination' };
+    if (k < parts.length - 1 && !MODIFIERS.has(part.toUpperCase())) return { why: `'${part.slice(0, 20)}' is not a modifier` };
+    const code = KEY_CODES[part.toUpperCase()];
+    if (code === undefined) return { why: `unknown key '${part.slice(0, 20)}'` };
+    if (keys.length === 4) return { why: 'at most 3 modifiers before the key' };
+    keys.push(code);
+  }
+  return { keys };
+}
+
+/** A `MIDI` step's bytes: a channel message with as many data bytes as its status takes, or null. */
+function readMidi(hexText) {
+  const bytes = /^(?:[0-9A-F]{4}|[0-9A-F]{6})$/i.test(hexText) ? [...Buffer.from(hexText, 'hex')] : [];
+  const [status, ...data] = bytes;
+  const whole = bytes.length === ((status & 0xe0) === 0xc0 ? 2 : 3);
+  return whole && status >= 0x80 && status <= 0xef && data.every((byte) => byte <= 0x7f) ? bytes : null;
+}
 
 /**
- * Reads a key script as `src/synblast/keyscr.c` does, with its messages. Returns `{ steps }`, each one of `{ kind: 'TAP' |
- * 'CHORD', keys }` (scan codes, the modifiers first), `{ kind: 'DOWN' | 'UP', key }`, `{ kind: 'WAIT', ticks }`, `{ kind: 'SHOT',
- * name }` or `{ kind: 'AWAIT' }`; or `{ error }`, what follows `FAIL ` for the first bad line.
+ * Reads a key script as `src/synblast/keyscr.c` does, with its messages. Returns `{ steps }`, each one of `{ kind: 'TAP',
+ * keys }` (scan codes, the modifiers first), `{ kind: 'CHORD', combos }` (each as a TAP's `keys`), `{ kind: 'DOWN' | 'UP',
+ * key }`, `{ kind: 'WAIT', ticks }`, `{ kind: 'SHOT', name }`, `{ kind: 'MIDI', bytes }` or `{ kind: 'AWAIT' }`; or
+ * `{ error }`, what follows `FAIL ` for the first bad line.
  */
 export function parseKeyScript(text) {
   const steps = [];
@@ -365,18 +406,25 @@ export function parseKeyScript(text) {
     if (verb === 'AWAIT') {
       if (arg) return bad('AWAIT takes no argument');
       step = { kind: 'AWAIT' };
-    } else if (verb === 'TAP' || verb === 'CHORD') {
-      if (!arg) return bad(`${verb} needs a key`);
-      const parts = arg.split('+');
-      const keys = [];
-      for (const [k, part] of parts.entries()) {
-        if (part === '') return bad('a key name is missing in the combination');
-        if (k < parts.length - 1 && !MODIFIERS.has(part.toUpperCase())) return bad(`'${part.slice(0, 20)}' is not a modifier`);
-        if (code(part) === undefined) return bad(`unknown key '${part.slice(0, 20)}'`);
-        if (keys.length === 4) return bad('at most 3 modifiers before the key');
-        keys.push(code(part));
-      }
+    } else if (verb === 'TAP') {
+      const { keys, why } = readCombo(arg, verb);
+      if (why) return bad(why);
       step = { kind: verb, keys };
+    } else if (verb === 'CHORD') {
+      const combos = [];
+      let events = 0;
+      for (const combo of arg.split(',')) {
+        const { keys, why } = readCombo(combo, verb);
+        if (why) return bad(why);
+        events += 2 * keys.length;
+        if (events > MAX_EVENTS) return bad('a CHORD has at most 8 events');
+        combos.push(keys);
+      }
+      step = { kind: verb, combos };
+    } else if (verb === 'MIDI') {
+      const bytes = readMidi(arg);
+      if (!bytes) return bad('MIDI takes a channel message of 2 or 3 bytes in hex');
+      step = { kind: verb, bytes };
     } else if (verb === 'WAIT') {
       if (!/^\d+$/.test(arg)) return bad('WAIT needs a number of ticks');
       if (arg.length > 5 || Number(arg) > 65535) return bad('WAIT takes 0 to 65535 ticks');
@@ -386,7 +434,7 @@ export function parseKeyScript(text) {
       if (!arg) return bad('SHOT needs a name');
       if (!/^[a-z0-9]{1,8}$/.test(name)) return bad('a shot name is 1 to 8 of a-z and 0-9');
       if (shots.includes(name)) return bad('a shot name can be used once');
-      if (shots.length === MAX_SHOTS) return bad('at most 10 shots');
+      if (shots.length === MAX_SHOTS) return bad('at most 16 shots');
       shots.push(name);
       step = { kind: 'SHOT', name };
     } else if (verb === 'DOWN' || verb === 'UP') {
@@ -460,11 +508,11 @@ export function keysReport({ before, shotNames, script, display = 'vga', bytes =
   const edited = new Map(expect.programs.filter((p) => p.is === 'edited').map((p) => [p.ch, p.layers]));
   if (script === 'unrestored') edited.set(2, [1]);
   const made = new Map(expect.programs.filter((p) => p.program).map((p) => [p.ch, p.program]));
-  const programs = LINEUP.map(({ bank, number }, i) => {
-    const picked = BANKS[bank].programs[number];
-    const program = cloneProgram(made.get(i + 1) ?? picked);
-    for (const layer of edited.get(i + 1) ?? []) program.layers[layer - 1].fb = (program.layers[layer - 1].fb + 1) & 7;
-    channels[i].edited = isDeepStrictEqual(program, picked) ? 0 : 1;
+  const programs = expect.programs.map(({ ch, slot = LINEUP[ch - 1] }, i) => {
+    const picked = BANKS[slot.bank].programs[slot.number];
+    const program = cloneProgram(made.get(ch) ?? picked);
+    for (const layer of edited.get(ch) ?? []) program.layers[layer - 1].fb = (program.layers[layer - 1].fb + 1) & 7;
+    Object.assign(channels[i], { bank: slot.bank, pgm: slot.number, edited: isDeepStrictEqual(program, picked) ? 0 : 1 });
     return program;
   });
   const shots = (script === 'noshot' ? shotNames.slice(0, -1) : shotNames).flatMap((name) => {

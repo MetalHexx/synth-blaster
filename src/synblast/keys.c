@@ -18,9 +18,11 @@
 #define SCAN_F11 0x57
 #define SCAN_F12 0x58
 #define SCAN_UP 0x48
+#define SCAN_PGUP 0x49
 #define SCAN_LEFT 0x4B
 #define SCAN_RIGHT 0x4D
 #define SCAN_DOWN 0x50
+#define SCAN_PGDN 0x51
 #define SCAN_INS 0x52
 #define SCAN_DEL 0x53
 
@@ -33,6 +35,10 @@ const KeyBinding key_table[] = {
     {KID_BTAB, K_OVERVIEW, SCAN_TAB, MOD_SHIFT},
     {KID_LEFT, K_OVERVIEW, SCAN_LEFT, 0},
     {KID_RIGHT, K_OVERVIEW, SCAN_RIGHT, 0},
+    {KID_PGM_PREV, K_OVERVIEW, SCAN_PGUP, 0},
+    {KID_PGM_NEXT, K_OVERVIEW, SCAN_PGDN, 0},
+    {KID_BANK_PREV, K_OVERVIEW, SCAN_PGUP, MOD_CTRL},
+    {KID_BANK_NEXT, K_OVERVIEW, SCAN_PGDN, MOD_CTRL},
     {KID_OPEN, K_OVERVIEW, SCAN_ENTER, 0},
     {KID_VIEW, K_OVERVIEW, SCAN_F2, 0},
     {KID_HELP, K_OVERVIEW, SCAN_F1, 0},
@@ -56,6 +62,10 @@ const KeyBinding key_table[] = {
     {KID_LAYER_MUTE, K_CHANNEL, SCAN_SPACE, MOD_SHIFT},
     {KID_CH_PREV, K_CHANNEL, SCAN_LEFT, MOD_CTRL},
     {KID_CH_NEXT, K_CHANNEL, SCAN_RIGHT, MOD_CTRL},
+    {KID_PGM_PREV, K_CHANNEL, SCAN_PGUP, 0},
+    {KID_PGM_NEXT, K_CHANNEL, SCAN_PGDN, 0},
+    {KID_BANK_PREV, K_CHANNEL, SCAN_PGUP, MOD_CTRL},
+    {KID_BANK_NEXT, K_CHANNEL, SCAN_PGDN, MOD_CTRL},
     {KID_OCT_UP, K_CHANNEL, SCAN_UP, MOD_CTRL},
     {KID_OCT_DOWN, K_CHANNEL, SCAN_DOWN, MOD_CTRL},
     {KID_UNDO, K_CHANNEL, SCAN_Z, MOD_CTRL},
@@ -110,6 +120,8 @@ static const unsigned char IDS_LAYER_ADD[] = {KID_LAYER_ADD, 0};
 static const unsigned char IDS_LAYER_DEL[] = {KID_LAYER_DEL, 0};
 static const unsigned char IDS_LAYER_MUTE[] = {KID_LAYER_MUTE, 0};
 static const unsigned char IDS_LEAVE[] = {KID_VIEW, KID_ESC, 0};
+static const unsigned char IDS_PGM[] = {KID_PGM_PREV, KID_PGM_NEXT, 0};
+static const unsigned char IDS_BANK[] = {KID_BANK_PREV, KID_BANK_NEXT, 0};
 
 /* The right column's text starts 16 cells in, after the longest key text, "Ctrl+Left Right". */
 static const HelpRow HELP_OVERVIEW[] = {
@@ -125,9 +137,11 @@ static const HelpRow HELP_OVERVIEW[] = {
     {0, HR_KEYS, "F1", "this help", IDS_HELP},
     {0, HR_KEYS, "Esc", "quit", IDS_ESC},
     {1, HR_HEADING, "VALUES", "", 0},
-    {1, HR_KEYS, "Tab", "Volume / Position", IDS_TAB},
-    {1, HR_KEYS, "Shift+Tab", "Volume / Position", IDS_BTAB},
+    {1, HR_KEYS, "Tab", "next field", IDS_TAB},
+    {1, HR_KEYS, "Shift+Tab", "previous field", IDS_BTAB},
     {1, HR_KEYS, "Left Right", "less / more", IDS_LEFTRIGHT},
+    {1, HR_KEYS, "PgUp PgDn", "program down / up", IDS_PGM},
+    {1, HR_KEYS, "Ctrl+PgUp PgDn", "bank down / up", IDS_BANK},
     {1, HR_INFO, "Mouse", "click or drag a bar", 0},
     {1, HR_INFO, "", "click L, C or R", 0},
     {1, HR_INFO, "", "", 0},
@@ -144,6 +158,8 @@ static const HelpRow HELP_CHANNEL[] = {
     {0, HR_KEYS, "Left Right", "value down / up", IDS_LEFTRIGHT},
     {0, HR_KEYS, "Alt+1 to 4", "operator 1 to 4", IDS_OPS},
     {0, HR_KEYS, "Tab", "next operator", IDS_TAB},
+    {0, HR_KEYS, "PgUp PgDn", "program down / up", IDS_PGM},
+    {0, HR_KEYS, "Ctrl+PgUp PgDn", "bank down / up", IDS_BANK},
     {0, HR_INFO, "Mouse", "click to focus, set", 0},
     {0, HR_INFO, "", "", 0},
     {0, HR_HEADING, "CHANNELS", "", 0},

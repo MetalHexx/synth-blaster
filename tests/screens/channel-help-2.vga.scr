@@ -1,7 +1,7 @@
 # SynthBlaster reference screen: channel-help-2, vga
-# the channel view of channel 3 with sample data: the one-layer four-op program Warm Strings, edited (FM-AM, feedback 3, octave 3), focus on operator 2's Attack Rate; the piano's C4 and G4 held (names C3 G3 at octave 3); the help window open over it, on its second page
+# the channel view of channel 3 with sample data: the one-layer four-op program Warm Strings from F3 49, edited (FM-AM, feedback 3, octave 3), focus on operator 2's Attack Rate; the piano's C4 and G4 held (names C3 G3 at octave 3); the help window open over it, on its second page
 glyphs
- Channel ◄  3 ►  Program Warm Strings                                           
+ Channel ◄  3 ►  Program F3   49 Warm Strings    *                              
   ┌─ Help · What the controls mean ───────────────────────────────── 2 of 2 ─┐  
 ┌ │                                                                          │┐ 
 │ │ Attack Rate           Rise time: 1 is 2.8 s, 14 is 0.35 ms, 15 instant.  ││ 

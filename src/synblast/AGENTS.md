@@ -25,9 +25,9 @@
   emulator a DSP in MIDI mode keeps the MPU-401 from receiving. It closes before `input_open`.
 - **Draw from a state struct, never the engine** (a screen gains a field), and never in the last column; a frame composes only the rows that differ. Every
   compose calls `ui_yield()` at least once per row, and `video_flush` between rows: a region loop without it breaks the wait budget.
-- **Open, leave and move never cut a note:** no `engine_silence` or release in `editor.c` or the channel paths of `ui.c`. Every edit ends in `engine_set_program`; only `engine_pick` and `engine_restore` change which program a channel holds, leaving its sounding notes behind (never rewritten, only silenced).
+- **Open, leave and move never cut a note:** no `engine_silence` or release in `editor.c` or the channel paths of `ui.c`. Every edit ends in `engine_set_program`; only `engine_pick` and `engine_restore` change which program a channel holds, leaving its sounding notes behind (never rewritten, only silenced). The interface picks only when the bank or number changes: a pick of the slot a channel is on puts the factory program back over its edits.
 - **Undo is keyed by the channel, never the editor.** An edit pushes the program it replaces (`undo_edit`, before
-  `engine_set_program`); a held key or one drag is one step; every focus, operator or layer move is an `undo_break`.
+  `engine_set_program`); a held key or one drag is one step; every focus, operator or layer move is an `undo_break`. A step carries its bank and number, a pick is a step of its own (`engine_on_pick`, on the MIDI path) and the open view follows it (`editor_follow`): `Editor.slot` and `edited` are for drawing, so read the slot from `engine_part_state`.
 - **Hand changes go through `engine_message`** (the piano; controllers 7, 10 and 80-82), never engine state: the last one wins.
   `piano_release` ends held piano keys, on their own channel, before a view or channel change and before the help or prompt.
 - **Keys come from the one table in `keys.c`:** a new `K_OVERVIEW` or `K_CHANNEL` binding is a table row and a help row; the
@@ -38,8 +38,8 @@
 - **Roles, not colours:** colour never carries a meaning alone; focus and selection also have a symbol or reverse video.
 - **Soft-font codes `C7 CA CB CC CE CF D0`-`D8` are the 15 sixteenth blocks** (`VIDEO_BLOCK`), loaded on EGA and VGA; without
   them (`video_block_lines() == 0`) draw half blocks. No screen draws those codes as text.
-- **The 64 KB data group must hold:** the back buffer, shadow, undo and banks are far. `DGROUP` is 7360h in
-  `build/SYNBLAST.MAP`. A program is 126 bytes, so the undo history costs 40,320 bytes of far memory.
+- **The 64 KB data group must hold:** the back buffer, shadow, undo and banks are far. `DGROUP` is 7580h in
+  `build/SYNBLAST.MAP`. An undo step is a program and its slot, 128 bytes, so the history costs 40,960 bytes of far memory.
 
 ## Pitfalls
 

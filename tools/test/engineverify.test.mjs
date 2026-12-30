@@ -4,7 +4,7 @@ import { CUT_CAUSE, KIND, MARK_CAUSE, OFF_CAUSE, REASON, createModel, firstCandi
 import { FIRST_VOICES, KEY_ON, QUIT_TAG, chReg, createRegisterModel, opReg } from '../lib/engineregs.mjs';
 import { engineSet } from '../lib/engineset.mjs';
 import { pollAllowance } from '../lib/midicheck.mjs';
-import { decodeEvents, describeEvent, encodeEvents, isChannelRow, shapeMasks, verifyEngine, WAIT_EXCEPTIONS, WAIT_LIMIT_US, waitExceptionFor } from '../lib/engineverify.mjs';
+import { decodeEvents, describeEvent, encodeEvents, isChannelRow, programCells, shapeMasks, verifyEngine, WAIT_EXCEPTIONS, WAIT_LIMIT_US, waitExceptionFor } from '../lib/engineverify.mjs';
 import { BANKS } from '../lib/banks.mjs';
 import { LINEUP } from '../lib/engineset.mjs';
 import { SHAPE_FOUR, SHAPE_LAYERED } from '../lib/sounds.mjs';
@@ -383,6 +383,18 @@ for (const sensing of ['cable', 'feed']) {
       assert.deepEqual(verdict({ ...sim.report, screen: rows }).problems, ['screen: no row for channel 7']);
       assert.deepEqual(verdict({ ...sim.report, screen: sim.report.screen.map((r) => r.replace('Voices', '')) }).problems, ["screen: no row with 'Voices'"]);
       assert.deepEqual(verdict({ ...sim.report, screen: sim.report.screen.map((r) => r.replace('/CHECK', '')) }).problems, ["screen: no row with '/CHECK'"]);
+    });
+
+    test('fails on a row that shows another bank, number or * than the program its channel ends on, and names it', () => {
+      const { bank, number } = LINEUP[4];
+      const want = programCells({ bank, pgm: number, edited: 0 }).trimEnd();
+      for (const [col, text] of [[4, 'F1'], [8, ' 99'], [28, '*']]) {
+        const screen = sim.report.screen.map((r) => (isChannelRow(r, 5) ? r.slice(0, col) + text + r.slice(col + text.length) : r));
+        const { problems } = verdict({ ...sim.report, screen });
+        assert.equal(problems.length, 1, problems.join('; '));
+        assert.match(problems[0], /^screen: channel 5's row shows '.+', expected '/);
+        assert.ok(problems[0].endsWith(`expected '${want}'`), problems[0]);
+      }
     });
 
     test("finds a channel's row by its number column, the selected one's marker included", () => {

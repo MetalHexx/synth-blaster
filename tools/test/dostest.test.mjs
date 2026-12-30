@@ -194,10 +194,10 @@ describe('runDosSuite with a fake DOSBox-X', () => {
     await runDosSuite(ctx);
     const batch = launched().find((l) => l.name === 'hand-set').conf.split('\r\n');
     const type = batch.findIndex((line) => line.startsWith('AUTOTYPE '));
-    assert.match(batch[type], /^AUTOTYPE -w 3 -p 0\.4 right right tab right down tab left$/);
+    assert.match(batch[type], /^AUTOTYPE -w 3 -p 0\.4 right tab right right tab right down tab tab tab left$/);
     assert.equal(batch[type + 1], 'SYNBLAST.EXE /CHECK > SYNBLAST.OUT');
     assert.ok(!fs.existsSync(caseFile('hand-set', 'FEED.BIN')));
-    assert.match(streams.out(), /ok: hand-set: right right tab right down tab left typed set channel 1 to volume 102 and position R, channel 2 to volume 99/);
+    assert.match(streams.out(), /ok: hand-set: right tab right right tab right down tab tab tab left typed set channel 1 to program \d+, volume 102 and position R, channel 2 to volume 99/);
     const log = fs.readFileSync(caseFile('hand-set', 'link.log'), 'utf8');
     assert.ok(log.match(/guest: SBLAB COUNT/g).length >= 8, 'the report is asked for after the keys have had time to land');
   });
@@ -312,7 +312,7 @@ describe('runDosSuite with a fake DOSBox-X', () => {
     ['usageexit1@refuse-usage', /^SYNBLAST \/SB \/MPU did not exit with code 2; SYNBLAST \/SB \/SETUP did not exit with code 2; SYNBLAST \/MPU \/SETUP did not exit with code 2; and 5 more$/],
     ['cfgonc@setup-readonly', /^SYNBLAST wrote SYNBLAST\.CFG into the current directory \(C:\), not beside the program: /],
     ['cfginro@setup-readonly', /^SYNBLAST wrote SYNBLAST\.CFG into the read-only folder$/],
-    ['nohand@hand-set', /channel 1: volume 100, wanted 102; channel 1: position C, wanted R; channel 2: volume 100, wanted 99/],
+    ['nohand@hand-set', /channel 1: volume 100, wanted 102; channel 1: position C, wanted R; channel 1: pgm \d+, wanted \d+; and 1 more/],
     ['badmulti@hand-set', /^channel 2: pgm \d+, wanted \d+; channel 10: volume 100, wanted 0$/],
     ['accept@refuse-opl2', /SYNBLAST started on a card it must refuse/],
     ['accept@refuse-mpu', /SYNBLAST started on a card it must refuse/],

@@ -1,7 +1,7 @@
 import { BANKS } from './banks.mjs';
 import { XFADE_CENTRE } from './enginemodel.mjs';
 import { LINEUP } from './engineset.mjs';
-import { quitProblems, waitProblem } from './engineverify.mjs';
+import { programCells, quitProblems, waitProblem } from './engineverify.mjs';
 import { DISPLAYS, monoCardCells } from './screens.mjs';
 import { addLayer, cloneProgram, setOps } from './sounds.mjs';
 
@@ -35,12 +35,56 @@ const FADER_HALF = 6;
 const TWO_CELLS_IN = 21;
 /** The overview's column for the mark of a muted layer, the last one drawn. */
 const MUTE_COLUMN = 78;
+/** The overview's column before BNK, where a focused BNK has a pointer. */
+const BANK_POINTER_COLUMN = 3;
+/** The channel view's column of the bank, where the top row's program cells start. */
+const TOP_BANK_COLUMN = 25;
+/** The rows Down takes from Attack Rate to Output Level. */
+const AR_TO_LEVEL = 4;
+/** The steps a channel's history keeps, `UNDO_MAX` in `src/synblast/undo.h`. */
+const UNDO_STEPS = 10;
 
 /** The channel (1-based) the walk edits and the sounds it leaves behind: see `interfaceScript`. */
-const WALK = { bass: 2, mutated: 3, variant: 4, panned: 5, quieter: 6, layered: 7, restored: 8, rolled: 9, layerNudged: 10, layerRolled: 16 };
+const WALK = { bass: 2, mutated: 3, variant: 4, panned: 5, quieter: 6, layered: 7, restored: 8, rolled: 9, layerNudged: 10, onScreen: 11, history: 12, stepped: 13, other: 14, layerRolled: 16 };
+
+/**
+ * The bank and number (both from 0) the walk leaves a channel on, where that is not the line-up's: F3 6 on channel 4,
+ * F3 17 on channel 11, F2 127 on channel 13 and F1 6 on channel 14. `first` is the pick before channel 11's last one.
+ */
+const LEFT_ON = {
+  variant: { bank: 2, number: 5 },
+  onScreen: { bank: 2, number: 16, first: 14 },
+  stepped: { bank: 1, number: 126 },
+  other: { bank: 0, number: 5 },
+};
 
 /** The program the line-up puts on channel `ch` (1-based), as its bank holds it. */
 const lineupProgram = (ch) => BANKS[LINEUP[ch - 1].bank].programs[LINEUP[ch - 1].number];
+
+/** `programCells` of a slot, as an overview row and the channel view's top row both hold them. */
+const cellsOf = ({ bank, number }, edited = false) => programCells({ bank, pgm: number, edited });
+
+/** A `MIDI` step of the bytes `message`, and the two that pick a program: a channel is 1-based, a bank and number from 0. */
+const midi = (...message) => `MIDI ${message.map((byte) => byte.toString(16).padStart(2, '0').toUpperCase()).join('')}`;
+const programChange = (ch, number) => midi(0xc0 | (ch - 1), number);
+const select = (ch, { bank, number }) => [midi(0xb0 | (ch - 1), 0, bank), programChange(ch, number)];
+
+/**
+ * A channel the walk leaves on the program of `slot`: as its bank holds it, or with `change` made to it, which makes it
+ * an edited one.
+ */
+function leftOn(ch, slot, change) {
+  const program = cloneProgram(BANKS[slot.bank].programs[slot.number]);
+  change?.(program);
+  return { ch, is: 'program', slot: { bank: slot.bank, number: slot.number }, program, edited: change !== undefined };
+}
+
+/** The program the walk leaves on channel `WALK.history`: the line-up one two Left presses of Output Level down. */
+function historyByWalk() {
+  const program = cloneProgram(lineupProgram(WALK.history));
+  program.layers[0].op[0].OL -= 2;
+  return program;
+}
 
 /** Channel `ch`'s line-up program with the layer Shift+Ins adds. */
 const withLayerAdded = (ch) => addLayer(cloneProgram(lineupProgram(ch)));
@@ -84,18 +128,30 @@ function restoredByWalk() {
  * second layer and F12, which revoices both; then its crossfader is run past the layer 1 end and two cells back, and both
  * layers muted, layer 1's with a Shift+Space held into a repeat, which toggles once; Space alone does nothing, and an undo
  * and a redo take back the F12 and no mute or crossfader (SHOT `faded`). Channel 10 gets a layer, mutes it alone and
- * Shift+F11 on layer 1 revoices that layer. Then in the overview channel 5 set to L, channel 6's volume lowered five steps (SHOT
- * `overview`, with its mute marks), the fades waited out, the second AWAIT, and Esc (SHOT `prompt`) and Y to quit. A new
- * voice is all the walk sees of F12 or F11, so it does not tell a roll from a nudge. It has no mouse.
+ * Shift+F11 on layer 1 revoices that layer. Then in the overview channel 5 set to L, channel 6's volume lowered five steps
+ * (SHOT `overview`, with its mute marks).
+ *
+ * Then the banks and programs. On the overview, Left on channel 3's BNK, the first bank, leaves its edits (SHOT `banks`);
+ * channel 13 is picked to program 128 over MIDI, and PGM and BNK step both ways and stop at their ends, then PgUp, PgDn
+ * and Ctrl+PgUp, PgDn. In the channel view of channel 4, on the last bank: an edit, Ctrl+PgDn, which does nothing and
+ * records nothing, PgDn and two undos (SHOT `back`, the edit on the program before; SHOT `clean`); then PgDn and Ctrl+Z
+ * queued as one CHORD, and a redo. On channel 11, F12 held over a bank select and program change sent as `MIDI`, whose
+ * repeat rolls nothing (SHOT `midi`), a pick with the help open, which stays open, an edit of the new program, and a pick
+ * for channel 14. On channel 12 one Left more on Output Level than the history keeps, PgDn, one Ctrl+Z more than it
+ * keeps, as many redos as it keeps (SHOT `redone`, back on the picked program) and as many undos.
+ *
+ * Last the fades are waited out, then the second AWAIT, and Esc (SHOT `prompt`) and Y to quit. A new voice is all the
+ * walk sees of F12 or F11, so it does not tell a roll from a nudge. It has no mouse.
  *
  * `expect`: `shots` (each shot's `rows`: a row number and the text it must hold, `includes`, or must not, `lacks`,
  * judged from column `col` to the row's end when it names one),
  * `programs` (each channel's program `is` its 'lineup' one; 'edited', which is `program` (the line-up one when there is
- * none) with a new voice in each of `layers`, 1-based, and nothing else changed; or the 'program' given with it) and
- * `channels` (the hand-set CHAN values: `pan`, `xfade` and `mute` absolute, `volDelta` the change from report A's volume,
- * clamped to 0-127).
+ * none) with a new voice in each of `layers`, 1-based, and nothing else changed; or the 'program' given with it. `slot` is
+ * the bank and number its CHAN line must name, the line-up's when there is none, and `edited` what that line must say, 1
+ * for all but a 'lineup' one when there is none) and `channels` (the hand-set CHAN values: `pan`, `xfade` and `mute`
+ * absolute, `volDelta` the change from report A's volume, clamped to 0-127).
  *
- * @returns {{ text: string, expect: { shots: { name: string, rows: { row: number, col?: number, includes?: string, lacks?: string }[] }[], programs: ({ ch: number, is: 'lineup' } | { ch: number, is: 'edited', layers: number[], program?: import('./sounds.mjs').Program } | { ch: number, is: 'program', program: import('./sounds.mjs').Program })[], channels: { ch: number, volDelta?: number, pan?: 'L' | 'C' | 'R', xfade?: number, mute?: number }[] } }}
+ * @returns {{ text: string, expect: { shots: { name: string, rows: { row: number, col?: number, includes?: string, lacks?: string }[] }[], programs: ({ ch: number, is: 'lineup' } | { ch: number, is: 'edited', layers: number[], program?: import('./sounds.mjs').Program } | { ch: number, is: 'program', program: import('./sounds.mjs').Program, slot?: { bank: number, number: number }, edited?: boolean })[], channels: { ch: number, volDelta?: number, pan?: 'L' | 'C' | 'R', xfade?: number, mute?: number }[] } }}
  */
 export function interfaceScript() {
   const lines = [];
@@ -153,11 +209,44 @@ export function interfaceScript() {
   add('; Channel 10: add a layer and mute it, then Shift+F11 on layer 1 revoices that one alone, left edited.', 'TAP CTRL+RIGHT', 'TAP SHIFT+INS', 'TAP SHIFT+SPACE', 'TAP SHIFT+TAB', 'TAP SHIFT+F11', 'TAP ESC');
   times(WALK.layerNudged - WALK.variant, 'TAP UP');
 
-  add('; The overview: channel 5 to L, channel 6 quieter by a counted number of steps.', 'TAP DOWN', 'TAP TAB', 'TAP LEFT', 'TAP LEFT', 'TAP TAB', 'TAP DOWN');
+  add('; The overview: channel 5 to L, channel 6 quieter by a counted number of steps. It opens on Program.', 'TAP DOWN', 'TAP TAB', 'TAP TAB', 'TAP LEFT', 'TAP LEFT', 'TAP SHIFT+TAB', 'TAP DOWN');
   times(VOLUME_PRESSES, 'TAP LEFT');
-  add('SHOT overview', `WAIT ${FADE_TICKS}`, 'AWAIT', '; Quit: channels 3, 7 to 10 and 16 are edited, so the prompt asks.', 'TAP ESC', 'SHOT prompt', 'TAP Y');
+  add('SHOT overview', '; Channel 3, edited, is on the first bank: Left on BNK does nothing.');
+  times(WALK.quieter - WALK.mutated, 'TAP UP');
+  add('TAP SHIFT+TAB', 'TAP SHIFT+TAB', 'TAP LEFT', 'SHOT banks');
+
+  add('; Channel 13 to program 128 over MIDI: PGM and BNK step both ways and stop at their ends; then the keys.');
+  times(WALK.stepped - WALK.mutated, 'TAP DOWN');
+  add(programChange(WALK.stepped, 127), 'TAP TAB', 'TAP RIGHT', 'TAP LEFT', 'TAP RIGHT', 'TAP SHIFT+TAB', 'TAP RIGHT', 'TAP RIGHT', 'TAP LEFT', 'TAP LEFT');
+  add('TAP PGUP', 'TAP PGUP', 'TAP PGDN', 'TAP CTRL+PGDN', 'TAP CTRL+PGDN', 'TAP CTRL+PGUP');
+
+  add('; Channel 4, on the last bank: an edit, a bank step that cannot move, the next program, and two undos.');
+  times(WALK.stepped - WALK.variant, 'TAP UP');
+  add('TAP ENTER', 'TAP CTRL+DOWN', 'TAP CTRL+PGDN', 'TAP PGDN', 'TAP CTRL+Z', 'SHOT back', 'TAP CTRL+Z', 'SHOT clean');
+  add('; PgDn and Ctrl+Z, every event queued before the interface takes the first; the redo is the next program again.', 'CHORD PGDN,CTRL+Z', 'TAP CTRL+Y', 'TAP ESC');
+
+  add('; Channel 11: F12 held over a bank select and program change; the repeat of F12 must roll nothing.');
+  times(WALK.onScreen - WALK.variant, 'TAP DOWN');
+  add('TAP ENTER', 'DOWN F12', ...select(WALK.onScreen, { bank: LEFT_ON.onScreen.bank, number: LEFT_ON.onScreen.first }), 'DOWN F12', 'UP F12', 'WAIT 2', 'SHOT midi');
+  add('; A pick with the help open leaves it open: F1 closes it, and the edit lands on the new program.', 'TAP F1', programChange(WALK.onScreen, LEFT_ON.onScreen.number), 'TAP F1', 'TAP CTRL+DOWN');
+  add('; A pick for another channel.', ...select(WALK.other, LEFT_ON.other), 'TAP ESC');
+
+  add('; Channel 12: more edits than the history keeps, then a pick; undo past the oldest step kept, redo to the pick, undo.', 'TAP DOWN', 'TAP ENTER');
+  times(AR_TO_LEVEL, 'TAP DOWN');
+  times(UNDO_STEPS + 1, 'TAP LEFT');
+  add('TAP PGDN');
+  times(UNDO_STEPS + 1, 'TAP CTRL+Z');
+  times(UNDO_STEPS, 'TAP CTRL+Y');
+  add('SHOT redone');
+  times(UNDO_STEPS, 'TAP CTRL+Z');
+  add('TAP ESC');
+
+  add(`WAIT ${FADE_TICKS}`, 'AWAIT', '; Quit: channels are edited, so the prompt asks.', 'TAP ESC', 'SHOT prompt', 'TAP Y');
 
   const name = (ch) => lineupProgram(ch).name;
+  const historySlot = LINEUP[WALK.history - 1];
+  // The overview's row with its BNK focused: a pointer in the column before it and in the one after it.
+  const focusedBank = cellsOf(LINEUP[WALK.mutated - 1], true);
   return {
     text: `${lines.join('\r\n')}\r\n`,
     expect: {
@@ -203,7 +292,7 @@ export function interfaceScript() {
           name: 'overview',
           rows: [
             { row: 0, includes: 'SYNTH-BLASTER' },
-            { row: 1, includes: 'PROGRAM' },
+            { row: 1, includes: 'CH BNK PGM NAME' },
             { row: 1 + WALK.panned, includes: name(WALK.panned) },
             { row: 1 + WALK.panned, includes: '[L]' },
             { row: 1 + WALK.quieter, includes: name(WALK.quieter) },
@@ -214,12 +303,34 @@ export function interfaceScript() {
             { row: 1 + WALK.layered, col: MUTE_COLUMN, lacks: 'M' },
           ],
         },
+        { name: 'banks', rows: [{ row: 1 + WALK.mutated, col: BANK_POINTER_COLUMN, includes: `.${focusedBank.slice(0, 3)}.${focusedBank.slice(4)}` }] },
+        {
+          name: 'back',
+          rows: [
+            { row: 0, col: TOP_BANK_COLUMN, includes: cellsOf(LINEUP[WALK.variant - 1], true) },
+            { row: 24, includes: `Octave ${3 + lineupProgram(WALK.variant).octave}` },
+          ],
+        },
+        {
+          name: 'clean',
+          rows: [
+            { row: 0, col: TOP_BANK_COLUMN, includes: cellsOf(LINEUP[WALK.variant - 1]) },
+            { row: 24, includes: `Octave ${4 + lineupProgram(WALK.variant).octave}` },
+          ],
+        },
+        { name: 'midi', rows: [{ row: 0, col: TOP_BANK_COLUMN, includes: cellsOf({ bank: LEFT_ON.onScreen.bank, number: LEFT_ON.onScreen.first }) }] },
+        { name: 'redone', rows: [{ row: 0, col: TOP_BANK_COLUMN, includes: cellsOf({ bank: historySlot.bank, number: historySlot.number + 1 }) }] },
         { name: 'prompt', rows: [{ row: 10, includes: 'Quit? Your edits will be lost.' }] },
       ],
       programs: LINEUP.map((_, i) => {
         const ch = i + 1;
         if (ch === WALK.layered) return { ch, is: 'program', program: layeredByWalk() };
         if (ch === WALK.restored) return { ch, is: 'program', program: restoredByWalk() };
+        if (ch === WALK.variant) return leftOn(ch, LEFT_ON.variant);
+        if (ch === WALK.onScreen) return leftOn(ch, LEFT_ON.onScreen, (program) => { program.octave -= 1; });
+        if (ch === WALK.history) return { ch, is: 'program', program: historyByWalk() };
+        if (ch === WALK.stepped) return leftOn(ch, LEFT_ON.stepped);
+        if (ch === WALK.other) return leftOn(ch, LEFT_ON.other);
         if (ch === WALK.mutated) return { ch, is: 'edited', layers: [1, 2] };
         if (ch === WALK.layerRolled) return { ch, is: 'edited', layers: [2] };
         if (ch === WALK.rolled) return { ch, is: 'edited', layers: [1, 2], program: withLayerAdded(ch) };
@@ -309,8 +420,8 @@ function shotProblems({ name, rows }, cells, display) {
  * (`decodeReport` of its lines), `before` report A decoded, for the counters and the CHAN volumes the walk changes;
  * `display` (`vga`, `ega` or `mono`) is the machine's. Each expected shot's card cells must equal its back cells (a mono
  * card's conversion of them) and pass its rows' text checks; each channel's program, every layer of it, is its line-up one,
- * revoiced in the expected layers, or the one given, as expected, its CHAN line naming the line-up's bank and number, and
- * `edited` for all but a line-up one; the hand-set
+ * revoiced in the expected layers, or the one given, as expected, its CHAN line naming the expected bank and number and
+ * `edited`; the hand-set
  * CHAN values are what the keys give; held notes, voices in use and keys on are 0, with no overrun and no more
  * parse errors than report A; its longest MIDI wait is under `WAIT_LIMIT_US` (a machine with a `waitException` may reach its ceiling); report B logs no events or snapshot of its own; and the quit snapshot is a silent chip.
  *
@@ -340,13 +451,13 @@ export function verifyKeys({ report, before, expect, display, waitException = nu
   const programs = report.programs ?? [];
   const reported = new Set(programs.map((line) => line.ch)).size;
   if (reported !== LINEUP.length) fail(`the report has PROGRAM lines for ${reported} channels, expected ${LINEUP.length}`);
-  for (const { ch, is, program, layers } of expect.programs) {
+  for (const { ch, program, layers, slot = LINEUP[ch - 1] } of expect.programs) {
     const lines = programs.filter((line) => line.ch === ch);
     if (!lines.length) {
       fail(`program ${ch}: the report has no PROGRAM line for it`);
       continue;
     }
-    const picked = lineupProgram(ch);
+    const picked = BANKS[slot.bank].programs[slot.number];
     const made = program !== undefined;
     const found = differences(lines, made ? program : picked, made ? 'expected' : 'line-up', layers);
     if (found.length) {
@@ -357,15 +468,15 @@ export function verifyKeys({ report, before, expect, display, waitException = nu
     }
   }
 
-  for (const { ch, is } of expect.programs) {
+  for (const { ch, is, slot = LINEUP[ch - 1], edited = is !== 'lineup' } of expect.programs) {
     const got = report.channels?.find((c) => c.ch === ch);
     if (!got) {
       fail(`CHAN ${ch}: missing from the key script report`);
       continue;
     }
-    expectEqual(`CHAN ${ch}: bank`, got.bank, LINEUP[ch - 1].bank);
-    expectEqual(`CHAN ${ch}: pgm`, got.pgm, LINEUP[ch - 1].number);
-    expectEqual(`CHAN ${ch}: edited`, got.edited, is === 'lineup' ? 0 : 1);
+    expectEqual(`CHAN ${ch}: bank`, got.bank, slot.bank);
+    expectEqual(`CHAN ${ch}: pgm`, got.pgm, slot.number);
+    expectEqual(`CHAN ${ch}: edited`, got.edited, edited ? 1 : 0);
   }
 
   for (const { ch, volDelta, pan, xfade, mute } of expect.channels) {

@@ -395,14 +395,42 @@ export function isChannelRow(row, channel) {
   return row.length > 3 && (row[0] === ' ' || row[0] === '.') && row.slice(1, 4) === `${String(channel).padStart(2)} `;
 }
 
-function checkScreen(screen, version, route, port, fail) {
+/** The overview's columns from a channel's BNK to its `*`. */
+const PROGRAM_CELLS = { from: 4, to: 29 };
+/** The cells of `PROGRAM_CELLS`, counted from its first, that a focused BNK or PGM puts a pointer in. */
+const FIELD_POINTERS = [3, 7];
+
+/**
+ * A channel's overview row from column 4: the bank's label, the program's number (shown from 1) and its name, with `*`
+ * once it is edited, as `src/synblast/scr_ovw.c` lays them out. `bank` and `pgm` count from 0.
+ */
+export function programCells({ bank, pgm, edited }) {
+  const { name } = BANKS[bank].programs[pgm];
+  return `${`F${bank + 1}`.padEnd(3)} ${String(pgm + 1).padStart(3)} ${name.padEnd(16)}${edited ? '*' : ' '}`;
+}
+
+/** `row`'s program cells as `programCells` gives them, a focused field's pointers blank, without trailing spaces. */
+const shownProgram = (row) =>
+  [...row.slice(PROGRAM_CELLS.from, PROGRAM_CELLS.to)]
+    .map((ch, i) => (ch === '.' && FIELD_POINTERS.includes(i) ? ' ' : ch))
+    .join('')
+    .trimEnd();
+
+/** The overview at the end of a report. `parts` is the model's, for each row's program; without them it is not judged. */
+function checkScreen(screen, version, route, port, parts, fail) {
   const rows = Array.isArray(screen) ? screen : String(screen ?? '').split(/\r?\n/);
   const row0 = rows[0] ?? '';
   for (const text of [`SYNTH-BLASTER ${version}`, 'OPL3', `${INPUT_NAMES[route]} at ${port}h`]) {
     if (!row0.includes(text)) fail(`screen: row 0 lacks '${text}': '${row0}'`);
   }
   for (let c = 1; c <= 16; c++) {
-    if (!rows.some((row) => isChannelRow(row, c))) fail(`screen: no row for channel ${c}`);
+    const row = rows.find((r) => isChannelRow(r, c));
+    if (row === undefined) {
+      fail(`screen: no row for channel ${c}`);
+    } else if (parts) {
+      const want = programCells(parts[c - 1]).trimEnd();
+      if (shownProgram(row) !== want) fail(`screen: channel ${c}'s row shows '${shownProgram(row)}', expected '${want}'`);
+    }
   }
   if (!rows.some((row) => row.includes('Voices'))) fail("screen: no row with 'Voices'");
   if (!rows.some((row) => row.includes('/CHECK'))) fail("screen: no row with '/CHECK'");
@@ -483,8 +511,8 @@ export function shapeMasks(shapes) {
  * is a scripted edit: the log must hold its MARK, then the OFF edit events of a change of shape, and the register
  * model follows the edited program. A program change is a pick, by the same models. `engine.four`, `four2` and `layered` must be the masks (`shapeMasks`) of the shapes
  * the model ends with, and
- * `engine.wait` (the longest wait of MIDI for service) a count of microseconds under `WAIT_LIMIT_US` (a machine with a `waitException` may reach its ceiling). The screen must be the overview: see
- * `isChannelRow` for where a channel's row is. With `display` (`vga`, `ega` or `mono`, the machine's), the report's VIDEO
+ * `engine.wait` (the longest wait of MIDI for service) a count of microseconds under `WAIT_LIMIT_US` (a machine with a `waitException` may reach its ceiling). The screen must be the overview, each
+ * channel's row naming the program the model ends with (`programCells`): see `isChannelRow` for where a channel's row is. With `display` (`vga`, `ega` or `mono`, the machine's), the report's VIDEO
  * line must fit it and the card's screen memory must be the back buffer, as converted for a mono card; without one,
  * those are not checked.
  *
@@ -531,12 +559,13 @@ export function verifyEngine({ report, set, version, route = 'mpu', port, quit =
   if (quit) for (const problem of quitProblems(sent)) fail(problem);
 
   const logBytes = report.bytes ?? Buffer.alloc(0);
+  let model = null;
   if (logBytes.length % RECORD_BYTES) {
     fail(`the event log of ${logBytes.length} bytes is not whole ${RECORD_BYTES}-byte records`);
   } else {
     const log = decodeEvents(logBytes);
     stats.events = log.length;
-    const model = replay({ log, set, stats, fail, snapshots: markerSnapshots });
+    model = replay({ log, set, stats, fail, snapshots: markerSnapshots });
     if (model) {
       checkCoverage(stats, fail);
       for (const [name, mask] of Object.entries(shapeMasks(model.shapes()))) expect(`engine.${name}`, engine[name], mask);
@@ -547,7 +576,8 @@ export function verifyEngine({ report, set, version, route = 'mpu', port, quit =
     }
   }
 
-  checkScreen(report.screen, version, route, port, fail);
+  // A replay that stopped at a mismatch returns false or null: there is no model to read the rows' programs from.
+  checkScreen(report.screen, version, route, port, model ? model.parts() : null, fail);
   if (display !== undefined) checkVideo(report, display, fail);
   return { ok: problems.length === 0, problems, stats };
 }
