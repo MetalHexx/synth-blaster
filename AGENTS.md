@@ -113,6 +113,20 @@ build rules and [tools/AGENTS.md](tools/AGENTS.md) covers how the CLI is put tog
 - Tests build their own fixtures in a temp folder; no binary fixtures are committed.
 - CI runs on every PR as `tools (windows-latest)`, `tools (ubuntu-latest)` and `tools (macos-latest)`, the three checks the `main` ruleset requires. Each runs `env check`, `version check`, the tools suite, `tool fetch open-watcom`, `build run`, `release create --skip-build`, `site create --offline` with `site check`, and `repo check --strict`. Ubuntu also runs `fsck.fat` on the floppy image; Windows also runs `tool fetch dosbox-x` and the `dos` suite.
 
+### Which checks to run
+
+Run the smallest set that covers the change. The full lab matrix takes about an hour, so it runs once.
+
+| When | Run |
+|---|---|
+| While coding | Only the test files in play: `node --test tools/test/<file>.test.mjs` |
+| Task done | The tools suite. If `src/` changed, also `build run` and the DOS suite. If the note path, MIDI service or drawing changed, also one lab combination: `engine check slow-386sx --boot none --route mpu` |
+| Task review or fix | Only what the change or finding touches |
+| Phase review | The tools and DOS suites, then `engine check` on `slow-386sx` (`--boot none --route mpu`), `mirror-msdos` (`--boot emm386 --route sb`) and `mirror-msdos` (`--boot jemm --route mpu`). If drawing changed, one combination each on `ega-msdos` and `hercules-msdos` too |
+| Final review | The full matrix, once: `engine check` on every free machine. After a fix, rerun only what failed |
+
+Run the tools and DOS suites one after the other: run together, the DOS suite can time out.
+
 ## 8. Commits & PRs
 
 - Conventional Commits, scoped by area (`tools`, `src`, `release`, `env`, `docs`, `site`, `ci`),
@@ -176,25 +190,6 @@ with its own invariants, split into a nested `AGENTS.md`. Never raise a budget.
 **`CHANGELOG.md`** follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/): high level and
 player-facing, under `## [Unreleased]` until a release is cut.
 
-**Template:**
-
-```markdown
-# <folder>
-
-> One-line purpose.
-
-## What's here
-| Path | Role |
-
-## Rules
-What must stay true.
-
-## Pitfalls
-Mistakes that did or will bite.
-
-## Run / test
-Folder-specific commands only.
-
-## Related
-Links.
-```
+**Template:** `# <folder>`, a `>` one-line purpose, then `## What's here` (a Path and Role table), `## Rules` (what
+must stay true), `## Pitfalls` (mistakes that did or will bite), `## Run / test` (folder commands only) and
+`## Related` (links).

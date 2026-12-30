@@ -22,7 +22,7 @@
 - **Shared code lives in `common/`.** A file in `synblast/` or `miditest/` includes it as `"../common/<name>.h"`.
 - **No floating point in the engine.** `synblast/engine.c` stays integer-only.
 - **The note path keeps up with a 386SX:** `common/parse.c` and `synblast/engine.c`, `fm.c` and `sounds.c` are built
-  without stack checks, `fm.c` with inline `inp` and `outp`. After changing them, run `synblast engine check slow-386sx`.
+  without stack checks, `fm.c` with inline `inp` and `outp`. After changing them, run `synblast engine check slow-386sx --boot none --route mpu` ([which checks when](../AGENTS.md#which-checks-to-run)).
 - **Each channel starts on its program of the Default multi** (`bank_default`, in the first factory bank). The engine copies programs out of the banks into 16 working programs, which every note and sounding voice reads. `engine_pick` and `engine_restore` change which program a part holds; `engine_set_program` edits it.
 - **The version comes only from `build/gen/version.h`** (`SYNBLAST_VERSION`, `SYNBLAST_VER_MAJOR/MINOR/PATCH`), generated from
   `package.json`. Use the compile-time literal (`"SYNTH-BLASTER " SYNBLAST_VERSION`), never `printf("%s", ...)`, so the
@@ -47,7 +47,7 @@
 ```sh
 synblast tool fetch open-watcom
 synblast build run
-synblast engine check     # the engine on the lab machines
+synblast engine check     # the full matrix, about an hour: see the root AGENTS.md, "Which checks to run"
 ```
 
 Then run `SYNBLAST` in DOS.

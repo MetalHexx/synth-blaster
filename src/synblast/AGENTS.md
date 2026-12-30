@@ -51,7 +51,7 @@
 ```sh
 synblast build run
 synblast test run --suite dos   # keys-hook, hand-set, the setup-* and refuse-usage cases and the 24 reference screens (--write-screens rewrites them)
-synblast engine check           # SCREEN rows, the screen read-back and wait, on every machine
+synblast engine check           # SCREEN rows, read-back and wait, every machine: see the root AGENTS.md, "Which checks to run"
 # By hand: Esc restores font, cursor, blink and clock; Ctrl+C and Ctrl+Break leave at once; a held note follows an edit.
 ```
 
