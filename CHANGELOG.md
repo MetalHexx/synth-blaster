@@ -5,23 +5,35 @@ Changes to SynthBlaster that players notice, in [Keep a Changelog](https://keepa
 ## [Unreleased]
 
 <p align="center">
-<a href="https://github.com/MetalHexx/synth-blaster/blob/main/docs/images/interface/channel-layers.png"><img src="https://raw.githubusercontent.com/MetalHexx/synth-blaster/main/docs/images/interface/channel-layers.png" width="360" alt="The channel view of Warm Strings, a two-layer program, with Layer 2 selected and its Detune and Interval showing"></a>
+<a href="https://github.com/MetalHexx/synth-blaster/blob/main/docs/images/interface/channel-layers.png"><img src="https://raw.githubusercontent.com/MetalHexx/synth-blaster/main/docs/images/interface/channel-layers.png" width="360" alt="The channel view of a two-layer program, with Layer 2 selected and its Detune and Interval showing"></a>
 <a href="https://github.com/MetalHexx/synth-blaster/blob/main/docs/images/interface/random.gif"><img src="https://raw.githubusercontent.com/MetalHexx/synth-blaster/main/docs/images/interface/random.gif" width="360" alt="The new channel view rolling random voices with F12, two-operator and four-operator in turn, each with its own envelope"></a>
 </p>
 
 ### Added
 
+- **Three banks of 128 programs:** General MIDI, and Fat Man 2-OP and 4-OP
+  ([picking programs](https://github.com/MetalHexx/synth-blaster/blob/main/docs/guide/programs.md#the-three-banks)).
+- **A sound list:** press F3 to try programs by ear, and Esc puts back what you had
+  ([picking programs](https://github.com/MetalHexx/synth-blaster/blob/main/docs/guide/programs.md#from-the-list)).
+- **Pick from a DAW:** a program change, with a bank select to change bank
+  ([picking programs](https://github.com/MetalHexx/synth-blaster/blob/main/docs/guide/programs.md#from-a-daw)).
+- **Quick stepping:** PgUp and PgDn change the program, and with Ctrl the bank
+  ([picking programs](https://github.com/MetalHexx/synth-blaster/blob/main/docs/guide/programs.md#by-key)).
+- **Undo takes back a change of program,** as it does an edit
+  ([playing it](https://github.com/MetalHexx/synth-blaster/blob/main/docs/guide/playing.md#undo-and-redo)).
 - **Layers:** stack a second voice under the same key, detuned or at an interval; the overview marks it
   ([playing it](https://github.com/MetalHexx/synth-blaster/blob/main/docs/guide/playing.md#layers)).
-- **Two layered built-in programs:** Warm Strings on channel 3 and Choir Pad on channel 16
-  ([getting started](https://github.com/MetalHexx/synth-blaster/blob/main/docs/guide/getting-started.md#the-programs)).
 - **Mute and crossfade the layers,** with Shift+Space, the mouse or MIDI controllers 80 to 82
   ([playing it](https://github.com/MetalHexx/synth-blaster/blob/main/docs/guide/playing.md#mute-and-crossfader)).
-- **The download carries DMXOPL's licence notice,** in `LICENSES.TXT`
+- **The download carries the licence notices of the programs' authors,** in `LICENSES.TXT`
   ([getting started](https://github.com/MetalHexx/synth-blaster/blob/main/docs/guide/getting-started.md#the-files)).
 
 ### Changed
 
+- **The overview shows each channel's bank and program number,** and `*` on an edited one; Tab moves through four
+  fields ([playing it](https://github.com/MetalHexx/synth-blaster/blob/main/docs/guide/playing.md#the-overview)).
+- **Channels start on new programs,** the Default multi, with channel 10 silent until you raise its volume
+  ([picking programs](https://github.com/MetalHexx/synth-blaster/blob/main/docs/guide/programs.md#the-default-multi)).
 - **The channel view has a new layout:** Octave, Variant and Waveform have moved, and it shows no messages
   ([playing it](https://github.com/MetalHexx/synth-blaster/blob/main/docs/guide/playing.md#the-channel-view)).
 - **F12 and F11 change every layer;** Shift+F12 and Shift+F11 change the selected one only

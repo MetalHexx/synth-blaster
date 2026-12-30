@@ -18,7 +18,7 @@ people read writes **SynthBlaster**; the program's output, the repo and file nam
 | Folder | What it holds | Guide |
 |---|---|---|
 | `tools/` | The `synblast` CLI, its libraries and its unit tests | [tools/AGENTS.md](tools/AGENTS.md) |
-| `src/` | The DOS program's C source and `targets.json` | [src/AGENTS.md](src/AGENTS.md) |
+| `src/` | The DOS program's C source, its factory banks and `targets.json` | [src/AGENTS.md](src/AGENTS.md) |
 | `tests/` | The reference screens SYNBLAST draws from sample data, checked by the DOS suite | [tests/AGENTS.md](tests/AGENTS.md) |
 | `env/` | The pinned tool manifest, the eight 86Box machine profiles and the DOS boot files: the definition of the dev environment | [env/AGENTS.md](env/AGENTS.md) |
 | `release/` | The package's hand-made files (`README.TXT`, `LICENSES.TXT`) | [release/AGENTS.md](release/AGENTS.md) |

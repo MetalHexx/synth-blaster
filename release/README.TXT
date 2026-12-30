@@ -6,10 +6,9 @@ SynthBlaster @VERSION@
 
 SYNBLAST.EXE plays the FM chip of an OPL3 Sound Blaster as a 16-channel
 synthesizer, played from MIDI on the card's MPU-401 or its Sound Blaster
-MIDI input. It starts with 16 built-in programs (what a channel plays), one
-per channel. Two are layered, two voices under one key: Warm Strings on channel
-3 and Choir Pad on channel 16. You can edit any of them while it plays, but you
-cannot save, load or choose programs yet: edits last until SYNBLAST quits.
+MIDI input. It has three banks of 128 programs (what a channel plays). Pick one
+for each channel, on screen or from a DAW, and edit it while it plays. You
+cannot save your own programs yet: edits last until SYNBLAST quits.
 
 SynthBlaster is becoming an FM synthesizer for DOS that plays the FM chip of
 an OPL2 or OPL3 Sound Blaster with MIDI input, from MIDI or from streamed
@@ -104,6 +103,9 @@ set a channel's volume and position by hand, and open a channel to shape its
 program while it plays.
 
   Up, Down      Pick a channel.
+  Tab           Pick a field: bank, program, volume or position.
+  Left, Right   Change it.
+  F3            Pick the channel's program from a list.
   Enter         Open the channel's program.
   F1            Show every key.
   Esc           Stop SYNBLAST. Ctrl+C and Ctrl+Break stop it at once.
@@ -116,7 +118,38 @@ https://github.com/MetalHexx/synth-blaster
 SYNBLAST /? prints its usage and exits.
 
 
-6. When the hardware is wrong
+6. The programs
+---------------
+
+A bank is a set of 128 programs. All three follow General MIDI, a standard list
+of 128 instruments, so the same number is the same instrument in every bank.
+
+  F1  General MIDI   One or two layers, 1 or 2 voices a note.
+  F2  Fat Man 2-OP   1 voice a note.
+  F3  Fat Man 4-OP   2 voices a note.
+
+All 16 channels share the chip's 18 voices: use F2 for a busy song. F1 in the
+BNK column is a bank; the F1 key is help.
+
+To find a program by ear, press F3 and move with the arrows while you play.
+Ctrl+PgUp and Ctrl+PgDn change bank, Enter keeps the program, and Esc puts back
+what was there. PgUp and PgDn step through programs without the list.
+
+From a DAW (a music program), send a program change on the channel, with a bank
+select (CC 0) before it to change bank. Counting from 1, as Ableton Live does,
+banks 1 to 3 are F1 to F3 and programs are 1 to 128.
+
+A * beside a name marks a program you have edited. Picking a program copies the
+factory one to the channel, so the factory programs are never changed.
+
+Channel 10 starts at volume 0: songs put drums there, and there is no drum kit
+yet. Every other channel starts at volume 100.
+
+The guide "Picking programs", docs/guide/programs.md, in the source, has all
+128 names and the programs each channel starts on.
+
+
+7. When the hardware is wrong
 -----------------------------
 
 When SYNBLAST cannot start, it prints SYNBLAST: and the reason, then
@@ -155,7 +188,7 @@ exits. The reasons you may see, and one when notes don't arrive:
       Blaster MIDI.
 
 
-7. The files
+8. The files
 ------------
 
   SYNBLAST.EXE   SynthBlaster itself.
@@ -166,12 +199,15 @@ exits. The reasons you may see, and one when notes don't arrive:
                  input. Delete it to choose again.
 
 
-8. More
+9. More
 -------
 
 Source and releases: https://github.com/MetalHexx/synth-blaster
 
 SynthBlaster is released under the MIT licence.
 
-The Choir Pad program is adapted from DMXOPL by Sneakernets,
+The F1 General MIDI bank is adapted from DMXOPL by Sneakernets,
 https://github.com/sneakernets/DMXOPL, MIT licence, Copyright (c) 2017.
+
+The F2 and F3 banks are The Fat Man's, MIT licence, Copyright (c) 1993-2025
+The Fat Man (TM). LICENSES.TXT has both notices.

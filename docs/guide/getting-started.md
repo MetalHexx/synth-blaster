@@ -107,6 +107,8 @@ and open a channel to shape its program while it plays.
 | Key | Does |
 |---|---|
 | Up and Down | Pick a channel |
+| Tab, then Left and Right | Pick a field (bank, program, volume or position) and change it |
+| `F3` | [Pick its program from a list](programs.md#from-the-list) |
 | Enter | Open the channel's program |
 | `F1` | Show every key |
 | `Esc` | Stop SYNBLAST. Ctrl+C and Ctrl+Break stop it at once |
@@ -133,10 +135,13 @@ When SYNBLAST cannot start, it prints `SYNBLAST:` and the reason, then exits. Th
 
 ## The programs
 
-SynthBlaster has 16 built-in programs, one per channel, and each channel starts with its own. Two are layered
-(two voices under one key): Warm Strings on channel 3 and Choir Pad on channel 16. You can edit any of them while
-it plays ([playing it](playing.md#the-channel-view)), but you cannot save, load or choose programs yet: edits
-last until SYNBLAST quits.
+SynthBlaster has three banks (sets) of 128 programs: General MIDI (a standard list of 128 instruments) and two
+from The Fat Man. Each channel starts on a program of the first, and you can give it another, on screen or from a
+DAW (a music program), and edit it while it plays ([playing it](playing.md#the-channel-view)). Channel 10 starts
+silent: songs put drums there, and there is no drum kit yet.
+
+You cannot save your own programs yet: edits last until SYNBLAST quits. [Picking programs](programs.md) has how to
+choose, all 128 names, and whose sounds they are.
 
 ## The files
 

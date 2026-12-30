@@ -36,7 +36,7 @@ a controller without setting up a hardware knob. **Windows only**, with loopMIDI
 | Sign | Cause |
 |---|---|
 | Nothing arrives | The machine was started with `--midi` on another input: restart it without |
-| The crossfader does nothing | A one-layer program ignores CC 80 and 82: add a layer, or use a layered built-in (channel 3) |
+| The crossfader does nothing | A one-layer program ignores CC 80 and 82: add a layer, or use a two-layer program (channel 3 starts on one) |
 | No keyboard notes | Wrong input picked. A USB MIDI router offers many: try them until the machine plays |
 | The sweep turns slow | The browser slows a hidden page: keep it in view beside the machine |
 | A button disagrees with the screen | The panel shows what it last sent, not the machine's state: press it again |
