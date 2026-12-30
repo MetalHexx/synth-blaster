@@ -7,7 +7,6 @@ import { fileURLToPath } from 'node:url';
 import { BANKS, DEFAULTS, readBanks } from '../lib/banks.mjs';
 import { CliError } from '../lib/cli.mjs';
 import { operatorRegs } from '../lib/engineregs.mjs';
-import { PROGRAMS } from '../lib/sounds.mjs';
 import { makeTempDir, removeDir } from './helpers.mjs';
 
 const DIR = fileURLToPath(new URL('../../src/banks', import.meta.url));
@@ -80,10 +79,6 @@ describe('the factory banks', () => {
     assert.deepEqual(BANKS.map((b) => b.name), ['General MIDI', 'Fat Man 2-OP', 'Fat Man 4-OP']);
     for (const bank of BANKS) assert.deepEqual(bank.programs.map((p) => p.name), list().names, bank.name);
     assert.deepEqual(DEFAULTS, list().default.map((n) => n - 1));
-  });
-
-  test('Choir Pad converts to the built-in Choir Pad, which was converted by hand from the same record', () => {
-    assert.deepEqual(at(GENERAL_MIDI, 92), PROGRAMS[15]);
   });
 
   test('only General MIDI 123, 126 and 127 have a fixed pitch', () => {

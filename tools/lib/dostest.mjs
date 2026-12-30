@@ -278,12 +278,13 @@ function judgeScreens({ dir, refs, writeScreens }) {
 }
 
 /**
- * The hand-set case's verdict: the CHAN lines of the report must hold the engine's start with the volume and position the
- * typed `keys` set (see `HAND_KEYS`), which is what the same changes as MIDI controllers 7 and 10 would give.
+ * The hand-set case's verdict: the CHAN lines of the report must hold the engine's start (the Default multi, unedited,
+ * channel 10 at volume 0) with the volume and position the typed `keys` set (see `HAND_KEYS`), which is what the same
+ * changes as MIDI controllers 7 and 10 would give.
  */
 function judgeHand(keys, report) {
-  const want = createModel().parts().map(({ vol, pan }) => ({ vol, pan }));
-  want[0] = { vol: want[0].vol + 2, pan: 'R' };
+  const want = createModel().parts().map(({ vol, pan, bank, pgm, edited }) => ({ vol, pan, bank, pgm, edited }));
+  want[0] = { ...want[0], vol: want[0].vol + 2, pan: 'R' };
   want[1].vol -= 1;
   const problems = [];
   if (report.channels.length !== want.length) problems.push(`the report has ${report.channels.length} CHAN lines, wanted ${want.length}`);
@@ -292,6 +293,9 @@ function judgeHand(keys, report) {
     if (!got) return;
     if (got.vol !== expected.vol) problems.push(`channel ${i + 1}: volume ${got.vol}, wanted ${expected.vol}`);
     if (got.pan !== expected.pan) problems.push(`channel ${i + 1}: position ${got.pan}, wanted ${expected.pan}`);
+    for (const field of ['bank', 'pgm', 'edited']) {
+      if (got[field] !== expected[field]) problems.push(`channel ${i + 1}: ${field} ${got[field]}, wanted ${expected[field]}`);
+    }
   });
   const detail = `${keys.join(' ')} typed set channel 1 to volume ${want[0].vol} and position ${want[0].pan}, channel 2 to volume ${want[1].vol}`;
   return { problems, detail };

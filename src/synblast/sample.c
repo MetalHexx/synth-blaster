@@ -30,7 +30,7 @@ static const struct {
     {"Sweep", 120, 'C', 0, 0, 0}
 };
 
-/* The channel view's programs, written out so that a change to the built-in table moves no reference. Operator values run
+/* The channel view's programs, written out so that a change to the banks moves no reference. Operator values run
    AR DR SL RR OL KSL MULT WAVE TREM VIB SUS KSR. The one-layer four-op program is an edited FM-AM voice whose operator 2,
    the one in focus, is a carrier with a half multiplier; the others have x12 and x10, every KSL and both states of each
    switch. The layered program's operators in focus have the waveform whose name covers its trough (Even-sine, layer 1

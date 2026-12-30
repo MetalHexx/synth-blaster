@@ -50,7 +50,7 @@ const CAPTIONS = [
   [14.6, 'WAITING FOR A NOTE'],
 ];
 
-// The phrase's own one-layer programs, so that the built-in ones can change without moving the picture: channels 3 and 4
+// The phrase's own one-layer programs, so that the banks can change without moving the picture: channels 3 and 4
 // are four-operator, the rest two-operator.
 const SHAPES = Array.from({ length: 16 }, (_, i) => (i === 2 || i === 3 ? SHAPE_FOUR : 0));
 

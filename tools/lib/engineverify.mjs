@@ -1,9 +1,11 @@
+import { isDeepStrictEqual } from 'node:util';
+import { BANKS, DEFAULTS } from './banks.mjs';
 import { CUT_CAUSE, KIND, MARK_CAUSE, ModelError, OFF_CAUSE, REASON, VOICES, createModel, layerVoices } from './enginemodel.mjs';
 import { EDIT_CC, FIRST_VOICES, KEY_ON, OP_BASES, QUIT_TAG, SNAP_CC, chReg, createRegisterModel, describeRegister, opReg } from './engineregs.mjs';
 import { pollAllowance } from './midicheck.mjs';
 import { parseMidi } from './midiparse.mjs';
 import { DISPLAYS, monoCardCells } from './screens.mjs';
-import { PROGRAMS, SHAPE_FOUR, SHAPE_LAYERED, applyEdit, cloneProgram, programShape } from './sounds.mjs';
+import { SHAPE_FOUR, SHAPE_LAYERED, applyEdit, cloneProgram, programShape } from './sounds.mjs';
 
 /** What the overview's header calls each input, by route. */
 export const INPUT_NAMES = { mpu: 'MPU-401', sb: 'Sound Blaster MIDI' };
@@ -159,14 +161,14 @@ function newStats() {
     pairCuts: 0,
     layeredCuts: 0,
     layeredTwoCuts: 0,
-    offs: { key: 0, pedal: 0, allNotesOff: 0, sensing: 0, edit: 0 },
+    offs: { key: 0, pedal: 0, allNotesOff: 0, sensing: 0, edit: 0, pick: 0 },
     cutsAllSoundOff: 0,
     snapshots: 0,
   };
 }
 
 const ON_STAT = { [REASON.REUSE]: 'reuse', [REASON.FREE]: 'free', [REASON.RELEASED]: 'released', [REASON.HELD]: 'held' };
-const OFF_STAT = { [OFF_CAUSE.KEY]: 'key', [OFF_CAUSE.PEDAL]: 'pedal', [OFF_CAUSE.ALL_NOTES_OFF]: 'allNotesOff', [OFF_CAUSE.SENSING]: 'sensing', [OFF_CAUSE.EDIT]: 'edit' };
+const OFF_STAT = { [OFF_CAUSE.KEY]: 'key', [OFF_CAUSE.PEDAL]: 'pedal', [OFF_CAUSE.ALL_NOTES_OFF]: 'allNotesOff', [OFF_CAUSE.SENSING]: 'sensing', [OFF_CAUSE.EDIT]: 'edit', [OFF_CAUSE.PICK]: 'pick' };
 
 function tally(stats, batch) {
   const stolen = batch.filter((e) => e.kind === KIND.CUT && e.cause === CUT_CAUSE.STOLEN).length;
@@ -200,11 +202,12 @@ function someOf(diffs) {
  * of the first voice only, so the second keeps what an earlier note on it left, which the replay cannot always place);
  * for a voice the model holds free, only B0h's key bit, which must be clear; and the chip-wide registers.
  * A free voice may still hold what the engine refreshed while it faded, which the log cannot place.
+ * A difference on a note a pick left behind says so.
  */
 function imageDifferences(got, want, model) {
   const diffs = [];
-  const compare = (reg) => {
-    if (got[reg] !== want[reg]) diffs.push(`${describeRegister(reg)} is ${hexH(got[reg])}, expected ${hexH(want[reg])}`);
+  const compare = (reg, note = '') => {
+    if (got[reg] !== want[reg]) diffs.push(`${describeRegister(reg)} is ${hexH(got[reg])}, expected ${hexH(want[reg])}${note}`);
   };
   model.voices().forEach((voice, v) => {
     if (voice.state === 'free') {
@@ -212,14 +215,15 @@ function imageDifferences(got, want, model) {
       if (got[reg] & KEY_ON) diffs.push(`${describeRegister(reg)} has the key on, but the model's voice ${v} is free`);
       return;
     }
-    for (const base of OP_BASES) for (const op of [0, 1]) compare(opReg(base, v, op));
-    compare(chReg(0xc0, v));
+    const note = voice.leftBehind ? ' (a note left behind by a pick)' : '';
+    for (const base of OP_BASES) for (const op of [0, 1]) compare(opReg(base, v, op), note);
+    compare(chReg(0xc0, v), note);
     if (!voice.four || FIRST_VOICES.has(v)) {
-      compare(chReg(0xa0, v));
-      compare(chReg(0xb0, v));
+      compare(chReg(0xa0, v), note);
+      compare(chReg(0xb0, v), note);
     }
   });
-  CHIP_WIDE.forEach(compare);
+  CHIP_WIDE.forEach((reg) => compare(reg));
   return diffs;
 }
 
@@ -258,7 +262,12 @@ export function quitProblems(snapshots) {
 function replay({ log, set, stats, fail, snapshots }) {
   const model = createModel();
   const regs = createRegisterModel();
-  const working = PROGRAMS.map(cloneProgram);
+  const working = DEFAULTS.map((n) => cloneProgram(BANKS[0].programs[n]));
+  /** The program the part last picked, as its bank holds it. */
+  const picked = (part) => {
+    const { bank, pgm } = model.parts()[part];
+    return BANKS[bank].programs[pgm];
+  };
   const markFor = (cause, m) => ({ kind: KIND.MARK, cause, part: m.status & 0x0f, note: m.d1, voice: 0, shape: 0, voice2: -1 });
   let markers = 0;
   const { messages } = parseMidi(Buffer.concat([set.feed, set.bytes]));
@@ -329,11 +338,15 @@ function replay({ log, set, stats, fail, snapshots }) {
     if (isControl(messages[i], EDIT_CC)) {
       const part = messages[i].status & 0x0f;
       expected.push(markFor(MARK_CAUSE.EDIT, messages[i]));
-      edited = applyEdit(working[part], messages[i].d1, PROGRAMS[part]);
+      edited = applyEdit(working[part], messages[i].d1, picked(part));
       if (edited) {
         working[part] = edited;
-        expected.push(...model.edit(part, programShape(edited)));
+        expected.push(...model.edit(part, programShape(edited), !isDeepStrictEqual(edited, picked(part))));
       }
+    }
+    if (messages[i].kind === 'channel' && (messages[i].status & 0xf0) === 0xc0) {
+      const part = messages[i].status & 0x0f;
+      working[part] = cloneProgram(picked(part));
     }
     if (!match(expected, label)) return null;
     regs.step(messages[i], expected, model);
@@ -357,7 +370,7 @@ function replay({ log, set, stats, fail, snapshots }) {
   return model;
 }
 
-const FIELDS = ['vol', 'expr', 'pan', 'bend', 'sus', 'xfade', 'mute'];
+const FIELDS = ['vol', 'expr', 'pan', 'bend', 'sus', 'xfade', 'mute', 'bank', 'pgm', 'edited'];
 
 function checkChannels(channels, model, fail) {
   if (!Array.isArray(channels) || channels.length !== 16) {
@@ -439,6 +452,7 @@ function checkCoverage(stats, fail) {
     ...(stats.offs.allNotesOff ? [] : ['OFF all-notes-off']),
     ...(stats.offs.sensing ? [] : ['OFF sensing']),
     ...(stats.offs.edit ? [] : ['OFF edit']),
+    ...(stats.offs.pick ? [] : ['OFF pick']),
     ...(stats.snapshots ? [] : ['snapshot compared']),
   ];
   for (const what of missing) fail(`coverage: the log has no ${what}`);
@@ -467,7 +481,7 @@ export function shapeMasks(shapes) {
  * `route` (`mpu` or `sb`) and `port` are what the screen shows, and `result.polled` may be up to `pollAllowance(set)`. A
  * snapshot after each CC 102 marker must match the register model, and, unless `quit` is false, the last must be the quit snapshot (tag 255) of a silent chip. A CC 103
  * is a scripted edit: the log must hold its MARK, then the OFF edit events of a change of shape, and the register
- * model follows the edited program. `engine.four`, `four2` and `layered` must be the masks (`shapeMasks`) of the shapes
+ * model follows the edited program. A program change is a pick, by the same models. `engine.four`, `four2` and `layered` must be the masks (`shapeMasks`) of the shapes
  * the model ends with, and
  * `engine.wait` (the longest wait of MIDI for service) a count of microseconds under `WAIT_LIMIT_US` (a machine with a `waitException` may reach its ceiling). The screen must be the overview: see
  * `isChannelRow` for where a channel's row is. With `display` (`vga`, `ega` or `mono`, the machine's), the report's VIDEO

@@ -1,12 +1,15 @@
 // What the fake emulators (fake86box.mjs, fakedosbox.mjs) share when they play SYNBLAST in check
 // mode: its refusals, its report and, with a key script, the script's grammar and report B.
+import { isDeepStrictEqual } from 'node:util';
+import { BANKS, DEFAULTS } from '../lib/banks.mjs';
 import { KIND, MARK_CAUSE, VOICES, createModel, firstCandidate } from '../lib/enginemodel.mjs';
 import { EDIT_CC, QUIT_TAG, SNAP_CC, chReg, createRegisterModel, opReg } from '../lib/engineregs.mjs';
+import { LINEUP } from '../lib/engineset.mjs';
 import { INPUT_NAMES, WAIT_LIMIT_US, encodeEvents, shapeMasks } from '../lib/engineverify.mjs';
 import { interfaceScript } from '../lib/keyscript.mjs';
 import { parseMidi } from '../lib/midiparse.mjs';
 import { monoCardCells } from '../lib/screens.mjs';
-import { PROGRAMS, applyEdit, cloneProgram, programShape } from '../lib/sounds.mjs';
+import { applyEdit, cloneProgram, programShape } from '../lib/sounds.mjs';
 import { crc32 } from '../lib/zip.mjs';
 
 export const OPL2_REFUSAL = 'the FM chip is an OPL2: SYNTH-BLASTER needs an OPL3 for now';
@@ -94,7 +97,7 @@ export const WAIT_US = 1800;
 export const hex = (buf) => buf.toString('hex').toUpperCase();
 
 /** The CHAN line of channel `i` (from 0), whose controllers are `p`. */
-const chanLine = (i, p) => `CHAN ch=${i + 1} vol=${p.vol} expr=${p.expr} pan=${p.pan} bend=${p.bend} sus=${p.sus} xfade=${p.xfade} mute=${p.mute}`;
+const chanLine = (i, p) => `CHAN ch=${i + 1} vol=${p.vol} expr=${p.expr} pan=${p.pan} bend=${p.bend} sus=${p.sus} xfade=${p.xfade} mute=${p.mute} bank=${p.bank} pgm=${p.pgm} edited=${p.edited}`;
 
 /** A MARK event of SYNBLAST's event log: the channel and the tag or edit number, no shape and no voice. */
 const mark = (cause, m) => ({ kind: KIND.MARK, cause, part: m.status & 0x0f, note: m.d1, voice: 0, shape: 0, voice2: -1 });
@@ -108,25 +111,32 @@ export function markFor(m) {
 /**
  * What SYNBLAST does with one message, as its event model and register model do it: the events, in log order, and
  * the snapshot MARK when the message asks for one. A CC 103 logs its edit MARK, then the OFF edit events of a change
- * of shape, and the register model follows the edited program. `working` is the 16 working programs, updated in place.
+ * of shape, and the register model follows the edited program; a program change picks, by both models. `working` is the
+ * 16 working programs, updated in place.
  *
  * @param {object} m A parsed message.
- * @param {{ model: ReturnType<typeof createModel>, regs: ReturnType<typeof createRegisterModel>, working: typeof PROGRAMS }} guest
+ * @param {{ model: ReturnType<typeof createModel>, regs: ReturnType<typeof createRegisterModel>, working: import('../lib/sounds.mjs').Program[] }} guest
  */
 export function playMessage(m, { model, regs, working }) {
   const events = model.message(m, firstCandidate);
   const snapshot = markFor(m);
   if (snapshot) events.push(snapshot);
   const part = m.status & 0x0f;
+  /** The program the part last picked, as its bank holds it. */
+  const picked = () => {
+    const { bank, pgm } = model.parts()[part];
+    return BANKS[bank].programs[pgm];
+  };
   let edited = null;
   if (m.kind === 'channel' && (m.status & 0xf0) === 0xb0 && m.d0 === EDIT_CC) {
     events.push(mark(MARK_CAUSE.EDIT, m));
-    edited = applyEdit(working[part], m.d1, PROGRAMS[part]);
+    edited = applyEdit(working[part], m.d1, picked());
     if (edited) {
       working[part] = edited;
-      events.push(...model.edit(part, programShape(edited)));
+      events.push(...model.edit(part, programShape(edited), !isDeepStrictEqual(edited, picked())));
     }
   }
+  if (m.kind === 'channel' && (m.status & 0xf0) === 0xc0) working[part] = cloneProgram(picked());
   regs.step(m, events, model);
   if (edited) regs.edit(part, edited, model);
   return { events, mark: snapshot };
@@ -208,8 +218,8 @@ export function videoLines({ video, back, card }) {
   return [`VIDEO ${fields}`, ...cellLines('back', back), ...cellLines('card', card)];
 }
 
-/** The 16 working programs a guest starts with: the built-in ones. */
-export const startPrograms = () => PROGRAMS.map(cloneProgram);
+/** The 16 working programs a guest starts with: the Default multi's. */
+export const startPrograms = () => DEFAULTS.map((n) => cloneProgram(BANKS[0].programs[n]));
 
 /** The register image once SYNBLAST has silenced the chip and shut it down, from the image it had running. */
 export function quitImage(image) {
@@ -240,7 +250,8 @@ const snapshotLines = (snapshots) =>
  * `SBLAB ` prefix. The snapshots are the register model's, and the quit snapshot follows them. `script`
  * `badsteal` makes one CUT name another note; `stuck` reports a key still on; `badregs` changes one
  * register of the second snapshot; `badvideo` reports the wrong block lines for the display; `badcells` has the card
- * differ from the back buffer in one cell; `slowa` reports a longest MIDI wait at the limit. `display` (`vga`, `ega` or `mono`) is the machine's; it adds the VIDEO and
+ * differ from the back buffer in one cell; `slowa` reports a longest MIDI wait at the limit; `badmulti` reports another
+ * program on channel 2 and channel 10 at volume 100. `display` (`vga`, `ega` or `mono`) is the machine's; it adds the VIDEO and
  * CELLS lines after the SCREEN rows. `quit` false leaves the quit snapshot out, as report A of a run with a key script does.
  */
 export function engineReport({ feed, cable, script, route = 'mpu', port, polled = 0, version, display = 'vga', quit = true }) {
@@ -284,7 +295,7 @@ export function engineReport({ feed, cable, script, route = 'mpu', port, polled 
   return [
     `RESULT bytes=${cable.length} overrun=0 lost=0 errors=${errors} polled=${polled}`,
     `ENGINE notes=${notes} voices=0 held=0 keyon=${script === 'stuck' ? 1 : 0} sensing=1 feed=${feed.length} four=${four} four2=${four2} layered=${layered} wait=${script === 'slowa' ? WAIT_LIMIT_US : WAIT_US}`,
-    ...parts.map((p, i) => chanLine(i, p)),
+    ...parts.map((p, i) => chanLine(i, script !== 'badmulti' ? p : i === 1 ? { ...p, pgm: p.pgm + 1 } : i === 9 ? { ...p, vol: 100 } : p)),
     ...rows.map((row) => `SCREEN ${row}`),
     ...videoLines(screen),
     ...Array.from({ length: Math.ceil(log.length / 64) }, (_, k) => `DATA ${hex(log.subarray(k * 64, k * 64 + 64))}`),
@@ -449,9 +460,11 @@ export function keysReport({ before, shotNames, script, display = 'vga', bytes =
   const edited = new Map(expect.programs.filter((p) => p.is === 'edited').map((p) => [p.ch, p.layers]));
   if (script === 'unrestored') edited.set(2, [1]);
   const made = new Map(expect.programs.filter((p) => p.program).map((p) => [p.ch, p.program]));
-  const programs = PROGRAMS.map((built, i) => {
-    const program = cloneProgram(made.get(i + 1) ?? built);
+  const programs = LINEUP.map(({ bank, number }, i) => {
+    const picked = BANKS[bank].programs[number];
+    const program = cloneProgram(made.get(i + 1) ?? picked);
     for (const layer of edited.get(i + 1) ?? []) program.layers[layer - 1].fb = (program.layers[layer - 1].fb + 1) & 7;
+    channels[i].edited = isDeepStrictEqual(program, picked) ? 0 : 1;
     return program;
   });
   const shots = (script === 'noshot' ? shotNames.slice(0, -1) : shotNames).flatMap((name) => {

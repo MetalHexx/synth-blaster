@@ -212,13 +212,15 @@ static void channel_action(int act)
     }
 }
 
-/* Has any channel's working program been edited from its built-in one? */
+/* Does any channel's working program differ from the one picked on it? */
 static int edited(void)
 {
+    engine_part_t cur;
     int part;
 
     for (part = 0; part < PARTS; part++) {
-        if (memcmp(engine_program(part), &programs[part], sizeof programs[part]) != 0) return 1;
+        engine_part_state(part, &cur);
+        if (cur.edited) return 1;
     }
     return 0;
 }

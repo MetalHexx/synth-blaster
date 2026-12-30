@@ -25,7 +25,7 @@
   emulator a DSP in MIDI mode keeps the MPU-401 from receiving. It closes before `input_open`.
 - **Draw from a state struct, never the engine** (a screen gains a field), and never in the last column; a frame composes only the rows that differ. Every
   compose calls `ui_yield()` at least once per row, and `video_flush` between rows: a region loop without it breaks the wait budget.
-- **Open, leave and move never cut a note:** no `engine_silence` or release in `editor.c` or the channel paths of `ui.c`. Every edit ends in `engine_set_program`.
+- **Open, leave and move never cut a note:** no `engine_silence` or release in `editor.c` or the channel paths of `ui.c`. Every edit ends in `engine_set_program`; only `engine_pick` and `engine_restore` change which program a channel holds, leaving its sounding notes behind (never rewritten, only silenced).
 - **Undo is keyed by the channel, never the editor.** An edit pushes the program it replaces (`undo_edit`, before
   `engine_set_program`); a held key or one drag is one step; every focus, operator or layer move is an `undo_break`.
 - **Hand changes go through `engine_message`** (the piano; controllers 7, 10 and 80-82), never engine state: the last one wins.

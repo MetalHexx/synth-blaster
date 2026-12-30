@@ -29,7 +29,7 @@
 #define MARK_EDIT    1
 #define SNAP_CC      102
 #define EDIT_CC      103
-#define SNAP_MAX     64u
+#define SNAP_MAX     96u
 #define SNAP_REGS    0x200u
 #define SNAP_BYTES   (1u + SNAP_REGS)
 #define QUIT_TAG     255
@@ -97,14 +97,16 @@ static void save_registers(unsigned slot, unsigned char tag)
 }
 
 /* Scripted edit `k` of channel `part`'s working program: logs its MARK, then applies it through engine_set_program, whose
-   OFF events follow the MARK. Edits 0-10 change layer 1 (7 the program's octave) and 11 restores the built-in program; 14-17
-   change layer 2 and so nothing on a one-layer program. An unknown `k` logs its MARK and changes nothing. */
+   OFF events follow the MARK. Edits 0-10 change layer 1 (7 the program's octave) and 11 puts back the program the part last
+   picked, from its bank; 14-17 change layer 2 and so nothing on a one-layer program. An unknown `k` logs its MARK and changes
+   nothing. */
 static void scripted_edit(int part, unsigned char k)
 {
     program_t copy = *engine_program(part);
     Layer *first = &copy.layer[0];
     Layer *second = &copy.layer[1];
     int two = copy.layers == 2;
+    engine_part_t state;
 
     put_mark(MARK_EDIT, part, k);
     switch (k) {
@@ -119,7 +121,10 @@ static void scripted_edit(int part, unsigned char k)
     case 8: layer_set_ops(first, 4); break;
     case 9: layer_set_ops(first, 2); break;
     case 10: if (first->ops == 4) first->v.op[3].v[P_OL] = 50; break;
-    case 11: copy = programs[part]; break;
+    case 11:
+        engine_part_state(part, &state);
+        copy = *bank_program(state.bank, state.number);
+        break;
     case 12: program_add_layer(&copy); break;
     case 13: program_remove_layer(&copy); break;
     case 14: if (two) second->detune = -7; break;
@@ -325,8 +330,9 @@ static void send_counters(void)
     link_line(body);
     for (p = 0; p < PARTS; p++) {
         engine_part_state(p, &state);
-        sprintf(body, "CHAN ch=%d vol=%u expr=%u pan=%c bend=%d sus=%u xfade=%u mute=%u", p + 1, state.vol, state.expr,
-                state.pan, state.bend, state.sus, state.xfade, state.mute);
+        sprintf(body, "CHAN ch=%d vol=%u expr=%u pan=%c bend=%d sus=%u xfade=%u mute=%u bank=%u pgm=%u edited=%u", p + 1,
+                state.vol, state.expr, state.pan, state.bend, state.sus, state.xfade, state.mute, state.bank, state.number,
+                state.edited);
         link_line(body);
     }
 }

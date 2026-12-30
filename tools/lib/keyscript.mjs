@@ -1,7 +1,9 @@
+import { BANKS } from './banks.mjs';
 import { XFADE_CENTRE } from './enginemodel.mjs';
+import { LINEUP } from './engineset.mjs';
 import { quitProblems, waitProblem } from './engineverify.mjs';
 import { DISPLAYS, monoCardCells } from './screens.mjs';
-import { PROGRAMS, addLayer, cloneProgram, setOps } from './sounds.mjs';
+import { addLayer, cloneProgram, setOps } from './sounds.mjs';
 
 // The key script check mode runs in phase B (`SYNBLAST /CHECK /KEYS=`): the interface walk the lab runs, as the script
 // text SYNBLAST reads and what its report B must show. The grammar is in `src/synblast/keyscr.h`.
@@ -37,10 +39,13 @@ const MUTE_COLUMN = 78;
 /** The channel (1-based) the walk edits and the sounds it leaves behind: see `interfaceScript`. */
 const WALK = { bass: 2, mutated: 3, variant: 4, panned: 5, quieter: 6, layered: 7, restored: 8, rolled: 9, layerNudged: 10, layerRolled: 16 };
 
-/** Channel `ch`'s built-in program with the layer Shift+Ins adds. */
-const withLayerAdded = (ch) => addLayer(cloneProgram(PROGRAMS[ch - 1]));
+/** The program the line-up puts on channel `ch` (1-based), as its bank holds it. */
+const lineupProgram = (ch) => BANKS[LINEUP[ch - 1].bank].programs[LINEUP[ch - 1].number];
 
-/** The program the walk makes of channel `WALK.layered`'s built-in one. */
+/** Channel `ch`'s line-up program with the layer Shift+Ins adds. */
+const withLayerAdded = (ch) => addLayer(cloneProgram(lineupProgram(ch)));
+
+/** The program the walk makes of channel `WALK.layered`'s line-up one. */
 function layeredByWalk() {
   const program = withLayerAdded(WALK.layered);
   const [first, second] = program.layers;
@@ -52,7 +57,7 @@ function layeredByWalk() {
   return program;
 }
 
-/** The program the walk makes of channel `WALK.restored`'s built-in one: the layer it adds, edits, removes and brings back. */
+/** The program the walk makes of channel `WALK.restored`'s line-up one: the layer it adds, edits, removes and brings back. */
 function restoredByWalk() {
   const program = withLayerAdded(WALK.restored);
   program.layers[1].op[0].WAVE += 1;
@@ -61,14 +66,14 @@ function restoredByWalk() {
 
 /**
  * The interface walk the lab runs, as script text and what its report B must show. The walk, from every channel on its
- * built-in program with the overview showing:
+ * line-up program (`LINEUP`) with the overview showing:
  * after the first AWAIT, in the channel view of channel 1 (the heaviest screen) ten seconds of Left and Right on both
  * operators' envelope rows, then undo and redo, and F2 to the overview and back. Still on channel 1, Shift+F12,
  * Shift+F11, F12 and F11 are each held into a repeat and taken back by one undo; on the first, F12 is let go before
  * Shift, and the piano strip names the note before that (SHOT `held`) and not after (SHOT `released`). Ctrl+Left goes
  * round to channel 16, where one undo takes back an F12 and Shift+F12 then revoices layer 2 alone. Ctrl+Right twice goes to
  * channel 2, where a held piano key, Random and an undo (a CHORD of Ctrl+Z, its four events queued at once) leave its
- * built-in sound; Mutate on channel 3 changes both layers; channel 4's Variant switched and undone; the help (SHOT
+ * line-up sound; Mutate on channel 3 changes both layers; channel 4's Variant switched and undone; the help (SHOT
  * `help`). Then channel 7, opened from the overview, gets a second layer (Shift+Ins), whose detune, interval and operators
  * are changed (SHOT `layer2`, after Ctrl+Tab and Ctrl+Del, which must do nothing), and on layer 1, where Up from Variant
  * reaches the crossfader and stops there, its waveform and the octave (SHOT `octave`). On channel 8 a layer is added under
@@ -85,12 +90,12 @@ function restoredByWalk() {
  *
  * `expect`: `shots` (each shot's `rows`: a row number and the text it must hold, `includes`, or must not, `lacks`,
  * judged from column `col` to the row's end when it names one),
- * `programs` (each channel's program `is` its 'built-in' one; 'edited', which is `program` (the built-in one when there is
+ * `programs` (each channel's program `is` its 'lineup' one; 'edited', which is `program` (the line-up one when there is
  * none) with a new voice in each of `layers`, 1-based, and nothing else changed; or the 'program' given with it) and
  * `channels` (the hand-set CHAN values: `pan`, `xfade` and `mute` absolute, `volDelta` the change from report A's volume,
  * clamped to 0-127).
  *
- * @returns {{ text: string, expect: { shots: { name: string, rows: { row: number, col?: number, includes?: string, lacks?: string }[] }[], programs: ({ ch: number, is: 'built-in' } | { ch: number, is: 'edited', layers: number[], program?: typeof PROGRAMS[number] } | { ch: number, is: 'program', program: typeof PROGRAMS[number] })[], channels: { ch: number, volDelta?: number, pan?: 'L' | 'C' | 'R', xfade?: number, mute?: number }[] } }}
+ * @returns {{ text: string, expect: { shots: { name: string, rows: { row: number, col?: number, includes?: string, lacks?: string }[] }[], programs: ({ ch: number, is: 'lineup' } | { ch: number, is: 'edited', layers: number[], program?: import('./sounds.mjs').Program } | { ch: number, is: 'program', program: import('./sounds.mjs').Program })[], channels: { ch: number, volDelta?: number, pan?: 'L' | 'C' | 'R', xfade?: number, mute?: number }[] } }}
  */
 export function interfaceScript() {
   const lines = [];
@@ -152,7 +157,7 @@ export function interfaceScript() {
   times(VOLUME_PRESSES, 'TAP LEFT');
   add('SHOT overview', `WAIT ${FADE_TICKS}`, 'AWAIT', '; Quit: channels 3, 7 to 10 and 16 are edited, so the prompt asks.', 'TAP ESC', 'SHOT prompt', 'TAP Y');
 
-  const name = (ch) => PROGRAMS[ch - 1].name;
+  const name = (ch) => lineupProgram(ch).name;
   return {
     text: `${lines.join('\r\n')}\r\n`,
     expect: {
@@ -211,7 +216,7 @@ export function interfaceScript() {
         },
         { name: 'prompt', rows: [{ row: 10, includes: 'Quit? Your edits will be lost.' }] },
       ],
-      programs: PROGRAMS.map((_, i) => {
+      programs: LINEUP.map((_, i) => {
         const ch = i + 1;
         if (ch === WALK.layered) return { ch, is: 'program', program: layeredByWalk() };
         if (ch === WALK.restored) return { ch, is: 'program', program: restoredByWalk() };
@@ -219,7 +224,7 @@ export function interfaceScript() {
         if (ch === WALK.layerRolled) return { ch, is: 'edited', layers: [2] };
         if (ch === WALK.rolled) return { ch, is: 'edited', layers: [1, 2], program: withLayerAdded(ch) };
         if (ch === WALK.layerNudged) return { ch, is: 'edited', layers: [1], program: withLayerAdded(ch) };
-        return { ch, is: 'built-in' };
+        return { ch, is: 'lineup' };
       }),
       channels: [
         { ch: WALK.panned, pan: 'L' },
@@ -303,8 +308,9 @@ function shotProblems({ name, rows }, cells, display) {
  * Judges report B of a run with the key script against `expect` (see `interfaceScript`). `report` is report B decoded
  * (`decodeReport` of its lines), `before` report A decoded, for the counters and the CHAN volumes the walk changes;
  * `display` (`vga`, `ega` or `mono`) is the machine's. Each expected shot's card cells must equal its back cells (a mono
- * card's conversion of them) and pass its rows' text checks; each channel's program, every layer of it, is its built-in one,
- * revoiced in the expected layers, or the one given, as expected; the hand-set
+ * card's conversion of them) and pass its rows' text checks; each channel's program, every layer of it, is its line-up one,
+ * revoiced in the expected layers, or the one given, as expected, its CHAN line naming the line-up's bank and number, and
+ * `edited` for all but a line-up one; the hand-set
  * CHAN values are what the keys give; held notes, voices in use and keys on are 0, with no overrun and no more
  * parse errors than report A; its longest MIDI wait is under `WAIT_LIMIT_US` (a machine with a `waitException` may reach its ceiling); report B logs no events or snapshot of its own; and the quit snapshot is a silent chip.
  *
@@ -333,22 +339,33 @@ export function verifyKeys({ report, before, expect, display, waitException = nu
 
   const programs = report.programs ?? [];
   const reported = new Set(programs.map((line) => line.ch)).size;
-  if (reported !== PROGRAMS.length) fail(`the report has PROGRAM lines for ${reported} channels, expected ${PROGRAMS.length}`);
+  if (reported !== LINEUP.length) fail(`the report has PROGRAM lines for ${reported} channels, expected ${LINEUP.length}`);
   for (const { ch, is, program, layers } of expect.programs) {
     const lines = programs.filter((line) => line.ch === ch);
     if (!lines.length) {
       fail(`program ${ch}: the report has no PROGRAM line for it`);
       continue;
     }
-    const builtin = PROGRAMS[ch - 1];
+    const picked = lineupProgram(ch);
     const made = program !== undefined;
-    const found = differences(lines, made ? program : builtin, made ? 'expected' : 'built-in', layers);
+    const found = differences(lines, made ? program : picked, made ? 'expected' : 'line-up', layers);
     if (found.length) {
       const revoiced = layers ? ` with a new voice in layer ${layers.join(' and ')}` : '';
-      const want = `${made ? `the program the walk makes of ${builtin.name}` : `its built-in program (${builtin.name})`}${revoiced}`;
+      const want = `${made ? `the program the walk makes of ${picked.name}` : `its line-up program (${picked.name})`}${revoiced}`;
       const more = found.length > MAX_DIFFERENCES ? `; and ${found.length - MAX_DIFFERENCES} more` : '';
       fail(`program ${ch}: expected ${want}, but ${found.slice(0, MAX_DIFFERENCES).join('; ')}${more}`);
     }
+  }
+
+  for (const { ch, is } of expect.programs) {
+    const got = report.channels?.find((c) => c.ch === ch);
+    if (!got) {
+      fail(`CHAN ${ch}: missing from the key script report`);
+      continue;
+    }
+    expectEqual(`CHAN ${ch}: bank`, got.bank, LINEUP[ch - 1].bank);
+    expectEqual(`CHAN ${ch}: pgm`, got.pgm, LINEUP[ch - 1].number);
+    expectEqual(`CHAN ${ch}: edited`, got.edited, is === 'lineup' ? 0 : 1);
   }
 
   for (const { ch, volDelta, pan, xfade, mute } of expect.channels) {

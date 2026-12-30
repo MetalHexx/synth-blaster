@@ -268,10 +268,10 @@ function checkRanges(program, file, number) {
 
 /**
  * Reads `dir`'s `banks.json` and converts the files it names. A program is `sounds.mjs`'s
- * `{ name, octave, fixed, layers }`; `defaults` is each channel's program in the first bank, counted from 0.
+ * `Program`; `defaults` is each channel's program in the first bank, counted from 0.
  * Throws a CliError naming the file, and the program (from 1), on anything unexpected.
  *
- * @returns {{ banks: { name: string, programs: typeof import('./sounds.mjs').PROGRAMS }[], defaults: number[] }}
+ * @returns {{ banks: { name: string, programs: import('./sounds.mjs').Program[] }[], defaults: number[] }}
  */
 export function readBanks(dir) {
   const list = readList(path.join(dir, 'banks.json'));
