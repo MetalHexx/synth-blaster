@@ -19,9 +19,9 @@ says what the agent does at each step.
 - **Merging into `main` publishes.** Never mark the PR ready, merge, push to `main` or use the
   admin bypass without the user's explicit go for this release.
 - Talk in short steps, and lead with what the user must do or decide.
-- **No agent attribution** in commits, the PR, the notes or the squash message. Before the PR is
-  ready, grep `git log --format='%an %ae %cn %ce%n%B' origin/main..HEAD` and the PR body for
-  `Co-Authored-By`, `Generated with`, `claude`, `anthropic`. Read each: `.claude/` paths match.
+- **No agent attribution** in commits, the PR, the notes or the squash message. The one exception is the `Rad-Orc:` trailer that
+  the project's pipeline writes on its commits. Before the PR is ready, grep `git log --format='%an %ae %cn %ce%n%B' origin/main..HEAD`
+  and the PR body for `Co-Authored-By`, `Generated with`, `claude`, `anthropic`. Read each: `.claude/` paths match.
 
 ## 1. Read the branch
 

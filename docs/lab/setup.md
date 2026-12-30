@@ -73,7 +73,7 @@ Windows only. It needs DOSBox-X once, then a build:
 ```sh
 synblast tool fetch dosbox-x             # about 45 MB, checked against its pinned SHA-256
 synblast build run
-synblast test run --suite dos            # about 30 seconds, no window and no sound
+synblast test run --suite dos            # about 2 minutes, no window and no sound
 ```
 
 | Case | `SYNBLAST.EXE` must |

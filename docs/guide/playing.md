@@ -152,10 +152,10 @@ older notes are cut off, each one whole. Want to know which? See
 
 ## Undo and redo
 
-In the channel view, Ctrl+Z steps back through a channel's changes (values, layers and programs), and Ctrl+Y forward.
-Each channel keeps its last 10, even when you leave it and come back. A held key or a drag counts as one, but each
-program stepped or sent by MIDI is its own ([the sound list](programs.md#from-the-list): one with Enter, none with Esc).
-A new change after an undo drops the steps you had undone.
+In the channel view, Ctrl+Z steps back through a channel's changes (values, layers and programs), and Ctrl+Y forward. Each
+channel keeps its last 10, even when you leave it and come back. A held key or a drag counts as one, but each program stepped
+or sent by MIDI is its own ([the sound list](programs.md#from-the-list): one with Enter, none with Esc). Undoing or redoing a
+program change changes the program too, so the channel's held notes are let go. A new change after an undo drops the steps you had undone.
 
 ## The computer keyboard as a piano
 

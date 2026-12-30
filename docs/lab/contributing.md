@@ -52,7 +52,7 @@ fix(release): fill the version in README.TXT
 ```
 
 Never write `Co-Authored-By` or any other agent-harness attribution trailer on a commit or PR
-description.
+description. The one exception is the `Rad-Orc:` trailer the project's pipeline writes.
 
 ## Rules that keep the repo safe to publish
 

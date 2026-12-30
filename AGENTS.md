@@ -118,7 +118,7 @@ build rules and [tools/AGENTS.md](tools/AGENTS.md) covers how the CLI is put tog
 > [!IMPORTANT]
 > **Planners and subagents: the full lab matrix runs ONCE, at final review. Not per task, not per phase.**
 >
-> **Why:** it takes 50 minutes or more, and its combinations replay the same MIDI set under different boots and
+> **Why:** it takes 72 minutes or more, and its combinations replay the same MIDI set under different boots and
 > routes. Rerunning it at each step adds hours for little new coverage. The one run at the end still checks everything.
 
 | When | Run |
@@ -135,7 +135,7 @@ build rules and [tools/AGENTS.md](tools/AGENTS.md) covers how the CLI is put tog
 
 - Conventional Commits, scoped by area (`tools`, `src`, `release`, `env`, `docs`, `site`, `ci`),
   for example `feat(tools): add test list`.
-- **Never** write `Co-Authored-By` or any other agent attribution trailer on a commit or PR.
+- **Never** write `Co-Authored-By` or any other agent attribution trailer on a commit or PR. The one exception is the `Rad-Orc:` trailer that the project's pipeline writes on its commits.
 - PRs target `main`, open as drafts, and are squash-merged. The ruleset allows squash only.
 - `AGENTS.md`, docs and [CHANGELOG.md](CHANGELOG.md) change in the same PR as the code.
 

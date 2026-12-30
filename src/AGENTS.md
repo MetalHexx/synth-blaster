@@ -47,7 +47,7 @@
 ```sh
 synblast tool fetch open-watcom
 synblast build run
-synblast engine check     # the full matrix, about an hour: see the root AGENTS.md, "Which checks to run"
+synblast engine check     # the full matrix, about 72 minutes: see the root AGENTS.md, "Which checks to run"
 ```
 
 Then run `SYNBLAST` in DOS.
