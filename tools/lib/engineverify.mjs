@@ -227,7 +227,10 @@ function imageDifferences(got, want, model) {
   return diffs;
 }
 
-/** What the quit snapshot must show once the chip is silent: no key on, every TL at 3Fh, no four-op pairs, OPL3 mode off. */
+/**
+ * What the quit snapshot must show once the chip is handed back: no key on, every TL at 3Fh, tremolo and vibrato depth
+ * Shallow (BDh 00h), no four-op pairs, OPL3 mode off.
+ */
 function quitDifferences(image) {
   const diffs = [];
   for (let v = 0; v < VOICES; v++) {
@@ -237,7 +240,7 @@ function quitDifferences(image) {
       if (image[reg] !== 0x3f) diffs.push(`${describeRegister(reg)} is ${hexH(image[reg])}, expected 3Fh`);
     }
   }
-  for (const reg of [0x104, 0x105]) if (image[reg] !== 0) diffs.push(`${describeRegister(reg)} is ${hexH(image[reg])}, expected 00h`);
+  for (const reg of [0x0bd, 0x104, 0x105]) if (image[reg] !== 0) diffs.push(`${describeRegister(reg)} is ${hexH(image[reg])}, expected 00h`);
   return diffs;
 }
 

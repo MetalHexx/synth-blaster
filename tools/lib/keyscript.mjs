@@ -41,8 +41,10 @@ const TWO_CELLS_IN = 21;
 const MUTE_COLUMN = 78;
 /** The overview's column before BNK, where a focused BNK has a pointer. */
 const BANK_POINTER_COLUMN = 3;
-/** The channel view's column of the bank, where the top row's program cells start. */
-const TOP_BANK_COLUMN = 25;
+/** The channel view's column of the bank's label and name, where `topCells` starts on the top row. */
+const TOP_BANK_COLUMN = 24;
+/** The overview's row of key hints, which in check mode names the chip's depth. */
+const HINT_ROW = 23;
 /** The rows Down takes from Attack Rate to Output Level. */
 const AR_TO_LEVEL = 4;
 /** The steps a channel's history keeps, `UNDO_MAX` in `src/synblast/undo.h`. */
@@ -70,8 +72,15 @@ const PICKED_UNDER_LIST = 100;
 /** The program the line-up puts on channel `ch` (1-based), as its bank holds it. */
 const lineupProgram = (ch) => BANKS[LINEUP[ch - 1].bank].programs[LINEUP[ch - 1].number];
 
-/** `programCells` of a slot, as an overview row and the channel view's top row both hold them. */
+/** F4 held into a repeat, which must switch the depth once. */
+const HOLD_F4 = ['DOWN F4', 'DOWN F4', 'UP F4'];
+
+/** `programCells` of a slot, as an overview row holds them. */
 const cellsOf = ({ bank, number }, edited = false) => programCells({ bank, pgm: number, edited });
+
+/** The channel view's top row from its bank to the `*`, as a shot reads it: the arrows show as '.'. */
+const topCells = ({ bank, number }, edited = false) =>
+  `${`F${bank + 1} ${BANKS[bank].name}`.padEnd(15)} .  Program . ${String(number + 1).padStart(3)} . ${BANKS[bank].programs[number].name.padEnd(16)} ${edited ? '*' : ' '}`;
 
 /** A `MIDI` step of the bytes `message`, and the two that pick a program: a channel is 1-based, a bank and number from 0. */
 const midi = (...message) => `MIDI ${message.map((byte) => byte.toString(16).padStart(2, '0').toUpperCase()).join('')}`;
@@ -100,7 +109,7 @@ const withLayerAdded = (ch) => addLayer(cloneProgram(lineupProgram(ch)));
 
 /**
  * The program the walk makes of channel `WALK.rolled`'s line-up one, but for the new voices: the added layer, detuned one
- * step more after the sound list is put back.
+ * step more after the sound list is cancelled.
  */
 function rolledByWalk() {
   const program = withLayerAdded(WALK.rolled);
@@ -131,7 +140,8 @@ function restoredByWalk() {
  * The interface walk the lab runs, as script text and what its report B must show. The walk, from every channel on its
  * line-up program (`LINEUP`) with the overview showing:
  * after the first AWAIT, in the channel view of channel 1 (the heaviest screen) ten seconds of Left and Right on both
- * operators' envelope rows, then undo and redo, and F2 to the overview and back. Still on channel 1, Shift+F12,
+ * operators' envelope rows, then undo and redo, F4 to the Deep tremolo and vibrato, and F2 to the overview and back.
+ * Still on channel 1, Shift+F12,
  * Shift+F11, F12 and F11 are each held into a repeat and taken back by one undo; on the first, F12 is let go before
  * Shift, and the piano strip names the note before that (SHOT `held`) and not after (SHOT `released`). Ctrl+Left goes
  * round to channel 16, where one undo takes back an F12 and Shift+F12 then revoices layer 2 alone. Ctrl+Right twice goes to
@@ -148,9 +158,12 @@ function restoredByWalk() {
  * layers muted, layer 1's with a Shift+Space held into a repeat, which toggles once; Space alone does nothing, and an undo
  * and a redo take back the F12 and no mute or crossfader (SHOT `faded`). Channel 10 gets a layer, mutes it alone and
  * Shift+F11 on layer 1 revoices that layer. Then in the overview channel 5 set to L, channel 6's volume lowered five steps
- * (SHOT `overview`, with its mute marks).
+ * (SHOT `overview`, with its mute marks and `Depth: Deep`), and F4 back to Shallow.
  *
- * Then the banks and programs. On the overview, Left on channel 3's BNK, the first bank, leaves its edits (SHOT `banks`);
+ * Each F4 is held into a repeat, which switches once.
+ *
+ * Then the banks and programs. On the overview, Left on channel 3's BNK, the first bank, leaves its edits (SHOT `banks`,
+ * still Shallow);
  * channel 13 is picked to program 128 over MIDI, and PGM and BNK step both ways and stop at their ends, then PgUp, PgDn
  * and Ctrl+PgUp, PgDn. In the channel view of channel 4, on the last bank: an edit, Ctrl+PgDn, which does nothing and
  * records nothing, PgDn and two undos (SHOT `back`, the edit on the program before; SHOT `clean`); then PgDn and Ctrl+Z
@@ -160,8 +173,8 @@ function restoredByWalk() {
  * keeps, as many redos as it keeps (SHOT `redone`, back on the picked program) and as many undos.
  *
  * Then the sound list. F3 on channel 15, from the overview, moves all four ways past a scroll (and once past the last
- * column, which does nothing), steps a bank and keeps the program with Enter; it is kept again two moves on, then opened,
- * moved, picked over MIDI, moved and put back with Esc. One Ctrl+Z in the channel view takes back the second keep alone.
+ * column, which does nothing), steps a bank, goes Deep again with F4 and keeps the program with Enter; it is kept again two
+ * moves on, then opened, moved, picked over MIDI, moved and cancelled with Esc. One Ctrl+Z in the channel view takes back the second keep alone.
  * On channel 9, muted and its crossfader off centre, on layer 2 with Detune focused, F3 moves over one-layer programs and
  * a `MIDI` program change picks another (SHOT `list`, the view under it as it was); Esc, and a Right that must land on
  * layer 2's Detune; then F3 and Enter with no move, which keeps the edits.
@@ -176,7 +189,7 @@ function restoredByWalk() {
  *
  * Last, those notes' fades are waited out, and channel 6 picks `CLAVINET`, plays and releases a note, goes back to its
  * line-up program and waits `SHORT_FADE_TICKS`: its voices are free by the end only if the carrier that never sounds does
- * not lengthen the fade. Then Esc (SHOT `prompt`) and Y to quit. A new voice is all the walk sees of F12 or F11, so it
+ * not lengthen the fade. Then Esc (SHOT `prompt`) and Y to quit, still Deep, so the quit snapshot must show Shallow. A new voice is all the walk sees of F12 or F11, so it
  * does not tell a roll from a nudge. It has no mouse.
  *
  * `expect`: `shots` (each shot's `rows`: a row number and the text it must hold, `includes`, or must not, `lacks`,
@@ -204,7 +217,7 @@ export function interfaceScript() {
     }
     if (step === 'TAP DOWN') add('TAP TAB');
   }
-  add('TAP CTRL+Z', 'TAP CTRL+Y', 'TAP F2', 'TAP F2');
+  add('TAP CTRL+Z', 'TAP CTRL+Y', '; Deep from the channel view.', ...HOLD_F4, 'TAP F2', 'TAP F2');
 
   add('; Channel 1: Shift+F12 held into a repeat is one undo step, and its note ends when F12 goes up before Shift.');
   add('DOWN SHIFT', 'DOWN F12', 'DOWN F12', 'SHOT held', 'UP F12', 'UP SHIFT', 'SHOT released', 'TAP CTRL+Z');
@@ -247,7 +260,7 @@ export function interfaceScript() {
 
   add('; The overview: channel 5 to L, channel 6 quieter by a counted number of steps. It opens on Program.', 'TAP DOWN', 'TAP TAB', 'TAP TAB', 'TAP LEFT', 'TAP LEFT', 'TAP SHIFT+TAB', 'TAP DOWN');
   times(VOLUME_PRESSES, 'TAP LEFT');
-  add('SHOT overview', '; Channel 3, edited, is on the first bank: Left on BNK does nothing.');
+  add('SHOT overview', '; Shallow again from the overview.', ...HOLD_F4, '; Channel 3, edited, is on the first bank: Left on BNK does nothing.');
   times(WALK.quieter - WALK.mutated, 'TAP UP');
   add('TAP SHIFT+TAB', 'TAP SHIFT+TAB', 'TAP LEFT', 'SHOT banks');
 
@@ -279,8 +292,8 @@ export function interfaceScript() {
 
   add('; Channel 15, the sound list: all four ways past a scroll, Right past the last column, a bank step, Enter.');
   times(WALK.listed - WALK.history, 'TAP DOWN');
-  add('TAP F3', 'TAP RIGHT', 'TAP RIGHT', 'TAP RIGHT', 'TAP DOWN', 'TAP DOWN', 'TAP UP', 'TAP LEFT', 'TAP CTRL+PGDN', 'TAP ENTER');
-  add('; Kept again two moves on; then moves and a pick over MIDI, all put back.', 'TAP F3', 'TAP LEFT', 'TAP DOWN', 'TAP ENTER');
+  add('TAP F3', 'TAP RIGHT', 'TAP RIGHT', 'TAP RIGHT', 'TAP DOWN', 'TAP DOWN', 'TAP UP', 'TAP LEFT', 'TAP CTRL+PGDN', '; Deep from the list, and left so to the end.', ...HOLD_F4, 'TAP ENTER');
+  add('; Kept again two moves on; then moves and a pick over MIDI, all cancelled.', 'TAP F3', 'TAP LEFT', 'TAP DOWN', 'TAP ENTER');
   add('TAP F3', 'TAP DOWN', programChange(WALK.listed, 5), 'TAP RIGHT', 'TAP ESC');
   add('; One undo takes back the second keep alone.', 'TAP ENTER', 'TAP CTRL+Z', 'TAP ESC');
 
@@ -289,7 +302,7 @@ export function interfaceScript() {
   add('TAP ENTER', 'TAP SHIFT+TAB');
   times(AR_TO_DETUNE, 'TAP UP');
   add('TAP F3', 'TAP DOWN', 'TAP RIGHT', programChange(WALK.rolled, PICKED_UNDER_LIST), 'WAIT 2', 'SHOT list');
-  add('; Esc puts all of it back, so Right is still Detune on layer 2; Enter with no move keeps the edits.', 'TAP ESC', 'TAP RIGHT', 'TAP F3', 'TAP ENTER', 'TAP ESC');
+  add('; Esc cancels all of it, so Right is still Detune on layer 2; Enter with no move keeps the edits.', 'TAP ESC', 'TAP RIGHT', 'TAP F3', 'TAP ENTER', 'TAP ESC');
 
   add(`WAIT ${FADE_TICKS}`, 'AWAIT', '; A pick of the program channel 1 is on is a change of program, and so is its undo: the note gets no note-off.');
   times(WALK.rolled - 1, 'TAP UP');
@@ -300,7 +313,7 @@ export function interfaceScript() {
   const { quieter } = WALK;
   add(...select(quieter, CLAVINET), midi(0x90 | (quieter - 1), 60, 100), midi(0x80 | (quieter - 1), 60, 64));
   add(...select(quieter, LINEUP[quieter - 1]), `WAIT ${SHORT_FADE_TICKS}`);
-  add('; Quit: channels are edited, so the prompt asks.', 'TAP ESC', 'SHOT prompt', 'TAP Y');
+  add('; Quit on Deep: channels are edited, so the prompt asks.', 'TAP ESC', 'SHOT prompt', 'TAP Y');
 
   const name = (ch) => lineupProgram(ch).name;
   const historySlot = LINEUP[WALK.history - 1];
@@ -360,36 +373,43 @@ export function interfaceScript() {
             { row: 1 + WALK.rolled, col: MUTE_COLUMN, includes: 'M' },
             { row: 1 + WALK.layerNudged, col: MUTE_COLUMN, includes: 'M' },
             { row: 1 + WALK.layered, col: MUTE_COLUMN, lacks: 'M' },
+            { row: HINT_ROW, includes: 'Depth: Deep' },
           ],
         },
-        { name: 'banks', rows: [{ row: 1 + WALK.mutated, col: BANK_POINTER_COLUMN, includes: `.${focusedBank.slice(0, 3)}.${focusedBank.slice(4)}` }] },
+        {
+          name: 'banks',
+          rows: [
+            { row: 1 + WALK.mutated, col: BANK_POINTER_COLUMN, includes: `.${focusedBank.slice(0, 3)}.${focusedBank.slice(4)}` },
+            { row: HINT_ROW, includes: 'Depth: Shallow' },
+          ],
+        },
         {
           name: 'back',
           rows: [
-            { row: 0, col: TOP_BANK_COLUMN, includes: cellsOf(LINEUP[WALK.variant - 1], true) },
+            { row: 0, col: TOP_BANK_COLUMN, includes: topCells(LINEUP[WALK.variant - 1], true) },
             { row: 24, includes: `Octave ${3 + lineupProgram(WALK.variant).octave}` },
           ],
         },
         {
           name: 'clean',
           rows: [
-            { row: 0, col: TOP_BANK_COLUMN, includes: cellsOf(LINEUP[WALK.variant - 1]) },
+            { row: 0, col: TOP_BANK_COLUMN, includes: topCells(LINEUP[WALK.variant - 1]) },
             { row: 24, includes: `Octave ${4 + lineupProgram(WALK.variant).octave}` },
           ],
         },
-        { name: 'midi', rows: [{ row: 0, col: TOP_BANK_COLUMN, includes: cellsOf({ bank: LEFT_ON.onScreen.bank, number: LEFT_ON.onScreen.first }) }] },
-        { name: 'redone', rows: [{ row: 0, col: TOP_BANK_COLUMN, includes: cellsOf({ bank: historySlot.bank, number: historySlot.number + 1 }) }] },
+        { name: 'midi', rows: [{ row: 0, col: TOP_BANK_COLUMN, includes: topCells({ bank: LEFT_ON.onScreen.bank, number: LEFT_ON.onScreen.first }) }] },
+        { name: 'redone', rows: [{ row: 0, col: TOP_BANK_COLUMN, includes: topCells({ bank: historySlot.bank, number: historySlot.number + 1 }) }] },
         {
           name: 'list',
           rows: [
-            { row: 0, col: TOP_BANK_COLUMN, includes: cellsOf(LINEUP[WALK.rolled - 1], true) },
+            { row: 0, col: TOP_BANK_COLUMN, includes: topCells(LINEUP[WALK.rolled - 1], true) },
             { row: 1, includes: `Channel ${WALK.rolled}` },
             { row: 2, includes: `F${LINEUP[WALK.rolled - 1].bank + 1} ${BANKS[LINEUP[WALK.rolled - 1].bank].name}` },
             { row: 2, includes: '65 to 112 of 128' },
             { row: 4 + (PICKED_UNDER_LIST % 16), includes: `${PICKED_UNDER_LIST + 1} ${BANKS[LINEUP[WALK.rolled - 1].bank].programs[PICKED_UNDER_LIST].name}` },
           ],
         },
-        { name: 'prompt', rows: [{ row: 10, includes: 'Quit? Your edits will be lost.' }] },
+        { name: 'prompt', rows: [{ row: 10, includes: 'Quit? Your edits will be lost.' }, { row: HINT_ROW, includes: 'Depth: Deep' }] },
       ],
       programs: LINEUP.map((_, i) => {
         const ch = i + 1;

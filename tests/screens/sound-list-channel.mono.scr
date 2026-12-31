@@ -1,7 +1,7 @@
 # SynthBlaster reference screen: sound-list-channel, mono
 # the sound list open over the channel view of channel-4op: bank F3 Fat Man 4-OP, programs 81 to 128, program 128 selected; the piano's C4 and G4 held at octave 4
 glyphs
- Channel ◄  3 ►  Program F3   49 Warm Strings    *                              
+ Channel ◄  3 ►  Bank ◄ F3 Fat Man 4-OP ►  Program ◄  49 ► Warm Strings     *   
   Lay┌─ Sounds · Channel 3 ───────────────────────────────────────────────┐-OP  
 ┌ Con│  Bank ◄ F3 Fat Man 4-OP      ►                   81 to 128 of 128  │───┐ 
 │ ▐1▌├────────────────────────────────────────────────────────────────────┤   │ 
@@ -22,7 +22,7 @@ glyphs
 │ Wav│   95 Halo Pad          111 Fiddle            127 Applause          │───┤ 
 │  ▄▀│   96 Sweep Pad         112 Shanai            128 Gunshot           │   │ 
 │ ▄▀ ├────────────────────────────────────────────────────────────────────┤   │ 
-│    │  Arrows Move  Ctrl+PgUp PgDn Bank  Enter Keep  Esc Put back        │   │ 
+│    │  Arrows Move  Ctrl+PgUp PgDn Bank  Enter Keep  Esc Cancel          │   │ 
 │    └────────────────────────────────────────────────────────────────────┘   │ 
 │ Even-abs-sine       │╬╫                 ╫╓╘╥╨╬╠╩____________________________│ 
  ♫  ▀ ▀▌ ▀ ▀ ▀▌•▀ ▀▌ ▀•▀ ▀▌ ▀ ▀  C4 G4                        Octave 4  F1 Help 
@@ -48,7 +48,7 @@ fg
 88888FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF88887
 88888FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF0000000000000000000000FF88887
 88888FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF88887
-88888FFFFFFFFFF7777FFFFFFFFFFFFFFFFF7777FFFFFFFF7777FFFFFF77777777FFFFFFFFF88887
+88888FFFFFFFFFF7777FFFFFFFFFFFFFFFFF7777FFFFFFFF7777FFFFFF777777FFFFFFFFFFF88887
 88888FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF88887
 88888888888888888888888888888888888888888888888888888888888888888888888888888887
 7F7707077070707007077000707707077FFFFF7777777777777777777777777777777F7788888887

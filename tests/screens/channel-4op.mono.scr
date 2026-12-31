@@ -1,7 +1,7 @@
 # SynthBlaster reference screen: channel-4op, mono
 # the channel view of channel 3 with sample data: the one-layer four-op program Warm Strings from F3 49, edited (FM-AM, feedback 3, octave 3), focus on operator 2's Attack Rate; the piano's C4 and G4 held (names C3 G3 at octave 3)
 glyphs
- Channel ◄  3 ►  Program F3   49 Warm Strings    *                              
+ Channel ◄  3 ►  Bank ◄ F3 Fat Man 4-OP ►  Program ◄  49 ► Warm Strings     *   
   Layer 1   + Layer 2                                             Variant 4-OP  
 ┌ Connection ─────────────────────────────────────┬ Feedback ─────────────────┐ 
 │ ▐1▌─▐2▌────────┐       FM-AM                    │ ┌─◄─┐                     │ 
@@ -27,7 +27,7 @@ glyphs
 │ Even-abs-sine       │╬╫                 ╫╓╘╥╨╬╠╩____________________________│ 
  ♫  ▀ ▀▌ ▀ ▀ ▀▌•▀ ▀▌ ▀•▀ ▀▌ ▀ ▀  C3 G3                        Octave 3  F1 Help 
 fg
-777777777F7FF7F7777777777FF77FFF7FFFFFFFFFFFFFFFFF777777777777777777777777777777
+777777777F7FF7F7777777F7FFFFFFFFFFFFFFF7F7777777777F7FFF7F7FFFFFFFFFFFFFFFF7F777
 70000000007888888888887777777777777777777777777777777777777777777777777777FFFF77
 87777777777778888888888888888888888888888888888888877777777778888888888888888887
 877078F0F8888888887777777FFFFF77777777777777777777878888877777777777777777777787

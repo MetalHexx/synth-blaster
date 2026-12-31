@@ -43,6 +43,10 @@
 #define COL_POSITION 71     /* seven cells: " L C R ", with brackets in the spaces beside the current letter */
 #define COL_MUTED 78        /* the last column drawn, after the position: M when a layer is muted */
 
+#define DEPTH_X 21          /* the F4 hint, after "F1 Help" and "F3 Sounds" */
+#define DEPTH_CHECK_X 28    /* and after the /CHECK line */
+#define DEPTH_CELLS 17      /* "F4 Depth: Shallow"; Deep is padded to it, so that what follows stays put */
+
 #define BAR_CELLS 16
 #define VOLUME_MAX OVW_VOLUME_MAX
 
@@ -249,18 +253,18 @@ static int hint(int x, const char *keys, const char *what)
 
 static void draw_hints(const ovw_state_t *st)
 {
+    const char *depth = st->deep ? "Depth: Deep   " : "Depth: Shallow";
     int x = 1;
 
     clear_row(ROW_HINTS);
     if (st->check) {
         put(x, ROW_HINTS, "/CHECK: reporting on COM1", R_TEXT);
+        hint(DEPTH_CHECK_X, "F4", depth);
         return;
     }
     x = hint(x, "F1", "Help");
     x = hint(x, "F3", "Sounds");
-    x = hint(x, "Tab", "Field");
-    x = hint(x, "Left Right", "Change");
-    x = hint(x, "Enter", "Edit");
+    x = hint(x, "F4", depth);
     hint(x, "Esc", "Quit");
 }
 
@@ -299,7 +303,7 @@ static int row_differs(const ovw_state_t *st, const ovw_state_t *was, int y)
     }
     if (y == ROW_VOICES) return st->voices != was->voices;
     if (y == ROW_NOTICE) return st->notice != was->notice;
-    if (y == ROW_HINTS) return st->check != was->check;
+    if (y == ROW_HINTS) return st->check != was->check || st->deep != was->deep;
     if (y == ROW_KEYS) return st->piano != was->piano || st->octave != was->octave;
     return 0;
 }
@@ -346,11 +350,13 @@ void ovw_bar_at(int x, int *column, int *value)
 int ovw_hit(int x, int y, ovw_hit_t *hit)
 {
     int offset = x - (COL_POSITION + 1);
+    int depth_x = check_mode ? DEPTH_CHECK_X : DEPTH_X;
 
     hit->kind = OVW_HIT_NONE;
     hit->chan = 0;
     hit->column = 0;
     hit->value = 0;
+    if (y == ROW_HINTS && x >= depth_x && x < depth_x + DEPTH_CELLS) return hit->kind = OVW_HIT_DEPTH;
     if (y < ROW_FIRST || y >= ROW_FIRST + OVW_CHANNELS || x < 0 || x >= WIDTH) return OVW_HIT_NONE;
     hit->chan = y - ROW_FIRST;
     hit->kind = OVW_HIT_ROW;
@@ -387,6 +393,7 @@ void ovw_fill(ovw_state_t *st)
     st->notice = notice_kind;
     st->selected = selected;
     st->focus = focus;
+    st->deep = fm_deep();
     st->piano = piano_held();
     st->octave = engine_program(selected)->octave;
     for (i = 0; i < OVW_CHANNELS; i++) {
@@ -416,6 +423,12 @@ int ovw_differs(const ovw_state_t *a, const ovw_state_t *b)
         if (row_differs(a, b, y)) return 1;
     }
     return 0;
+}
+
+void ovw_draw_dimmed_hints(const ovw_state_t *st)
+{
+    draw_hints(st);
+    scr_paint(0, ROW_HINTS, WIDTH, 1, role(R_DIM), role(R_GROUND));
 }
 
 void ovw_draw(const ovw_state_t *st, const ovw_state_t *shown, void (*yield)(void))

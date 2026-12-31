@@ -1,7 +1,7 @@
 # SynthBlaster reference screen: channel-help, vga
 # the channel view of channel 3 with sample data: the one-layer four-op program Warm Strings from F3 49, edited (FM-AM, feedback 3, octave 3), focus on operator 2's Attack Rate; the piano's C4 and G4 held (names C3 G3 at octave 3); the help window open over it, on its first page
 glyphs
- Channel ◄  3 ►  Program F3   49 Warm Strings    *                              
+ Channel ◄  3 ►  Bank ◄ F3 Fat Man 4-OP ►  Program ◄  49 ► Warm Strings     *   
   ┌─ Help · Channel ──────────────────────────────────────────────── 1 of 2 ─┐  
 ┌ │                                                                          │┐ 
 │ │ MOVING AND EDITING                   PROGRAM                             ││ 
@@ -17,14 +17,14 @@ glyphs
 │ │                                      Shift+Ins       add layer 2         ││ 
 │ │ CHANNELS                             Shift+Del       remove layer 2      ││ 
 │ │ Ctrl+Left Right previous / next      Shift+Space     mute this layer     ││ 
-│ │ Mouse           click ◄ or ►         Mouse           click a tab or x    ││ 
+│ │ Mouse           click top row ◄ ►    Mouse           click a tab or x    ││ 
 │ │                                      Right-click tab mute that layer     ││ 
 │ │ PLAYING                                                                  │┤ 
 │ │ Z to M          lower white keys     GENERAL                             ││ 
 │ │ Q to P          upper white keys     F2 or Esc       back to the overview││ 
 │ │ Black keys      S D G H J, digits    F1              this help           ││ 
+│ │                                      F4              depth: shallow/deep ││ 
 │ └─────────────────────────── ◄ ► page   F1 or Esc closes ──────────────────┘│ 
-│ Even-abs-sine       │╬╫                 ╫╓╘╥╨╬╠╩____________________________│ 
  ♫  ▀ ▀▌ ▀ ▀ ▀▌ ▀ ▀▌ ▀ ▀ ▀▌ ▀ ▀  C3 G3                        Octave 3  F1 Help 
 fg
 88888888888888888888888888888888888888888888888888888888888888888888888888888887
@@ -49,8 +49,8 @@ fg
 88FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFBBBBBBBFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF87
 88FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF87
 88FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF87
+88FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF87
 88FFFFFFFFFFFFFFFFFFFFFFFFFFFFBBBBBBBBBBBBBBBBBBBBBBBBBBBBBFFFFFFFFFFFFFFFFFFF87
-88888888888888888888888888888888888888888888888888888888888888888888888888888887
 7B7707077070707707077070707707077DDDDD7777777777777777777777777777777F77BB777777
 bg
 00000000000000000000000000000000000000000000000000000000000000000000000000000000
@@ -76,5 +76,5 @@ bg
 00111111111111111111111111111111111111111111111111111111111111111111111111111100
 00111111111111111111111111111111111111111111111111111111111111111111111111111100
 00111111111111111111111111111111111111111111111111111111111111111111111111111100
-00000000000000000000000000000000000000000000000000000000000000000000000000000000
+00111111111111111111111111111111111111111111111111111111111111111111111111111100
 000777707777770D777077D777077777000000000000000000000000000000000000000000000000

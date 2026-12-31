@@ -28,7 +28,7 @@
 - **WOPLX:** `ST` is the register's sustain and `TL` its total level. `NOTE_OFF_1` of 12 or -12 is `octave` 1 or -1.
   `conn = CONN1 | CONN2 << 1`, `fb = FB1`.
 - **Not carried over:**
-  - Fat Man files: `DEEP_VIBRATO` and `DEEP_TREMOLO` (one setting for the whole chip, which stays shallow),
+  - Fat Man files: `DEEP_VIBRATO` and `DEEP_TREMOLO` (one setting for the whole chip, the player's choice with F4),
     `VOLUME_MODEL`, and an emulator's `DUR_K_ON` and `DUR_K_OFF` hints.
   - `FB2` (a four-operator voice has one feedback, operator 1's): only F3 120 sets it, to 7.
   - The delayed vibrato flag of F1 66.

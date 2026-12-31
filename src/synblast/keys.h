@@ -12,7 +12,8 @@
 #define K_PROMPT 4     /* the quit prompt: its buttons are Quit and Stay; it has no help rows */
 #define K_SETUP 5      /* the setup screen: Up and Down move between the inputs, Enter takes one, Esc quits; no help rows */
 #define K_LIST 6       /* the sound list: the arrows move, Ctrl+PgUp and Ctrl+PgDn change bank, Enter keeps the program,
-                          Esc puts back what was there; its keys are on its own last row, so no help rows */
+                          Esc cancels, back to what was there, F4 switches the depth; its keys are on its own last row (all
+                          but F4), so no help rows */
 
 /* Binding ids. */
 #define KID_UP 1          /* previous channel (overview) or row (channel view), stopping at the first */
@@ -52,6 +53,7 @@
 #define KID_BANK_PREV 34      /* Ctrl+PgUp and Ctrl+PgDn: the same number in the bank before or after */
 #define KID_BANK_NEXT 35
 #define KID_LIST 36           /* F3: the sound list of the selected channel */
+#define KID_DEPTH 37          /* F4: the chip's tremolo and vibrato depth, Shallow or Deep */
 
 #define KEY_PIANO_KEYS 29 /* the computer keyboard's piano: key 0 is C3, key 28 is E5 */
 

@@ -29,7 +29,7 @@
 //                       mute (never connects), hang (connects, never says READY), crash (the emulator
 //                       exits before the report), noreturn (DOS never gets back to the batch file), nohook
 //                       (the typed keys never reach SYNBLAST, which does not quit), nohand (they reach it but
-//                       set no volume or position), unrestored (the key script leaves channel 2 edited), noshot (it
+//                       set no volume or position), staledepth (F4 leaves the hints row Shallow), unrestored (the key script leaves channel 2 edited), noshot (it
 //                       takes one shot less), badcard (a shot's card differs from its back buffer), keyheld (a note
 //                       held and a key on at the end), loudquit (the quit snapshot has a key on), noquit (the key
 //                       script ends without quitting), baddump (one cell of every
@@ -139,7 +139,7 @@ function check(args) {
             stops++;
           } else {
             const cable = script === 'nohand' ? Buffer.alloc(0) : handCable(typed);
-            const report = engineReport({ feed, cable, script, route, port: inputPort, version, quit: !keys });
+            const report = engineReport({ feed, cable, script, route, port: inputPort, version, quit: !keys, typed });
             if (keys) before = decodeReport(report.map((text) => `SBLAB ${text}`));
             else clearInterval(counting);
             send(report, () => !keys && resolve({ printed: '', code: script === 'errorexit' ? 1 : 0 }));

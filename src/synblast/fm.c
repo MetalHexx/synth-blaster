@@ -14,6 +14,7 @@
 #define REG_TIMER1 0x02
 #define REG_TIMCTL 0x04
 #define REG_RHYTHM 0xBD
+#define DEPTH_DEEP 0xC0   /* BDh: tremolo depth 80h, vibrato depth 40h */
 #define REG_PAIRS  0x104
 #define REG_NEW    0x105
 
@@ -144,6 +145,16 @@ void fm_set_pair(int pair, int four)
     fm_write(REG_PAIRS, (unsigned char)(four ? (val | bit) : (val & ~bit)));
 }
 
+void fm_set_deep(int deep)
+{
+    fm_write(REG_RHYTHM, deep ? DEPTH_DEEP : 0x00);
+}
+
+int fm_deep(void)
+{
+    return (fm_reg(REG_RHYTHM) & DEPTH_DEEP) != 0;
+}
+
 void fm_shutdown(void)
 {
     int v;
@@ -153,6 +164,7 @@ void fm_shutdown(void)
         fm_write(fm_op_reg(REG_KSLTL, v, 0), TL_OFF);
         fm_write(fm_op_reg(REG_KSLTL, v, 1), TL_OFF);
     }
+    fm_set_deep(0);
     fm_write(REG_PAIRS, 0x00);
     fm_write(REG_NEW, 0x00);
 }

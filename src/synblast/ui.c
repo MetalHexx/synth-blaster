@@ -8,6 +8,7 @@
 #include "bank.h"
 #include "editor.h"
 #include "engine.h"
+#include "fm.h"
 #include "input.h"
 #include "kbd.h"
 #include "keys.h"
@@ -55,6 +56,8 @@ static int drag_layer;       /* the layer that bar belongs to: selecting another
 static int click_chan = -1;  /* the overview row last clicked, for a double-click, or -1 */
 static unsigned long click_tick;
 static int repicked;        /* a pick changed the program of the channel on screen, which the editor has yet to follow */
+static unsigned last_make;  /* the last make with no break since, whatever took it: a repeat of it is typematic */
+static int repeat;          /* the key event being taken is one */
 
 static int list_up;          /* the sound list is open over `view` */
 static struct {
@@ -72,7 +75,7 @@ static int list_click = -1;  /* the program last clicked in the list, for a doub
 static unsigned long list_click_tick;
 
 /* engine_on_pick, on the MIDI path too: a change of program is an undo step of its own, but for the sound list's channel,
-   whose moves are one step when the list is kept and none when it is put back. */
+   whose moves are one step when the list is kept and none when it is cancelled. */
 static void record_pick(int part, const program_t *before, slot_t from)
 {
     if (list_up && part == found.part) return;
@@ -240,6 +243,18 @@ static void fill_channel(void)
     ed.piano = piano_held();
 }
 
+/* F4, and a click on its hint: the whole chip's tremolo and vibrato depth, which is no program's and no undo step. */
+static void toggle_depth(void)
+{
+    fm_set_deep(!fm_deep());
+}
+
+/* The F4 key, in every view: a held key switches once. */
+static void depth_key(void)
+{
+    if (!repeat) toggle_depth();
+}
+
 /* Opens the sound list on the selected channel, over the view showing. It changes nothing, and a held piano key keeps
    sounding. Any drag ends: a bar still held would edit the program under the list and write the old one back. */
 static void open_list(int by_click)
@@ -266,8 +281,8 @@ static void open_list(int by_click)
 }
 
 /* Closes the sound list. `keep` records one undo step when the channel's program or slot is no longer the one found;
-   otherwise those are put back, then the crossfader and mutes, and nothing is touched when nothing changed. The view
-   underneath then follows the program once, and is drawn again. */
+   otherwise the list is cancelled: that program and slot return, then the crossfader and mutes, and nothing is touched
+   when nothing changed. The view underneath then follows the program once, and is drawn again. */
 static void close_list(int keep)
 {
     int part = found.part;
@@ -310,14 +325,15 @@ static void list_key(unsigned event)
     case KID_BANK_NEXT: step_bank(found.part, 1); break;
     case KID_PICK: close_list(1); return;
     case KID_ESC: close_list(0); return;
+    case KID_DEPTH: depth_key(); return;
     default: return;
     }
     list_fill(&list_now);   /* so that keys queued together scroll the columns as they would one at a time */
 }
 
 /* A press of the left button at cell (x, y) with the sound list open: a click on a program moves to it and a double-click
-   keeps it, and the bank's arrows and the columns' do what their keys do. Anywhere else does nothing, so that no click
-   keeps or loses a program by accident. */
+   keeps it, and the bank's arrows, the columns' and "Esc Cancel" do what their keys do. Anywhere else does nothing, so
+   that no click keeps or loses a program by accident. */
 static void press_list(int x, int y)
 {
     engine_part_t cur;
@@ -327,6 +343,10 @@ static void press_list(int x, int y)
     if (list_by_click && !clock_elapsed(list_opened_tick, DOUBLE_CLICK_TICKS)) return;
     if (!list_have_shown) return;
     hit = list_hit(&list_shown, x, y, &number);
+    if (hit == LIST_HIT_CANCEL) {
+        close_list(0);
+        return;
+    }
     if (hit == LIST_HIT_PROGRAM) {
         engine_part_state(found.part, &cur);
         if (number != cur.number) engine_pick(found.part, cur.bank, number);
@@ -375,8 +395,9 @@ static void leave_channel(void)
     drag_hit.kind = SH_NONE;
 }
 
-/* What an editor key or click asked of the view: leave, another channel (wrapping) loaded from its working program, or a
-   mute, crossfader, program or bank step of this one. EA_LIST from the keyboard opens the sound list. */
+/* What an editor key or click asked of the view: leave, another channel (wrapping) loaded from its working program, a
+   mute, crossfader, program or bank step of this one, or the chip's depth. EA_LIST from the keyboard opens the sound
+   list. */
 static void channel_action(int act)
 {
     int part;
@@ -398,6 +419,8 @@ static void channel_action(int act)
         step_bank(ed.part, act == EA_BANK_PREV ? -1 : 1);
     } else if (act == EA_LIST) {
         open_list(0);
+    } else if (act == EA_DEPTH) {
+        depth_key();
     }
 }
 
@@ -471,6 +494,7 @@ static int run_binding(int id)
     case KID_OPEN:
     case KID_VIEW: open_channel(at); break;
     case KID_LIST: open_list(0); break;
+    case KID_DEPTH: depth_key(); break;
     case KID_HELP:
         piano_release();
         help_open = 1;
@@ -493,6 +517,9 @@ static int take_key(unsigned event)
 {
     int id;
 
+    repeat = !(event & KBD_BREAK) && event == last_make;
+    if (!(event & KBD_BREAK)) last_make = event;
+    else if ((event & ~KBD_BREAK) == last_make) last_make = 0;
     if (piano_event(view == VIEW_CHANNEL ? ed.part : ovw_selected(), !overlay_open(), event)) return QUIT_NONE;
     if (list_up) {
         list_key(event);
@@ -571,6 +598,11 @@ static int press_overview(int x, int y)
         return QUIT_NONE;
     }
     if (ovw_hit(x, y, &hit) == OVW_HIT_NONE) return QUIT_NONE;
+    if (hit.kind == OVW_HIT_DEPTH) {
+        toggle_depth();
+        click_chan = -1;
+        return QUIT_NONE;
+    }
     select_channel(hit.chan);
     if (hit.kind == OVW_HIT_NAME) {
         open_list(1);
@@ -702,11 +734,15 @@ static void show_channel(void)
 }
 
 /* Draws the sound list if what it shows has changed. When it opens, the view under it is drawn once, then the window;
-   after that the view is left as it was until the list closes, so MIDI cannot make it redraw. */
+   after that the view is left as it was until the list closes, so MIDI cannot make it redraw. F4 alone changes a row of
+   it: the overview's hints. */
 static void show_list(void)
 {
+    int stale;   /* the overview's hints row under the list names a depth F4 has since switched */
+
     list_fill(&list_now);
-    if (list_have_shown && !list_differs(&list_now, &list_shown)) return;
+    stale = list_have_shown && view == VIEW_OVERVIEW && now.deep != fm_deep();
+    if (list_have_shown && !stale && !list_differs(&list_now, &list_shown)) return;
     if (!list_have_shown) {
         if (view == VIEW_CHANNEL) {
             chan_draw(&ed, NULL, ui_yield);
@@ -714,6 +750,11 @@ static void show_list(void)
             ovw_fill(&now);
             ovw_draw(&now, NULL, ui_yield);
         }
+    }
+    if (stale) {
+        now.deep = fm_deep();
+        ovw_draw_dimmed_hints(&now);
+        ui_yield();
     }
     list_draw(&list_now, list_have_shown ? &list_shown : NULL, ui_yield);
     video_flush(ui_yield);

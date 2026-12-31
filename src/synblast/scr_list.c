@@ -39,6 +39,12 @@
 
 static const Win LIST_WIN = {5, 1, 74, 22};
 
+/* The key row's hints, keys then what they do; the last, Esc, is a button too. */
+static const char *const HINTS[][2] = {
+    {"Arrows", "Move"}, {"Ctrl+PgUp PgDn", "Bank"}, {"Enter", "Keep"}, {"Esc", "Cancel"}
+};
+#define HINT_COUNT ((int)(sizeof HINTS / sizeof HINTS[0]))
+
 static int list_part;
 static int over_channel;
 static int first;             /* the first column shown */
@@ -140,19 +146,23 @@ static void rule(int y)
     put(LIST_WIN.x1, y, "\xB4", R_VALUE);
 }
 
+/* The column hint `i` starts at. */
+static int hint_x(int i)
+{
+    int x = HINTS_X;
+    int k;
+
+    for (k = 0; k < i; k++) x += (int)strlen(HINTS[k][0]) + 1 + (int)strlen(HINTS[k][1]) + 2;
+    return x;
+}
+
 static void hint_row(void)
 {
-    static const char *const HINTS[][2] = {
-        {"Arrows", "Move"}, {"Ctrl+PgUp PgDn", "Bank"}, {"Enter", "Keep"}, {"Esc", "Put back"}
-    };
-    int x = HINTS_X;
     int i;
 
-    for (i = 0; i < (int)(sizeof HINTS / sizeof HINTS[0]); i++) {
-        put(x, ROW_HINTS, HINTS[i][0], R_ACCENT);
-        x += (int)strlen(HINTS[i][0]) + 1;
-        put(x, ROW_HINTS, HINTS[i][1], R_TEXT);
-        x += (int)strlen(HINTS[i][1]) + 2;
+    for (i = 0; i < HINT_COUNT; i++) {
+        put(hint_x(i), ROW_HINTS, HINTS[i][0], R_ACCENT);
+        put(hint_x(i) + (int)strlen(HINTS[i][0]) + 1, ROW_HINTS, HINTS[i][1], R_TEXT);
     }
 }
 
@@ -224,6 +234,10 @@ void list_draw(const list_state_t *st, const list_state_t *shown, void (*yield)(
 
 int list_hit(const list_state_t *st, int x, int y, int *number)
 {
+    int cancel_x = hint_x(HINT_COUNT - 1);
+    int cancel_w = (int)strlen(HINTS[HINT_COUNT - 1][0]) + 1 + (int)strlen(HINTS[HINT_COUNT - 1][1]);
+
+    if (y == ROW_HINTS && x >= cancel_x && x < cancel_x + cancel_w) return LIST_HIT_CANCEL;
     if (y == ROW_BANK) {
         if (x == BANK_PREV_X) return LIST_HIT_BANK_PREV;
         if (x == BANK_NEXT_X) return LIST_HIT_BANK_NEXT;

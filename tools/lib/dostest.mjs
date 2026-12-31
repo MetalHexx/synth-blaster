@@ -93,9 +93,10 @@ const SHOWN_LINES = 20;
 /**
  * The keys of the hand-set case, typed at the overview: channel 1's program up one, its volume up two and its position to
  * the right, then channel 2's volume down one. Left and Right act on the focused field and Tab moves to the next (Program,
- * where the overview opens, then Volume, Position, Bank), so what each key does depends on the ones before it.
+ * where the overview opens, then Volume, Position, Bank), so what each key does depends on the ones before it. Last F3 and
+ * F4: the report is taken with the sound list open, the depth switched under it.
  */
-const HAND_KEYS = ['right', 'tab', 'right', 'right', 'tab', 'right', 'down', 'tab', 'tab', 'tab', 'left'];
+const HAND_KEYS = ['right', 'tab', 'right', 'right', 'tab', 'right', 'down', 'tab', 'tab', 'tab', 'left', 'f3', 'f4'];
 
 /**
  * The cases, in the order they run. `expect` is what SYNBLAST must do on that card; without it, it is only asked for its
@@ -280,7 +281,8 @@ function judgeScreens({ dir, refs, writeScreens }) {
 /**
  * The hand-set case's verdict: the CHAN lines of the report must hold the engine's start (the Default multi, unedited,
  * channel 10 at volume 0) with the program, volume and position the typed `keys` set (see `HAND_KEYS`), which is what the
- * same changes as a program change and MIDI controllers 7 and 10 would give.
+ * same changes as a program change and MIDI controllers 7 and 10 would give. Behind the sound list, the overview's hints
+ * row must name the depth F4 switched to, dimmed as the header is.
  */
 function judgeHand(keys, report) {
   const want = createModel().parts().map(({ vol, pan, bank, pgm, edited }) => ({ vol, pan, bank, pgm, edited }));
@@ -297,6 +299,10 @@ function judgeHand(keys, report) {
       if (got[field] !== expected[field]) problems.push(`channel ${i + 1}: ${field} ${got[field]}, wanted ${expected[field]}`);
     }
   });
+  const hints = report.screen[23] ?? '';
+  const attribute = (row, col) => report.cells.back?.[(row * 80 + col) * 2 + 1];
+  if (!hints.includes('F4 Depth: Deep')) problems.push(`row 23 behind the sound list lacks 'F4 Depth: Deep': '${hints}'`);
+  else if (attribute(23, hints.indexOf('F4')) !== attribute(0, 1)) problems.push('row 23 behind the sound list is not dimmed as the header is');
   const detail = `${keys.join(' ')} typed set channel 1 to program ${want[0].pgm + 1}, volume ${want[0].vol} and position ${want[0].pan}, channel 2 to volume ${want[1].vol}`;
   return { problems, detail };
 }

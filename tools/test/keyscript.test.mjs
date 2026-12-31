@@ -333,6 +333,7 @@ describe('verifyKeys', () => {
 
   test('fails a quit snapshot that is not a silent chip, or none', () => {
     assert.match(verify(report({ script: 'loudquit' })).problems.join(), /the quit snapshot is not a silent chip: .*has the key on/);
+    assert.match(verify(report({ script: 'deepquit' })).problems.join(), /the quit snapshot is not a silent chip: 0BDh \(rhythm\) is C0h, expected 00h$/);
     const given = report();
     given.snapshots = [];
     assert.deepEqual(verify(given).problems, ['the report has no quit snapshot (tag 255)']);
@@ -406,8 +407,8 @@ describe('verifyKeys', () => {
 
   test("fails a shot whose row lacks the edited program's *", () => {
     const given = report();
-    for (const tag of ['back.back', 'back.card']) given.cells[tag].write(' \x07', 49 * 2, 'latin1');
-    assert.match(verify(given).problems.join(), /^shot back: row 0 from column 25 lacks 'F3 {4}5 [^']+\*': /);
+    for (const tag of ['back.back', 'back.card']) given.cells[tag].write(' \x07', 76 * 2, 'latin1');
+    assert.match(verify(given).problems.join(), /^shot back: row 0 from column 24 lacks 'F3 Fat Man 4-OP \. {2}Program \. {3}5 \. [^']+\*': /);
   });
 
   test('judges the crossfader and mutes the walk sets', () => {
@@ -422,7 +423,7 @@ describe('verifyKeys', () => {
     const given = report();
     const channel = (ch) => given.channels.find((c) => c.ch === ch);
     channel(15).pgm = 82; // what the last Ctrl+Z would leave if the list recorded a step for each move
-    channel(9).mute = 0; // the mutes Esc did not put back
+    channel(9).mute = 0; // the mutes Esc did not restore
     const at = given.programs.findIndex((line) => line.ch === 9 && line.layer === 2);
     given.programs[at] = { ...given.programs[at], detune: DETUNE_ADDED }; // the Right after Esc missed layer 2's Detune
     assert.deepEqual(verify(given).problems, [

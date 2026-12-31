@@ -37,18 +37,24 @@
 
 #define H_LINE "\xC4"
 
-/* The top row's fixed columns: the channel and its arrows, then where its program came from (bank and number), the
-   program's name and the mark of an edited one. */
+/* The top row's fixed columns: the channel, then the bank and the number its program came from, each between its arrows,
+   then the program's name and the mark of an edited one. */
 #define TB_CHANNEL 1
 #define TB_PREV 9
 #define TB_NUMBER 11
 #define TB_NEXT 14
-#define TB_PROGRAM 17
-#define TB_BANK 25
-#define TB_PGM 29
-#define TB_NAME 33
+#define TB_BANK 17
+#define TB_BANK_PREV 22
+#define TB_BANK_NAME 24
+#define TB_BANK_NAME_W 15
+#define TB_BANK_NEXT 40
+#define TB_PROGRAM 43
+#define TB_PGM_PREV 51
+#define TB_PGM 53
+#define TB_PGM_NEXT 57
+#define TB_NAME 59
 #define TB_NAME_W 16
-#define TB_EDITED 49
+#define TB_EDITED 76
 
 /* The layer row: the two tabs with the crossfader between them and the x that removes layer 2, or with one layer the
    first tab and the one that adds layer 2; then each field's label and value columns. */
@@ -259,21 +265,34 @@ static void value_text(int x, int y, const char *t, int focused, Role fg)
     if (focused) scr_put(x + 3, y, " ", SCR_KEEP, role(R_FOCUS));
 }
 
+static void arrow(int x, const char *glyph)
+{
+    scr_put(x, 0, glyph, role(R_ACCENT), SCR_KEEP);
+}
+
 static void top_bar(const Editor *e)
 {
     char text[24];
+    char bank[48];
     char label[5];
 
     scr_put(TB_CHANNEL, 0, "Channel", role(R_TEXT), SCR_KEEP);
-    scr_put(TB_PREV, 0, "\x11", role(R_ACCENT), SCR_KEEP);
+    arrow(TB_PREV, "\x11");
     sprintf(text, "%2d", e->part + 1);
     scr_put(TB_NUMBER, 0, text, role(R_VALUE), SCR_KEEP);
-    scr_put(TB_NEXT, 0, "\x10", role(R_ACCENT), SCR_KEEP);
-    scr_put(TB_PROGRAM, 0, "Program", role(R_TEXT), SCR_KEEP);
+    arrow(TB_NEXT, "\x10");
+    scr_put(TB_BANK, 0, "Bank", role(R_TEXT), SCR_KEEP);
+    arrow(TB_BANK_PREV, "\x11");
     bank_label(e->slot.bank, label);
-    scr_put(TB_BANK, 0, label, role(R_VALUE), SCR_KEEP);
+    sprintf(bank, "%s %.40s", label, bank_name(e->slot.bank));
+    sprintf(text, "%-*.*s", TB_BANK_NAME_W, TB_BANK_NAME_W, bank);
+    scr_put(TB_BANK_NAME, 0, text, role(R_VALUE), SCR_KEEP);
+    arrow(TB_BANK_NEXT, "\x10");
+    scr_put(TB_PROGRAM, 0, "Program", role(R_TEXT), SCR_KEEP);
+    arrow(TB_PGM_PREV, "\x11");
     sprintf(text, "%3u", e->slot.number + 1);
     scr_put(TB_PGM, 0, text, role(R_VALUE), SCR_KEEP);
+    arrow(TB_PGM_NEXT, "\x10");
     sprintf(text, "%-*.*s", TB_NAME_W, TB_NAME_W, e->prog.name);
     scr_put(TB_NAME, 0, text, role(R_VALUE), SCR_KEEP);
     if (e->edited) scr_put(TB_EDITED, 0, "*", role(R_VALUE), SCR_KEEP);
@@ -975,6 +994,10 @@ void chan_hit(const Editor *e, int x, int y, SynthHit *h)
     if (y == 0) {
         if (x == TB_PREV) hit_set(h, SH_PREV, 0, 0, 0, 0);
         else if (x == TB_NEXT) hit_set(h, SH_NEXT, 0, 0, 0, 0);
+        else if (x == TB_BANK_PREV) hit_set(h, SH_BANK_PREV, 0, 0, 0, 0);
+        else if (x == TB_BANK_NEXT) hit_set(h, SH_BANK_NEXT, 0, 0, 0, 0);
+        else if (x == TB_PGM_PREV) hit_set(h, SH_PGM_PREV, 0, 0, 0, 0);
+        else if (x == TB_PGM_NEXT) hit_set(h, SH_PGM_NEXT, 0, 0, 0, 0);
         else if (x >= TB_NAME && x < TB_NAME + TB_NAME_W) hit_set(h, SH_NAME, 0, 0, 0, 0);
     } else if (y == ROW_LAYER) {
         layer_hit(e, x, h);

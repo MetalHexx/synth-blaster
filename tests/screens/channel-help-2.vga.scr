@@ -1,7 +1,7 @@
 # SynthBlaster reference screen: channel-help-2, vga
 # the channel view of channel 3 with sample data: the one-layer four-op program Warm Strings from F3 49, edited (FM-AM, feedback 3, octave 3), focus on operator 2's Attack Rate; the piano's C4 and G4 held (names C3 G3 at octave 3); the help window open over it, on its second page
 glyphs
- Channel ◄  3 ►  Program F3   49 Warm Strings    *                              
+ Channel ◄  3 ►  Bank ◄ F3 Fat Man 4-OP ►  Program ◄  49 ► Warm Strings     *   
   ┌─ Help · What the controls mean ───────────────────────────────── 2 of 2 ─┐  
 ┌ │                                                                          │┐ 
 │ │ Attack Rate           Rise time: 1 is 2.8 s, 14 is 0.35 ms, 15 instant.  ││ 
@@ -12,8 +12,8 @@ glyphs
 │ │ Key Scale Level       High notes get quieter: 0, 1.5, 3 or 6 dB/octave.  ││ 
 │ │ Frequency Multiplier  Pitch x½ to x15: x1 is the note, x2 an octave up.  ││ 
 │ │ Waveform              The wave's shape, one of the OPL3's 8.             ││ 
-│ │ Tremolo               Volume wobbles, 1 or 4.8 dB (set for the chip).    ││ 
-│ │ Vibrato               Pitch wobbles, 7 or 14 cents (set for the chip).   ││ 
+│ │ Tremolo               Volume wobbles: 1 dB Shallow, 4.8 dB Deep (F4).    ││ 
+│ │ Vibrato               Pitch wobbles: 7 cents Shallow, 14 Deep (F4).      ││ 
 │ │ Sustained             On: holds at Sustain Level until the key is up.    ││ 
 │ │ Key Scale Rate        The envelope runs faster on higher notes.          ││ 
 │ │ Connection            How operators feed each other: carriers are heard, ││ 
@@ -23,8 +23,8 @@ glyphs
 │ │ Interval              Layer 2's pitch in semitones: +12 is an octave up. ││ 
 │ │ ▐2▌ carrier: you hear it    ▐1▌ modulator: shapes a carrier's tone       ││ 
 │ │ Sustain Level and Output Level: bigger means louder.                     ││ 
+│ │                                                                          ││ 
 │ └─────────────────────────── ◄ ► page   F1 or Esc closes ──────────────────┘│ 
-│ Even-abs-sine       │╬╫                 ╫╓╘╥╨╬╠╩____________________________│ 
  ♫  ▀ ▀▌ ▀ ▀ ▀▌ ▀ ▀▌ ▀ ▀ ▀▌ ▀ ▀  C3 G3                        Octave 3  F1 Help 
 fg
 88888888888888888888888888888888888888888888888888888888888888888888888888888887
@@ -49,8 +49,8 @@ fg
 88FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF87
 88FFB0BFFFFFFFFFFFFFFFFFFFFFFFFF707FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF87
 88FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF87
+88FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF87
 88FFFFFFFFFFFFFFFFFFFFFFFFFFFFBBBBBBBBBBBBBBBBBBBBBBBBBBBBBFFFFFFFFFFFFFFFFFFF87
-88888888888888888888888888888888888888888888888888888888888888888888888888888887
 7B7707077070707707077070707707077DDDDD7777777777777777777777777777777F77BB777777
 bg
 00000000000000000000000000000000000000000000000000000000000000000000000000000000
@@ -76,5 +76,5 @@ bg
 00111B11111111111111111111111111171111111111111111111111111111111111111111111100
 00111111111111111111111111111111111111111111111111111111111111111111111111111100
 00111111111111111111111111111111111111111111111111111111111111111111111111111100
-00000000000000000000000000000000000000000000000000000000000000000000000000000000
+00111111111111111111111111111111111111111111111111111111111111111111111111111100
 000777707777770D777077D777077777000000000000000000000000000000000000000000000000

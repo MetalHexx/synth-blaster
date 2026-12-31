@@ -216,7 +216,7 @@ for (const sensing of ['cable', 'feed']) {
       assert.match(keyOn.problems[0], /^the quit snapshot is not a silent chip: 1B2h \(voice 11, B0h\) has the key on$/);
       const level = quitWith((regs) => Object.assign(regs, { [opReg(0x40, 9, 1)]: 0x28 }));
       assert.match(level.problems[0], /143h \(voice 9, second operator, 40h\) is 28h, expected 3Fh$/);
-      for (const reg of [0x104, 0x105]) {
+      for (const reg of [0x0bd, 0x104, 0x105]) {
         assert.match(quitWith((regs) => Object.assign(regs, { [reg]: 1 })).problems[0], new RegExp(`${reg.toString(16).toUpperCase()}h \\(.*\\) is 01h, expected 00h`));
       }
       assert.match(quitWith((regs) => regs.subarray(0, 10)).problems[0], /the quit snapshot has 10 bytes, expected 512/);

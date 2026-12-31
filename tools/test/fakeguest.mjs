@@ -170,7 +170,7 @@ const POSITION_CELLS = { L: '[L]C R ', C: ' L[C]R ', R: ' L C[R]' };
  * channel is silent, and the first is the selected one, its program number focused. A row's cells follow
  * `src/synblast/scr_ovw.c`.
  */
-export function overviewRows({ version, route = 'mpu', port, parts, programs }) {
+export function overviewRows({ version, route = 'mpu', port, parts, programs, deep = false }) {
   const rows = Array.from({ length: 25 }, () => Array(80).fill(' '));
   const put = (y, x, text) => [...text].forEach((ch, k) => { rows[y][x + k] = ch; });
   put(0, 1, `SYNTH-BLASTER ${version}  OPL3  ${INPUT_NAMES[route]} at ${port}h  Dropped 0  Errors 0`);
@@ -196,6 +196,7 @@ export function overviewRows({ version, route = 'mpu', port, parts, programs }) 
   put(19, 28, '.'.repeat(18));
   put(19, 47, ' 0/18');
   put(23, 1, '/CHECK: reporting on COM1');
+  put(23, 28, `F4 Depth: ${deep ? 'Deep' : 'Shallow'}`);
   return rows.map((cells) => cells.join('').trimEnd());
 }
 
@@ -208,15 +209,15 @@ const VIDEO = {
 
 /**
  * The VIDEO fields and the two 4,000-byte buffers (character, attribute) SYNBLAST reads back on `display`, for the
- * screen `rows`: light grey on black, a bright first row, and the selected row in reverse video. The card holds the
- * back buffer, or on a mono card its mono conversion.
+ * screen `rows`: light grey on black, a bright first row, and the selected row in reverse video, or with `dimmed` (the
+ * sound list is open) one quiet colour. The card holds the back buffer, or on a mono card its mono conversion.
  */
-export function screenCells(rows, display = 'vga') {
+export function screenCells(rows, display = 'vga', dimmed = false) {
   const back = Buffer.alloc(4000);
   for (let y = 0; y < 25; y++) {
     for (let x = 0; x < 80; x++) {
       back[(y * 80 + x) * 2] = (rows[y] ?? '').charCodeAt(x) || 0x20;
-      back[(y * 80 + x) * 2 + 1] = y === 0 ? 0x0b : y === 2 && x >= 1 && x < 28 ? 0x70 : 0x07;
+      back[(y * 80 + x) * 2 + 1] = dimmed ? 0x08 : y === 0 ? 0x0b : y === 2 && x >= 1 && x < 28 ? 0x70 : 0x07;
     }
   }
   return { video: { ...VIDEO[display] }, back, card: display === 'mono' ? monoCardCells(back) : Buffer.from(back) };
@@ -245,6 +246,7 @@ export function quitImage(image) {
     }
     quit[chReg(0xb0, v)] = 0;
   }
+  quit[0xbd] = 0;
   quit[0x104] = 0;
   quit[0x105] = 0;
   return quit;
@@ -265,10 +267,10 @@ const snapshotLines = (snapshots) =>
  * `badsteal` makes one CUT name another note; `stuck` reports a key still on; `badregs` changes one
  * register of the second snapshot; `badvideo` reports the wrong block lines for the display; `badcells` has the card
  * differ from the back buffer in one cell; `slowa` reports a longest MIDI wait at the limit; `badmulti` reports another
- * program on channel 2 and channel 10 at volume 100. `display` (`vga`, `ega` or `mono`) is the machine's; it adds the VIDEO and
+ * program on channel 2 and channel 10 at volume 100; `staledepth` shows Shallow whatever the `typed` F4s set. `display` (`vga`, `ega` or `mono`) is the machine's; it adds the VIDEO and
  * CELLS lines after the SCREEN rows. `quit` false leaves the quit snapshot out, as report A of a run with a key script does.
  */
-export function engineReport({ feed, cable, script, route = 'mpu', port, polled = 0, version, display = 'vga', quit = true }) {
+export function engineReport({ feed, cable, script, route = 'mpu', port, polled = 0, version, display = 'vga', quit = true, typed = [] }) {
   const model = createModel();
   const regs = createRegisterModel();
   const working = startPrograms();
@@ -301,8 +303,9 @@ export function engineReport({ feed, cable, script, route = 'mpu', port, polled 
   const notes = messages.filter((m) => m.kind === 'channel' && (m.status & 0xf0) === 0x90 && m.d1 > 0).length;
   const { four, four2, layered } = shapeMasks(model.shapes());
   const parts = model.parts();
-  const rows = overviewRows({ version, route, port, parts, programs: working });
-  const screen = screenCells(rows, display);
+  const deep = script !== 'staledepth' && typed.filter((key) => key === 'f4').length % 2 === 1;
+  const rows = overviewRows({ version, route, port, parts, programs: working, deep });
+  const screen = screenCells(rows, display, typed.includes('f3'));
   if (script === 'badvideo') screen.video.blocks = screen.video.blocks === 0 ? 16 : 0;
   if (script === 'badcells') screen.card[2 * (3 * 80 + 10)] ^= 0x01;
 
@@ -493,7 +496,7 @@ function shotScreen(rows, display) {
  * `interfaceScript().expect` asks for, worked out from `before` (report A decoded) and the script's shots (`shotNames`, in
  * order), ending with the quit snapshot of a silent chip and an empty log's CRC. `script`: `unrestored` leaves channel 2
  * edited, `noshot` leaves the last shot out, `badcard` has a cell of the card differ from the back buffer, `keyheld`
- * reports a held note and a key on, `loudquit` a quit snapshot with a key on, `slowb` a longest MIDI wait at the limit.
+ * reports a held note and a key on, `loudquit` a quit snapshot with a key on, `deepquit` one that leaves the depth Deep, `slowb` a longest MIDI wait at the limit.
  * `bytes` is the RESULT's cable bytes (default: report A's); a run that sends a load after report A has more.
  */
 export function keysReport({ before, shotNames, script, display = 'vga', bytes = before.result.bytes }) {
@@ -522,6 +525,7 @@ export function keysReport({ before, shotNames, script, display = 'vga', bytes =
   });
   const quit = quitImage(createRegisterModel().image());
   if (script === 'loudquit') quit[chReg(0xb0, 0)] |= 0x20;
+  if (script === 'deepquit') quit[0xbd] = 0xc0;
   const { result, engine } = before;
   const keyOn = script === 'keyheld' ? 1 : 0;
   return [
