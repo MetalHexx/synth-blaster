@@ -8,7 +8,8 @@ description: Try SynthBlaster's MIDI input by hand on a lab VM, from a browser p
 [scripts/midi-panel.html](scripts/midi-panel.html) sends into the lab port a machine listens to, so the person can try
 a controller without setting up a hardware knob. **Windows only**, with loopMIDI's `SYNBLAST` port
 ([MIDI input](../../../docs/lab/86box-lab.md#midi-input)). The messages SynthBlaster answers are listed in the
-[player's guide](../../../docs/guide/playing.md#what-it-answers-to).
+[player's guide](../../../docs/guide/playing.md#what-it-answers-to). To play whole songs, use
+[midi-player](../midi-player/SKILL.md).
 
 ## Run it
 

@@ -39,7 +39,8 @@ synblast build run                # compiles build/SYNBLAST.EXE
 ## 3. The home folder
 
 The environment lives outside the repo, in `~/.synblast`: the fetched tools and the download cache,
-and the lab (floppies, master disk, machines). Nothing in it is ever committed.
+the lab (floppies, master disk, machines), and the songs you give the
+[MIDI player](../../.claude/skills/midi-player/SKILL.md) (`env clean` leaves them). Nothing in it is ever committed.
 
 | Override | Effect |
 |---|---|
