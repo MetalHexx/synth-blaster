@@ -108,6 +108,8 @@ program while it plays.
   F3            Pick the channel's program from a list.
   Enter         Open the channel's program.
   F1            Show every key.
+  F4            Switch the tremolo and vibrato depth, Shallow or Deep, for
+                every channel. Each run starts Shallow; it is not saved.
   Esc           Stop SYNBLAST. Ctrl+C and Ctrl+Break stop it at once.
 
 The guide "Playing it", docs/guide/playing.md, has every key, layers, the piano
@@ -132,8 +134,9 @@ All 16 channels share the chip's 18 voices: use F2 for a busy song. F1 in the
 BNK column is a bank; the F1 key is help.
 
 To find a program by ear, press F3 and move with the arrows while you play.
-Ctrl+PgUp and Ctrl+PgDn change bank, Enter keeps the program, and Esc puts back
-what was there. PgUp and PgDn step through programs without the list.
+Ctrl+PgUp and Ctrl+PgDn change bank, Enter keeps the program, and Esc cancels:
+the channel goes back to what it had. PgUp and PgDn step through programs
+without the list.
 
 From a DAW (a music program), send a program change on the channel, with a bank
 select (CC 0) before it to change bank. Counting from 1, as Ableton Live does,
@@ -206,8 +209,9 @@ Source and releases: https://github.com/MetalHexx/synth-blaster
 
 SynthBlaster is released under the MIT licence.
 
-The F1 General MIDI bank is adapted from DMXOPL by Sneakernets,
+The F1 General MIDI bank is adapted from DMXOPL3 by Sneakernets,
 https://github.com/sneakernets/DMXOPL, MIT licence, Copyright (c) 2017.
 
-The F2 and F3 banks are The Fat Man's, MIT licence, Copyright (c) 1993-2025
-The Fat Man (TM). LICENSES.TXT has both notices.
+The F2 and F3 banks are by The Fat Man (K. Weston Phelan and George
+Alistair Sanger), MIT licence, Copyright (c) 1993-2025 The Fat Man (TM).
+LICENSES.TXT has both notices.

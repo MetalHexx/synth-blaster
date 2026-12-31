@@ -14,8 +14,10 @@ Changes to SynthBlaster that players notice, in [Keep a Changelog](https://keepa
 
 - **Three banks of 128 programs:** General MIDI, and Fat Man 2-OP and 4-OP
   ([picking programs](https://github.com/MetalHexx/synth-blaster/blob/main/docs/guide/programs.md#the-three-banks)).
-- **A sound list:** press F3 to try programs by ear, and Esc puts back what you had
+- **A sound list:** press F3 to try programs by ear, and Esc cancels, back to what you had
   ([picking programs](https://github.com/MetalHexx/synth-blaster/blob/main/docs/guide/programs.md#from-the-list)).
+- **Tremolo and vibrato depth, with F4:** Shallow or Deep, for every channel at once, on the overview, the channel
+  view and the sound list ([playing it](https://github.com/MetalHexx/synth-blaster/blob/main/docs/guide/playing.md#the-overview)).
 - **Pick from a DAW:** a program change, with a bank select to change bank
   ([picking programs](https://github.com/MetalHexx/synth-blaster/blob/main/docs/guide/programs.md#from-a-daw)).
 - **Quick stepping:** PgUp and PgDn change the program, and with Ctrl the bank
@@ -41,6 +43,10 @@ Changes to SynthBlaster that players notice, in [Keep a Changelog](https://keepa
   ([playing it](https://github.com/MetalHexx/synth-blaster/blob/main/docs/guide/playing.md#random-and-mutate)).
 - **Shift is the layer key:** Shift+Tab switches layers (no longer the previous operator), Shift+Ins and
   Shift+Del add and remove layer 2 ([playing it](https://github.com/MetalHexx/synth-blaster/blob/main/docs/guide/playing.md#layers)).
+- **The channel view's top row has arrows** beside Channel, Bank and Program, so the mouse steps them
+  ([playing it](https://github.com/MetalHexx/synth-blaster/blob/main/docs/guide/playing.md#the-channel-view)).
+- **The overview's bottom row** shows the depth with F4, beside F1 Help, F3 Sounds and Esc Quit; its Tab, Left,
+  Right and Enter hints are gone, though those keys still work ([playing it](https://github.com/MetalHexx/synth-blaster/blob/main/docs/guide/playing.md#the-overview)).
 - **The screen and the guide say "program"** for what a channel plays
   ([playing it](https://github.com/MetalHexx/synth-blaster/blob/main/docs/guide/playing.md#the-overview)).
 

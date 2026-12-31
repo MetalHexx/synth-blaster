@@ -56,8 +56,9 @@ its programs, with the channel's own highlighted. Every move picks at once.
 | Left and Right | A column back or on: 16 programs, when there are 16 that way |
 | Ctrl+PgUp and Ctrl+PgDn | The previous or next bank |
 | The piano keys, or your MIDI keyboard | Play the highlighted program |
+| F4 | [Switch the tremolo and vibrato depth](playing.md#the-overview) |
 | Enter | Keep it, and close the list |
-| Esc | Put back what was there, and close |
+| Esc | Cancel: the bank and program the channel had, and close |
 
 ![The sound list over channel 3's channel view: bank F1 General MIDI, programs 17 to 64 in three columns, with 50 Slow Strings highlighted](../images/interface/sound-list.png)
 
@@ -69,11 +70,12 @@ With a mouse driver loaded before `SYNBLAST` starts:
 | A program in the list | Pick it. Double-click: keep it, and close the list |
 | `◄` or `►` beside the bank | The previous or next bank |
 | `◄` or `►` beside the columns | 16 programs back or on |
+| `Esc Cancel` on the key row | Cancel, as Esc does |
 
 Clicking anywhere else in the list does nothing.
 
-**Esc puts back** the bank and program the channel had when the list opened, with your edits, its mutes and its
-[crossfader](playing.md#mute-and-crossfader). Notes let go while you browsed stay let go.
+**Esc cancels** the list: the channel goes back to the bank and program it had when the list opened, with your
+edits, its mutes and its [crossfader](playing.md#mute-and-crossfader). Notes let go while you browsed stay let go.
 
 ## Your edits and the factory programs
 
@@ -166,8 +168,8 @@ it up too.
 
 ## Whose sounds they are
 
-- `F1`: [DMXOPL](https://github.com/sneakernets/DMXOPL) by Sneakernets, MIT licence.
-- `F2` and `F3`: The Fat Man's banks, developed by K. Weston Phelan and George Alistair Sanger, from the files
+- `F1`: [DMXOPL3](https://github.com/sneakernets/DMXOPL) by Sneakernets, MIT licence.
+- `F2` and `F3`: The Fat Man (K. Weston Phelan and George Alistair Sanger), from the bank files
   published with [libADLMIDI](https://github.com/Wohlstand/libADLMIDI), MIT licence.
 
 `LICENSES.TXT` in your download has both notices. Factory programs may still change before 1.0.0.

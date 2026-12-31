@@ -83,8 +83,8 @@ files into far data inside `SYNBLAST.EXE`, so nothing is read from disk:
 
 | Bank | Source | Converted to |
 |---|---|---|
-| F1 General MIDI | [DMXOPL](https://github.com/sneakernets/DMXOPL) by Sneakernets, MIT licence, Copyright (c) 2017 | One or two two-operator layers |
-| F2 Fat Man 2-OP, F3 Fat Man 4-OP | The Fat Man's bank files, as published with [libADLMIDI](https://github.com/Wohlstand/libADLMIDI), MIT licence, Copyright (c) 1993-2025 The Fat Man (TM) | One layer, of two or four operators |
+| F1 General MIDI | [DMXOPL3](https://github.com/sneakernets/DMXOPL) by Sneakernets, MIT licence, Copyright (c) 2017 | One or two two-operator layers |
+| F2 Fat Man 2-OP, F3 Fat Man 4-OP | Bank files by The Fat Man (K. Weston Phelan and George Alistair Sanger), as published with [libADLMIDI](https://github.com/Wohlstand/libADLMIDI), MIT licence, Copyright (c) 1993-2025 The Fat Man (TM) | One layer, of two or four operators |
 
 A pick, from the screen or a program change, copies a bank's program into the channel's working program. The
 channel's bank is the last one picked, or named by a bank select (CC 0) since. A bank that doesn't exist gives
@@ -132,6 +132,9 @@ can free more voices than the new note needs.
 
 The messages are listed in [the guide](../guide/playing.md#what-it-answers-to).
 
+**The tremolo and vibrato depth** (F4) is one setting for the whole chip, not a channel's, so it is not part of a
+program or an undo step.
+
 **The crossfader and mutes** act on a layer's voices, and like volume and position are not part of the program. The
 crossfader lowers a layer's carriers on channel volume's curve. A level alone is not silent, so a muted or faded-out
 layer also loses its output bits. It keeps its voices, and their envelopes run on.
@@ -167,10 +170,11 @@ Retry, Fail prompt, so a write-protected floppy leaves a notice in the overview.
 
 <kbd>Ctrl</kbd>+<kbd>C</kbd> and <kbd>Ctrl</kbd>+<kbd>Break</kbd> quit at once, from any screen. <kbd>Esc</kbd>
 quits from the overview, after [a prompt](../guide/playing.md#quitting) if any channel's program differs from the
-factory program picked on it. All three clean up the same way: every voice is silenced, the OPL3 goes back to its resting mode,
-the MPU-401 leaves UART mode, the MIDI interrupt gets its old vector and mask back, the keyboard and
-<kbd>Ctrl</kbd>+<kbd>Break</kbd> vectors get their old ones, timer channel 0 goes back to its usual mode, the mouse
-pointer is hidden, and the screen gets its font, cursor, blink and video mode back.
+factory program picked on it. All three clean up the same way: every voice is silenced, the OPL3 goes back to its
+resting mode and its tremolo and vibrato depth to Shallow, the MPU-401 leaves UART mode, the MIDI interrupt gets its
+old vector and mask back, the keyboard and <kbd>Ctrl</kbd>+<kbd>Break</kbd> vectors get their old ones, timer channel 0
+goes back to its usual mode, the mouse pointer is hidden, and the screen gets its font, cursor, blink and video mode
+back.
 
 ## Where it has run
 

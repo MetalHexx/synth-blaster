@@ -120,6 +120,6 @@ Sound Blasters, or other ideas for DOS sound.
 
 [MIT](LICENSE)
 
-The General MIDI bank is adapted from DMXOPL by Sneakernets, <https://github.com/sneakernets/DMXOPL>,
-MIT licence, Copyright (c) 2017. The two Fat Man banks are by The Fat Man, MIT licence, Copyright (c)
-1993-2025 The Fat Man (TM) ([both notices](release/LICENSES.TXT)).
+The General MIDI bank is adapted from DMXOPL3 by Sneakernets, <https://github.com/sneakernets/DMXOPL>,
+MIT licence, Copyright (c) 2017. The two Fat Man banks are by The Fat Man (K. Weston Phelan and George Alistair
+Sanger), MIT licence, Copyright (c) 1993-2025 The Fat Man (TM) ([both notices](release/LICENSES.TXT)).

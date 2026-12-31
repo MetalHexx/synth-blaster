@@ -7,7 +7,7 @@
 | Path | Role |
 |---|---|
 | `README.TXT` | The manual. Its title carries `@VERSION@`, filled in at build |
-| `LICENSES.TXT` | The licence notices of other people's work in the program (DMXOPL, The Fat Man's banks). Copy each from its source, never from memory |
+| `LICENSES.TXT` | The licence notices of other people's work in the program (DMXOPL3, The Fat Man's banks). Copy each from its source, never from memory |
 
 ## Rules
 

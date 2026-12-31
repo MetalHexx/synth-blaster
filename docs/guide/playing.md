@@ -28,7 +28,7 @@ of the synthesizer, with its own program, volume and position.
 | One row per channel, 1 to 16 | Its bank, program number and name ([picking programs](programs.md)), a `*` when you have changed the program, `≡` on a [layered](#layers) one, `4-OP` when either layer has four operators, a light that is lit while it plays, its FM voices (a full block for two, a half block for one) and their number, its volume as a bar and a number from 0 to 127, its position in brackets: `L`, `C` or `R` (left, centre, right), and `M` at the end when a layer is [muted](#mute-and-crossfader) |
 | `Voices` | The chip's voices in use out of 18, as a bar and `n/18`. A voice is one of the chip's note players |
 | Notice row, above the keys | A notice, when there is one: `The saved MPU-401 does not answer: playing from Sound Blaster MIDI.`, or `Could not save the input in SYNBLAST.CFG: SYNBLAST asks again next time.` ([choosing the input](getting-started.md#changing-the-input)) |
-| Bottom two rows | The main keys of this screen, then the piano strip ([the piano](#the-computer-keyboard-as-a-piano)) |
+| Bottom two rows | The main keys, `F1 Help  F3 Sounds  F4 Depth: Shallow  Esc Quit`, showing the current depth; then the piano strip ([the piano](#the-computer-keyboard-as-a-piano)) |
 
 A `►` marker and a highlighted row show the selected channel. Its row has four fields you can change: bank, program,
 volume and position. Tab moves the highlight between them, starting on the program; Left and Right change that one.
@@ -42,6 +42,7 @@ volume and position. Tab moves the highlight between them, starting on the progr
 | PgUp, PgDn, F3 | [Pick a program](programs.md#find-a-program-by-ear) whichever field is highlighted; Ctrl+PgUp and Ctrl+PgDn pick a bank |
 | Enter or F2 | Open the channel's program in [the channel view](#the-channel-view) |
 | F1 | Show every key over the overview. F1 or Esc closes it |
+| F4 | Switch the depth of Tremolo (volume wobble) and Vibrato (pitch wobble) for every channel: Shallow (1 dB, 7 cents) or Deep (4.8 dB, 14 cents). Each run starts Shallow; it is not saved and not an undo step |
 | Esc | Stop SYNBLAST, after [the quit prompt](#quitting) when a channel has a `*` |
 
 Your MIDI keyboard's volume and pan set the same two values: the last change, from your hand or from MIDI, wins
@@ -56,7 +57,7 @@ a four-operator (`4-OP`) layer has 4. The view shows one layer at a time, and op
 
 | Where | Shows |
 |---|---|
-| Top row | `Channel ◄ n ►`, then `Program` with its bank, number, name and `*` |
+| Top row | `Channel ◄ n ►`, `Bank ◄ F1 General MIDI ►` and `Program ◄ n ► Name`, with a `*` when edited. Every `◄` and `►` is [clickable](#the-mouse) |
 | Layer row | The tabs `Layer 1` and `Layer 2` (`Muted 1`, `Muted 2` when muted) with the [crossfader](#mute-and-crossfader) between them (`+ Layer 2` while there is one layer), the selected layer's **Variant** (`2-OP` or `4-OP`), and, with layer 2 selected, its **Detune**, its **Interval** and an `x` that removes it |
 | Connection and Feedback | How the operators feed each other, and how much operator 1 feeds back into itself (0 is a pure tone, 7 is buzzy) |
 | A column for each operator | `CARRIER` operators are heard; `MODULATOR` ones shape a carrier's tone. Each has Attack Rate, Decay Rate, Sustain Level and Release Rate (the envelope: how the note rises, falls, holds and fades), Output Level, Key Scale Level, Frequency Multiplier, Tremolo, Vibrato, Sustained and Key Scale Rate |
@@ -87,11 +88,11 @@ SYNBLAST quits**: nothing is saved ([limits](#limits)).
 | Ctrl+Left and Ctrl+Right | The previous or next channel, going round: 16 follows 1. The selected layer and focused row stay, where that program has them |
 | PgUp, PgDn, F3 | [Pick a program](programs.md#find-a-program-by-ear); Ctrl+PgUp and Ctrl+PgDn pick a bank |
 | Ctrl+Z and Ctrl+Y | [Undo and redo](#undo-and-redo) |
-| F12 | [Random](#random-and-mutate): a new voice for every layer |
-| F11 | [Mutate](#random-and-mutate): a small nudge of every layer |
+| F12 and F11 | [Random and Mutate](#random-and-mutate): a new voice for every layer, or a small nudge of each |
 | Shift+F12 and Shift+F11 | The same two, for the selected layer only |
 | F1 | Show every key; then Left and Right turn to what each control means. F1 or Esc closes it |
 | F2 or Esc | Back to the overview, with this channel selected |
+| F4 | Switch the depth, as [on the overview](#the-overview) |
 
 The letter and number keys play this channel, as [a piano](#the-computer-keyboard-as-a-piano).
 
@@ -197,12 +198,13 @@ The mouse works only when a mouse driver is loaded before `SYNBLAST` starts. Wit
 | The overview | A bank or program number | Highlight that field |
 | The overview or the channel view | The program's name | Open [the sound list](programs.md#from-the-list), which lists its own clicks |
 | The overview | A volume bar, or `L`, `C` or `R` | Set the volume (drag along the bar to follow the pointer) or the position |
+| The overview | `F4 Depth` on the bottom row | Switch the depth, as F4 does |
 | The channel view | A row, a bar or the crossfader | Focus it; a bar or the crossfader takes the value there, and a drag follows the pointer |
 | The channel view | A focused switch, Waveform, Variant, Octave, Detune or Interval | Step it: up one, and from the top back to the bottom. A switch or Variant flips |
 | The channel view | The connection graphic, or an operator's `CARRIER` or `MODULATOR` header | Cycle the connection, or pick that operator |
 | The channel view | `Layer 1` or `Layer 2` | Select that layer; a right-click mutes or unmutes it |
 | The channel view | `+ Layer 2`, or `x` (shown while layer 2 is selected) | Add or remove layer 2 |
-| The channel view | `◄`, `►` or `F1 Help` | The previous or next channel, or the help |
+| The channel view | `◄` or `►` on the top row, or `F1 Help` | The previous or next channel, bank or program, or the help |
 | The help | In its window (the channel view's), or outside it | Turn the page, or close it |
 | The quit prompt | A button | Take it |
 
@@ -235,8 +237,7 @@ the pedal up, nothing muted and the crossfader centred.
 ## Options
 
 Give one of `/SB`, `/MPU` and `/SETUP` at most: they choose the input ([what each does](getting-started.md#changing-the-input)).
-`/MONO` draws the screen as a monochrome display does, whatever yours: shades of grey, the selection and focus in
-reverse video, and nothing relying on colour alone. `/?` prints the usage and exits.
+`/MONO` draws the screen in greys and reverse video on any display, with nothing relying on colour. `/?` prints the usage.
 
 ## Limits
 
@@ -245,6 +246,5 @@ reverse video, and nothing relying on colour alone. `/?` prints the usage and ex
 - **Edits last until SYNBLAST quits.** Nothing is saved: you cannot save your own programs yet, so one you shape
   is gone when you leave. Write down the values you want.
 - **One input per run.** SYNBLAST plays from the MPU-401 or Sound Blaster MIDI, never both at once.
-- **OPL3 only.** An OPL2 card is refused: SYNBLAST needs an OPL3.
-- **Tested on one real card.** SYNBLAST has been tested in the 86Box emulator and on a real Sound Blaster Vibra 16,
-  over Sound Blaster MIDI. Other cards are untried ([where it has run](../architecture/how-it-works.md#where-it-has-run)).
+- **Needs an OPL3, tested on one real card:** a Sound Blaster Vibra 16, over Sound Blaster MIDI, and in 86Box. An OPL2
+  card is refused; other cards are untried ([where it has run](../architecture/how-it-works.md#where-it-has-run)).
