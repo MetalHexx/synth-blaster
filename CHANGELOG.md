@@ -17,7 +17,7 @@ Changes to SynthBlaster that players notice, in [Keep a Changelog](https://keepa
 - **A sound list:** press F3 to try programs by ear, and Esc cancels, back to what you had
   ([picking programs](https://github.com/MetalHexx/synth-blaster/blob/main/docs/guide/programs.md#from-the-list)).
 - **Tremolo and vibrato depth, with F4:** Shallow or Deep, for every channel at once, on the overview, the channel
-  view and the sound list ([playing it](https://github.com/MetalHexx/synth-blaster/blob/main/docs/guide/playing.md#the-overview)).
+  view and the sound list. The Fat Man's banks were made for Deep ([playing it](https://github.com/MetalHexx/synth-blaster/blob/main/docs/guide/playing.md#the-overview)).
 - **Pick from a DAW:** a program change, with a bank select to change bank
   ([picking programs](https://github.com/MetalHexx/synth-blaster/blob/main/docs/guide/programs.md#from-a-daw)).
 - **Quick stepping:** PgUp and PgDn change the program, and with Ctrl the bank

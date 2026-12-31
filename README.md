@@ -22,7 +22,7 @@ controller or DAW, and **stream mode**, driven by ASID-style register streams. S
 
 ## Status
 
-**Early days, and it plays.** `SYNBLAST.EXE` turns an OPL3 Sound Blaster into a synthesizer: 16
+`SYNBLAST.EXE` turns an OPL3 Sound Blaster into a synthesizer: 16
 channels sharing the chip's 18 voices, each playing a program (what a channel plays) from three banks of 128,
 [picked on screen or from a DAW](docs/guide/programs.md). A screen sets each channel's volume and position
 and edits its program while it plays, with a second voice stacked under the same key if you like

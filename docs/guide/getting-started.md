@@ -111,7 +111,7 @@ and open a channel to shape its program while it plays.
 | `F3` | [Pick its program from a list](programs.md#from-the-list) |
 | Enter | Open the channel's program |
 | `F1` | Show every key |
-| `F4` | Switch the tremolo and vibrato depth, Shallow or Deep, for every channel. Each run starts Shallow; it is not saved |
+| `F4` | Switch the tremolo and vibrato depth, Shallow or Deep, for every channel. Each run starts Shallow; it is not saved. `F2` and `F3` were made for Deep |
 | `Esc` | Stop SYNBLAST. Ctrl+C and Ctrl+Break stop it at once |
 
 [Playing it](playing.md) has every key, [layers](playing.md#layers), the piano on your computer keyboard, undo, the

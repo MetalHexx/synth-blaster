@@ -172,4 +172,6 @@ it up too.
 - `F2` and `F3`: The Fat Man (K. Weston Phelan and George Alistair Sanger), from the bank files
   published with [libADLMIDI](https://github.com/Wohlstand/libADLMIDI), MIT licence.
 
+The Fat Man's banks ask for Deep tremolo and vibrato: press `F4` to hear `F2` and `F3` as they were made.
+
 `LICENSES.TXT` in your download has both notices. Factory programs may still change before 1.0.0.

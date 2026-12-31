@@ -110,6 +110,7 @@ program while it plays.
   F1            Show every key.
   F4            Switch the tremolo and vibrato depth, Shallow or Deep, for
                 every channel. Each run starts Shallow; it is not saved.
+                The Fat Man's banks, F2 and F3, were made for Deep.
   Esc           Stop SYNBLAST. Ctrl+C and Ctrl+Break stop it at once.
 
 The guide "Playing it", docs/guide/playing.md, has every key, layers, the piano
