@@ -114,8 +114,8 @@ describe('parseLine', () => {
     assert.deepEqual(parseLine('SBLAB CELLS help.back 01'), { kind: 'CELLS', fields: { tag: 'help.back' }, hex: '01' });
   });
 
-  test('reads PROGRAM as its channel and layer and the 56 bytes of the layer record', () => {
-    const record = Buffer.from([0xfe, 77, 2, 4, 0xf9, 0xe8, 2, 5, ...Array.from({ length: 48 }, (_, i) => i)]);
+  test('reads PROGRAM as its channel and layer and the 58 bytes of the layer record', () => {
+    const record = Buffer.from([0xfe, 77, 2, 1, 40, 4, 0xf9, 0xe8, 2, 5, ...Array.from({ length: 48 }, (_, i) => i)]);
     assert.deepEqual(parseLine(`SBLAB PROGRAM 12.2 ${hex(record)}`), {
       kind: 'PROGRAM',
       fields: {
@@ -124,6 +124,8 @@ describe('parseLine', () => {
         octave: -2,
         fixed: 77,
         layers: 2,
+        curve: 1,
+        trim: 40,
         ops: 4,
         detune: -7,
         interval: -24,
@@ -280,7 +282,7 @@ describe('decodeReport', () => {
 
   test("collects the PROGRAM lines and each shot's CELLS, and a new RESULT starts them afresh", () => {
     const result = 'SBLAB RESULT bytes=0 overrun=0 lost=0 errors=0 polled=0';
-    const program = (ch, layer) => `SBLAB PROGRAM ${ch}.${layer} ${hex(Buffer.alloc(56, ch))}`;
+    const program = (ch, layer) => `SBLAB PROGRAM ${ch}.${layer} ${hex(Buffer.alloc(58, ch))}`;
     const report = decodeReport([result, program(1, 1), program(2, 2), 'SBLAB CELLS help.back 0102', 'SBLAB CELLS help.card 03', 'SBLAB CELLS help.back 04', 'SBLAB END crc=00000000']);
     assert.deepEqual(report.programs.map((entry) => [entry.ch, entry.layer, entry.ops, entry.fb]), [[1, 1, 1, 1], [2, 2, 2, 2]]);
     assert.deepEqual(report.cells, { 'help.back': Buffer.from([1, 2, 4]), 'help.card': Buffer.from([3]) });

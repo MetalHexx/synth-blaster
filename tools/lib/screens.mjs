@@ -60,7 +60,7 @@ const CHANNEL_LAYER2_SAMPLE =
 const CHANNEL_FADER_SAMPLE = `${LAYERED_BASE}; layer 1 selected and muted, the crossfader focused at 65, one step past the centre`;
 
 const LIST_SAMPLE =
-  `${OVERVIEW_SAMPLE}; the sound list open over it on channel 3: bank F1 General MIDI, programs 17 to 64, program 57 ` +
+  `${OVERVIEW_SAMPLE}; the sound list open over it on channel 3: bank F1 DMXOPL3, programs 17 to 64, program 57 ` +
   "selected; the piano's C4 and G4 held at octave 4";
 
 const LIST_CHANNEL_SAMPLE =

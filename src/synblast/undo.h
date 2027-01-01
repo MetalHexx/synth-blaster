@@ -1,7 +1,7 @@
 /* Undo and redo of whole-program snapshots, one history per channel, from ReBeep Studio's. A step is a program, the
    bank and number it came from, and whether the change it records was one of program or an edit. A channel's history is
    keyed by the channel, never by the editor, so it survives moving away and back. All 16 live in one far block (10 undo
-   and 10 redo steps each, 41,280 bytes). Without the block every call does nothing: the program runs without undo.
+   and 10 redo steps each, 41,920 bytes). Without the block every call does nothing: the program runs without undo.
    SPDX-License-Identifier: MIT */
 #ifndef SYNBLAST_UNDO_H
 #define SYNBLAST_UNDO_H

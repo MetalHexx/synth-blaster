@@ -80,6 +80,18 @@ static const unsigned char att_tab[128] = {
     3, 3, 3, 2, 2, 2, 2, 2, 1, 1, 1, 1, 1, 0, 0, 0
 };
 
+/* The gentle curve (CURVE_GENTLE), half of att_tab in dB: round(20 * log10(127 / x) / 0.75), at most 63; [0] = 63. */
+static const unsigned char gentle_tab[128] = {
+    63, 56, 48, 43, 40, 37, 35, 34, 32, 31, 29, 28, 27, 26, 26, 25,
+    24, 23, 23, 22, 21, 21, 20, 20, 19, 19, 18, 18, 18, 17, 17, 16,
+    16, 16, 15, 15, 15, 14, 14, 14, 13, 13, 13, 13, 12, 12, 12, 12,
+    11, 11, 11, 11, 10, 10, 10, 10, 9, 9, 9, 9, 9, 8, 8, 8,
+    8, 8, 8, 7, 7, 7, 7, 7, 7, 6, 6, 6, 6, 6, 6, 5,
+    5, 5, 5, 5, 5, 5, 5, 4, 4, 4, 4, 4, 4, 4, 3, 3,
+    3, 3, 3, 3, 3, 3, 3, 2, 2, 2, 2, 2, 2, 2, 2, 2,
+    1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0
+};
+
 /* C to B of MIDI octave 4, as F-numbers inside 512-1023: round(f * 2^(20 - block) / 49716) at block 3 for
    C to F#, block 4 for G to B (A = 580 at block 4, as ReBeep's fnum_tab). */
 static const unsigned fnum_tab[12] = {690, 731, 774, 820, 869, 921, 975, 517, 547, 580, 615, 651};
@@ -242,12 +254,14 @@ static void put_layer(int v, const Layer *l, unsigned att, unsigned char out, in
     }
 }
 
-/* The sound of a note: each layer in `layers` (bit k for layer k) on its voices, as `put_layer` writes it. */
+/* The sound of a note: each layer in `layers` (bit k for layer k) on its voices, as `put_layer` writes it. Velocity,
+   volume and expression read the program's curve and its trim is added; the crossfader's part is always the full curve. */
 static void put_ops(const note_t *n, int all, unsigned layers)
 {
     const program_t *p = &working[n->part];
     const mix_t *m = &mixes[n->part];
-    unsigned att = (unsigned)att_tab[n->vel] + att_tab[part_state[n->part].vol] + att_tab[part_state[n->part].expr];
+    const unsigned char *curve = p->curve == CURVE_GENTLE ? gentle_tab : att_tab;
+    unsigned att = (unsigned)curve[n->vel] + curve[part_state[n->part].vol] + curve[part_state[n->part].expr] + p->trim;
     int k;
 
     for (k = 0; k < LAYERS; k++) {

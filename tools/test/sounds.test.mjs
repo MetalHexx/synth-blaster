@@ -117,6 +117,19 @@ describe('adding and removing a layer', () => {
   });
 });
 
+describe("a program's response and level", () => {
+  test('stay through a copy, a switch of operators, an added or removed layer and every scripted edit', () => {
+    const p = { ...cloneProgram(LEAD), curve: 1, trim: 10 };
+    const same = (q, what) => assert.deepEqual([q.curve, q.trim], [1, 10], what);
+    same(cloneProgram(p), 'a copy');
+    same(removeLayer(addLayer(cloneProgram(p))), 'layers');
+    const switched = cloneProgram(p);
+    setOps(switched.layers[0], 4);
+    same(switched, 'operators');
+    SCRIPTED_EDITS.forEach((edit, k) => same(applyEdit(p, k, p), edit.name));
+  });
+});
+
 describe('programShape', () => {
   test('has a bit for each four-operator layer and one for the second layer', () => {
     const p = cloneProgram(LEAD);

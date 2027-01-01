@@ -29,7 +29,7 @@ const LEVEL = 2;
 const PAN = 4;
 const HEARD = 8;
 
-/** Attenuation, in TL steps, of a velocity or a volume or expression value: att[0] = 63, att[127] = 0. */
+/** Attenuation, in TL steps, of a velocity or a volume or expression value on the full curve: att[0] = 63, att[127] = 0. */
 export const ATT = [
   63, 63, 63, 63, 63, 63, 63, 63, 63, 61, 59, 57, 55, 53, 51, 49,
   48, 47, 45, 44, 43, 42, 41, 40, 39, 38, 37, 36, 35, 34, 33, 33,
@@ -40,6 +40,19 @@ export const ATT = [
   6, 6, 6, 6, 6, 5, 5, 5, 5, 4, 4, 4, 4, 4, 3, 3,
   3, 3, 3, 2, 2, 2, 2, 2, 1, 1, 1, 1, 1, 0, 0, 0,
 ];
+/** The gentle curve, half the full one in dB: min(63, round(20 * log10(127 / x) / 0.75)), gentle[0] = 63. */
+export const GENTLE = [
+  63, 56, 48, 43, 40, 37, 35, 34, 32, 31, 29, 28, 27, 26, 26, 25,
+  24, 23, 23, 22, 21, 21, 20, 20, 19, 19, 18, 18, 18, 17, 17, 16,
+  16, 16, 15, 15, 15, 14, 14, 14, 13, 13, 13, 13, 12, 12, 12, 12,
+  11, 11, 11, 11, 10, 10, 10, 10, 9, 9, 9, 9, 9, 8, 8, 8,
+  8, 8, 8, 7, 7, 7, 7, 7, 7, 6, 6, 6, 6, 6, 6, 5,
+  5, 5, 5, 5, 5, 5, 5, 4, 4, 4, 4, 4, 4, 4, 3, 3,
+  3, 3, 3, 3, 3, 3, 3, 2, 2, 2, 2, 2, 2, 2, 2, 2,
+  1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0,
+];
+/** A program's `curve` as its table. */
+const CURVES = [ATT, GENTLE];
 /**
  * The level, 0 to 127 as channel volume is, of layer `layer` (0 or 1) with the crossfader at `x`: 127 in the centre and
  * on the layer's own side, falling to 0 at the far end.
@@ -200,11 +213,16 @@ export function createRegisterModel({ programs = DEFAULTS.map((n) => BANKS[0].pr
     return ctl.mute & (1 << k) || ctl.xfade === (k ? 0 : 127) ? 0 : PAN_BITS[ctl.pan];
   };
 
-  /** Writes one layer on its voices from `v`: every operator register and C0h (`all`), or only the heard operators' TL, attenuated by velocity, volume, expression and the crossfader. */
+  /**
+   * Writes one layer on its voices from `v`: every operator register and C0h (`all`), or only the heard operators' TL,
+   * attenuated by velocity, volume and expression on the program's curve, its trim, and the crossfader on the full curve.
+   */
   const writeLayer = (v, part, layer, vel, ctl, all) => {
     const sound = working[part].layers[layer];
     const heard = heardOperators(sound);
-    const attenuation = ATT[vel] + ATT[ctl.vol] + ATT[ctl.expr] + ATT[fadeLevel(ctl.xfade, layer)];
+    const { curve, trim } = working[part];
+    const table = CURVES[curve];
+    const attenuation = table[vel] + table[ctl.vol] + table[ctl.expr] + trim + ATT[fadeLevel(ctl.xfade, layer)];
     sound.op.forEach((o, i) => {
       const values = operatorRegs(o);
       OP_BASES.forEach((base, k) => {

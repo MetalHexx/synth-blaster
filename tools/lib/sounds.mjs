@@ -12,6 +12,8 @@ export const SHAPE_LAYERED = 4;
  * @property {number} octave -4 to +3, added to every note in whole octaves, on every layer.
  * @property {number} fixed The MIDI note the program plays on every key, or 0.
  * @property {Layer[]} layers One or two.
+ * @property {0 | 1} curve How it answers velocity, volume and expression: 0 SYNBLAST's own curve, 1 the gentle one.
+ * @property {number} trim How far its bank or kit is turned down, in total level steps of 0.75 dB.
  */
 
 /**

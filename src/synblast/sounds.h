@@ -18,6 +18,9 @@ typedef struct { unsigned char conn, fb; Op op[4]; } Voice;
 #define INTERVAL_MAX 24
 #define DETUNE_ADDED 3       /* what a layer just added is detuned by */
 
+/* How a program answers velocity, channel volume and expression: SYNBLAST's own curve, or one half as steep in dB. */
+enum { CURVE_FULL, CURVE_GENTLE };
+
 typedef struct {
     unsigned char ops;       /* 2 or 4 */
     signed char detune;      /* both added to this layer's pitch */
@@ -31,8 +34,10 @@ typedef struct {
     signed char octave;      /* whole octaves, -4 to +3, for both layers */
     unsigned char fixed;     /* the MIDI note (1-127) the program plays on every key, or 0 */
     unsigned char layers;    /* 1 or 2 */
+    unsigned char curve;     /* how it answers velocity, volume and expression: CURVE_FULL or CURVE_GENTLE */
+    unsigned char trim;      /* how far its bank is turned down, in TL steps of 0.75 dB */
     Layer layer[LAYERS];     /* layer[1] is all zero while `layers` is 1: programs are compared with memcmp */
-} program_t;                 /* 126 bytes, no padding */
+} program_t;                 /* 128 bytes, no padding */
 
 /* A note's shape is fixed when it starts; a note is "in shape" while its channel's program still has it, until a pick
    replaces that program. */

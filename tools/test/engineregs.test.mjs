@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, test } from 'node:test';
 import { createModel, firstCandidate } from '../lib/enginemodel.mjs';
-import { ATT, BEND, FNUM, KEY_ON, OP_BASES, chReg, createRegisterModel, describeRegister, fadeLevel, opReg } from '../lib/engineregs.mjs';
+import { ATT, BEND, FNUM, GENTLE, KEY_ON, OP_BASES, chReg, createRegisterModel, describeRegister, fadeLevel, opReg } from '../lib/engineregs.mjs';
 import { BANKS, DEFAULTS } from '../lib/banks.mjs';
 import { SHAPE_FOUR, SHAPE_LAYERED, addLayer, cloneProgram, programShape, setOps } from '../lib/sounds.mjs';
 
@@ -20,7 +20,7 @@ const SUB_BASS = 11;
 
 /** One operator's values in the order AR DR SL RR OL KSL MULT WAVE TREM VIB SUS KSR. */
 const op = (...values) => Object.fromEntries(['AR', 'DR', 'SL', 'RR', 'OL', 'KSL', 'MULT', 'WAVE', 'TREM', 'VIB', 'SUS', 'KSR'].map((field, i) => [field, values[i]]));
-const oneLayer = (name, ops, octave, conn, fb, ...operators) => ({ name, octave, fixed: 0, layers: [{ ops, detune: 0, interval: 0, conn, fb, op: operators }] });
+const oneLayer = (name, ops, octave, conn, fb, ...operators) => ({ name, octave, fixed: 0, curve: 0, trim: 0, layers: [{ ops, detune: 0, interval: 0, conn, fb, op: operators }] });
 
 /** The bank these tests play, one layer each, so that the factory banks can change: every part is the piano but the three the tests name. */
 const PIANO = oneLayer('Piano', 2, 0, 0, 3, op(15, 6, 8, 6, 40, 1, 1, 0, 0, 0, 0, 1), op(15, 4, 4, 6, 63, 1, 1, 0, 0, 0, 0, 1));
@@ -57,6 +57,7 @@ describe('the lookup tables', () => {
   // wrong entry in them, so both are held to the formulas here.
   const formulas = {
     att: Array.from({ length: 128 }, (_, x) => (x === 0 ? 63 : Math.min(63, Math.round((40 * Math.log10(127 / x)) / 0.75)))),
+    gentle: Array.from({ length: 128 }, (_, x) => (x === 0 ? 63 : Math.min(63, Math.round((20 * Math.log10(127 / x)) / 0.75)))),
     bend: Array.from({ length: 32 }, (_, i) => Math.round(2 ** (i / 384) * 32768)),
     // C to B of MIDI octave 4 from A = 440 Hz, as F-numbers inside 512-1023: block 3 for C to F#, block 4 for G to B.
     fnum: Array.from({ length: 12 }, (_, k) => Math.round((440 * 2 ** ((k - 9) / 12) * 2 ** (20 - (k < 7 ? 3 : 4))) / 49716)),
@@ -70,12 +71,14 @@ describe('the lookup tables', () => {
 
   test("the register model's are what the formulas give", () => {
     assert.deepEqual(ATT, formulas.att);
+    assert.deepEqual(GENTLE, formulas.gentle);
     assert.deepEqual(BEND, formulas.bend);
     assert.deepEqual(FNUM, formulas.fnum);
   });
 
   test("engine.c's are what the formulas give", () => {
     assert.deepEqual(cTable('att_tab'), formulas.att);
+    assert.deepEqual(cTable('gentle_tab'), formulas.gentle);
     assert.deepEqual(cTable('bend_tab'), formulas.bend);
     assert.deepEqual(cTable('fnum_tab'), formulas.fnum);
   });
@@ -879,6 +882,53 @@ describe('the crossfader and the mutes', () => {
     assert.deepEqual(bits(r, 6, 7), [0, 0]);
     send(r, GRAND_PIANO, [81, 0], [82, 0]);
     assert.deepEqual(bits(r, 6, 7), [0x10, 0x10]);
+  });
+});
+
+describe("a program's response and level", () => {
+  /** The piano with `change` made to it, on every part. */
+  const pianos = (change = {}) => BANK.map(() => ({ ...cloneProgram(PIANO), ...change }));
+  /** The carrier's total level of a note struck at `velocity` on voice 6, after `controllers` on its part. */
+  function level(programs, velocity = 100, ...controllers) {
+    const r = rig(programs);
+    for (const [number, value] of controllers) r.send(cc(GRAND_PIANO, number, value));
+    r.send(on(GRAND_PIANO, 60, velocity));
+    return r.reg(opReg(0x40, 6, 1)) & 0x3f;
+  }
+
+  test('a gentle program takes half the dB a full one does for velocity, volume and expression', () => {
+    // At 100 the full curve takes 6 steps (4.5 dB) and the gentle one 3; PIANO's carrier is at total level 0.
+    assert.deepEqual([level(pianos()), level(pianos({ curve: 1 }))], [12, 6]);
+    assert.deepEqual([level(pianos(), 127, [11, 100]), level(pianos({ curve: 1 }), 127, [11, 100])], [12, 6]);
+    assert.deepEqual([level(pianos(), 127, [7, 127]), level(pianos({ curve: 1 }), 127, [7, 127])], [0, 0]);
+  });
+
+  test('the trim is added on either curve, and the sum stops at 63', () => {
+    assert.deepEqual([level(pianos({ trim: 10 })), level(pianos({ curve: 1, trim: 10 }))], [22, 16]);
+    assert.equal(level(pianos({ trim: 40 }), 10), 63);
+    assert.equal(level(pianos({ curve: 1, trim: 40 }), 1), 63);
+  });
+
+  test('the crossfader stays on the full curve for a gentle program', () => {
+    const r = rig(BANK.map(() => addLayer({ ...cloneProgram(PIANO), curve: 1 })));
+    r.send(on(GRAND_PIANO, 60, 127));
+    r.send(cc(GRAND_PIANO, 7, 127));
+    r.send(cc(GRAND_PIANO, 80, 32));
+    assert.equal(r.reg(opReg(0x40, 7, 1)) & 0x3f, ATT[fadeLevel(32, 1)]);
+  });
+
+  test('an edit, and a layer added, keep them', () => {
+    const r = rig(pianos({ curve: 1, trim: 10 }));
+    r.send(on(GRAND_PIANO, 60));
+    const changed = cloneProgram({ ...PIANO, curve: 1, trim: 10 });
+    changed.layers[0].fb = 6;
+    r.regs.edit(GRAND_PIANO, changed, r.model);
+    assert.equal(r.reg(opReg(0x40, 6, 1)) & 0x3f, 16);
+    const layered = addLayer(cloneProgram(changed));
+    r.regs.step(cc(GRAND_PIANO, 103, 12), r.model.edit(GRAND_PIANO, programShape(layered)), r.model);
+    r.regs.edit(GRAND_PIANO, layered, r.model);
+    r.send(on(GRAND_PIANO, 72));
+    assert.deepEqual([7, 8].map((v) => r.reg(opReg(0x40, v, 1)) & 0x3f), [16, 16]);
   });
 });
 

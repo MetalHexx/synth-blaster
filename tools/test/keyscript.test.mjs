@@ -277,6 +277,15 @@ describe('verifyKeys', () => {
     assert.deepEqual(verify(layered).problems, ['program 2: expected its line-up program (Finger Bass), but layers is 2, line-up 1']);
   });
 
+  test("names a curve or a trim that is not the program's", () => {
+    const given = report();
+    const [first] = given.programs;
+    given.programs[0] = { ...first, curve: first.curve ^ 1, trim: first.trim + 1 };
+    assert.deepEqual(verify(given).problems, [
+      `program 1: expected its line-up program (${LINED_UP[0].name}), but curve is ${first.curve ^ 1}, line-up ${first.curve}; trim is ${first.trim + 1}, line-up ${first.trim}`,
+    ]);
+  });
+
   test('names the layer of a wrong detune, interval or shape in a program the walk made, and of an edit on the wrong layer', () => {
     const problems = (layer, change) => {
       const given = report();

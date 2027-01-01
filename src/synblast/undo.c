@@ -7,7 +7,7 @@
 #include "undo.h"
 
 /* `picked`: the change this step takes back or puts again was a change of program, not an edit. */
-typedef struct { program_t prog; slot_t from; unsigned char picked; } step_t;   /* 129 bytes: the pool is 41,280 */
+typedef struct { program_t prog; slot_t from; unsigned char picked; } step_t;   /* 131 bytes: the pool is 41,920 */
 
 /* Channel p's steps are pool[p * 2 * UNDO_MAX ...]: its undo steps in a ring, so that a push onto a full history moves
    nothing, then its redo steps in a stack, which never holds more than the ring gave it. */
