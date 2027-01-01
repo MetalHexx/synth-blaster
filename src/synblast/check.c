@@ -15,6 +15,7 @@
 #include "meter.h"
 #include "setup.h"
 #include "sounds.h"
+#include "ui.h"
 #include "video.h"
 
 #define RECORD_BYTES 5u
@@ -37,12 +38,17 @@
 #define QUIT_TAG     255
 #define SHOT_NAME    8u
 #define LAYER_BYTES  (10u + 4u * P_COUNT)
+#define SHOT_CELLS   (VIDEO_ROWS * VIDEO_COLS)   /* in the back buffer, and again in the card's memory */
+#define SHOT_ROWS    (2u * VIDEO_ROWS)
+#define RUN_BYTES    3u      /* of a packed shot: a count, then the cell it counts */
 
 extern unsigned machine_status_word(void);
 #pragma aux machine_status_word = "smsw ax" value [ax];
 
 static unsigned char __far *event_log;
-static unsigned char __far *cells;       /* the back buffer, then the card's screen memory, VIDEO_BYTES each, taken together */
+/* The back buffer, then the card's screen memory, VIDEO_BYTES each, taken together: report A's, and in phase B the shot
+   being packed or sent. */
+static unsigned char __far *cells;
 static unsigned char __far *snapshots;   /* SNAP_MAX slots of a tag byte and the registers */
 static unsigned char __far *quit_snapshot;   /* one more slot, which phase B keeps */
 static unsigned snap_count;
@@ -56,7 +62,7 @@ static int keys_phase;      /* phase B of a key script: an S counts for an AWAIT
 static unsigned stops;      /* the S's the host has sent in phase B and the script has not used */
 static unsigned shot_count;
 static char shot_name[CHECK_MAX_SHOTS][SHOT_NAME + 1u];
-static unsigned char __far *shot_cells[CHECK_MAX_SHOTS];   /* each shot's back buffer, then the card's memory */
+static unsigned char __far *shot_runs[CHECK_MAX_SHOTS];    /* each shot's read-back, packed */
 
 /* Appends one record to the event log; counted as lost when the log is full. */
 static void put_record(unsigned char first, unsigned char second, unsigned char third, unsigned char fourth,
@@ -444,18 +450,71 @@ int check_take_stop(void)
     return 1;
 }
 
+/* Turns row `row` of the card's half of `cells` into its difference from the back buffer's, or back again. A colour
+   card differs nowhere, so its half of a shot packs to one run a row. */
+static void flip_card_row(unsigned row)
+{
+    unsigned __far *back = (unsigned __far *)cells + row * VIDEO_COLS;
+    unsigned col;
+
+    for (col = 0; col < VIDEO_COLS; col++) back[SHOT_CELLS + col] ^= back[col];
+}
+
+/* Packs `cells` into runs at `to`, or only counts them when `to` is NULL, serving MIDI after each row as a draw does.
+   Returns the bytes. */
+static unsigned pack_shot(unsigned char __far *to)
+{
+    const unsigned __far *from = (const unsigned __far *)cells;
+    unsigned bytes = 0;
+    unsigned row;
+    unsigned col;
+    unsigned run;
+
+    for (row = 0; row < SHOT_ROWS; row++, from += VIDEO_COLS) {
+        for (col = 0; col < VIDEO_COLS; col += run, bytes += RUN_BYTES) {
+            for (run = 1; col + run < VIDEO_COLS && from[col + run] == from[col]; run++) {}
+            if (to) {
+                to[bytes] = (unsigned char)run;
+                *(unsigned __far *)(to + bytes + 1) = from[col];
+            }
+        }
+        ui_yield();
+    }
+    return bytes;
+}
+
+/* The runs at `from` back into `cells`. */
+static void unpack_shot(const unsigned char __far *from)
+{
+    unsigned __far *to = (unsigned __far *)cells;
+    unsigned at = 0;
+    unsigned run;
+
+    while (at < 2u * SHOT_CELLS) {
+        for (run = from[0]; run; run--) to[at++] = *(const unsigned __far *)(from + 1);
+        from += RUN_BYTES;
+    }
+}
+
 int check_shot(const char *name)
 {
-    unsigned char __far *at = (unsigned char __far *)_fmalloc(2u * VIDEO_BYTES);
+    unsigned char __far *at;
+    unsigned row;
 
+    video_capture(cells, cells + VIDEO_BYTES);
+    for (row = 0; row < VIDEO_ROWS; row++) {
+        flip_card_row(row);
+        ui_yield();
+    }
+    at = (unsigned char __far *)_fmalloc(pack_shot(NULL));
     if (!at) {
         sprintf(body, "FAIL not enough memory for shot %s", name);
         link_line(body);
         return 0;
     }
-    video_capture(at, at + VIDEO_BYTES);
+    pack_shot(at);
     strcpy(shot_name[shot_count], name);
-    shot_cells[shot_count++] = at;
+    shot_runs[shot_count++] = at;
     return 1;
 }
 
@@ -464,6 +523,7 @@ void check_report_keys(void)
     unsigned char record[LAYER_BYTES];
     char label[24];
     unsigned k;
+    unsigned row;
     int p;
     int layer;
 
@@ -478,10 +538,12 @@ void check_report_keys(void)
         }
     }
     for (k = 0; k < shot_count; k++) {
+        unpack_shot(shot_runs[k]);
+        for (row = 0; row < VIDEO_ROWS; row++) flip_card_row(row);
         sprintf(label, "CELLS %s.back", shot_name[k]);
-        send_cells(label, shot_cells[k]);
+        send_cells(label, cells);
         sprintf(label, "CELLS %s.card", shot_name[k]);
-        send_cells(label, shot_cells[k] + VIDEO_BYTES);
+        send_cells(label, cells + VIDEO_BYTES);
     }
 }
 

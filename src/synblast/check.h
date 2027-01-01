@@ -73,9 +73,9 @@ void check_begin_keys(void);
    the script asked is not lost. */
 int check_take_stop(void);
 
-/* Captures the back buffer and the card's screen memory now as shot `name` (up to 8 of a-z and 0-9), for report B. Takes 8,000
-   bytes with _fmalloc; when there are none, sends FAIL not enough memory for shot <name> and returns 0. At most
-   CHECK_MAX_SHOTS. */
+/* Captures the back buffer and the card's screen memory now as shot `name` (up to 8 of a-z and 0-9), for report B. Keeps
+   it run-length packed, so a text screen takes a fraction of its 8,000 bytes, and serves MIDI while it packs. When
+   _fmalloc has no room, sends FAIL not enough memory for shot <name> and returns 0. At most CHECK_MAX_SHOTS. */
 int check_shot(const char *name);
 
 /* Sends report B's first half, before the caller silences the chip: RESULT and ENGINE (the counters since start; held,

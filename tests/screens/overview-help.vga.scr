@@ -9,17 +9,17 @@ glyphs
  │  CHANNELS                             VALUES                               │ 
  │  Up Down         previous / next      Tab             next field           │ 
  │  Ctrl+Left Right same, wrapping       Shift+Tab       previous field       │ 
- │  Enter           edit the program     Left Right      less / more          │ 
- │  F2              same                 PgUp PgDn       program down / up    │ 
+ │  Enter           edit program or kit  Left Right      less / more          │ 
+ │  F2              same                 PgUp PgDn       program/kit down/up  │ 
  │  F5              drums on / off       Ctrl+PgUp PgDn  bank down / up       │ 
  │  Mouse           click a row          F3              sound list           │ 
  │                  double-click: edit   Mouse           click or drag a bar  │ 
  │                  click a name: list                   click L, C or R      │ 
  │                                                                            │ 
  │  GENERAL                              PLAYING                              │ 
- │  F1              this help            Z to M          lower white keys     │ 
- │  F4              depth: shallow/deep  Q to P          upper white keys     │ 
- │  Esc             quit                 Black keys      S D G H J, digits    │ 
+ │  F1              this help            Z to M, Q to P  white keys           │ 
+ │  F4              depth: shallow/deep  Black keys      S D G H J, digits    │ 
+ │  Esc             quit                 On drums        drums; Z is the kick │ 
  │                                                                            │ 
  │  F1 bank: DMXOPL3 by Sneakernets.                                          │ 
  │  F2, F3: The Fat Man (K. Weston Phelan, George Alistair Sanger).           │ 

@@ -344,8 +344,8 @@ static void open_list(int by_click)
     click_chan = -1;
 }
 
-/* Gives the side the sound list found its mutes and crossfader back, through the controllers while it plays, as a hand's
-   do. The other side's are left alone. */
+/* Gives the side the sound list found its mutes and crossfader back, through the controllers, as a hand's do. That side
+   still plays, as a switch closes the list first; the other side's are left alone. */
 static void restore_mix(void)
 {
     engine_part_t cur;
@@ -353,10 +353,6 @@ static void restore_mix(void)
     int k;
 
     engine_part_state(part, &cur);
-    if (cur.drums != found.drums) {
-        engine_restore_idle_mix(part, found.mute, found.xfade);
-        return;
-    }
     if (cur.xfade != found.xfade) set_controller(part, CC_XFADE, found.xfade);
     for (k = 0; k < LAYERS; k++) {
         if ((cur.mute ^ found.mute) >> k & 1) set_controller(part, CC_MUTE1 + k, (found.mute >> k & 1) ? 127 : 0);

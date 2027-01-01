@@ -90,7 +90,8 @@ const $ = (id) => document.getElementById(id);
 const CHORD = [60, 64, 67];
 // SynthBlaster's banks, in bank select order.
 const BANKS = ['F1 DMXOPL3', 'F2 Fat Man 2-OP', 'F3 Fat Man 4-OP'];
-const state = Array.from({ length: 16 }, () => ({ x: 64, m1: false, m2: false, drums: false, bank: 0, program: 1 }));
+// Channel 10 starts on drums, as in SynthBlaster.
+const state = Array.from({ length: 16 }, (_, i) => ({ x: 64, m1: false, m2: false, drums: i === 9, bank: 0, program: 1 }));
 let access, out = null, input = null, chordOn = false, sweep = null, direction = 1;
 
 const ch = () => Number($('ch').value);

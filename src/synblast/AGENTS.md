@@ -38,7 +38,7 @@
 - **Roles, not colours:** colour never carries a meaning alone; focus and selection also have a symbol or reverse video.
 - **Soft-font codes `C7 CA CB CC CE CF D0`-`D8` are the 15 sixteenth blocks** (`VIDEO_BLOCK`), loaded on EGA and VGA; without
   them (`video_block_lines() == 0`) draw half blocks. No screen draws those codes as text.
-- **The 64 KB data group must hold:** the back buffer, shadow, undo and banks are far. `DGROUP` is 8080h in
+- **The 64 KB data group must hold:** the back buffer, shadow, undo and banks are far. `DGROUP` is 8090h in
   `build/SYNBLAST.MAP`. Undo costs 41,920 bytes of far memory for programs (131 a step) and 43,520 for drums (136 a step).
 
 ## Pitfalls

@@ -1192,14 +1192,6 @@ int engine_normal_slot(int part, slot_t *slot)
     return s->edited;
 }
 
-void engine_restore_idle_mix(int part, unsigned char mute, unsigned char xfade)
-{
-    side_t *s = &sides[part][channels[part].drums ? SIDE_NORMAL : SIDE_DRUMS];
-
-    s->mute = mute;
-    s->xfade = xfade;
-}
-
 void engine_restore_kit(int part, kit_ref_t *kit)
 {
     side_t *s = &sides[part][SIDE_DRUMS];
