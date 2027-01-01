@@ -407,7 +407,7 @@ void ovw_fill(ovw_state_t *st)
         c->edited = part.edited;
         c->voices = (unsigned char)engine_part_voices(i);
         c->active = c->voices > 0;
-        shape = program_shape(engine_program(i));
+        shape = part.drums ? 0 : program_shape(engine_program(i));   /* the marks are a program's: a kit's row has none */
         c->four = (shape & (SHAPE_FOUR | SHAPE_FOUR << 1)) != 0;
         c->layered = (shape & SHAPE_LAYERED) != 0;
         strncpy(c->name, part.drums ? engine_kit(i)->name : engine_program(i)->name, sizeof c->name - 1);

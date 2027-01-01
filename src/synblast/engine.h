@@ -84,6 +84,14 @@ void engine_pick(int part, int bank, int number);
    is touched. Never calls engine_on_pick. */
 void engine_restore(int part, const program_t *p, slot_t from);
 
+/* The slot of a part's normal side, whichever side plays. Returns 1 when that side's program differs from what the slot
+   holds. */
+int engine_normal_slot(int part, slot_t *slot);
+
+/* Sets the mutes and crossfader of the side of a part that does not play: the sound list's Esc after a switch under it.
+   Nothing on the chip changes until that side plays again. */
+void engine_restore_idle_mix(int part, unsigned char mute, unsigned char xfade);
+
 /* Called by engine_pick just before it replaces a program, with what the part had. NULL until the interface sets it. */
 extern void (*engine_on_pick)(int part, const program_t *before, slot_t from);
 

@@ -62,9 +62,12 @@ static int repeat;          /* the key event being taken is one */
 static int list_up;          /* the sound list is open over `view` */
 static struct {
     int part;                  /* the channel the list is on */
-    program_t program;         /* its program, slot, mutes and crossfader when the list opened */
+    program_t program;         /* its normal side's program and slot when the list opened */
     slot_t slot;
+    unsigned char drums;       /* the side that played then, and that side's mutes and crossfader */
     unsigned char mute, xfade;
+    unsigned char has_kit;     /* a pick under the list has replaced the drum side's kit: */
+    kit_ref_t kit;             /* the one found, edits included, for Esc */
 } found;
 static list_state_t list_now;
 static list_state_t list_shown;
@@ -81,6 +84,17 @@ static void record_pick(int part, const program_t *before, slot_t from)
     if (list_up && part == found.part) return;
     undo_pick(part, before, from);
     if (view == VIEW_CHANNEL && part == ed.part) repicked = 1;
+}
+
+/* engine_on_kit, on the MIDI path too: the sound list keeps the first kit replaced under it; any other is freed. */
+static void record_kit(int part, kit_ref_t before)
+{
+    if (list_up && part == found.part && !found.has_kit) {
+        found.kit = before;
+        found.has_kit = 1;
+    } else {
+        engine_free_kit(&before);
+    }
 }
 
 /* Brings the channel view up to a pick of its channel. A held button's drag ends: the bar under the pointer may be gone. */
@@ -104,6 +118,7 @@ void ui_open(int route, unsigned port, int check, int mouse, int notice)
     drag_chan = -1;
     drag_hit.kind = SH_NONE;
     engine_on_pick = record_pick;
+    engine_on_kit = record_kit;
     have_mouse = mouse;
     if (have_mouse) {
         buttons = mouse_read(&x, &y);
@@ -183,16 +198,16 @@ static void step_fader(int part, int dir)
     set_fader(part, chan_fader_cell(cur.xfade) + dir);
 }
 
-/* The program `dir` along from channel `part`'s. Past either end the channel keeps what it has: a pick of the slot it is
-   on would put the factory program back over its edits. */
+/* The program `dir` along from channel `part`'s, or on drums the next filled kit slot that way. With none further the
+   channel keeps what it has: a pick of the slot it is on would put the factory sound back over its edits. */
 static void step_program(int part, int dir)
 {
     engine_part_t cur;
     int number;
 
     engine_part_state(part, &cur);
-    number = (int)cur.number + dir;
-    if (number >= 0 && number < BANK_PROGRAMS) engine_pick(part, cur.bank, number);
+    number = cur.drums ? bank_kit_next(cur.bank, cur.number, dir) : (int)cur.number + dir;
+    if (number != cur.number && number >= 0 && number < BANK_PROGRAMS) engine_pick(part, cur.bank, number);
 }
 
 /* The same number in the bank before or after on channel `part`, and nothing when there is none. */
@@ -237,9 +252,7 @@ static void fill_channel(void)
     engine_part_state(ed.part, &cur);
     ed.xfade = cur.xfade;
     ed.mute = cur.mute;
-    ed.slot.bank = cur.bank;
-    ed.slot.number = cur.number;
-    ed.edited = cur.edited;
+    ed.edited = (unsigned char)engine_normal_slot(ed.part, &ed.slot);   /* the program the view shows is the normal side's */
     ed.piano = piano_held();
 }
 
@@ -264,8 +277,9 @@ static void open_list(int by_click)
     found.part = view == VIEW_CHANNEL ? ed.part : ovw_selected();
     engine_part_state(found.part, &cur);
     found.program = *engine_program(found.part);
-    found.slot.bank = cur.bank;
-    found.slot.number = cur.number;
+    engine_normal_slot(found.part, &found.slot);
+    found.drums = cur.drums;
+    found.has_kit = 0;
     found.mute = cur.mute;
     found.xfade = cur.xfade;
     if (view == VIEW_CHANNEL) fill_channel();
@@ -280,30 +294,48 @@ static void open_list(int by_click)
     click_chan = -1;
 }
 
-/* Closes the sound list. `keep` records one undo step when the channel's program or slot is no longer the one found;
-   otherwise the list is cancelled: that program and slot return, then the crossfader and mutes, and nothing is touched
-   when nothing changed. The view underneath then follows the program once, and is drawn again. */
-static void close_list(int keep)
+/* Gives the side the sound list found its mutes and crossfader back, through the controllers while it plays, as a hand's
+   do. The other side's are left alone. */
+static void restore_mix(void)
 {
-    int part = found.part;
     engine_part_t cur;
-    int moved;
+    int part = found.part;
     int k;
 
     engine_part_state(part, &cur);
-    moved = cur.bank != found.slot.bank || cur.number != found.slot.number ||
-            memcmp(engine_program(part), &found.program, sizeof found.program) != 0;
-    if (keep && moved) {
-        undo_pick(part, &found.program, found.slot);
-    } else if (!keep) {
-        /* The program first: it clears the mutes and centres the crossfader, and a one-layer one ignores some of them. */
-        if (moved) engine_restore(part, &found.program, found.slot);
-        engine_part_state(part, &cur);
-        if (cur.xfade != found.xfade) set_controller(part, CC_XFADE, found.xfade);
-        for (k = 0; k < LAYERS; k++) {
-            if ((cur.mute ^ found.mute) >> k & 1) set_controller(part, CC_MUTE1 + k, (found.mute >> k & 1) ? 127 : 0);
-        }
+    if (cur.drums != found.drums) {
+        engine_restore_idle_mix(part, found.mute, found.xfade);
+        return;
     }
+    if (cur.xfade != found.xfade) set_controller(part, CC_XFADE, found.xfade);
+    for (k = 0; k < LAYERS; k++) {
+        if ((cur.mute ^ found.mute) >> k & 1) set_controller(part, CC_MUTE1 + k, (found.mute >> k & 1) ? 127 : 0);
+    }
+}
+
+/* Closes the sound list. `keep` records one undo step when the normal side's program or slot is no longer the one found (a
+   change of kit is no step). Otherwise the list is cancelled: that program and slot return, and the kit a pick replaced,
+   then the crossfader and mutes, and nothing is touched when nothing changed. The view underneath then follows the program
+   once, and is drawn again. */
+static void close_list(int keep)
+{
+    int part = found.part;
+    slot_t slot;
+    int moved;
+
+    engine_normal_slot(part, &slot);
+    moved = slot.bank != found.slot.bank || slot.number != found.slot.number ||
+            memcmp(engine_program(part), &found.program, sizeof found.program) != 0;
+    if (keep) {
+        if (moved) undo_pick(part, &found.program, found.slot);
+    } else {
+        /* The sounds first: they clear the mutes and centre the crossfader, and a one-layer one ignores some of them. */
+        if (moved) engine_restore(part, &found.program, found.slot);
+        if (found.has_kit) engine_restore_kit(part, &found.kit);
+        restore_mix();
+    }
+    if (found.has_kit) engine_free_kit(&found.kit);   /* after a restore, the kit the list had moved to */
+    found.has_kit = 0;
     list_up = 0;
     if (view == VIEW_CHANNEL) {
         editor_follow(&ed, engine_program(part));
@@ -349,7 +381,8 @@ static void press_list(int x, int y)
     }
     if (hit == LIST_HIT_PROGRAM) {
         engine_part_state(found.part, &cur);
-        if (number != cur.number) engine_pick(found.part, cur.bank, number);
+        /* On drums an empty slot is slot 1, which may be the one the channel is on. */
+        if (number != cur.number && (!cur.drums || bank_kit(cur.bank, number))) engine_pick(found.part, cur.bank, number);
         if (number == list_click && !clock_elapsed(list_click_tick, DOUBLE_CLICK_TICKS)) {
             close_list(1);
             return;

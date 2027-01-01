@@ -118,15 +118,13 @@ void editor_layer(Editor *e, int layer)
     settle(e);
 }
 
-/* The slot the channel's program came from, from the engine: the Editor's own is for drawing and can be behind. */
+/* The slot the channel's program came from, its normal side's even while it plays drums, from the engine: the Editor's
+   own is for drawing and can be behind. */
 static slot_t slot_of(int part)
 {
-    engine_part_t cur;
     slot_t slot;
 
-    engine_part_state(part, &cur);
-    slot.bank = cur.bank;
-    slot.number = cur.number;
+    engine_normal_slot(part, &slot);
     return slot;
 }
 

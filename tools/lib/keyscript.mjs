@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from 'node:util';
 import { BANKS, KITS } from './banks.mjs';
-import { CC_DRUMS, XFADE_CENTRE, kitIn } from './enginemodel.mjs';
+import { CC_DRUMS, CC_MUTE1, XFADE_CENTRE, kitIn } from './enginemodel.mjs';
 import { LINEUP } from './engineset.mjs';
 import { programCells, programDifferences, quitProblems, waitProblem } from './engineverify.mjs';
 import { DISPLAYS, monoCardCells } from './screens.mjs';
@@ -59,11 +59,12 @@ const WALK = { bass: 2, mutated: 3, variant: 4, panned: 5, quieter: 6, layered: 
 
 /**
  * The bank and number (both from 0) the walk leaves a channel on, where that is not the line-up's: F3 6 on channel 4,
- * F3 17 on channel 11, F2 127 on channel 13, F1 6 on channel 14 and F3 99 on channel 15. `first` is the pick before
- * channel 11's last one.
+ * F2 6 on channel 5, F3 17 on channel 11, F2 127 on channel 13, F1 6 on channel 14 and F3 99 on channel 15. `first` is the
+ * pick before channel 11's last one.
  */
 const LEFT_ON = {
   variant: { bank: 2, number: 5 },
+  panned: { bank: 1, number: 5 },
   onScreen: { bank: 2, number: 16, first: 14 },
   stepped: { bank: 1, number: 126 },
   other: { bank: 0, number: 5 },
@@ -90,6 +91,8 @@ const topCells = ({ bank, number }, edited = false) =>
 const midi = (...message) => `MIDI ${message.map((byte) => byte.toString(16).padStart(2, '0').toUpperCase()).join('')}`;
 const programChange = (ch, number) => midi(0xc0 | (ch - 1), number);
 const select = (ch, { bank, number }) => [midi(0xb0 | (ch - 1), 0, bank), programChange(ch, number)];
+/** A `MIDI` step of CC 83, which puts channel `ch` on its drum side or back on its normal one. */
+const drumsSetting = (ch, on) => midi(0xb0 | (ch - 1), CC_DRUMS, on ? 127 : 0);
 
 /**
  * A channel the walk leaves on the program of `slot`: as its bank holds it, or with `change` made to it, which makes it
@@ -191,11 +194,19 @@ function restoredByWalk() {
  * Neither note gets a note-off, so one that is not released is still held at the end. Both channels end on their line-up
  * programs.
  *
+ * Then the interface on channels that are on drums, which must leave their normal side's slot, program and edited flag
+ * alone. Channel 2, one drum of its kit edited by the test set: PgDn finds no other kit, and F3, a bank step and Esc put
+ * that kit back, edit and all. Channel 1: F3, a switch to its normal side over `MIDI` and Esc with no move; then muted,
+ * F3, Down, a switch to drums and Esc, which gives the normal side its program and mute back. Channel 5: a pick over
+ * `MIDI`, then on drums undo and redo it in the channel view. Each is switched back, so its CHAN line names the normal
+ * side's slot.
+ *
  * Last, those notes' fades are waited out, and channel 6 picks `CLAVINET`, plays and releases a note, goes back to its
  * line-up program and waits `SHORT_FADE_TICKS`: its voices are free by the end only if the carrier that never sounds does
  * not lengthen the fade. Channel 10 then goes to drums over `MIDI` and strikes a closed hi-hat, with no note-off and nothing
  * sent to it after: the voices are free by the end only if the drum dies away by itself. It ends on drums, its CHAN line
- * naming its kit's slot, while its PROGRAM lines are still its normal side's. Then Esc (SHOT `prompt`) and Y to quit, still Deep, so the quit snapshot must show Shallow. A new voice is all the walk sees of F12 or F11, so it
+ * naming its kit's slot, while its PROGRAM lines are still its normal side's. Also: channel 4 is on drums for the
+ * `overview` shot, whose row shows the kit without the program's 4-OP mark. Then Esc (SHOT `prompt`) and Y to quit, still Deep, so the quit snapshot must show Shallow. A new voice is all the walk sees of F12 or F11, so it
  * does not tell a roll from a nudge. It has no mouse.
  *
  * `expect`: `shots` (each shot's `rows`: a row number and the text it must hold, `includes`, or must not, `lacks`,
@@ -266,8 +277,9 @@ export function interfaceScript() {
   times(WALK.layerNudged - WALK.variant, 'TAP UP');
 
   add('; The overview: channel 5 to L, channel 6 quieter by a counted number of steps. It opens on Program.', 'TAP DOWN', 'TAP TAB', 'TAP TAB', 'TAP LEFT', 'TAP LEFT', 'TAP SHIFT+TAB', 'TAP DOWN');
+  add('; Channel 4, four-operator, is on drums for the shot: its row is the kit, with no 4-OP.', drumsSetting(WALK.variant, true));
   times(VOLUME_PRESSES, 'TAP LEFT');
-  add('SHOT overview', '; Shallow again from the overview.', ...HOLD_F4, '; Channel 3, edited, is on the first bank: Left on BNK does nothing.');
+  add('SHOT overview', drumsSetting(WALK.variant, false), '; Shallow again from the overview.', ...HOLD_F4, '; Channel 3, edited, is on the first bank: Left on BNK does nothing.');
   times(WALK.quieter - WALK.mutated, 'TAP UP');
   add('TAP SHIFT+TAB', 'TAP SHIFT+TAB', 'TAP LEFT', 'SHOT banks');
 
@@ -315,6 +327,15 @@ export function interfaceScript() {
   times(WALK.rolled - 1, 'TAP UP');
   add('TAP ENTER', 'TAP CTRL+DOWN', programChange(1, LINEUP[0].number), midi(0x90, 60, 100), 'TAP CTRL+Z', 'TAP CTRL+Z');
   add('; The same on channel 2 for the redo.', 'TAP CTRL+RIGHT', 'TAP CTRL+DOWN', programChange(2, LINEUP[1].number), 'TAP CTRL+Z', midi(0x91, 60, 100), 'TAP CTRL+Y', 'TAP ESC');
+
+  add('; Channel 2 on drums, one drum of its kit edited: PgDn finds no other kit; F3, a bank step and Esc put it back.');
+  add(drumsSetting(WALK.bass, true), 'TAP PGDN', 'TAP F3', 'TAP CTRL+PGDN', 'TAP ESC', drumsSetting(WALK.bass, false));
+  add('; Channel 1: a switch to its normal side under the list, then Esc with no move.', 'TAP UP', drumsSetting(1, true), 'TAP F3', drumsSetting(1, false), 'TAP ESC');
+  add('; Muted, moved in the list and switched to drums under it: Esc gives the normal side its program and mute back.');
+  add(midi(0xb0, CC_MUTE1, 127), 'TAP F3', 'TAP DOWN', drumsSetting(1, true), 'TAP ESC', drumsSetting(1, false));
+  add('; Channel 5: a pick, then on drums its undo and redo in the channel view.');
+  times(WALK.panned - 1, 'TAP DOWN');
+  add(programChange(WALK.panned, LEFT_ON.panned.number), drumsSetting(WALK.panned, true), 'TAP ENTER', 'TAP CTRL+Z', 'TAP CTRL+Y', 'TAP ESC', drumsSetting(WALK.panned, false));
 
   add(`WAIT ${FADE_TICKS}`, '; Channel 6, Clavinet of the first bank: a released note is over long before the longest fade.');
   const { quieter } = WALK;
@@ -384,6 +405,8 @@ export function interfaceScript() {
             { row: 1 + WALK.rolled, col: MUTE_COLUMN, includes: 'M' },
             { row: 1 + WALK.layerNudged, col: MUTE_COLUMN, includes: 'M' },
             { row: 1 + WALK.layered, col: MUTE_COLUMN, lacks: 'M' },
+            { row: 1 + WALK.variant, includes: KITS[BANKS[LINEUP[WALK.variant - 1].bank].kit].name },
+            { row: 1 + WALK.variant, lacks: '4-OP' },
             { row: HINT_ROW, includes: 'Depth: Deep' },
           ],
         },
@@ -427,6 +450,7 @@ export function interfaceScript() {
         if (ch === WALK.layered) return { ch, is: 'program', program: layeredByWalk() };
         if (ch === WALK.restored) return { ch, is: 'program', program: restoredByWalk() };
         if (ch === WALK.variant) return leftOn(ch, LEFT_ON.variant);
+        if (ch === WALK.panned) return leftOn(ch, LEFT_ON.panned);
         if (ch === WALK.onScreen) return leftOn(ch, LEFT_ON.onScreen, (program) => { program.octave -= 1; });
         if (ch === WALK.history) return { ch, is: 'program', program: historyByWalk() };
         if (ch === WALK.stepped) return leftOn(ch, LEFT_ON.stepped);
@@ -439,6 +463,7 @@ export function interfaceScript() {
         return { ch, is: 'lineup' };
       }),
       channels: [
+        { ch: 1, xfade: XFADE_CENTRE, mute: 1 },
         { ch: WALK.panned, pan: 'L' },
         { ch: WALK.quieter, volDelta: -VOLUME_PRESSES },
         { ch: WALK.restored, xfade: XFADE_CENTRE, mute: 1 },

@@ -60,10 +60,11 @@ describe('interfaceScript', () => {
     assert.deepEqual([...down], []);
   });
 
-  test('expects channels 3, 9, 10 and 16 revoiced in their layers, 4, 7, 8 and 11 to 15 as the walk makes them and the rest on the line-up, channel 5 at L and channel 6 five steps quieter', () => {
+  test('expects channels 3, 9, 10 and 16 revoiced in their layers, 4, 5, 7, 8 and 11 to 15 as the walk makes them and the rest on the line-up, channel 1 muted, channel 5 at L and channel 6 five steps quieter', () => {
     assert.deepEqual(expect.programs.filter((p) => p.is !== 'lineup').map((p) => [p.ch, p.is, p.layers]), [
       [3, 'edited', [1, 2]],
       [4, 'program', undefined],
+      [5, 'program', undefined],
       [7, 'program', undefined],
       [8, 'program', undefined],
       [9, 'edited', [1, 2]],
@@ -84,6 +85,7 @@ describe('interfaceScript', () => {
     assert.deepEqual([program.octave, first.ops, first.op[0].WAVE, second.detune, second.interval, second.ops], [1, 2, 1, 4, 1, 4]);
     assert.equal(LINED_UP[6].layers.length, 1, "the bank's program is left alone");
     assert.deepEqual(expect.channels, [
+      { ch: 1, xfade: 64, mute: 1 },
       { ch: 5, pan: 'L' },
       { ch: 6, volDelta: -5 },
       { ch: 8, xfade: 64, mute: 1 },
@@ -108,9 +110,19 @@ describe('interfaceScript', () => {
     assert.ok(drumsAt > steps.findLastIndex((step) => step.kind === 'AWAIT'), 'after the load');
   });
 
+  test('switches every channel it puts on drums back, but channel 10, which ends there', () => {
+    const onDrums = new Set();
+    for (const { bytes } of kinds('MIDI')) {
+      if ((bytes[0] & 0xf0) !== 0xb0 || bytes[1] !== 83) continue;
+      if (bytes[2] >= 64) onDrums.add((bytes[0] & 0x0f) + 1);
+      else onDrums.delete((bytes[0] & 0x0f) + 1);
+    }
+    assert.deepEqual([...onDrums], [10]);
+  });
+
   test('expects the banks and numbers the walk leaves, edited only where an edit followed the pick', () => {
     const moved = expect.programs.filter((p) => p.slot).map((p) => [p.ch, p.slot.bank, p.slot.number, p.edited]);
-    assert.deepEqual(moved, [[4, 2, 5, false], [11, 2, 16, true], [13, 1, 126, false], [14, 0, 5, false], [15, 2, 98, false]]);
+    assert.deepEqual(moved, [[4, 2, 5, false], [5, 1, 5, false], [11, 2, 16, true], [13, 1, 126, false], [14, 0, 5, false], [15, 2, 98, false]]);
     const { program } = expect.programs[11];
     assert.equal(program.layers[0].op[0].OL, LINED_UP[11].layers[0].op[0].OL - 2, "channel 12 stops two edits down: the history keeps ten steps");
   });

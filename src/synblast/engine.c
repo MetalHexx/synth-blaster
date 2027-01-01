@@ -1183,6 +1183,23 @@ void engine_restore(int part, const program_t *p, slot_t from)
     set_mix(part);
 }
 
+int engine_normal_slot(int part, slot_t *slot)
+{
+    const side_t *s = &sides[part][SIDE_NORMAL];
+
+    slot->bank = s->bank;
+    slot->number = s->number;
+    return s->edited;
+}
+
+void engine_restore_idle_mix(int part, unsigned char mute, unsigned char xfade)
+{
+    side_t *s = &sides[part][channels[part].drums ? SIDE_NORMAL : SIDE_DRUMS];
+
+    s->mute = mute;
+    s->xfade = xfade;
+}
+
 void engine_restore_kit(int part, kit_ref_t *kit)
 {
     side_t *s = &sides[part][SIDE_DRUMS];
