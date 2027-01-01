@@ -16,7 +16,7 @@ flowchart LR
 ```
 
 The interface sits beside the engine, never in the MIDI path: it reads the engine to draw, and its edits (a
-volume, a program) go in through the engine's own calls, as MIDI's would.
+volume, a program, a drum) go in through the engine's own calls, as MIDI's would.
 
 | Stage | What it does |
 |---|---|
@@ -24,7 +24,7 @@ volume, a program) go in through the engine's own calls, as MIDI's would.
 | Parser | Handles running status, steps over clock and other real-time bytes even in the middle of a message, and skips SysEx of any length. Stray or cut-off bytes are counted, never trusted |
 | Engine | Keeps 16 parts, one per MIDI channel, and shares the chip's voices between them |
 | FM output | The only code that touches the chip. It keeps a copy of every register it writes |
-| Interface | The overview and the channel view ([playing it](../guide/playing.md)). It reads the engine from the side and [draws](#drawing) a piece at a time, and never holds up a note. Its volume, position, crossfader and mute controls send the engine the same messages MIDI does, so the last change wins; the computer keyboard's piano sends note messages the same way, and a program picked on screen takes [the same path](#banks-and-picking) as a program change |
+| Interface | The overview and the channel view ([playing it](../guide/playing.md)). It reads the engine from the side and [draws](#drawing) a piece at a time, and never holds up a note. Its volume, position, drums, crossfader and mute controls send the engine the same messages MIDI does, so the last change wins; the computer keyboard's piano sends note messages the same way, and a program picked on screen takes [the same path](#banks-and-picking) as a program change |
 
 ## The two inputs
 
@@ -48,13 +48,13 @@ A channel plays a program: one or two [layers](../guide/playing.md#layers), each
 takes a voice for each two-operator layer and a pair for each four-operator one, so 1 to 4 voices
 ([what layers cost](../guide/playing.md#what-layers-cost)), and keys them on and off together.
 
-The channels start on the Default multi, programs of the General MIDI bank. All but channel 12's have two
-two-operator layers:
+The channels start on the Default multi, programs of the DMXOPL3 bank, and channel 10 on [drums](#drums). All but
+channel 12's program have two two-operator layers:
 
 | Channel | Program | Channel | Program |
 |---|---|---|---|
 | 1 | Grand Piano | 9 | Nylon Guitar |
-| 2 | Finger Bass | 10 | Saw Lead, at volume 0 |
+| 2 | Finger Bass | 10 | Drums (Saw Lead with drums off) |
 | 3 | Strings | 11 | Clavinet |
 | 4 | Electric Piano 1 | 12 | Synth Bass 1 (one layer) |
 | 5 | Drawbar Organ | 13 | Marimba |
@@ -62,9 +62,7 @@ two-operator layers:
 | 7 | Choir Aahs | 15 | Church Organ |
 | 8 | Music Box | 16 | Orchestra Hit |
 
-Channel 10 is otherwise an ordinary channel: there is no drum kit.
-
-- **A released note keeps its voices** until its fade ends. The fade's length comes from the slowest release
+- **A released note keeps its voices** until its fade ends, or its ring for [a drum](#drums). The fade's length comes from the slowest release
   among the operators you hear, in either layer; one with Attack Rate 0 never sounds, so it does not count.
 - **Two-operator layers take the voices that never join first**, so pairs stay free for
   four-operator layers.
@@ -78,13 +76,13 @@ inline, so that this machine keeps up with the cable.
 
 ## Banks and picking
 
-The three factory banks hold 128 programs each, 126 bytes a program. The build converts them from their published
-files into far data inside `SYNBLAST.EXE`, so nothing is read from disk:
+The three factory banks hold 128 programs each, 128 bytes a program, and each has a drum kit in its slot 1. The build
+converts them from their published files into far data inside `SYNBLAST.EXE`, so nothing is read from disk:
 
 | Bank | Source | Converted to |
 |---|---|---|
-| F1 General MIDI | [DMXOPL3](https://github.com/sneakernets/DMXOPL) by Sneakernets, MIT licence, Copyright (c) 2017 | One or two two-operator layers |
-| F2 Fat Man 2-OP, F3 Fat Man 4-OP | Bank files by The Fat Man (K. Weston Phelan and George Alistair Sanger), as published with [libADLMIDI](https://github.com/Wohlstand/libADLMIDI), MIT licence, Copyright (c) 1993-2025 The Fat Man (TM) | One layer, of two or four operators |
+| F1 DMXOPL3, with the DMXOPL3 Kit | [DMXOPL3](https://github.com/sneakernets/DMXOPL) by Sneakernets, MIT licence, Copyright (c) 2017 | One or two two-operator layers |
+| F2 Fat Man 2-OP, F3 Fat Man 4-OP, sharing the Fat Man Kit | Bank files by The Fat Man (K. Weston Phelan and George Alistair Sanger), as published with [libADLMIDI](https://github.com/Wohlstand/libADLMIDI), MIT licence, Copyright (c) 1993-2025 The Fat Man (TM). The kit is the 2-OP file's | One layer, of two or four operators; a drum, of two |
 
 A pick, from the screen or a program change, copies a bank's program into the channel's working program. The
 channel's bank is the last one picked, or named by a bank select (CC 0) since. A bank that doesn't exist gives
@@ -98,10 +96,44 @@ F1's. A pick of the program the channel already has, unedited, changes nothing. 
 
 Three programs of F1 have a fixed pitch: they play one note on every key, and the octave does not apply.
 
+### Loudness
+
+A bank or kit answers velocity, volume and expression on one of two curves, and is turned down by a level of its own,
+in the chip's 0.75 dB steps. **Full** attenuates each of the three by `40 log10(127 / value)` dB; **gentle**, which the
+Fat Man files ask for, by half as much in dB. The levels bring the banks close to equal:
+
+| Bank or kit | Curve | Turned down by |
+|---|---|---|
+| F1 DMXOPL3, and the DMXOPL3 Kit | Full | Nothing |
+| F2 Fat Man 2-OP | Gentle | 7.5 dB |
+| F3 Fat Man 4-OP | Gentle | 8.25 dB |
+| Fat Man Kit | Gentle | 4.5 dB |
+
+The crossfader always follows the full curve.
+
+## Drums
+
+Each channel has two sides: a program and a kit ([playing drums](../guide/drums.md)). Each side keeps its own slot,
+edits, crossfader and mutes, while volume, expression, position, pedal, bend and bend range belong to the channel. CC 83
+(F5 on screen) changes the side that plays, as a pick does below: held notes are released, sounding ones keep their
+sound.
+
+- **A note's key picks the drum,** which plays at its own fixed pitch: bend, range, octave and the pedal do nothing. A
+  key with no drum takes no voice.
+- **A drum rings** unless a heard operator of it has Sustained on. Its key stays on when the note is let go, and its
+  voices are freed a ring time after the strike, held or not: the slowest heard operator's attack, its decay to Sustain
+  Level and its release from there to 48 dB down, in 55 ms ticks, at most 255 (14 s). A sustained drum fades as a note.
+- **Stealing** is [a note's](#when-the-voices-run-out): a ringing drum counts as held until it is let go, then as
+  released.
+- **A closed or pedal hi-hat** (keys 42 and 44) first cuts every drum sounding on the open one's key, 46.
+- **An edited kit** is the channel's own copy in far memory, up to about 6.8 KB, made at the first edit. The factory
+  kits are never written. A drum note copies its one 128-byte drum near; nothing on the note path copies a kit.
+
 ## Working programs
 
 Each channel has a working program, 16 in all, which its notes and sounding voices read (all but those a pick left
-behind). It starts as a copy from a bank, and the channel view replaces it with `engine_set_program`.
+behind). It starts as a copy from a bank, and the channel view replaces it with `engine_set_program`. A channel on drums
+reads the drum on the note's key instead, which the view edits with `engine_set_drum`.
 Layer 2's Detune counts 1/32 of a semitone (about 3 cents), the pitch bend's own step, and its Interval semitones:
 both are added to that layer's pitch alone.
 
@@ -132,12 +164,15 @@ can free more voices than the new note needs.
 
 The messages are listed in [the guide](../guide/playing.md#what-it-answers-to).
 
+**The pitch bend's range** is each channel's: 2 semitones until registered parameter 0 sets it (CC 101 and 100 at 0,
+then CC 6), up to 24. The bend is worked out in steps of 1/32 semitone, and one that goes past the chip's top stops there.
+
 **The tremolo and vibrato depth** (F4) is one setting for the whole chip, not a channel's, so it is not part of a
 program or an undo step.
 
 **The crossfader and mutes** act on a layer's voices, and like volume and position are not part of the program. The
-crossfader lowers a layer's carriers on channel volume's curve. A level alone is not silent, so a muted or faded-out
-layer also loses its output bits. It keeps its voices, and their envelopes run on.
+crossfader lowers a layer's carriers on channel volume's full curve. A level alone is not silent, so a muted or faded-out
+layer also loses its output bits. It keeps its voices, and their envelopes run on. On drums both act on the whole kit.
 
 ## Drawing
 
@@ -169,8 +204,8 @@ chosen input has opened. Disk errors are quiet: a failing disk call returns an e
 Retry, Fail prompt, so a write-protected floppy leaves a notice in the overview.
 
 <kbd>Ctrl</kbd>+<kbd>C</kbd> and <kbd>Ctrl</kbd>+<kbd>Break</kbd> quit at once, from any screen. <kbd>Esc</kbd>
-quits from the overview, after [a prompt](../guide/playing.md#quitting) if any channel's program differs from the
-factory program picked on it. All three clean up the same way: every voice is silenced, the OPL3 goes back to its
+quits from the overview, after [a prompt](../guide/playing.md#quitting) if any channel's program or kit differs from the
+factory one picked on it. All three clean up the same way: every voice is silenced, the OPL3 goes back to its
 resting mode and its tremolo and vibrato depth to Shallow, the MPU-401 leaves UART mode, the MIDI interrupt gets its
 old vector and mask back, the keyboard and <kbd>Ctrl</kbd>+<kbd>Break</kbd> vectors get their old ones, timer channel 0
 goes back to its usual mode, the mouse pointer is hidden, and the screen gets its font, cursor, blink and video mode

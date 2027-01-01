@@ -4,6 +4,45 @@ Changes to SynthBlaster that players notice, in [Keep a Changelog](https://keepa
 
 ## [Unreleased]
 
+<p align="center">
+<a href="https://github.com/MetalHexx/synth-blaster/blob/main/docs/images/interface/overview.png"><img src="https://raw.githubusercontent.com/MetalHexx/synth-blaster/main/docs/images/interface/overview.png" width="360" alt="The overview: 16 channels, each with its bank, program or drum kit, voices, volume and position, with channel 10 on its drum kit"></a>
+</p>
+
+### Added
+
+- **Drum kits on channel 10:** it plays drums from the start, so a General MIDI song has them with nothing to set. There
+  are two kits, F1's and the Fat Man's ([playing drums](https://github.com/MetalHexx/synth-blaster/blob/main/docs/guide/drums.md#what-a-kit-is)).
+- **Drums on any channel,** by F5 or MIDI controller 83. Each channel keeps both its program and its kit
+  ([drums on any channel](https://github.com/MetalHexx/synth-blaster/blob/main/docs/guide/drums.md#drums-on-any-channel)).
+- **Edit each drum** in the channel view: its sound and its pitch
+  ([editing a drum](https://github.com/MetalHexx/synth-blaster/blob/main/docs/guide/drums.md#editing-a-drum)).
+- **A song's own pitch bend range,** from 0 to 24 semitones
+  ([what it answers to](https://github.com/MetalHexx/synth-blaster/blob/main/docs/guide/playing.md#what-it-answers-to)).
+
+### Changed
+
+- **The three banks are close to equally loud,** so the Fat Man's play quieter than before
+  ([the three banks](https://github.com/MetalHexx/synth-blaster/blob/main/docs/guide/programs.md#the-three-banks)).
+- **Bank F1 is called DMXOPL3** ([the three banks](https://github.com/MetalHexx/synth-blaster/blob/main/docs/guide/programs.md#the-three-banks)).
+- **Channel 10 starts on drums at full volume,** 100 like the rest. For a normal channel there, press F5 or send
+  controller 83 with 0 ([from a DAW](https://github.com/MetalHexx/synth-blaster/blob/main/docs/guide/drums.md#from-a-daw-channel-10-as-a-normal-channel)).
+
+### Fixed
+
+- **Pitch bends wider than two semitones** now reach as far as the song asks
+  ([what it answers to](https://github.com/MetalHexx/synth-blaster/blob/main/docs/guide/playing.md#what-it-answers-to)).
+- **Random and Mutate** no longer change the note a key plays, octaves aside
+  ([random and mutate](https://github.com/MetalHexx/synth-blaster/blob/main/docs/guide/playing.md#random-and-mutate)).
+
+### Known issues
+
+- **Programs and kits cannot be saved:** edits are lost when SYNBLAST quits
+  ([playing it](https://github.com/MetalHexx/synth-blaster/blob/main/docs/guide/playing.md#limits)).
+- **No OPL2 support yet:** SYNBLAST needs an OPL3 card
+  ([getting started](https://github.com/MetalHexx/synth-blaster/blob/main/docs/guide/getting-started.md#when-the-hardware-is-wrong)).
+- **Tested on one real card:** a Sound Blaster Vibra 16, over Sound Blaster MIDI. Please report what you find on other
+  cards ([where it has run](https://github.com/MetalHexx/synth-blaster/blob/main/docs/architecture/how-it-works.md#where-it-has-run)).
+
 ## [0.4.0] - 2026-12-31
 
 <p align="center">

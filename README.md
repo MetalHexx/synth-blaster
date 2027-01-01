@@ -24,17 +24,18 @@ controller or DAW, and **stream mode**, driven by ASID-style register streams. S
 
 `SYNBLAST.EXE` turns an OPL3 Sound Blaster into a synthesizer: 16
 channels sharing the chip's 18 voices, each playing a program (what a channel plays) from three banks of 128,
-[picked on screen or from a DAW](docs/guide/programs.md). A screen sets each channel's volume and position
-and edits its program while it plays, with a second voice stacked under the same key if you like
+[picked on screen or from a DAW](docs/guide/programs.md), or one of [two drum kits](docs/guide/drums.md), as channel
+10 does from the start. A screen sets each channel's volume and position
+and edits its program or a drum while it plays, with a second voice stacked under the same key if you like
 ([layers](docs/guide/playing.md#layers)). It has been tested on a real Sound
 Blaster Vibra 16, over Sound Blaster MIDI with TexElec's
 [SB MIDI & Joystick Adapter](https://texelec.com/product/sb-midi-joystick-adapter/), and in the 86Box
 emulator, over the MPU-401 and Sound Blaster MIDI. Edits last until SYNBLAST quits: you cannot save your
-own programs yet, and there is no OPL2 support.
+own programs or kits yet, and there is no OPL2 support.
 
 ## See it
 
-The overview shows all 16 channels at once. Press Enter on one to edit its program while it plays: press
+The overview shows all 16 channels at once. Press Enter on one to edit its program, or a drum, while it plays: press
 F12 for a random voice, in two or four operators, and watch its envelope change. **[Play it →](docs/guide/playing.md)**
 
 <table align="center"><tr>
@@ -71,7 +72,8 @@ Download the zip or the floppy image from [Releases](https://github.com/MetalHex
 | [Getting started](docs/guide/getting-started.md) | What you need, downloading it, running it, the screen |
 | [Playing it](docs/guide/playing.md) | The overview, the channel view, layers, every key, the piano, the mouse, the MIDI it answers |
 | [Picking programs](docs/guide/programs.md) | The three banks, finding a program by ear, asking for one from a DAW, all 128 names |
-| [How it works](docs/architecture/how-it-works.md) | The path of a note, the 18 voices, layers, stealing, banks and drawing |
+| [Playing drums](docs/guide/drums.md) | The two kits and every drum's key, drums on any channel, picking a kit, shaping a drum |
+| [How it works](docs/architecture/how-it-works.md) | The path of a note, the 18 voices, layers, drums, stealing, banks and drawing |
 
 **The lab and contributing**
 
@@ -120,6 +122,6 @@ Sound Blasters, or other ideas for DOS sound.
 
 [MIT](LICENSE)
 
-The General MIDI bank is adapted from DMXOPL3 by Sneakernets, <https://github.com/sneakernets/DMXOPL>,
-MIT licence, Copyright (c) 2017. The two Fat Man banks are by The Fat Man (K. Weston Phelan and George Alistair
-Sanger), MIT licence, Copyright (c) 1993-2025 The Fat Man (TM) ([both notices](release/LICENSES.TXT)).
+The `F1` bank and its drum kit are adapted from DMXOPL3 by Sneakernets, <https://github.com/sneakernets/DMXOPL>,
+MIT licence, Copyright (c) 2017. The two Fat Man banks and their drum kit are by The Fat Man (K. Weston Phelan and
+George Alistair Sanger), MIT licence, Copyright (c) 1993-2025 The Fat Man (TM) ([both notices](release/LICENSES.TXT)).

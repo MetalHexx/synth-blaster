@@ -6,9 +6,10 @@ SynthBlaster @VERSION@
 
 SYNBLAST.EXE plays the FM chip of an OPL3 Sound Blaster as a 16-channel
 synthesizer, played from MIDI on the card's MPU-401 or its Sound Blaster
-MIDI input. It has three banks of 128 programs (what a channel plays). Pick one
-for each channel, on screen or from a DAW, and edit it while it plays. You
-cannot save your own programs yet: edits last until SYNBLAST quits.
+MIDI input. It has three banks of 128 programs (what a channel plays) and two
+drum kits (a drum on each key). Pick one for each channel, on screen or from a
+DAW, and edit it while it plays. You cannot save your own programs or kits
+yet: edits last until SYNBLAST quits.
 
 SynthBlaster is becoming an FM synthesizer for DOS that plays the FM chip of
 an OPL2 or OPL3 Sound Blaster with MIDI input, from MIDI or from streamed
@@ -98,15 +99,16 @@ next time."
 -------------
 
 While it runs, SYNBLAST shows the overview: the 16 channels on one screen, each
-with its program, the FM voices it holds, its volume and its position. You can
-set a channel's volume and position by hand, and open a channel to shape its
-program while it plays.
+with its program or drum kit, the FM voices it holds, its volume and its
+position. You can set a channel's volume and position by hand, and open a
+channel to shape its program or a drum while it plays.
 
   Up, Down      Pick a channel.
   Tab           Pick a field: bank, program, volume or position.
   Left, Right   Change it.
   F3            Pick the channel's program from a list.
-  Enter         Open the channel's program.
+  F5            Switch the channel between its program and its drum kit.
+  Enter         Open the channel's program, or a drum.
   F1            Show every key.
   F4            Switch the tremolo and vibrato depth, Shallow or Deep, for
                 every channel. Each run starts Shallow; it is not saved.
@@ -115,7 +117,8 @@ program while it plays.
 
 The guide "Playing it", docs/guide/playing.md, has every key, layers, the piano
 on your computer keyboard, undo, the mouse and /MONO, which draws the screen as
-a monochrome display does. It is in the source, at:
+a monochrome display does. "Playing drums", docs/guide/drums.md, has the kits.
+Both are in the source, at:
 https://github.com/MetalHexx/synth-blaster
 
 SYNBLAST /? prints its usage and exits.
@@ -127,7 +130,7 @@ SYNBLAST /? prints its usage and exits.
 A bank is a set of 128 programs. All three follow General MIDI, a standard list
 of 128 instruments, so the same number is the same instrument in every bank.
 
-  F1  General MIDI   One or two layers, 1 or 2 voices a note.
+  F1  DMXOPL3        One or two layers, 1 or 2 voices a note.
   F2  Fat Man 2-OP   1 voice a note.
   F3  Fat Man 4-OP   2 voices a note.
 
@@ -146,8 +149,12 @@ banks 1 to 3 are F1 to F3 and programs are 1 to 128.
 A * beside a name marks a program you have edited. Picking a program copies the
 factory one to the channel, so the factory programs are never changed.
 
-Channel 10 starts at volume 0: songs put drums there, and there is no drum kit
-yet. Every other channel starts at volume 100.
+Channel 10 plays drums from the start, so a song has its drums with nothing to
+set. There are two kits: F1 has the DMXOPL3 Kit, and F2 and F3 the Fat Man
+Kit. F5 switches any channel between its program and its drums, and so does
+CC 83 (64 or more is drums). To change kit on a drum channel, change bank.
+With drums off, channel 10 plays 82 Saw Lead. Every channel starts at volume
+100.
 
 The guide "Picking programs", docs/guide/programs.md, in the source, has all
 128 names and the programs each channel starts on.
@@ -210,9 +217,9 @@ Source and releases: https://github.com/MetalHexx/synth-blaster
 
 SynthBlaster is released under the MIT licence.
 
-The F1 General MIDI bank is adapted from DMXOPL3 by Sneakernets,
+The F1 bank and its drum kit are adapted from DMXOPL3 by Sneakernets,
 https://github.com/sneakernets/DMXOPL, MIT licence, Copyright (c) 2017.
 
-The F2 and F3 banks are by The Fat Man (K. Weston Phelan and George
-Alistair Sanger), MIT licence, Copyright (c) 1993-2025 The Fat Man (TM).
-LICENSES.TXT has both notices.
+The F2 and F3 banks and their drum kit are by The Fat Man (K. Weston Phelan
+and George Alistair Sanger), MIT licence, Copyright (c) 1993-2025 The Fat Man
+(TM). LICENSES.TXT has both notices.

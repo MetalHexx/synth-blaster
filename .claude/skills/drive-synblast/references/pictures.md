@@ -16,7 +16,7 @@ so they must read the version being released; the other shots show none. Retake 
 
 1. Quit SYNBLAST, `D:\ENV\CTMOUSE /U`, `SYNBLAST` ([the pointer](86box.md#pitfalls)). A fresh deploy has no
    `SYNBLAST.CFG`, so the setup screen answers: `shot setup` (MPU-401 chosen, no pointer, no "or click one" hint), then
-   Enter: every channel has its program of the Default multi (`default` in `src/banks/banks.json`).
+   Enter: every channel has its program of the Default multi (`default` in `src/banks/banks.json`), channel 10 drums.
 2. **The overview:** hold a note on each of nine channels, with different volumes (controller 7) and positions (10),
    and shoot while they sound (`17/18` voices):
 
