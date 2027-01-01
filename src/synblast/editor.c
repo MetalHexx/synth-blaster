@@ -13,12 +13,14 @@
 #define WAVE_MAX 7
 
 #define PIANO_NOTE_LOW 48    /* piano key 0 is C3, MIDI note 48 */
-#define PIANO_DRUM_LOW 36    /* on a drum channel it is note 36, the kick */
+#define KICK 36              /* General MIDI's kick: on a drum channel piano key 0, and the drum selected first */
 #define PIANO_VELOCITY 100
 #define DEFAULT_KEY 12       /* C4: what Random and Mutate play until a piano key has been struck */
 #define DICE_WAVMAX 7        /* the OPL3's 8 waveforms */
 #define FKEY_RANDOM 1        /* F12 and F11 in dice_keys */
 #define FKEY_MUTATE 2
+#define BY_BUTTON 0x200u     /* what else than a key's event can end a struck drum: the mouse button, */
+#define BY_DICE 0x400u       /* or F11 and F12 both up */
 
 const unsigned char P_MAX[P_COUNT] = {15, 15, 15, 15, 63, 3, 15, 7, 1, 1, 1, 1};
 
@@ -64,24 +66,85 @@ void editor_open(Editor *e, int part, const program_t *p)
     e->xfade = XFADE_CENTRE;
 }
 
-void editor_goto(Editor *e, int part, const program_t *p)
+/* ---- The drum of a drum channel ---- */
+
+static unsigned char chosen[PARTS];   /* the drum each channel remembers, 0 until the view first shows one */
+
+static int has_drum(int part, int key)
+{
+    const kit_t *kit = engine_kit(part);
+
+    return kit != NULL && key >= kit->low && key < kit->low + kit->count;
+}
+
+/* The drum the view of drum channel `part` shows on the kit it has now: the one it remembers while the kit has a drum
+   there, else the kick, or the kit's first key. */
+static int drum_key(int part)
+{
+    if (chosen[part] != 0 && has_drum(part, chosen[part])) return chosen[part];
+    return has_drum(part, KICK) ? KICK : engine_kit(part)->low;
+}
+
+/* Loads the drum on `key`, which the kit has, and remembers it. */
+static void select_drum(Editor *e, int key)
+{
+    undo_break(e->part);
+    chosen[e->part] = (unsigned char)key;
+    e->key = key;
+    engine_drum(e->part, key, &e->prog);
+    settle(e);
+}
+
+static int pitch_of(const program_t *p, int key)
+{
+    return p->fixed != 0 ? p->fixed : key;
+}
+
+void editor_goto(Editor *e, int part)
 {
     int layer = e->layer;
     int fk = e->fk;
     int cur = e->cur;
 
-    editor_open(e, part, p);
+    editor_open(e, part, engine_program(part));
     e->layer = layer;
     e->fk = fk;
     e->cur = cur;
     e->lastP = fk < P_COUNT ? fk : P_AR;
-    settle(e);
+    editor_follow(e);
 }
 
-void editor_follow(Editor *e, const program_t *p)
+void editor_follow(Editor *e)
 {
-    e->prog = *p;
-    settle(e);
+    engine_part_t cur;
+
+    engine_part_state(e->part, &cur);
+    e->drums = cur.drums;
+    if (e->drums) {
+        select_drum(e, drum_key(e->part));
+    } else {
+        e->prog = *engine_program(e->part);
+        settle(e);
+    }
+}
+
+void editor_select_drum(Editor *e, int key)
+{
+    if (e->drums && has_drum(e->part, key)) select_drum(e, key);
+}
+
+int editor_pitch(const Editor *e)
+{
+    return pitch_of(&e->prog, e->key);
+}
+
+int editor_drum_pitch(int part)
+{
+    program_t drum;
+    int key = drum_key(part);
+
+    engine_drum(part, key, &drum);
+    return pitch_of(&drum, key);
 }
 
 void editor_focus(Editor *e, int row)
@@ -129,14 +192,25 @@ static slot_t slot_of(int part)
     return slot;
 }
 
-/* Gives the channel `e->prog` when it is no longer `before`, recording `before` as an undo step first (a held key or a
-   drag on one cell of one row, layer and operator is one step): the sounding notes and the next ones take it at once.
-   Returns 1 when it changed. */
+/* Gives the channel `e->prog` when it is no longer `before`, recording `before` as an undo step (a held key or a
+   drag on one cell of one row, layer and operator is one step): the sounding notes and the next ones take it at
+   once. A drum the engine has no memory to edit is put back as `before`, and records nothing. Returns 1 when it
+   changed. */
 static int commit(Editor *e, const program_t *before, int row, int repeat)
 {
+    unsigned what = (unsigned)(row << 3 | e->layer << 2 | e->cur);
+
     if (memcmp(before, &e->prog, sizeof *before) == 0) return 0;
-    undo_edit(e->part, before, slot_of(e->part), (unsigned)(row << 3 | e->layer << 2 | e->cur), repeat);
-    engine_set_program(e->part, &e->prog);
+    if (!e->drums) {
+        undo_edit(e->part, before, slot_of(e->part), what, repeat);
+        engine_set_program(e->part, &e->prog);
+    } else if (engine_set_drum(e->part, e->key, &e->prog)) {
+        undo_drum(e->part, e->key, before, what, repeat);   /* only now: a push clears redo and may free a kit */
+    } else {
+        e->prog = *before;
+        e->no_memory = 1;
+        return 0;
+    }
     return 1;
 }
 
@@ -157,8 +231,7 @@ void editor_add_layer(Editor *e)
 
     if (e->prog.layers == LAYERS) return;
     program_add_layer(&e->prog);
-    e->layer = 1;
-    commit_step(e, &before);
+    if (commit_step(e, &before)) e->layer = 1;
 }
 
 void editor_remove_layer(Editor *e)
@@ -167,8 +240,7 @@ void editor_remove_layer(Editor *e)
 
     if (e->layer != 1) return;
     program_remove_layer(&e->prog);
-    settle(e);
-    commit_step(e, &before);
+    if (commit_step(e, &before)) settle(e);
 }
 
 static signed char clamped(int v, int min, int max)
@@ -188,12 +260,17 @@ int editor_change(Editor *e, int d, int repeat)
 
     if (row == F_XFADE) return 0;   /* not a value of the program: editor_event asks the caller to move it */
     if (row == F_VARIANT) {
+        int cur = e->cur;
+
         layer_set_ops(l, l->ops == 4 ? 2 : 4);
         if (e->cur >= l->ops) e->cur = l->ops - 1;
-        return commit(e, &before, row, repeat);
+        if (commit(e, &before, row, repeat)) return 1;
+        e->cur = cur;
+        return 0;
     }
     if (row == F_OCTAVE) {
-        e->prog.octave = clamped(e->prog.octave + d, OCTAVE_MIN, OCTAVE_MAX);
+        if (e->drums) e->prog.fixed = (unsigned char)clamped(editor_pitch(e) + d, PITCH_MIN, PITCH_MAX);
+        else e->prog.octave = clamped(e->prog.octave + d, OCTAVE_MIN, OCTAVE_MAX);
         return commit(e, &before, row, repeat);
     }
     if (row == F_DETUNE) {
@@ -273,6 +350,11 @@ static int last_key = DEFAULT_KEY;   /* the piano key last struck, 0 to 28: what
 static int audition;            /* the piano key plus 1 that Random or Mutate holds until their keys are up, 0 for none */
 static int dice_keys;           /* F12 (FKEY_RANDOM) and F11 (FKEY_MUTATE) down, as the event stream said */
 static unsigned piano_last;     /* the last make event with no break since: a repeat of it is typematic */
+/* A drum struck by its number, not as a piano key, which reaches only keys 36 to 64: by a step of the selected drum
+   or by the dice. */
+static int struck = -1;         /* its key, or -1 for none */
+static int struck_part;
+static unsigned struck_by;      /* what ends it: the make event of the key that stepped, BY_BUTTON or BY_DICE */
 
 static void note(int on, int part, int number)
 {
@@ -291,7 +373,7 @@ static int piano_low(int part)
     engine_part_t cur;
 
     engine_part_state(part, &cur);
-    return cur.drums ? PIANO_DRUM_LOW : PIANO_NOTE_LOW;
+    return cur.drums ? KICK : PIANO_NOTE_LOW;
 }
 
 unsigned long piano_held(void)
@@ -322,11 +404,33 @@ void piano_up(int key)
     note(0, held_part, held_note[key]);
 }
 
+static void struck_end(void)
+{
+    if (struck >= 0) note(0, struck_part, struck);
+    struck = -1;
+}
+
+/* Strikes the drum on `key` and holds it until `by`, ending the one struck before. */
+static void strike(int part, int key, unsigned by)
+{
+    struck_end();
+    note(1, part, key);
+    struck = key;
+    struck_part = part;
+    struck_by = by;
+}
+
+void editor_button_up(void)
+{
+    if (struck_by == BY_BUTTON) struck_end();
+}
+
 void piano_release(void)
 {
     int key;
 
     for (key = 0; key < KEY_PIANO_KEYS; key++) piano_up(key);
+    struck_end();
 }
 
 /* Which of Random's and Mutate's keys an event is, whatever modifiers are held: FKEY_RANDOM, FKEY_MUTATE or 0. */
@@ -355,9 +459,13 @@ int piano_event(int part, int playing, unsigned event)
     if (event & KBD_BREAK) {
         if ((event & ~KBD_BREAK) == piano_last) piano_last = 0;
         piano_up(key);
+        if ((event & ~KBD_BREAK) == struck_by) struck_end();
         if (dice != 0) {
             dice_keys &= ~dice;
-            if (dice_keys == 0) audition_end();
+            if (dice_keys == 0) {
+                audition_end();
+                if (struck_by == BY_DICE) struck_end();
+            }
         }
         return 0;
     }
@@ -369,16 +477,57 @@ int piano_event(int part, int playing, unsigned event)
     return 1;
 }
 
+/* The next drum `d` (-1 or 1) from the selected one, selected and struck until `by`; nothing past the kit's ends. */
+static void drum_step(Editor *e, int d, unsigned by)
+{
+    int key = e->key + d;
+
+    if (!has_drum(e->part, key)) return;
+    select_drum(e, key);
+    strike(e->part, key, by);
+}
+
 /* ---- History and the dice ---- */
+
+/* history_step on a drum channel. The step goes to the other side holding what it replaced; one for a drum the engine
+   has no memory to edit goes back where it was. */
+static void drum_history_step(Editor *e, int redo)
+{
+    static drum_step_t step;   /* static: a drum and its copy are a lot for the stack */
+    static program_t was;
+
+    if (undo_drum_take(e->part, redo, &step) == 0) return;
+    if (step.kind == UNDO_PICK) {
+        engine_restore_kit(e->part, &step.kit);
+        undo_drum_put(e->part, !redo, &step);
+        editor_follow(e);
+        return;
+    }
+    engine_drum(e->part, step.key, &was);
+    if (!engine_set_drum(e->part, step.key, &step.prog)) {
+        undo_drum_put(e->part, redo, &step);
+        e->no_memory = 1;
+        return;
+    }
+    step.prog = was;
+    undo_drum_put(e->part, !redo, &step);
+    select_drum(e, step.key);
+}
 
 /* Ctrl+Z and Ctrl+Y: swaps the working program and its slot with the channel's previous or next step, and the chip
    follows. Stepping over a change of program, to the same slot or another, is one itself and releases the channel's
    held notes; stepping over an edit releases them only when it changes the program's shape. */
 static void history_step(Editor *e, int redo)
 {
-    slot_t slot = slot_of(e->part);
-    int step = redo ? undo_redo(e->part, &e->prog, &slot) : undo_undo(e->part, &e->prog, &slot);
+    slot_t slot;
+    int step;
 
+    if (e->drums) {
+        drum_history_step(e, redo);
+        return;
+    }
+    slot = slot_of(e->part);
+    step = redo ? undo_redo(e->part, &e->prog, &slot) : undo_undo(e->part, &e->prog, &slot);
     if (step == 0) return;
     settle(e);
     if (step == UNDO_PICK) engine_restore(e->part, &e->prog, slot);
@@ -395,10 +544,38 @@ void editor_redo(Editor *e)
     history_step(e, 1);
 }
 
+/* The dice's note on the piano: the key last struck, struck again while it is held, else held for the dice. */
+static void dice_piano(int part)
+{
+    int key = last_key;
+
+    if (held >> key & 1) {
+        note(0, held_part, held_note[key]);
+        note(1, held_part, held_note[key]);
+    } else {
+        piano_down(part, key);
+        audition = key + 1;
+    }
+}
+
+/* The dice's note on drums: the selected drum. While a piano key holds it, it is struck again and stays the piano's. */
+static void dice_drum(const Editor *e)
+{
+    int key;
+
+    for (key = 0; key < KEY_PIANO_KEYS; key++) {
+        if ((held >> key & 1) && held_part == e->part && held_note[key] == e->key) {
+            note(0, e->part, e->key);
+            note(1, e->part, e->key);
+            return;
+        }
+    }
+    strike(e->part, e->key, BY_DICE);
+}
+
 int editor_dice(Editor *e, int mutate, int selected_only)
 {
     program_t before = e->prog;
-    int key = last_key;
     int changed;
     int i;
 
@@ -410,13 +587,8 @@ int editor_dice(Editor *e, int mutate, int selected_only)
         else dice_roll(&l->v, l->ops, DICE_WAVMAX);
     }
     changed = commit_step(e, &before);
-    if (held >> key & 1) {
-        note(0, held_part, held_note[key]);
-        note(1, held_part, held_note[key]);
-    } else {
-        piano_down(e->part, key);
-        audition = key + 1;
-    }
+    if (!e->drums) dice_piano(e->part);
+    else if (!e->no_memory) dice_drum(e);
     return changed;
 }
 
@@ -478,8 +650,11 @@ int editor_event(Editor *e, unsigned event)
     case KID_LIST: return EA_LIST;
     case KID_DEPTH: return EA_DEPTH;
     case KID_DRUMS: return EA_DRUMS;
-    case KID_OCT_UP: octave_step(e, 1, repeat); break;
-    case KID_OCT_DOWN: octave_step(e, -1, repeat); break;
+    case KID_OCT_UP:
+    case KID_OCT_DOWN:
+        if (e->drums) drum_step(e, id == KID_OCT_UP ? 1 : -1, event);
+        else octave_step(e, id == KID_OCT_UP ? 1 : -1, repeat);
+        break;
     case KID_UNDO: editor_undo(e); break;
     case KID_REDO: editor_redo(e); break;
     case KID_RANDOM: editor_dice(e, 0, 0); break;
@@ -499,7 +674,7 @@ static int wrapped(int v, int min, int max)
     return v >= max ? min : v + 1;
 }
 
-/* A second click on the focused Detune, Interval, Variant, Octave or Waveform. */
+/* A second click on the focused Detune, Interval, Variant, Octave, Pitch or Waveform. */
 static void click_step(Editor *e)
 {
     program_t before = e->prog;
@@ -510,7 +685,10 @@ static void click_step(Editor *e)
     case F_VARIANT: editor_change(e, 1, 0); return;
     case F_DETUNE: l->detune = (signed char)wrapped(l->detune, DETUNE_MIN, DETUNE_MAX); break;
     case F_INTERVAL: l->interval = (signed char)wrapped(l->interval, INTERVAL_MIN, INTERVAL_MAX); break;
-    case F_OCTAVE: e->prog.octave = (signed char)wrapped(e->prog.octave, OCTAVE_MIN, OCTAVE_MAX); break;
+    case F_OCTAVE:
+        if (e->drums) e->prog.fixed = (unsigned char)wrapped(editor_pitch(e), PITCH_MIN, PITCH_MAX);
+        else e->prog.octave = (signed char)wrapped(e->prog.octave, OCTAVE_MIN, OCTAVE_MAX);
+        break;
     case P_WAVE: *wave = (unsigned char)wrapped(*wave, 0, WAVE_MAX); break;
     default: return;
     }
@@ -527,6 +705,8 @@ int editor_press(Editor *e, const SynthHit *h, int x)
     case SH_BANK_NEXT: return EA_BANK_NEXT;
     case SH_PGM_PREV: return EA_PGM_PREV;
     case SH_PGM_NEXT: return EA_PGM_NEXT;
+    case SH_DRUM_PREV: drum_step(e, -1, BY_BUTTON); break;
+    case SH_DRUM_NEXT: drum_step(e, 1, BY_BUTTON); break;
     case SH_HELP: editor_help(e, 1); break;
     case SH_LAYER: editor_layer(e, h->k); break;
     case SH_ADD: editor_add_layer(e); break;

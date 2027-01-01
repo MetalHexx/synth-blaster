@@ -201,7 +201,7 @@ static const HelpRow HELP_CHANNEL[] = {
     {0, HR_INFO, "Q to P", "upper white keys", 0},
     {0, HR_INFO, "Black keys", "S D G H J, digits", 0},
     {1, HR_HEADING, "PROGRAM", "", 0},
-    {1, HR_KEYS, "Ctrl+Up Down", "octave up / down", IDS_OCT},
+    {1, HR_KEYS, "Ctrl+Up Down", "octave, or drum", IDS_OCT},
     {1, HR_KEYS, "Ctrl+Z", "undo", IDS_UNDO},
     {1, HR_KEYS, "Ctrl+Y", "redo", IDS_REDO},
     {1, HR_KEYS, "F12", "random program", IDS_RANDOM},

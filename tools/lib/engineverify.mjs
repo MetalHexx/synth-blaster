@@ -469,8 +469,8 @@ function replay({ log, set, stats, fail, snapshots }) {
 
 const FIELDS = ['vol', 'expr', 'pan', 'bend', 'range', 'sus', 'xfade', 'mute', 'bank', 'pgm', 'edited', 'drums', 'unsaved'];
 
-/** A report's DRUM lines against the drums the model has edited (`drumEdits()`). */
-function checkDrums(lines, edits, fail) {
+/** A report's DRUM lines against the drums that are edited (`edits`, as the model's `drumEdits()` gives them). */
+export function checkDrums(lines, edits, fail) {
   const sent = new Map();
   for (const line of lines) {
     const id = `${line.ch}.${line.key}`;

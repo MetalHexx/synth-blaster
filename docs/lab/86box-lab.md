@@ -189,7 +189,7 @@ bars), never a higher limit. Longest wait, report B, in microseconds (report A's
 `mirror-msdos` 1,367 to 1,374; `mirror-freedos` 1,369 to 1,377; `ega-msdos` 4,020 to 4,031; `hercules-msdos` 330 to 403; `sbpro2-msdos` 1,367 to 1,376.
 
 **Agreed exception: `slow-386sx`.** The meter marks the start and the end of every MIDI service, so a wait is only time
-SYNBLAST spent away from MIDI. On the 386SX it reads 6,949 to 7,356 us in report A and 15,799 to 16,450 us in report B (none,
+SYNBLAST spent away from MIDI. On the 386SX it reads 6,949 to 7,512 us in report A and 15,799 to 17,201 us in report B (none,
 emm386 and jemm, each route), so a drawing piece of the interface walk is slower than the limit there. In earlier runs one
 report A (none, MPU-401) read 15,198 us, and three repeats of it read 6,025 to 6,053. The operator accepted the exception
 earlier (by hand: 7 channels at 999 bpm, random programs, stayed responsive; CC storms not tried). `WAIT_EXCEPTIONS` (`engineverify.mjs`) names it with a
@@ -202,7 +202,7 @@ then silences the chip and sends a last snapshot (tag 255): every key off, every
 `tools/lib/sounds.mjs`) to that channel's program, or on drums to the drum a 104 last named (36 until then), after logging a MARK: the engine rewrites its voices, or on a change
 of shape releases its held notes (OFF edit).
 
-A full run takes about 72 minutes on the lab host (about 121 s per combination on the MPU-401 route, about 130 s on the Sound Blaster MIDI route with its setup check, about 173 s on `slow-386sx`, about 20 s per refusal). A machine that
+A full run takes about 72 minutes on the lab host (about 121 s per combination on the MPU-401 route, about 130 s on the Sound Blaster MIDI route with its setup check, about 210 s on `slow-386sx`, about 20 s per refusal). A machine that
 still needs its first boot is `not-ready`: it is not run, counts as a failure, and the check exits 1. A combination that never
 sees READY waits the whole `--timeout` (300 s by default). The report is `build/enginecheck/<stamp>/report.json`, with a `.log`
 per combination and an `.events.txt` of the decoded events when a report came. `--keep` keeps each run folder under `runs/`.

@@ -522,8 +522,11 @@ const layersOf = (program) => program.layers.map((layer, k) => ({
   trim: program.trim,
 }));
 
+/** The fields of the DRUM lines of one edited drum, a line for each layer. */
+const drumFields = ({ ch, key, program }) => layersOf(program).map((fields) => ({ ...fields, ch, key }));
+
 /** The fields of the DRUM lines of `model`'s edited drums. */
-export const drumRecords = (model) => model.drumEdits().flatMap(({ part, key, program }) => layersOf(program).map((fields) => ({ ...fields, ch: part + 1, key })));
+export const drumRecords = (model) => model.drumEdits().flatMap(({ part, key, program }) => drumFields({ ch: part + 1, key, program }));
 
 /** DRUM lines of `records`, as `drumRecords` gives them or a decoded report's `drums`. */
 export const drumLines = (records) => records.map((fields) => `DRUM ${fields.ch}.${fields.key}.${fields.layer} ${hex(layerRecord(fields))}`);
@@ -570,13 +573,15 @@ export function keysReport({ before, shotNames, script, display = 'vga', bytes =
   const edited = new Map(expect.programs.filter((p) => p.is === 'edited').map((p) => [p.ch, p.layers]));
   if (script === 'unrestored') edited.set(2, [1]);
   const made = new Map(expect.programs.filter((p) => p.program).map((p) => [p.ch, p.program]));
+  const walked = new Set(expect.drums.map((drum) => drum.ch));
+  const drums = [...(before.drums ?? []).filter((line) => !walked.has(line.ch)), ...expect.drums.flatMap(drumFields)];
   const programs = expect.programs.map(({ ch, slot = LINEUP[ch - 1], kit }, i) => {
     const picked = BANKS[slot.bank].programs[slot.number];
     const program = cloneProgram(made.get(ch) ?? picked);
     for (const layer of edited.get(ch) ?? []) program.layers[layer - 1].fb = (program.layers[layer - 1].fb + 1) & 7;
     const changed = isDeepStrictEqual(program, picked) ? 0 : 1;
-    const drumEdits = (before.drums ?? []).some((line) => line.ch === ch);
-    const shown = kit ? { bank: kit.bank, pgm: kit.number, edited: 0, drums: 1 } : { bank: slot.bank, pgm: slot.number, edited: changed, drums: 0 };
+    const drumEdits = drums.some((line) => line.ch === ch);
+    const shown = kit ? { bank: kit.bank, pgm: kit.number, edited: walked.has(ch) ? 1 : 0, drums: 1 } : { bank: slot.bank, pgm: slot.number, edited: changed, drums: 0 };
     Object.assign(channels[i], shown, { unsaved: changed || drumEdits ? 1 : 0 });
     return program;
   });
@@ -594,7 +599,7 @@ export function keysReport({ before, shotNames, script, display = 'vga', bytes =
     `RESULT bytes=${bytes} overrun=0 lost=0 errors=${result.errors} polled=0`,
     `ENGINE notes=${engine.notes} voices=0 held=${keyOn} keyon=${keyOn} sensing=${engine.sensing} feed=${engine.feed} four=${engine.four} four2=${engine.four2} layered=${engine.layered} wait=${script === 'slowb' ? WAIT_LIMIT_US : WAIT_US}`,
     ...channels.map((p, i) => chanLine(i, p)),
-    ...drumLines(before.drums ?? []),
+    ...drumLines(drums),
     ...programLines(programs),
     ...shots,
     ...snapshotLines([{ tag: QUIT_TAG, regs: quit }]),

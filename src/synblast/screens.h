@@ -8,7 +8,6 @@
 
 #define OVW_CHANNELS 16
 #define OVW_VOLUME_MAX 127
-#define STRIP_DRUMS_W 27   /* the cells the piano strip has for a drum channel's names, columns 33 to 59 */
 
 typedef struct {
     unsigned char vol, pan, voices, active;   /* pan 'L' 'C' 'R'; active: the channel sounds (voices > 0) */
@@ -128,12 +127,14 @@ int prompt_hit(int x, int y);
 /* The overview help's title: "Help", the middle dot (CP437 FAh), "Overview". */
 #define OVW_HELP_TITLE "Help \xFA" " Overview"
 
-/* The channel view of the channel in an Editor, showing its selected layer: row 0 the channel, the program's bank and its
-   number, each between its arrows, then its name and `*`, row 1 the layer tabs (a muted layer's reads "Muted"), with the crossfader between them while there are
-   two layers, and the layer's Detune, Interval and Variant, rows 2 to 5 Connection and Feedback, rows 6 to 17 the
-   parameter grid, rows 18 to 23 the waveform and the envelope of the focused operator, row 24 the piano strip, Octave and
-   the help control. It draws from the Editor alone, never the engine, and never in the last column. Drawn in parts that
-   own whole rows, so one part can be drawn over a screen that was right for the old state. */
+/* The channel view of the channel in an Editor, showing its selected layer: row 0 the channel, the program's bank
+   and its number, each between its arrows, then its name and `*` (on drums the bank, the kit's number and the
+   selected drum's key and name, each between arrows, and `*` for an edited drum), row 1 the layer tabs (a muted
+   layer's reads "Muted"), with the crossfader between them while there are two layers, and the layer's Detune,
+   Interval and Variant, rows 2 to 5 Connection and Feedback, rows 6 to 17 the parameter grid, rows 18 to 23 the
+   waveform and the envelope of the focused operator, row 24 the piano strip, Octave (on drums Pitch) and the help
+   control. It draws from the Editor alone, never the engine, and never in the last column. Drawn in parts that own
+   whole rows, so one part can be drawn over a screen that was right for the old state. */
 #define SD_TOP 0x01
 #define SD_LAYER 0x02
 #define SD_VOICE 0x04
@@ -163,9 +164,9 @@ void chan_hit(const Editor *e, int x, int y, SynthHit *h);
 int chan_fader_cell(int xfade);
 int chan_fader_value(int cell);
 
-/* The channel view's row 24 under the sound list: the piano strip and Octave, lit and unfocused, and F1 Help dimmed,
-   F1 doing nothing there. `drums` is piano_draw's. */
-void chan_list_row(unsigned long held, int octave, const char *drums);
+/* The channel view's row 24 under the sound list: the piano strip and Octave, or with a `pitch` above 0 the drum's
+   Pitch, lit and unfocused, and F1 Help dimmed, F1 doing nothing there. `drums` is piano_draw's. */
+void chan_list_row(unsigned long held, int octave, const char *drums, int pitch);
 
 /* The sound list, a window over either view: the bank between two arrows, and 48 of its programs in three columns of
    LIST_ROWS, the channel's own selected. On a drum channel it holds the bank's kits, each at its slot's place, an empty
@@ -180,7 +181,8 @@ typedef struct {
     signed char octave;           /* the octave of the channel's program, which shifts the names of the held keys */
     unsigned char channel_view;   /* the view underneath is the channel view */
     unsigned char drums;          /* the channel plays a kit: the list is of kits */
-    char drum_names[STRIP_DRUMS_W + 1];   /* then, the held keys' drums */
+    unsigned char pitch;          /* then, over the channel view, the selected drum's pitch; else 0 */
+    char drum_names[STRIP_DRUMS_W + 1];   /* on drums, the held keys' drums */
 } list_state_t;
 
 /* Starts the list on channel `part` (0-15), over the channel view or the overview: the program's column as far right as
@@ -206,10 +208,11 @@ enum { LIST_HIT_NONE, LIST_HIT_PROGRAM, LIST_HIT_BANK_PREV, LIST_HIT_BANK_NEXT, 
    (0-127). An empty kit slot is LIST_HIT_NONE. */
 int list_hit(const list_state_t *st, int x, int y, int *number);
 
-/* The piano strip on row y of the back buffer, from column 1 to the held notes' names: 29 keys, those in bit order of
-   `held` lit (a bullet on a mono view, so that colour is not what shows it), and from column 33 what the held keys play.
-   With `drums` NULL that is their names, as the pitch heard with a sound of octave `octave` (-4 to +3); else `drums`, a
-   drum channel's names as piano_drum_names writes them. Writes only those cells; the caller clears the row. */
+/* The piano strip on row y of the back buffer, from column 1 to the held notes' names: 29 keys, those in bit order
+   of `held` lit (a bullet on a mono view, so that colour is not what shows it), and from column 33 what the held
+   keys play. With `drums` NULL that is their names, as the pitch heard with a sound of octave `octave` (-4 to +3);
+   else `drums`, a drum channel's names as piano_drum_names writes them, or a notice of at most STRIP_DRUMS_W cells.
+   Writes only those cells; the caller clears the row. */
 void piano_draw(int y, unsigned long held, int octave, const char *drums);
 
 /* What the strip names on drum channel `part` for the keys `held` has down: the drum on the note each started, whole

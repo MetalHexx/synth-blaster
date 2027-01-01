@@ -77,6 +77,10 @@ const LIST_CHANNEL_SAMPLE =
   'the sound list open over the channel view of channel-4op: bank F3 Fat Man 4-OP, programs 81 to 128, program 128 selected; ' +
   "the piano's C4 and G4 held at octave 4";
 
+const CHANNEL_DRUM_SAMPLE =
+  "the channel view of channel 10 on drums with sample data: F1 DMXOPL3's kit 1, the drum on key 38, Snare 1, of two " +
+  "layers and edited, focus on its Pitch, D2; the piano's keys 36 and 38 held (names Bass Drum 1, Snare 1)";
+
 /**
  * The reference screens, the one list: `name` is what `SYNBLAST /DUMP=` draws, `views` the views checked ('vga' is the
  * colour roles, 'mono' the role table's mono column through `/MONO`), `sample` the state in words for the file's line 2.
@@ -98,6 +102,7 @@ export const SCREENS = [
   { name: 'sound-list-channel', views: ['vga', 'mono'], sample: LIST_CHANNEL_SAMPLE },
   { name: 'overview-drums', views: ['vga', 'mono'], sample: OVERVIEW_DRUMS_SAMPLE },
   { name: 'kit-list', views: ['vga', 'mono'], sample: KIT_LIST_SAMPLE },
+  { name: 'channel-drum', views: ['vga', 'mono'], sample: CHANNEL_DRUM_SAMPLE },
 ];
 
 /** The reference file's name for a screen in a view. */

@@ -36,6 +36,7 @@ describe('SCREENS', () => {
     assert.deepEqual(SCREENS.map((s) => s.name), [
       'overview', 'overview-help', 'quit-prompt', 'channel-4op', 'channel-2op', 'channel-layer1', 'channel-layer2', 'channel-fader',
       'channel-help', 'channel-help-2', 'setup', 'setup-heard', 'sound-list', 'sound-list-channel', 'overview-drums', 'kit-list',
+      'channel-drum',
     ]);
     for (const screen of SCREENS) assert.deepEqual(screen.views, ['vga', 'mono']);
     assert.equal(referenceFile('overview-help', 'mono'), 'overview-help.mono.scr');

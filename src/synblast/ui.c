@@ -52,10 +52,12 @@ static Editor ed_shown;
 static int ed_have_shown;
 static SynthHit drag_hit;    /* the channel view's bar or crossfader a held button drags (SH_BAR, SH_FADER), or SH_NONE */
 static int drag_x;           /* the cell the drag last set */
-static int drag_layer;       /* the layer that bar belongs to: selecting another ends the drag */
+static int drag_layer;       /* the layer and the drum that bar belongs to: selecting another ends the drag */
+static int drag_key;
 static int click_chan = -1;  /* the overview row last clicked, for a double-click, or -1 */
 static unsigned long click_tick;
-static int repicked;        /* a pick changed the program of the channel on screen, which the editor has yet to follow */
+static int follow_due;       /* a pick or a switch changed what the channel on screen plays, which the editor has yet to
+                                follow */
 static unsigned last_make;  /* the last make with no break since, whatever took it: a repeat of it is typematic */
 static int repeat;          /* the key event being taken is one */
 
@@ -77,13 +79,19 @@ static unsigned long list_opened_tick;
 static int list_click = -1;  /* the program last clicked in the list, for a double-click, or -1 */
 static unsigned long list_click_tick;
 
+/* Notes that what channel `part` plays is about to change, so that a view of it follows once it has. */
+static void follow_later(int part)
+{
+    if (view == VIEW_CHANNEL && part == ed.part) follow_due = 1;
+}
+
 /* engine_on_pick, on the MIDI path too: a change of program is an undo step of its own, but for the sound list's channel,
    whose moves are one step when the list is kept and none when it is cancelled. */
 static void record_pick(int part, const program_t *before, slot_t from)
 {
     if (list_up && part == found.part) return;
     undo_pick(part, before, from);
-    if (view == VIEW_CHANNEL && part == ed.part) repicked = 1;
+    follow_later(part);
 }
 
 /* engine_on_kit, on the MIDI path too: a change of kit is an undo step of its own, but for the sound list's channel, where
@@ -92,6 +100,7 @@ static void record_kit(int part, kit_ref_t before)
 {
     if (!list_up || part != found.part) {
         undo_kit(part, before);
+        follow_later(part);
     } else if (found.has_kit) {
         engine_free_kit(&before);
     } else {
@@ -102,12 +111,13 @@ static void record_kit(int part, kit_ref_t before)
 
 static void on_switch(int part);
 
-/* Brings the channel view up to a pick of its channel. A held button's drag ends: the bar under the pointer may be gone. */
-static void follow_pick(void)
+/* Brings the channel view up to a pick or a switch of its channel. A held button's drag ends: the bar under the pointer
+   may be gone. */
+static void follow(void)
 {
-    if (!repicked) return;
-    repicked = 0;
-    editor_follow(&ed, engine_program(ed.part));
+    if (!follow_due) return;
+    follow_due = 0;
+    editor_follow(&ed);
     drag_hit.kind = SH_NONE;
 }
 
@@ -259,7 +269,8 @@ static void step_value(int dir)
     }
 }
 
-/* Brings the channel view's Editor up to the channel's controllers and program slot, which it holds for drawing. */
+/* Brings the channel view's Editor up to the channel's controllers and the program's or kit's slot, which it holds for
+   drawing. */
 static void fill_channel(void)
 {
     engine_part_t cur;
@@ -267,8 +278,15 @@ static void fill_channel(void)
     engine_part_state(ed.part, &cur);
     ed.xfade = cur.xfade;
     ed.mute = cur.mute;
-    ed.edited = (unsigned char)engine_normal_slot(ed.part, &ed.slot);   /* the program the view shows is the normal side's */
     ed.piano = piano_held();
+    if (ed.drums) {   /* the side that plays is the kit's */
+        ed.slot.bank = cur.bank;
+        ed.slot.number = cur.number;
+        ed.edited = engine_drum_edited(ed.part, ed.key);
+        piano_drum_names(ed.part, ed.piano, ed.drum_names);
+    } else {
+        ed.edited = engine_normal_slot(ed.part, &ed.slot);
+    }
 }
 
 /* F4, and a click on its hint: the whole chip's tremolo and vibrato depth, which is no program's and no undo step. */
@@ -384,7 +402,7 @@ static void close_list(int keep)
     found.has_kit = 0;
     list_up = 0;
     if (view == VIEW_CHANNEL) {
-        editor_follow(&ed, engine_program(part));
+        editor_follow(&ed);
         ed_have_shown = 0;
     } else {
         have_shown = 0;
@@ -392,10 +410,11 @@ static void close_list(int keep)
 }
 
 /* engine_on_switch, on the MIDI path too: a switch of the sound list's channel closes the list as Enter does, while the
-   side it showed still plays. */
+   side it showed still plays. A view of the channel follows once the other side does. */
 static void on_switch(int part)
 {
     if (list_up && part == found.part) close_list(1);
+    follow_later(part);
 }
 
 /* A key with the sound list open; every one but those of K_LIST does nothing. */
@@ -461,12 +480,13 @@ static void select_channel(int channel)
     ovw_select(channel);
 }
 
-/* Opens channel `part` in the channel view, from its working program. The piano's held keys are released first; no other
-   note is touched. */
+/* Opens channel `part` in the channel view, from its working program or, on drums, its drum. The piano's held keys are
+   released first; no other note is touched. */
 static void open_channel(int part)
 {
     piano_release();
     editor_open(&ed, part, engine_program(part));
+    editor_follow(&ed);
     view = VIEW_CHANNEL;
     ed_have_shown = 0;
     drag_hit.kind = SH_NONE;
@@ -483,9 +503,9 @@ static void leave_channel(void)
     drag_hit.kind = SH_NONE;
 }
 
-/* What an editor key or click asked of the view: leave, another channel (wrapping) loaded from its working program, a
-   mute, crossfader, program or bank step of this one, or the chip's depth. EA_LIST from the keyboard opens the sound
-   list. */
+/* What an editor key or click asked of the view: leave, another channel (wrapping) loaded from what it plays, a
+   mute, crossfader, program (on drums, kit) or bank step of this one, or the chip's depth. EA_LIST from the keyboard
+   opens the sound list. */
 static void channel_action(int act)
 {
     int part;
@@ -495,7 +515,7 @@ static void channel_action(int act)
     } else if (act == EA_PREV || act == EA_NEXT) {
         part = (ed.part + (act == EA_NEXT ? 1 : PARTS - 1)) % PARTS;
         piano_release();
-        editor_goto(&ed, part, engine_program(part));
+        editor_goto(&ed, part);
         drag_hit.kind = SH_NONE;   /* a held button was dragging a bar or the crossfader of the other channel */
     } else if (act == EA_MUTE) {
         toggle_mute(ed.part, ed.layer);
@@ -602,16 +622,24 @@ static int run_binding(int id)
     return QUIT_NONE;
 }
 
-/* One key event: the piano takes it, else the sound list, the quit prompt, the channel view's editor or the overview.
-   Returns QUIT_ESC when it quits. */
+/* One key event: the piano takes it (in the channel view of a drum channel, selecting the drum it plays), else the
+   sound list, the quit prompt, the channel view's editor or the overview. Returns QUIT_ESC when it quits. */
 static int take_key(unsigned event)
 {
     int id;
 
     repeat = !(event & KBD_BREAK) && event == last_make;
-    if (!(event & KBD_BREAK)) last_make = event;
-    else if ((event & ~KBD_BREAK) == last_make) last_make = 0;
-    if (piano_event(view == VIEW_CHANNEL ? ed.part : ovw_selected(), !overlay_open(), event)) return QUIT_NONE;
+    if (!(event & KBD_BREAK)) {
+        last_make = event;
+        ed.no_memory = 0;
+    } else if ((event & ~KBD_BREAK) == last_make) {
+        last_make = 0;
+    }
+    if (piano_event(view == VIEW_CHANNEL ? ed.part : ovw_selected(), !overlay_open(), event)) {
+        /* The sound list's channel follows nothing while it is open. */
+        if (view == VIEW_CHANNEL && !list_up && !repeat) editor_select_drum(&ed, piano_note(key_piano(event)));
+        return QUIT_NONE;
+    }
     if (list_up) {
         list_key(event);
         return QUIT_NONE;
@@ -635,7 +663,7 @@ static int drain_keys(int *acted)
         if (key_is_break(event)) return QUIT_INTERRUPTED;
         *acted = 1;
         if (take_key(event) == QUIT_ESC) quit = QUIT_ESC;
-        follow_pick();   /* the next key is for the program this one may have picked */
+        follow();   /* the next key is for what this one may have picked or switched to */
     }
     return quit;
 }
@@ -661,6 +689,7 @@ static void press_channel(int x, int y)
     if (drag_hit.kind == SH_FADER) set_fader(ed.part, x - drag_hit.bx);
     drag_x = x;
     drag_layer = ed.layer;
+    drag_key = ed.key;
 }
 
 /* A press of the right button at cell (x, y) in the channel view: on a layer's tab it mutes or unmutes that layer, and
@@ -753,7 +782,8 @@ static int mouse_pass(int *quit)
     down = buttons & BUTTON_LEFT;
     right = buttons & BUTTON_RIGHT;
     listed = list_up;
-    if (drag_hit.kind == SH_BAR && ed.layer != drag_layer) drag_hit.kind = SH_NONE;
+    if ((drag_hit.kind == SH_BAR && ed.layer != drag_layer) || ed.key != drag_key) drag_hit.kind = SH_NONE;
+    if ((down && !button_was_down) || (right && !right_was_down)) ed.no_memory = 0;
     if (down && !button_was_down) {
         if (listed) press_list(x, y);
         else if (view == VIEW_CHANNEL) press_channel(x, y);
@@ -778,6 +808,7 @@ static int mouse_pass(int *quit)
     if (!down) {
         drag_chan = -1;
         drag_hit.kind = SH_NONE;
+        editor_button_up();
     }
     button_was_down = down;
     right_was_down = right;
@@ -862,11 +893,11 @@ int ui_pass(void)
     int acted = 0;
 
     if (isr_break_seen()) return QUIT_INTERRUPTED;
-    follow_pick();   /* what MIDI picked since the last pass, in the main loop or between the rows of a draw */
+    follow();   /* what MIDI picked or switched since the last pass, in the main loop or between the rows of a draw */
     quit = drain_keys(&acted);
     if (quit != QUIT_NONE) return quit;
     if (mouse_pass(&quit)) {
-        follow_pick();
+        follow();
         acted = 1;
     }
     if (quit != QUIT_NONE) return quit;

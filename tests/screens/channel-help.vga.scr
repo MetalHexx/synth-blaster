@@ -5,7 +5,7 @@ glyphs
   ┌─ Help · Channel ──────────────────────────────────────────────── 1 of 2 ─┐  
 ┌ │                                                                          │┐ 
 │ │ MOVING AND EDITING                   PROGRAM                             ││ 
-│ │ Up Down         previous / next row  Ctrl+Up Down    octave up / down    ││ 
+│ │ Up Down         previous / next row  Ctrl+Up Down    octave, or drum     ││ 
 │ │ Left Right      value down / up      Ctrl+Z          undo                ││ 
 ├ │ Alt+1 to 4      operator 1 to 4      Ctrl+Y          redo                │┤ 
 │►│ Tab             next operator        F12             random program      ││ 

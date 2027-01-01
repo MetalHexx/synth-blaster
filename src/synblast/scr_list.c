@@ -87,6 +87,7 @@ void list_fill(list_state_t *st)
     st->octave = engine_program(list_part)->octave;
     st->channel_view = (unsigned char)over_channel;
     st->drums = cur.drums;
+    st->pitch = (unsigned char)(over_channel && cur.drums ? editor_drum_pitch(list_part) : 0);
     st->drum_names[0] = '\0';
     if (cur.drums) piano_drum_names(list_part, st->piano, st->drum_names);
 }
@@ -94,7 +95,8 @@ void list_fill(list_state_t *st)
 int list_differs(const list_state_t *a, const list_state_t *b)
 {
     return a->bank != b->bank || a->number != b->number || a->first != b->first || a->piano != b->piano ||
-           a->octave != b->octave || a->drums != b->drums || strcmp(a->drum_names, b->drum_names) != 0;
+           a->octave != b->octave || a->drums != b->drums || a->pitch != b->pitch ||
+           strcmp(a->drum_names, b->drum_names) != 0;
 }
 
 /* Row 2: the bank between its arrows, and which of its programs show. */
@@ -183,7 +185,7 @@ static void keys_row(const list_state_t *st)
     const char *drums = st->drums ? st->drum_names : NULL;
 
     if (st->channel_view) {
-        chan_list_row(st->piano, st->octave, drums);
+        chan_list_row(st->piano, st->octave, drums, st->pitch);
         return;
     }
     scr_fill(0, ROW_KEYS, WIDTH, 1, ' ', role(R_TEXT), role(R_GROUND));
@@ -242,7 +244,8 @@ void list_draw(const list_state_t *st, const list_state_t *shown, void (*yield)(
         cell(st, st->number);
         step(yield);
     }
-    if (st->piano != shown->piano || st->octave != shown->octave || strcmp(st->drum_names, shown->drum_names) != 0) {
+    if (st->piano != shown->piano || st->octave != shown->octave || st->pitch != shown->pitch ||
+        strcmp(st->drum_names, shown->drum_names) != 0) {
         keys_row(st);
         step(yield);
     }

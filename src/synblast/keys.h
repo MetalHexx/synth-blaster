@@ -32,7 +32,7 @@
 #define KID_OP2 14
 #define KID_OP3 15
 #define KID_OP4 16
-#define KID_OCT_UP 17     /* Ctrl+Up and Ctrl+Down: the sound's octave */
+#define KID_OCT_UP 17     /* Ctrl+Up and Ctrl+Down: the sound's octave, or on drums the next drum */
 #define KID_OCT_DOWN 18
 #define KID_UNDO 19       /* Ctrl+Z and Ctrl+Y: the channel's own history */
 #define KID_REDO 20

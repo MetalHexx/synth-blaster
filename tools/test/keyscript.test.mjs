@@ -19,8 +19,9 @@ describe('interfaceScript', () => {
   const kinds = (kind) => steps.filter((step) => step.kind === kind);
   const index = (match) => steps.findIndex(match);
 
-  test('is a script the grammar accepts, with CRLF line ends', () => {
+  test('is a script the grammar accepts, in ASCII with CRLF line ends', () => {
     assert.equal(parseKeyScript(text).error, undefined);
+    assert.ok([...text].every((ch) => ch.charCodeAt(0) < 128));
     assert.ok(text.endsWith('\r\n') && !/[^\r]\n/.test(text));
   });
 
@@ -92,7 +93,7 @@ describe('interfaceScript', () => {
       { ch: 9, xfade: 21, mute: 3 },
       { ch: 10, xfade: 64, mute: 0 },
     ]);
-    assert.deepEqual(expect.programs[9].kit, { bank: 1, number: 0 }, 'channel 10 ends on drums, on F2’s kit');
+    assert.deepEqual(expect.programs[9].kit, { bank: 2, number: 0 }, 'channel 10 ends on drums, on F3’s kit');
     const shot = index((step) => step.kind === 'SHOT' && step.name === 'overview');
     const isLeft = (step) => step.kind === 'TAP' && step.keys.length === 1 && step.keys[0] === 0x4b + EXT;
     let counted = 0;
@@ -126,10 +127,29 @@ describe('interfaceScript', () => {
     assert.deepEqual(steps.slice(closes + 2, closes + 5).map((step) => step.keys), [[0x1c], [F5], [0x01]], 'F5 in the channel view');
   });
 
-  test('takes three shots of channel 10 on drums and back, which leaves the rest of the script’s room', () => {
+  test('takes three shots of channel 10 on drums and back and five of its drums, which fills the script’s room', () => {
     const names = expect.shots.map((shot) => shot.name);
-    assert.deepEqual(names.slice(names.indexOf('list') + 1), ['drums', 'kits', 'normal', 'prompt']);
-    assert.equal(names.length, 19);
+    assert.deepEqual(names.slice(names.indexOf('list') + 1), ['drums', 'kits', 'normal', 'top', 'edited', 'plain', 'kitback', 'replaced', 'prompt']);
+    assert.equal(names.length, 24);
+  });
+
+  test('chooses channel 10’s drums by X, C and P, steps past the kit’s last one, then sends notes over MIDI before the shot', () => {
+    const { low, drums } = KITS[BANKS[1].kit];
+    const ups = low + drums.length - 1 - 64 + 1;
+    const at = index((step) => step.kind === 'SHOT' && step.name === 'top');
+    const chosen = steps.slice(at - ups - 6, at);
+    assert.deepEqual(chosen.slice(0, 3).map((step) => step.keys), [[0x2d], [0x2e], [0x19]]);
+    assert.ok(chosen.slice(3, 3 + ups).every((step) => step.keys.join() === [0x1d, 0x48 + EXT].join()));
+    assert.deepEqual(chosen.slice(3 + ups).map((step) => step.bytes ?? step.kind), [[0x99, 45, 100], [0x99, 50, 100], 'WAIT']);
+  });
+
+  test('leaves the kick of channel 5’s kit and two snares of channel 10’s edited, each by what the walk did to it', () => {
+    const kit = KITS[BANKS[2].kit];
+    const factory = (key) => kit.drums[key - kit.low];
+    assert.deepEqual(expect.drums.map(({ ch, key }) => [ch, key]), [[5, 36], [10, 38], [10, 40]]);
+    const [, first, second] = expect.drums.map((drum) => drum.program);
+    assert.deepEqual([first.layers.length, first.fixed, first.layers[1].detune], [2, factory(38).fixed, DETUNE_ADDED]);
+    assert.deepEqual([second.layers.length, second.fixed, second.layers[0].op[0].OL], [1, factory(40).fixed + 1, factory(40).layers[0].op[0].OL - 1]);
   });
 
   test('switches every channel it puts on drums back, but channel 10, which ends there', () => {
@@ -492,8 +512,8 @@ describe('verifyKeys', () => {
   test('names a wrong drums setting, kit or hint of channel 10', () => {
     const given = report();
     const channel = (ch) => given.channels.find((c) => c.ch === ch);
-    channel(10).bank = 2; // what a CC 83 that cancelled the list, or an Esc that kept its kit, would leave
-    assert.deepEqual(verify(given).problems, ['CHAN 10: bank: expected 1, got 2']);
+    channel(10).bank = 1; // what an undo that went past the dropped kit would leave
+    assert.deepEqual(verify(given).problems, ['CHAN 10: bank: expected 2, got 1']);
 
     const setting = report();
     setting.channels.find((c) => c.ch === 10).drums = 0;
@@ -567,9 +587,44 @@ describe('verifyKeys and drums', () => {
     assert.match(verify({ ...report, engine: { ...report.engine, voices: 2 } }).problems.join(), /engine\.voices: expected 0, got 2/);
   });
 
-  test('wants report A’s DRUM lines, as the walk edits no drum', () => {
+  /** The problems of a faithful report whose DRUM lines are `change`d. */
+  const withDrums = (change) => {
+    const report = faithful();
+    return verify({ ...report, drums: change(report.drums) }).problems;
+  };
+  const snare2 = (line) => line.ch === 10 && line.key === 40;
+
+  test('wants report A’s DRUM lines on the channels whose drums the walk leaves alone', () => {
     assert.ok(before.drums.length > 0, 'the set leaves one drum edited');
-    const [problem] = verify({ ...faithful(), drums: [] }).problems;
-    assert.match(problem, /the DRUM lines differ from report A's/);
+    assert.deepEqual(withDrums((drums) => drums.filter((line) => line.ch === 5 || line.ch === 10)), [
+      'key script report: the DRUM lines differ from report A\'s on a channel whose drums the walk leaves alone',
+    ]);
+  });
+
+  test('names a wrong drum, a wrong pitch and a second changed key', () => {
+    assert.deepEqual(withDrums((drums) => drums.map((line) => (snare2(line) ? { ...line, key: 41 } : line))), [
+      'DRUM 10.40: the report has no line for this edited drum',
+      'DRUM 10.41: that drum is not edited',
+    ]);
+    const { fixed } = expect.drums.find((drum) => drum.ch === 10 && drum.key === 40).program;
+    assert.deepEqual(withDrums((drums) => drums.map((line) => (snare2(line) ? { ...line, fixed: fixed + 1 } : line))), [
+      `DRUM 10.40: fixed is ${fixed + 1}, expected ${fixed}`,
+    ]);
+    assert.deepEqual(withDrums((drums) => [...drums, { ...drums.find(snare2), key: 41 }]), ['DRUM 10.41: that drum is not edited']);
+  });
+
+  test('names a lost * of an edited drum', () => {
+    const report = faithful();
+    for (const tag of ['edited.back', 'edited.card']) report.cells[tag].write(' \x07', 78 * 2, 'latin1');
+    assert.match(verify(report).problems.join(), /^shot edited: row 0 from column 24 lacks 'F3 Fat Man 4-OP \. Kit [^']+\*': /);
+  });
+
+  test('wants channel 5 back on its normal side, unedited there and unsaved for its drum', () => {
+    const report = faithful();
+    const channel = report.channels.find((c) => c.ch === 5);
+    assert.deepEqual([channel.drums, channel.edited, channel.unsaved], [0, 0, 1]);
+    Object.assign(channel, { unsaved: 0 });
+    assert.deepEqual(verify(report).problems, ['CHAN 5: unsaved: expected 1, got 0']);
+    assert.deepEqual(withDrums((drums) => drums.filter((line) => line.ch !== 5)), ['DRUM 5.36: the report has no line for this edited drum']);
   });
 });

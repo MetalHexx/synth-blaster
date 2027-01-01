@@ -13,6 +13,7 @@
 #define SAMPLE_SELECTED 2
 #define SAMPLE_DRUM_PART 9   /* channel 10, which plays a kit */
 #define SAMPLE_DRUM_NAMES "Bass Drum 1  Snare 1"   /* the drums on the piano's first and third keys, 36 and 38 */
+#define SAMPLE_SNARE_KEY 38
 #define KEY(k) (1UL << (k))
 
 /* The overview's channels. Channel 10 plays a kit, named here by F1's. Some sound (lit activity, voices), channels 4 and 9 are four-op, the volumes run from 0 to
@@ -64,10 +65,18 @@ static const program_t layered = {"Glass Choir", 0, 0, 2, CURVE_FULL, 0, {{4, 0,
     {{12, 6, 7, 6, 36, 0, 4, 6, 0, 0, 0, 0}},
     {{4, 3, 12, 3, 50, 0, 1, 7, 0, 1, 1, 0}}}}}}};
 
+/* A drum of two layers: a snare, its own note D2. */
+static const program_t snare = {"Snare 1", 0, 38, 2, CURVE_GENTLE, 6, {{2, 0, 0, {0, 7, {
+    {{15, 12, 15, 5, 63, 0, 0, 2, 0, 0, 0, 0}},
+    {{15, 10, 14, 7, 63, 0, 0, 0, 0, 0, 0, 0}}}}},
+    {2, 3, 12, {1, 0, {
+    {{15, 8, 11, 9, 48, 0, 2, 6, 0, 0, 0, 0}},
+    {{15, 9, 13, 8, 55, 1, 1, 0, 0, 0, 0, 0}}}}}}};
+
 static const char *const screens[] = {"overview", "overview-help", "quit-prompt", "channel-4op", "channel-2op",
                                         "channel-layer1", "channel-layer2", "channel-fader", "channel-help",
                                         "channel-help-2", "setup", "setup-heard", "sound-list", "sound-list-channel",
-                                        "overview-drums", "kit-list"};
+                                        "overview-drums", "kit-list", "channel-drum"};
 
 /* The overview as `ovw_draw` takes it: Sound Blaster MIDI, with the passed-over notice, channel 3 selected with Program
    focused, 11 of 18 voices in use. */
@@ -128,15 +137,26 @@ static void sample_slot(Editor *e, int bank, int number, int edited)
     e->edited = edited;
 }
 
-/* The channel view as chan_draw takes it: the four-op program on channel 3 (F3 49, edited) with the focus on operator 2's
-   Attack Rate and the piano's C4 and G4 held; the two-op one on channel 12 (F2 15, edited) with the focus on Connection
-   and the piano's C, E and G held; the layered one (F1 92) on channel 9, on layer 1 with Waveform focused, layer 2 muted
-   and the crossfader one step short of the layer 1 end, which its handle must not reach (channel-layer1), on layer 2
-   with Detune focused and operator 2 selected (channel-layer2), or on a muted layer 1 with the crossfader focused one
-   step past the centre, its handle off the middle cell (channel-fader); or the four-op one with the help's first or
-   second page over it. */
+/* The channel view as chan_draw takes it: the layered snare on key 38 of channel 10's kit (F1, edited) with Pitch
+   focused and the piano's first and third keys held (channel-drum); the four-op program on channel 3 (F3 49, edited)
+   with the focus on operator 2's Attack Rate and the piano's C4 and G4 held; the two-op one on channel 12 (F2 15,
+   edited) with the focus on Connection and the piano's C, E and G held; the layered one (F1 92) on channel 9, on
+   layer 1 with Waveform focused, layer 2 muted and the crossfader one step short of the layer 1 end, which its
+   handle must not reach (channel-layer1), on layer 2 with Detune focused and operator 2 selected (channel-layer2),
+   or on a muted layer 1 with the crossfader focused one step past the centre, its handle off the middle cell
+   (channel-fader); or the four-op one with the help's first or second page over it. */
 static void sample_channel(Editor *e, const char *screen)
 {
+    if (stricmp(screen, "channel-drum") == 0) {
+        editor_open(e, SAMPLE_DRUM_PART, &snare);
+        e->drums = 1;
+        e->key = SAMPLE_SNARE_KEY;
+        sample_slot(e, 0, 0, 1);
+        editor_focus(e, F_OCTAVE);
+        e->piano = KEY(0) | KEY(2);
+        strcpy(e->drum_names, SAMPLE_DRUM_NAMES);
+        return;
+    }
     if (stricmp(screen, "channel-2op") == 0) {
         editor_open(e, SAMPLE_TWO_PART, &two_op);
         sample_slot(e, 1, 14, 1);

@@ -2,7 +2,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { BANKS, KITS } from './banks.mjs';
 import { CC_DRUMS, CC_MUTE1, XFADE_CENTRE, kitIn } from './enginemodel.mjs';
 import { LINEUP } from './engineset.mjs';
-import { programCells, programDifferences, quitProblems, waitProblem } from './engineverify.mjs';
+import { checkDrums, programCells, programDifferences, quitProblems, waitProblem } from './engineverify.mjs';
 import { DISPLAYS, monoCardCells } from './screens.mjs';
 import { addLayer, cloneProgram, programRingTicks, setOps } from './sounds.mjs';
 
@@ -23,6 +23,10 @@ const SHORT_FADE_TICKS = 10;
 const HI_HAT = 42;
 /** The key of the piano's Z on a drum channel: the kick. */
 const KICK = 36;
+/** The drums of the piano's X and C keys, the two snares, and of its P, the highest the computer keyboard reaches. */
+const SNARE = 38;
+const SNARE_2 = 40;
+const KEYBOARD_TOP = 64;
 /** The BIOS ticks the walk waits past a drum's ring time. */
 const RING_MARGIN = 5;
 /** F1 8: one of its carriers has attack rate 0 and a release rate that would take the longest fade. */
@@ -55,6 +59,11 @@ const TOP_BANK_COLUMN = 24;
 const HINT_ROW = 23;
 /** The rows Down takes from Attack Rate to Output Level. */
 const AR_TO_LEVEL = 4;
+/** The rows Down takes from Output Level to Pitch. */
+const LEVEL_TO_PITCH = 8;
+/** The channel view's column of a drum channel's Pitch on the bottom row. */
+const PITCH_COLUMN = 61;
+const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 /** The steps a channel's history keeps, `UNDO_MAX` in `src/synblast/undo.h`. */
 const UNDO_STEPS = 10;
 
@@ -75,8 +84,8 @@ const LEFT_ON = {
   listed: { bank: 2, number: 98 },
 };
 
-/** The kit slot (bank and number from 0) the walk leaves channel `WALK.layerNudged` on, on drums: F2's one kit. */
-const KIT_LEFT = { bank: 1, number: 0 };
+/** The kit slot (bank and number from 0) the walk leaves channel `WALK.layerNudged` on, on drums: F3's one kit. */
+const KIT_LEFT = { bank: 2, number: 0 };
 
 /** The program number (from 0) a `MIDI` step picks on channel `WALK.rolled` while the sound list is open on it. */
 const PICKED_UNDER_LIST = 100;
@@ -90,9 +99,52 @@ const HOLD_F4 = ['DOWN F4', 'DOWN F4', 'UP F4'];
 /** `programCells` of a slot, as an overview row holds them. */
 const cellsOf = ({ bank, number }, edited = false) => programCells({ bank, pgm: number, edited });
 
+/** The bank's label and name as the channel view's top row holds them. */
+const bankCells = (bank) => `F${bank + 1} ${BANKS[bank].name}`.padEnd(15);
+
 /** The channel view's top row from its bank to the `*`, as a shot reads it: the arrows show as '.'. */
 const topCells = ({ bank, number }, edited = false) =>
-  `${`F${bank + 1} ${BANKS[bank].name}`.padEnd(15)} .  Program . ${String(number + 1).padStart(3)} . ${BANKS[bank].programs[number].name.padEnd(16)} ${edited ? '*' : ' '}`;
+  `${bankCells(bank)} .  Program . ${String(number + 1).padStart(3)} . ${BANKS[bank].programs[number].name.padEnd(16)} ${edited ? '*' : ' '}`;
+
+/** The drum on `key` of the kit in `slot`, as the factory has it. */
+function kitDrum({ bank, number }, key) {
+  const kit = kitIn(bank, number);
+  return kit.drums[key - kit.low];
+}
+
+/** `topCells` of a drum channel on the drum `key` of the kit in `slot`. */
+const drumCells = (slot, key, edited = false) =>
+  `${bankCells(slot.bank)} . Kit . ${String(slot.number + 1).padStart(3)} . . ${String(key).padStart(2)} ${kitDrum(slot, key).name.padEnd(16)} . ${edited ? '*' : ' '}`;
+
+/** A drum channel's bottom row from Pitch: the drum on `key` of the kit in `slot`, `by` semitones from its own note. */
+const pitchCells = (slot, key, by = 0) => {
+  const note = kitDrum(slot, key).fixed + by;
+  return `Pitch ${NOTE_NAMES[note % 12]}${Math.floor(note / 12) - 1}`;
+};
+
+/** The drums the walk leaves edited, value for value: one of channel `WALK.panned`'s kit and two of channel 10's. */
+function drumsByWalk() {
+  const made = (ch, slot, key, change) => {
+    const program = cloneProgram(kitDrum(slot, key));
+    change(program);
+    return { ch, key, program };
+  };
+  const quieter = (program) => {
+    program.layers[0].op[0].OL -= 1;
+  };
+  return [
+    // A channel's first kit is the one in slot 1 of its normal side's bank.
+    made(WALK.panned, { bank: LEFT_ON.panned.bank, number: 0 }, KICK, quieter),
+    made(WALK.layerNudged, KIT_LEFT, SNARE, (program) => {
+      quieter(program);
+      addLayer(program);
+    }),
+    made(WALK.layerNudged, KIT_LEFT, SNARE_2, (program) => {
+      quieter(program);
+      program.fixed += 1;
+    }),
+  ];
+}
 
 /** A `MIDI` step of the bytes `message`, and the two that pick a program: a channel is 1-based, a bank and number from 0. */
 const midi = (...message) => `MIDI ${message.map((byte) => byte.toString(16).padStart(2, '0').toUpperCase()).join('')}`;
@@ -201,6 +253,14 @@ function restoredByWalk() {
  * the drums back. F5 in the channel view switches to the normal side (SHOT `normal`, its mute mark still there), F5
  * switches back, and one bank step down the list, kept, ends on F2's kit: so only if CC 83 kept F3's.
  *
+ * Then channel 10's drums in the channel view, where X, C and P choose theirs and Ctrl+Up goes on to the kit's last drum
+ * and stops there, and notes over `MIDI` choose none (SHOT `top`). Two changes from edited kits: one undo brings back the
+ * newer, the next takes its edit, and no more is left, so the walk stays on F3's kit. There an edit on each snare (SHOT
+ * `edited`) and the kick, which has none (SHOT `plain`); undo and redo of both, which select them; Pitch up twice and down
+ * on Snare 2, and Mutate taken back; a second layer on Snare 1 and its Pitch down; F2's kit by F3 and Enter, Ctrl+Z
+ * (SHOT `kitback`), Ctrl+Y and Ctrl+Z; F3, moves and Esc; F5 there and back and Ctrl+Z, which takes back that Pitch;
+ * last a program change over `MIDI` puts the factory kit in (SHOT `replaced`) and Ctrl+Z brings the edited one back.
+ *
  * Then the fades are waited out, and the second AWAIT. What follows is judged by what still sounds at the end, so it
  * runs after the lab's load, whose all-notes-off would release a held note and whose notes would still be fading. That
  * all-notes-off does not stop a ringing drum, and the load strikes channel 10 while it is on drums, so the first step is
@@ -215,8 +275,9 @@ function restoredByWalk() {
  * alone. Channel 2, one drum of its kit edited by the test set: PgDn finds no other kit, and F3, a bank step and Esc put
  * that kit back, edit and all. Channel 1: F3 and a switch to its normal side over `MIDI`, which closes the list with
  * nothing to keep; then F3, Down and a switch to drums and back, which keeps the move as one step, taken back by a Ctrl+Z
- * in the channel view; then muted. Channel 5: a pick over `MIDI`, then on drums undo and redo it in the channel view. Each
- * is switched back, so its CHAN line names the normal side's slot.
+ * in the channel view; then muted. Channel 5: a pick over `MIDI`, then on drums Ctrl+Z and Ctrl+Y in the channel view,
+ * which are the kit's and leave the pick alone, and an edit of its kick, the one edit of a channel that ends on its normal
+ * side. Each is switched back, so its CHAN line names the normal side's slot.
  *
  * Last, those notes' fades are waited out, and channel 6 picks `CLAVINET`, plays and releases a note, goes back to its
  * line-up program and waits `SHORT_FADE_TICKS`: its voices are free by the end only if the carrier that never sounds does
@@ -232,10 +293,11 @@ function restoredByWalk() {
  * none) with a new voice in each of `layers`, 1-based, and nothing else changed; or the 'program' given with it. `slot` is
  * the bank and number its CHAN line must name, the line-up's when there is none, and `edited` what that line must say, 1
  * for all but a 'lineup' one when there is none; with `kit`, the bank and slot of a channel that ends on drums, whose CHAN
- * line names them, unedited) and `channels` (the hand-set CHAN values: `pan`, `xfade` and `mute`
+ * line names them, edited when `drums` has a drum of it), `drums` (every drum of the channels it names that ends edited)
+ * and `channels` (the hand-set CHAN values: `pan`, `xfade` and `mute`
  * absolute, `volDelta` the change from report A's volume, clamped to 0-127).
  *
- * @returns {{ text: string, expect: { shots: { name: string, rows: { row: number, col?: number, includes?: string, lacks?: string }[] }[], programs: ({ ch: number, is: 'lineup' } | { ch: number, is: 'edited', layers: number[], program?: import('./sounds.mjs').Program, kit?: { bank: number, number: number } } | { ch: number, is: 'program', program: import('./sounds.mjs').Program, slot?: { bank: number, number: number }, edited?: boolean })[], channels: { ch: number, volDelta?: number, pan?: 'L' | 'C' | 'R', xfade?: number, mute?: number }[] } }}
+ * @returns {{ text: string, expect: { drums: { ch: number, key: number, program: import('./sounds.mjs').Program }[], shots: { name: string, rows: { row: number, col?: number, includes?: string, lacks?: string }[] }[], programs: ({ ch: number, is: 'lineup' } | { ch: number, is: 'edited', layers: number[], program?: import('./sounds.mjs').Program, kit?: { bank: number, number: number } } | { ch: number, is: 'program', program: import('./sounds.mjs').Program, slot?: { bank: number, number: number }, edited?: boolean })[], channels: { ch: number, volDelta?: number, pan?: 'L' | 'C' | 'R', xfade?: number, mute?: number }[] } }}
  */
 export function interfaceScript() {
   const lines = [];
@@ -351,6 +413,31 @@ export function interfaceScript() {
   add('; F5 in the channel view: the normal side again.', 'TAP ENTER', 'TAP F5', 'TAP ESC', 'SHOT normal');
   add("; Back on drums, one bank step down the list from F3's kit, kept: it ends on F2's.", 'TAP F5', 'TAP F3', 'TAP CTRL+PGUP', 'TAP ENTER');
 
+  const firstKit = { bank: 1, number: 0 };
+  const kitTop = kitIn(firstKit.bank, firstKit.number).low + kitIn(firstKit.bank, firstKit.number).drums.length - 1;
+  const keptKit = (step) => ['TAP F3', `TAP CTRL+${step}`, 'TAP ENTER'];
+  add("; Its drums in the channel view: X, C and P choose theirs, Ctrl+Up goes on to the kit's last one and stops there,");
+  add('; and no note over MIDI chooses one.', 'TAP ENTER', 'TAP X', 'TAP C', 'TAP P');
+  times(kitTop - KEYBOARD_TOP + 1, 'TAP CTRL+UP');
+  add(midi(0x90 | drumChannel, 45, 100), midi(0x90 | drumChannel, 50, 100), 'WAIT 2', 'SHOT top');
+  add("; Two changes from edited kits: an edit, F3's kit, an edit there and F2's again. One Ctrl+Z brings back the second");
+  add('; kit, the next takes back its edit, and there it stops: the first edited kit was dropped.', 'TAP X');
+  times(AR_TO_LEVEL, 'TAP DOWN');
+  add('TAP LEFT', ...keptKit('PGDN'), 'TAP LEFT', ...keptKit('PGUP'), 'TAP CTRL+Z', 'TAP CTRL+Z', 'TAP CTRL+Z');
+  add('; An edit on one snare and one on the other, and the kick, which has none.');
+  add('TAP LEFT', 'TAP C', 'TAP LEFT', 'SHOT edited', 'TAP Z', 'SHOT plain');
+  add('; Undo takes back each, selecting its drum, and redo brings each back, so Pitch is then on the second snare.');
+  add('TAP CTRL+Z', 'TAP CTRL+Z', 'TAP CTRL+Y', 'TAP CTRL+Y');
+  times(LEVEL_TO_PITCH, 'TAP DOWN');
+  add('TAP RIGHT', 'TAP RIGHT', 'TAP LEFT', '; Mutate and its undo; then a second layer on the first snare, and its Pitch down.', 'TAP F11', 'TAP CTRL+Z');
+  add('TAP X', 'TAP SHIFT+INS', 'TAP LEFT', "; F2's kit by F3 and Enter: Ctrl+Z brings back the edited one, * and all; Ctrl+Y, Ctrl+Z.");
+  add(...keptKit('PGUP'), 'TAP CTRL+Z', 'SHOT kitback', 'TAP CTRL+Y', 'TAP CTRL+Z');
+  add('; F3, moves and Esc on the edited kit. F5 there and back, and Ctrl+Z still takes back the Pitch.');
+  add('TAP F3', 'TAP CTRL+PGUP', 'TAP CTRL+PGUP', 'TAP CTRL+PGDN', 'TAP ESC', 'TAP F5', 'TAP F5', 'TAP CTRL+Z');
+  add('; A program change over MIDI puts the factory kit in its place with the view open, and Ctrl+Z brings it back.');
+  add(programChange(drumsOn, KIT_LEFT.number), 'WAIT 2', 'SHOT replaced', 'TAP CTRL+Z', 'TAP ESC');
+
+
   add(`WAIT ${FADE_TICKS}`, 'AWAIT', "; The load's drums on channel 10 ring on past its all-notes-off.", midi(0xb0 | drumChannel, 120, 0));
   add('; A pick of the program channel 1 is on is a change of program, and so is its undo: the note gets no note-off.');
   times(drumsOn - 1, 'TAP UP');
@@ -362,9 +449,11 @@ export function interfaceScript() {
   add('; Channel 1: a switch to its normal side closes the kit list, with no move and so nothing to keep.', 'TAP UP', drumsSetting(1, true), 'TAP F3', drumsSetting(1, false));
   add('; Moved in the list and switched to drums under it: the move is kept as one step, which an undo takes back.');
   add('TAP F3', 'TAP DOWN', drumsSetting(1, true), drumsSetting(1, false), 'TAP ENTER', 'TAP CTRL+Z', 'TAP ESC', midi(0xb0, CC_MUTE1, 127));
-  add('; Channel 5: a pick, then on drums its undo and redo in the channel view.');
+  add("; Channel 5: a pick, then on drums Ctrl+Z and Ctrl+Y, which are the kit's and leave it, and an edit of its kick.");
   times(WALK.panned - 1, 'TAP DOWN');
-  add(programChange(WALK.panned, LEFT_ON.panned.number), drumsSetting(WALK.panned, true), 'TAP ENTER', 'TAP CTRL+Z', 'TAP CTRL+Y', 'TAP ESC', drumsSetting(WALK.panned, false));
+  add(programChange(WALK.panned, LEFT_ON.panned.number), drumsSetting(WALK.panned, true), 'TAP ENTER', 'TAP CTRL+Z', 'TAP CTRL+Y');
+  times(AR_TO_LEVEL, 'TAP DOWN');
+  add('TAP LEFT', 'TAP ESC', drumsSetting(WALK.panned, false));
 
   add(`WAIT ${FADE_TICKS}`, '; Channel 6, Clavinet of the first bank: a released note is over long before the longest fade.');
   const { quieter } = WALK;
@@ -382,6 +471,7 @@ export function interfaceScript() {
   return {
     text: `${lines.join('\r\n')}\r\n`,
     expect: {
+      drums: drumsByWalk(),
       shots: [
         { name: 'held', rows: [{ row: 24, includes: 'C4' }] },
         { name: 'released', rows: [{ row: 24, includes: 'Octave 4' }, { row: 24, lacks: 'C4' }] },
@@ -501,6 +591,35 @@ export function interfaceScript() {
             { row: HINT_ROW, includes: 'F5 Drums: Off' },
           ],
         },
+        {
+          name: 'top',
+          rows: [
+            { row: 0, col: TOP_BANK_COLUMN, includes: drumCells(firstKit, kitTop) },
+            { row: 24, col: PITCH_COLUMN, includes: pitchCells(firstKit, kitTop) },
+          ],
+        },
+        {
+          name: 'edited',
+          rows: [
+            { row: 0, col: TOP_BANK_COLUMN, includes: drumCells(KIT_LEFT, SNARE_2, true) },
+            { row: 24, col: PITCH_COLUMN, includes: pitchCells(KIT_LEFT, SNARE_2) },
+          ],
+        },
+        { name: 'plain', rows: [{ row: 0, col: TOP_BANK_COLUMN, includes: drumCells(KIT_LEFT, KICK) }] },
+        {
+          name: 'kitback',
+          rows: [
+            { row: 0, col: TOP_BANK_COLUMN, includes: drumCells(KIT_LEFT, SNARE, true) },
+            { row: 24, col: PITCH_COLUMN, includes: pitchCells(KIT_LEFT, SNARE, -1) },
+          ],
+        },
+        {
+          name: 'replaced',
+          rows: [
+            { row: 0, col: TOP_BANK_COLUMN, includes: drumCells(KIT_LEFT, SNARE) },
+            { row: 24, col: PITCH_COLUMN, includes: pitchCells(KIT_LEFT, SNARE) },
+          ],
+        },
         { name: 'prompt', rows: [{ row: 10, includes: 'Quit? Your edits will be lost.' }, { row: HINT_ROW, includes: 'Depth: Deep' }] },
       ],
       programs: LINEUP.map((_, i) => {
@@ -571,7 +690,8 @@ function shotProblems({ name, rows }, cells, display) {
  * `display` (`vga`, `ega` or `mono`) is the machine's. Each expected shot's card cells must equal its back cells (a mono
  * card's conversion of them) and pass its rows' text checks; each channel's program, every layer of it, is its line-up one,
  * revoiced in the expected layers (each heard operator's multiplier still in tune), or the one given, as expected, its CHAN line naming the expected bank and number,
- * `edited`, `drums` and `unsaved`; the DRUM lines are report A's, as the walk edits no drum; the hand-set
+ * `edited`, `drums` and `unsaved`; the DRUM lines of a channel in `expect.drums` are exactly those drums, value for value,
+ * and every other channel's are report A's; the hand-set
  * CHAN values are what the keys give; held notes, voices in use and keys on are 0, with no overrun and no more
  * parse errors than report A; its longest MIDI wait is under `WAIT_LIMIT_US` (a machine with a `waitException` may reach its ceiling); report B logs no events or snapshot of its own; and the quit snapshot is a silent chip.
  *
@@ -618,6 +738,7 @@ export function verifyKeys({ report, before, expect, display, waitException = nu
     }
   }
 
+  const walked = new Set(expect.drums.map((drum) => drum.ch));
   for (const { ch, is, slot = LINEUP[ch - 1], edited = is !== 'lineup', kit } of expect.programs) {
     const got = report.channels?.find((c) => c.ch === ch);
     if (!got) {
@@ -625,14 +746,17 @@ export function verifyKeys({ report, before, expect, display, waitException = nu
       continue;
     }
     const shown = kit ?? slot;
-    const drumEdits = (before.drums ?? []).some((line) => line.ch === ch);
+    const drumEdits = walked.has(ch) || (before.drums ?? []).some((line) => line.ch === ch);
     expectEqual(`CHAN ${ch}: drums`, got.drums, kit ? 1 : 0);
     expectEqual(`CHAN ${ch}: bank`, got.bank, shown.bank);
     expectEqual(`CHAN ${ch}: pgm`, got.pgm, shown.number);
-    expectEqual(`CHAN ${ch}: edited`, got.edited, !kit && edited ? 1 : 0);
+    expectEqual(`CHAN ${ch}: edited`, got.edited, (kit ? walked.has(ch) : edited) ? 1 : 0);
     expectEqual(`CHAN ${ch}: unsaved`, got.unsaved, edited || drumEdits ? 1 : 0);
   }
-  if (!isDeepStrictEqual(report.drums ?? [], before.drums ?? [])) fail('key script report: the DRUM lines differ from report A\'s, though the walk edits no drum');
+  const left = (lines) => (lines ?? []).filter((line) => !walked.has(line.ch));
+  if (!isDeepStrictEqual(left(report.drums), left(before.drums))) fail('key script report: the DRUM lines differ from report A\'s on a channel whose drums the walk leaves alone');
+  const made = expect.drums.map(({ ch, key, program }) => ({ part: ch - 1, key, program }));
+  checkDrums((report.drums ?? []).filter((line) => walked.has(line.ch)), made, fail);
 
   for (const { ch, volDelta, pan, xfade, mute } of expect.channels) {
     const got = report.channels?.find((c) => c.ch === ch);
