@@ -13,8 +13,12 @@ typedef struct {
     unsigned char vol, pan, voices, active;   /* pan 'L' 'C' 'R'; active: the channel sounds (voices > 0) */
     unsigned char four, layered;              /* the program: a layer of it is four-operator; it has two layers */
     unsigned char muted;                      /* a layer of it is muted */
+    unsigned char bank, number, edited;       /* the program picked on it, both from 0; its program differs from that */
     char name[17];
 } ovw_chan_t;
+
+/* The overview's fields of a channel, left to right: the order Tab goes through them. */
+enum { OVW_FOCUS_BANK, OVW_FOCUS_PROGRAM, OVW_FOCUS_VOLUME, OVW_FOCUS_POSITION, OVW_FOCUS_COUNT };
 
 /* A notice on the overview's row 21, about how the input was chosen. */
 enum { OVW_NOTICE_NONE, OVW_NOTICE_PASSED, OVW_NOTICE_UNSAVED };
@@ -28,45 +32,49 @@ typedef struct {
     int check;                    /* check mode: the hints row says so */
     int notice;                   /* OVW_NOTICE_*: PASSED says the saved MPU-401 was passed over for Sound Blaster MIDI,
                                      UNSAVED that the choice could not be saved */
-    int selected, focus;          /* channel 0-15; focus 0 = Volume, 1 = Position */
+    int selected, focus;          /* channel 0-15; focus OVW_FOCUS_* */
+    int deep;                     /* the chip's tremolo and vibrato depth is Deep, which the hints row says */
     unsigned long piano;          /* the piano keys held on the selected channel (bit k is key k) */
     signed char octave;           /* the selected channel's own octave, which shifts the names of the held keys */
     ovw_chan_t chan[OVW_CHANNELS];
 } ovw_state_t;
 
 /* The overview, in 80x25 and never in the last column. Rows: 0 the header, 1 the column heads, 2 to 17 the channels, 19
-   the voices total, 21 the notice, 23 the key hints, 24 the piano strip. A channel's row starts with its marker cell (the
-   selection mark, or a space), then its number right-aligned in two cells, then a space. */
+   the voices total, 21 the notice, 23 the key hints (in check mode, the mode) with the depth, 24 the piano strip. A channel's row starts with its marker cell (the
+   selection mark, or a space), then its number right-aligned in two cells, then a space; then its bank, program number,
+   name and `*`, the layer and four-operator marks, the activity light, its voices, volume, position and mute. */
 
 /* Starts the overview for input `route` (INPUT_MPU or INPUT_SB) at `port`, in check mode or not, with channel 1 selected
-   and Volume focused, and `notice` (OVW_NOTICE_*) on row 21. */
+   and Program focused, and `notice` (OVW_NOTICE_*) on row 21. */
 void ovw_open(int route, unsigned port, int check, int notice);
 
-/* Fills `st` from the engine, ring_overruns() and parse_errors(), and from the overview's own route, port, mode, notice,
-   selection and focus. */
+/* Fills `st` from the engine, the chip's depth, ring_overruns() and parse_errors(), and from the overview's own route,
+   port, mode, notice, selection and focus. */
 void ovw_fill(ovw_state_t *st);
 
 /* Non-zero when the two states would draw differently. */
 int ovw_differs(const ovw_state_t *a, const ovw_state_t *b);
 
-/* The selected channel (0-15) and the focused field (0 = Volume, 1 = Position), which the overview owns. A selection out
-   of range is clamped, and a focus is taken as 0 or 1. */
+/* The selected channel (0-15) and the focused field (OVW_FOCUS_*), which the overview owns. Out of range, either is
+   clamped. */
 int ovw_selected(void);
 void ovw_select(int channel);
 int ovw_focus(void);
 void ovw_set_focus(int focus);
 
 /* What a cell of the overview is, for the mouse. */
-enum { OVW_HIT_NONE, OVW_HIT_ROW, OVW_HIT_BAR, OVW_HIT_POSITION };
+enum { OVW_HIT_NONE, OVW_HIT_ROW, OVW_HIT_BAR, OVW_HIT_POSITION, OVW_HIT_BANK, OVW_HIT_PROGRAM, OVW_HIT_NAME,
+       OVW_HIT_DEPTH };
 
 typedef struct {
     int kind;      /* OVW_HIT_* */
-    int chan;      /* the channel of the row hit */
+    int chan;      /* the channel of the row hit; 0 for OVW_HIT_DEPTH, which is on no channel */
     int column;    /* OVW_HIT_BAR: the cell of the bar, 0 to its last */
     int value;     /* OVW_HIT_BAR: the volume it sets, 0-127; OVW_HIT_POSITION: 'L', 'C' or 'R' */
 } ovw_hit_t;
 
-/* What lies at cell (x, y): a channel's volume bar, its position letters L, C and R, or anywhere else on its row. */
+/* What lies at cell (x, y): a channel's bank, its program number, its program's name, its volume bar, its position
+   letters L, C and R, or anywhere else on its row; or the F4 depth hint of the hints row. */
 int ovw_hit(int x, int y, ovw_hit_t *hit);
 
 /* The bar's cell under column `x` (clamped to the bar's ends) and the volume that sets, rounded to the nearest. */
@@ -76,12 +84,19 @@ void ovw_bar_at(int x, int *column, int *value);
    `yield` (when not NULL) after composing each row, so the caller can serve MIDI between rows. */
 void ovw_draw(const ovw_state_t *st, const ovw_state_t *shown, void (*yield)(void));
 
+/* Draws the hints row alone, in the colour dim_under leaves it: for the depth changing under the sound list. */
+void ovw_draw_dimmed_hints(const ovw_state_t *st);
+
 /* A framed window: its corners and the cells between them, inclusive. */
 typedef struct { int x0, y0, x1, y1; } Win;
 
 /* The window's body and frame (a single box in R_VALUE on R_WINDOW), `title` on its top line and `right` (NULL for none)
    at the top right. The overview's help, the quit prompt and the setup screen are drawn with it. */
 void window_draw(const Win *w, const char *title, const char *right);
+
+/* Dims what the back buffer holds to one quiet colour on black, rows 0 to 23, calling `yield` (when not NULL) after
+   each row. Row 24 stays as it is. */
+void dim_under(void (*yield)(void));
 
 /* The overview's help overlay over what the back buffer holds: dims it, then draws a window of `title` with the key
    table `rows` (`count` of them) and its footer. Calls `yield` (when not NULL) between pieces. */
@@ -108,8 +123,8 @@ int prompt_hit(int x, int y);
 /* The overview help's title: "Help", the middle dot (CP437 FAh), "Overview". */
 #define OVW_HELP_TITLE "Help \xFA" " Overview"
 
-/* The channel view of the channel in an Editor, showing its selected layer: row 0 the channel and its arrows and the
-   program's name, row 1 the layer tabs (a muted layer's reads "Muted"), with the crossfader between them while there are
+/* The channel view of the channel in an Editor, showing its selected layer: row 0 the channel, the program's bank and its
+   number, each between its arrows, then its name and `*`, row 1 the layer tabs (a muted layer's reads "Muted"), with the crossfader between them while there are
    two layers, and the layer's Detune, Interval and Variant, rows 2 to 5 Connection and Feedback, rows 6 to 17 the
    parameter grid, rows 18 to 23 the waveform and the envelope of the focused operator, row 24 the piano strip, Octave and
    the help control. It draws from the Editor alone, never the engine, and never in the last column. Drawn in parts that
@@ -142,6 +157,45 @@ void chan_hit(const Editor *e, int x, int y, SynthHit *h);
 #define FADER_CELLS 13
 int chan_fader_cell(int xfade);
 int chan_fader_value(int cell);
+
+/* The channel view's row 24 under the sound list: the piano strip and Octave, lit and unfocused, and F1 Help dimmed,
+   F1 doing nothing there. */
+void chan_list_row(unsigned long held, int octave);
+
+/* The sound list, a window over either view: the bank between two arrows, and 48 of its programs in three columns of
+   LIST_ROWS, the channel's own selected. Over row 24 it keeps the view's piano strip lit. */
+#define LIST_ROWS 16
+
+typedef struct {
+    int part;                     /* the channel, 0-15 */
+    unsigned char bank, number;   /* the program picked on it, both from 0: the selection */
+    unsigned char first;          /* the first of the eight columns shown, 0 to 5 */
+    unsigned long piano;          /* the piano keys held (bit k is key k) */
+    signed char octave;           /* the octave of the channel's program, which shifts the names of the held keys */
+    unsigned char channel_view;   /* the view underneath is the channel view */
+} list_state_t;
+
+/* Starts the list on channel `part` (0-15), over the channel view or the overview: the program's column as far right as
+   it goes. */
+void list_open(int part, int channel_view);
+
+/* Fills `st` from the engine and the piano. The columns scroll only when the selection would leave them. */
+void list_fill(list_state_t *st);
+
+/* Non-zero when the two states would draw differently. */
+int list_differs(const list_state_t *a, const list_state_t *b);
+
+/* With `shown` NULL, dims the view the back buffer holds and draws the window and row 24; else only what differs from
+   `shown`, the view left as it is. Calls `yield` (when not NULL) after each row. */
+void list_draw(const list_state_t *st, const list_state_t *shown, void (*yield)(void));
+
+/* What a cell of the list is, for the mouse. LIST_HIT_LEFT and LIST_HIT_RIGHT are the arrows beside the columns, while
+   there are programs that way; LIST_HIT_CANCEL is the key row's "Esc Cancel". */
+enum { LIST_HIT_NONE, LIST_HIT_PROGRAM, LIST_HIT_BANK_PREV, LIST_HIT_BANK_NEXT, LIST_HIT_LEFT, LIST_HIT_RIGHT,
+       LIST_HIT_CANCEL };
+
+/* What lies at cell (x, y) of the list as `st` shows it; for LIST_HIT_PROGRAM, `*number` is the program (0-127). */
+int list_hit(const list_state_t *st, int x, int y, int *number);
 
 /* The piano strip on row y of the back buffer, from column 1 to the held notes' names: 29 keys from C3, those in bit
    order of `held` lit (a bullet on a mono view, so that colour is not what shows it), and the names of the held keys from

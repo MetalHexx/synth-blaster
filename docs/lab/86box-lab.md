@@ -164,9 +164,9 @@ For each machine, boot choice and MIDI route (37 combinations), it copies the ma
 
 To play, SYNBLAST replays the feed, `D:\ENV\FEED.BIN` (what the cable, which sends whole messages, cannot carry: running status,
 real-time bytes inside a message, malformed fragments and a 4,096-byte SysEx), and reports READY. The host then sends the cable set
-through the lab port: notes on all 16 channels, voice stealing, sustain, controllers, register snapshots, scripted edits,
-layered notes with their crossfader and mutes, a load (every channel busy for about 5 s, the pool stealing), a SysEx and
-active sensing. SYNBLAST reports its voice events, controllers and screen over COM1 (report A), and
+through the lab port: a program for each channel (`LINEUP`), notes on all 16, voice stealing, sustain, controllers, scripted edits,
+layered notes with their crossfader and mutes, bank selects and program changes, a load (every channel busy for about 5 s), a SysEx
+and active sensing. SYNBLAST reports its voice events, controllers, programs and screen over COM1 (report A), and
 they must match the reference model. It also reads back the screen: the BIOS mode, the soft-font block lines the card gave
 (16 on VGA, 14 on the EGA, none on Hercules) and the back buffer beside the card's screen memory, which must be the same
 (on a mono card, as converted for it). Then MIDITEST receives a short tail, byte for byte. On either route, SYNBLAST's and MIDITEST's polled bytes stay within the SysEx plus 5% of the rest (`pollAllowance`). A refusal passes when SYNBLAST sends `REFUSE` with the expected reason, `SYNBLAST.OUT` holds it, and the tail
@@ -179,32 +179,32 @@ quietly. The host's side is `checkSetup` in `tools/lib/enginecheck.mjs`.
 **Phase B.** With `/KEYS=<file>` (`D:\ENV\KEYS.TXT` here) SYNBLAST keeps running after report A, MIDI still serviced, and plays a
 key script into the live interface (its steps: `src/synblast/keyscr.h`). The walk is `interfaceScript()` in `tools/lib/keyscript.mjs`.
 The host's `S` after report A releases the script's first `AWAIT` and starts `loadSet()`, about 20 s of notes and controllers on
-all 16 channels, so the channel view redraws under load. When every load byte is counted a second `S` releases the last `AWAIT`,
-the interface quits and `verifyKeys` judges report B, the layer mutes and crossfader in its `CHAN` lines among the rest.
-The DOS suite plays the walk without the load. A key script has no mouse, so no check clicks, drags or right-clicks.
+all 16 channels, so the channel view redraws under load. When every load byte is counted a second `S` releases the last `AWAIT`;
+the walk runs its last steps with the load over, the interface quits and `verifyKeys` judges report B, each channel's program, mutes
+and crossfader in its `CHAN` lines among the rest. The DOS suite plays the walk without the load. A key script has no mouse, so no check clicks, drags or right-clicks.
 
 **The wait limit.** Both reports carry `wait`, the longest time SYNBLAST was away from MIDI between two MIDI services since READY
 (report B's is never below report A's), and it must be under 10 ms (`WAIT_LIMIT_US`, `tools/lib/engineverify.mjs`). A machine
 that misses it gets smaller drawing pieces (more `ui_yield()` calls, smaller rows in the envelope, the grid and the overview's
-bars), never a higher limit. Longest wait, report B, in microseconds (report A's are 115 to 150 on the Pentium machines):
-`mirror-msdos` 1,341 to 1,367; `mirror-freedos` 1,357 to 1,368; `ega-msdos` 3,989 to 4,017; `hercules-msdos` 321 to 407; `sbpro2-msdos` 1,348 to 1,367.
+bars), never a higher limit. Longest wait, report B, in microseconds (report A's are 123 to 139 on the Pentium machines):
+`mirror-msdos` 1,367 to 1,374; `mirror-freedos` 1,369 to 1,377; `ega-msdos` 4,020 to 4,031; `hercules-msdos` 330 to 403; `sbpro2-msdos` 1,367 to 1,376.
 
 **Agreed exception: `slow-386sx`.** The meter marks the start and the end of every MIDI service, so a wait is only time
-SYNBLAST spent away from MIDI. On the 386SX it reads 6,025 to 6,975 us in report A and 15,402 to 17,142 us in report B (none,
-emm386 and jemm, each route), so a drawing piece of the interface walk is slower than the limit there. One report A (none,
-MPU-401) read 15,198 us; three repeats read 6,025 to 6,053. The operator accepted the exception earlier (by hand: 7 channels
-at 999 bpm, random programs, stayed responsive; CC storms not tried). `WAIT_EXCEPTIONS` (`engineverify.mjs`) names it with a
+SYNBLAST spent away from MIDI. On the 386SX it reads 6,949 to 7,356 us in report A and 15,799 to 16,450 us in report B (none,
+emm386 and jemm, each route), so a drawing piece of the interface walk is slower than the limit there. In earlier runs one
+report A (none, MPU-401) read 15,198 us, and three repeats of it read 6,025 to 6,053. The operator accepted the exception
+earlier (by hand: 7 channels at 999 bpm, random programs, stayed responsive; CC storms not tried). `WAIT_EXCEPTIONS` (`engineverify.mjs`) names it with a
 20 ms ceiling, over which it fails; the row reads `accepted exception to the 10000 us wait limit` and the closing line counts it. Every other machine keeps the limit.
 
 The cable set carries lab-only markers too, control changes the engine ignores. A 102 with a number `n` makes `/CHECK` store
-the chip's register copy as snapshot `n` (64 at most), which the host compares with a register model: each layer's voices must
+the chip's register copy as snapshot `n` (96 at most), which the host compares with a register model: each layer's voices must
 hold its operator registers, pitch, stereo bits and, for a four-op layer, the pair bit `104h` (the pitch of its second voice is not
 compared: the engine writes it on the first voice only, so the second keeps what an earlier note left); a free voice its key bit alone.
 SYNBLAST then silences the chip and sends a last snapshot (tag 255): every key off, every level at its floor. A 103 with a
 number `k` applies scripted edit `k` (0-17) to that channel's working program after logging a MARK (`SCRIPTED_EDITS`,
 `tools/lib/sounds.mjs`): the engine rewrites its voices, or on a change of shape releases its held notes (OFF edit).
 
-A full run takes about 50 minutes on the lab host (about 88 s per combination that plays, about 95 s with the setup check, 120 s on `slow-386sx`, 19 s per refusal). A machine that
+A full run takes about 72 minutes on the lab host (about 121 s per combination on the MPU-401 route, about 130 s on the Sound Blaster MIDI route with its setup check, about 173 s on `slow-386sx`, about 20 s per refusal). A machine that
 still needs its first boot is `not-ready`: it is not run, counts as a failure, and the check exits 1. A combination that never
 sees READY waits the whole `--timeout` (300 s by default). The report is `build/enginecheck/<stamp>/report.json`, with a `.log`
 per combination and an `.events.txt` of the decoded events when a report came. `--keep` keeps each run folder under `runs/`.

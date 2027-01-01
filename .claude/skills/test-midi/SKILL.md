@@ -8,7 +8,8 @@ description: Try SynthBlaster's MIDI input by hand on a lab VM, from a browser p
 [scripts/midi-panel.html](scripts/midi-panel.html) sends into the lab port a machine listens to, so the person can try
 a controller without setting up a hardware knob. **Windows only**, with loopMIDI's `SYNBLAST` port
 ([MIDI input](../../../docs/lab/86box-lab.md#midi-input)). The messages SynthBlaster answers are listed in the
-[player's guide](../../../docs/guide/playing.md#what-it-answers-to).
+[player's guide](../../../docs/guide/playing.md#what-it-answers-to). To play whole songs, use
+[midi-player](../midi-player/SKILL.md).
 
 ## Run it
 
@@ -24,6 +25,7 @@ a controller without setting up a hardware knob. **Windows only**, with loopMIDI
 
 | Control | Sends | On the machine |
 |---|---|---|
+| Bank, program, Previous, Next, Send | CC 0, then a program change | The channel's bank, number and name change; an open sound list (F3) moves to it |
 | Crossfader slider and its 0, 64, 127 | CC 80 | The fader's handle moves (two-layer programs only) |
 | Mute buttons | CC 81, 82: 127 mutes, 0 unmutes | The tab reads `Muted 1` or `Muted 2`; the overview shows `M` |
 | Sweep back and forth | CC 80, about 100 a second | Whether sound and screen keep up |
@@ -35,7 +37,7 @@ a controller without setting up a hardware knob. **Windows only**, with loopMIDI
 | Sign | Cause |
 |---|---|
 | Nothing arrives | The machine was started with `--midi` on another input: restart it without |
-| The crossfader does nothing | A one-layer program ignores CC 80 and 82: add a layer, or use a layered built-in (channel 3) |
+| The crossfader does nothing | A one-layer program ignores CC 80 and 82: add a layer, or use a two-layer program (channel 3 starts on one) |
 | No keyboard notes | Wrong input picked. A USB MIDI router offers many: try them until the machine plays |
 | The sweep turns slow | The browser slows a hidden page: keep it in view beside the machine |
 | A button disagrees with the screen | The panel shows what it last sent, not the machine's state: press it again |

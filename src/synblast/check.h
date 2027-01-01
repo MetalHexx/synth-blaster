@@ -11,12 +11,12 @@
  */
 
 /* The most shots a key script may take. */
-#define CHECK_MAX_SHOTS 10
+#define CHECK_MAX_SHOTS 16
 
-/* Opens COM1, allocates the 64,000-byte event log (12,800 records of 5 bytes), the store of 64 register snapshots and the
+/* Opens COM1, allocates the 64,000-byte event log (12,800 records of 5 bytes), the store of 96 register snapshots and the
    8,000 bytes for the screen read-back, and hooks the engine's events and the input's messages into them. A control change
    102 on any channel, value n, logs a MARK record (`5 << 4`, the channel, n, 0, FFh) and stores the register copy as
-   snapshot tag n; a 65th marker still logs its MARK but stores nothing. Returns 0, after sending FAIL, when there is no
+   snapshot tag n; a 97th marker still logs its MARK but stores nothing. Returns 0, after sending FAIL, when there is no
    memory. */
 int check_open(void);
 
@@ -45,7 +45,8 @@ int check_poll(void);
 
 /* Sends the first half of the report: RESULT, ENGINE (`wait` is the longest MIDI wait since the loop began, in
    microseconds; `four`, `four2` and `layered` are masks, bit p for part p: its layer 1 is four-operator, its layer 2 is,
-   it has two layers), CHAN for each part (its controllers, crossfader and mutes), SCREEN for each row as the card's
+   it has two layers), CHAN for each part (its controllers, crossfader and mutes, then `bank`, `pgm` and `edited`: the
+   program picked on it, both from 0, and whether its working program differs from that), SCREEN for each row as the card's
    text memory holds it, VIDEO (`mode` the BIOS mode, `mono` the mono view, `card` a mode-7 card, `blocks` the soft-font
    block lines 16, 14 or 0), CELLS back and CELLS card (the back buffer and the card's screen memory, taken together at
    the start of the report, 4,000 bytes each in 64-byte lines), DATA (the event log), then each stored snapshot as
@@ -75,8 +76,8 @@ int check_shot(const char *name);
 
 /* Sends report B's first half, before the caller silences the chip: RESULT and ENGINE (the counters since start; held,
    voices and keyon as they are now), CHAN and then PROGRAM <ch>.<layer> <hex> for each layer of each part's working
-   program (layer 1 or 2, 55 bytes: octave, layers, ops, detune, interval, conn, fb, then the 12 values of each of 4
-   operators in P_* order), and for each shot CELLS <name>.back and CELLS <name>.card. check_finish then sends the quit
+   program (layer 1 or 2, 56 bytes: octave, fixed, layers, ops, detune, interval, conn, fb, then the 12 values of each
+   of 4 operators in P_* order), and for each shot CELLS <name>.back and CELLS <name>.card. check_finish then sends the quit
    snapshot and END with the CRC of an empty log. */
 void check_report_keys(void);
 

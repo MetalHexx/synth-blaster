@@ -20,10 +20,11 @@ export const DISPLAYS = {
 };
 
 const OVERVIEW_BASE =
-  'the overview with sample data: version X.Y.Z, Sound Blaster MIDI at 220h, Dropped 0, Errors 0; 16 channels, some sounding with ' +
-  'lit activity and voices, channels 4 and 9 four-op, channel 1 layered with a four-op layer and channel 11 layered with two ' +
+  'the overview with sample data: version X.Y.Z, Sound Blaster MIDI at 220h, Dropped 0, Errors 0; 16 channels, their programs ' +
+  'from banks F1 to F3 with numbers from 1 to 128, channel 3 edited (*), some sounding with ' +
+  'lit activity and voices (a full block for two, a half block for one), channels 4 and 9 four-op, channel 1 layered with a four-op layer and channel 11 layered with two ' +
   'two-op layers, channels 1 and 11 with a muted layer (M at the end of the row), volumes from 0 to 127 with partial tip cells, all three positions; ' +
-  "channel 3 selected with focus on Volume and its sound at octave 0; 11 of 18 voices in use; the piano's C4 and G4 held " +
+  "channel 3 selected with focus on Program and its sound at octave 0; 11 of 18 voices in use; the piano's C4 and G4 held " +
   '(names C4 G4)';
 
 const OVERVIEW_SAMPLE = `${OVERVIEW_BASE}; the passed-over notice on row 21 (the saved MPU-401 does not answer: playing from Sound Blaster MIDI)`;
@@ -39,14 +40,14 @@ const SETUP_HEARD_SAMPLE =
   'focused and heard (a note chose it); no mouse, not /CHECK';
 
 const CHANNEL_4OP_SAMPLE =
-  'the channel view of channel 3 with sample data: the one-layer four-op program Warm Strings, edited (FM-AM, feedback 3, ' +
+  'the channel view of channel 3 with sample data: the one-layer four-op program Warm Strings from F3 49, edited (FM-AM, feedback 3, ' +
   "octave 3), focus on operator 2's Attack Rate; the piano's C4 and G4 held (names C3 G3 at octave 3)";
 
 const CHANNEL_2OP_SAMPLE =
-  'the channel view of channel 12 with sample data: the one-layer two-op program Bell, edited (AM, feedback 5, octave 5), ' +
+  'the channel view of channel 12 with sample data: the one-layer two-op program Bell from F2 15, edited (AM, feedback 5, octave 5), ' +
   "focus on Connection; the piano's C, E and G held (names C4 E4 G4 at octave 5)";
 
-const LAYERED_BASE = 'the channel view of channel 9 with sample data: the two-layer program Glass Choir, octave 4, no piano key held';
+const LAYERED_BASE = 'the channel view of channel 9 with sample data: the two-layer program Glass Choir from F1 92, octave 4, no piano key held';
 
 const CHANNEL_LAYER1_SAMPLE =
   `${LAYERED_BASE}; layer 1 selected (four-op, AM-FM, feedback 5), Waveform focused (operator 1's Even-sine); layer 2 muted, ` +
@@ -57,6 +58,14 @@ const CHANNEL_LAYER2_SAMPLE =
   'Interval +7; the crossfader at its centre, nothing muted';
 
 const CHANNEL_FADER_SAMPLE = `${LAYERED_BASE}; layer 1 selected and muted, the crossfader focused at 65, one step past the centre`;
+
+const LIST_SAMPLE =
+  `${OVERVIEW_SAMPLE}; the sound list open over it on channel 3: bank F1 General MIDI, programs 17 to 64, program 57 ` +
+  "selected; the piano's C4 and G4 held at octave 4";
+
+const LIST_CHANNEL_SAMPLE =
+  'the sound list open over the channel view of channel-4op: bank F3 Fat Man 4-OP, programs 81 to 128, program 128 selected; ' +
+  "the piano's C4 and G4 held at octave 4";
 
 /**
  * The reference screens, the one list: `name` is what `SYNBLAST /DUMP=` draws, `views` the views checked ('vga' is the
@@ -75,6 +84,8 @@ export const SCREENS = [
   { name: 'channel-help-2', views: ['vga', 'mono'], sample: `${CHANNEL_4OP_SAMPLE}; the help window open over it, on its second page` },
   { name: 'setup', views: ['vga', 'mono'], sample: SETUP_SAMPLE },
   { name: 'setup-heard', views: ['vga', 'mono'], sample: SETUP_HEARD_SAMPLE },
+  { name: 'sound-list', views: ['vga', 'mono'], sample: LIST_SAMPLE },
+  { name: 'sound-list-channel', views: ['vga', 'mono'], sample: LIST_CHANNEL_SAMPLE },
 ];
 
 /** The reference file's name for a screen in a view. */

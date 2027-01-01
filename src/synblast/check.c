@@ -29,12 +29,12 @@
 #define MARK_EDIT    1
 #define SNAP_CC      102
 #define EDIT_CC      103
-#define SNAP_MAX     64u
+#define SNAP_MAX     96u
 #define SNAP_REGS    0x200u
 #define SNAP_BYTES   (1u + SNAP_REGS)
 #define QUIT_TAG     255
 #define SHOT_NAME    8u
-#define LAYER_BYTES  (7u + 4u * P_COUNT)
+#define LAYER_BYTES  (8u + 4u * P_COUNT)
 
 extern unsigned machine_status_word(void);
 #pragma aux machine_status_word = "smsw ax" value [ax];
@@ -97,14 +97,16 @@ static void save_registers(unsigned slot, unsigned char tag)
 }
 
 /* Scripted edit `k` of channel `part`'s working program: logs its MARK, then applies it through engine_set_program, whose
-   OFF events follow the MARK. Edits 0-10 change layer 1 (7 the program's octave) and 11 restores the built-in program; 14-17
-   change layer 2 and so nothing on a one-layer program. An unknown `k` logs its MARK and changes nothing. */
+   OFF events follow the MARK. Edits 0-10 change layer 1 (7 the program's octave) and 11 puts back the program the part last
+   picked, from its bank; 14-17 change layer 2 and so nothing on a one-layer program. An unknown `k` logs its MARK and changes
+   nothing. */
 static void scripted_edit(int part, unsigned char k)
 {
     program_t copy = *engine_program(part);
     Layer *first = &copy.layer[0];
     Layer *second = &copy.layer[1];
     int two = copy.layers == 2;
+    engine_part_t state;
 
     put_mark(MARK_EDIT, part, k);
     switch (k) {
@@ -119,7 +121,10 @@ static void scripted_edit(int part, unsigned char k)
     case 8: layer_set_ops(first, 4); break;
     case 9: layer_set_ops(first, 2); break;
     case 10: if (first->ops == 4) first->v.op[3].v[P_OL] = 50; break;
-    case 11: copy = programs[part]; break;
+    case 11:
+        engine_part_state(part, &state);
+        copy = *bank_program(state.bank, state.number);
+        break;
     case 12: program_add_layer(&copy); break;
     case 13: program_remove_layer(&copy); break;
     case 14: if (two) second->detune = -7; break;
@@ -325,8 +330,9 @@ static void send_counters(void)
     link_line(body);
     for (p = 0; p < PARTS; p++) {
         engine_part_state(p, &state);
-        sprintf(body, "CHAN ch=%d vol=%u expr=%u pan=%c bend=%d sus=%u xfade=%u mute=%u", p + 1, state.vol, state.expr,
-                state.pan, state.bend, state.sus, state.xfade, state.mute);
+        sprintf(body, "CHAN ch=%d vol=%u expr=%u pan=%c bend=%d sus=%u xfade=%u mute=%u bank=%u pgm=%u edited=%u", p + 1,
+                state.vol, state.expr, state.pan, state.bend, state.sus, state.xfade, state.mute, state.bank, state.number,
+                state.edited);
         link_line(body);
     }
 }
@@ -391,21 +397,22 @@ int check_shot(const char *name)
     return 1;
 }
 
-/* The 55-byte record of layer `k` of `p`: octave, layers, ops, detune, interval, conn, fb, then each operator's values
-   in P_* order. */
+/* The 56-byte record of layer `k` of `p`: octave, fixed, layers, ops, detune, interval, conn, fb, then each operator's
+   values in P_* order. */
 static void layer_record(const program_t *p, int k, unsigned char *out)
 {
     const Layer *l = &p->layer[k];
     unsigned op;
 
     out[0] = (unsigned char)p->octave;
-    out[1] = p->layers;
-    out[2] = l->ops;
-    out[3] = (unsigned char)l->detune;
-    out[4] = (unsigned char)l->interval;
-    out[5] = l->v.conn;
-    out[6] = l->v.fb;
-    for (op = 0; op < 4; op++) memcpy(out + 7 + op * P_COUNT, l->v.op[op].v, P_COUNT);
+    out[1] = p->fixed;
+    out[2] = p->layers;
+    out[3] = l->ops;
+    out[4] = (unsigned char)l->detune;
+    out[5] = (unsigned char)l->interval;
+    out[6] = l->v.conn;
+    out[7] = l->v.fb;
+    for (op = 0; op < 4; op++) memcpy(out + 8 + op * P_COUNT, l->v.op[op].v, P_COUNT);
 }
 
 void check_report_keys(void)

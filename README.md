@@ -22,10 +22,11 @@ controller or DAW, and **stream mode**, driven by ASID-style register streams. S
 
 ## Status
 
-**Early days, and it plays.** `SYNBLAST.EXE` turns an OPL3 Sound Blaster into a synthesizer: 16
-channels with a built-in program each (what a channel plays), sharing the chip's 18 voices, and a screen
-to set each channel's volume and position and edit its program while it plays, with a second voice stacked
-under the same key if you like ([layers](docs/guide/playing.md#layers)). It has been tested on a real Sound
+`SYNBLAST.EXE` turns an OPL3 Sound Blaster into a synthesizer: 16
+channels sharing the chip's 18 voices, each playing a program (what a channel plays) from three banks of 128,
+[picked on screen or from a DAW](docs/guide/programs.md). A screen sets each channel's volume and position
+and edits its program while it plays, with a second voice stacked under the same key if you like
+([layers](docs/guide/playing.md#layers)). It has been tested on a real Sound
 Blaster Vibra 16, over Sound Blaster MIDI with TexElec's
 [SB MIDI & Joystick Adapter](https://texelec.com/product/sb-midi-joystick-adapter/), and in the 86Box
 emulator, over the MPU-401 and Sound Blaster MIDI. Edits last until SYNBLAST quits: you cannot save your
@@ -69,7 +70,8 @@ Download the zip or the floppy image from [Releases](https://github.com/MetalHex
 |---|---|
 | [Getting started](docs/guide/getting-started.md) | What you need, downloading it, running it, the screen |
 | [Playing it](docs/guide/playing.md) | The overview, the channel view, layers, every key, the piano, the mouse, the MIDI it answers |
-| [How it works](docs/architecture/how-it-works.md) | The path of a note, the 18 voices, layers, stealing and drawing |
+| [Picking programs](docs/guide/programs.md) | The three banks, finding a program by ear, asking for one from a DAW, all 128 names |
+| [How it works](docs/architecture/how-it-works.md) | The path of a note, the 18 voices, layers, stealing, banks and drawing |
 
 **The lab and contributing**
 
@@ -118,5 +120,6 @@ Sound Blasters, or other ideas for DOS sound.
 
 [MIT](LICENSE)
 
-The Choir Pad program is adapted from DMXOPL by Sneakernets, <https://github.com/sneakernets/DMXOPL>,
-MIT licence, Copyright (c) 2017 ([the notice](release/LICENSES.TXT)).
+The General MIDI bank is adapted from DMXOPL3 by Sneakernets, <https://github.com/sneakernets/DMXOPL>,
+MIT licence, Copyright (c) 2017. The two Fat Man banks are by The Fat Man (K. Weston Phelan and George Alistair
+Sanger), MIT licence, Copyright (c) 1993-2025 The Fat Man (TM) ([both notices](release/LICENSES.TXT)).

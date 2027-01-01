@@ -1,5 +1,6 @@
+import { BANKS, DEFAULTS } from './banks.mjs';
 import { CC_MUTE1, CC_MUTE2, CC_XFADE, KIND, PAIRS, REASON, VOICES, XFADE_CENTRE, layerVoices, noteVoices } from './enginemodel.mjs';
-import { PROGRAMS, SHAPE_FOUR, cloneProgram, programShape } from './sounds.mjs';
+import { SHAPE_FOUR, cloneProgram, programShape } from './sounds.mjs';
 
 /** The control change that makes SYNBLAST (under `/CHECK` only) store its register copy: its value is the snapshot's tag. */
 export const SNAP_CC = 102;
@@ -102,7 +103,7 @@ export function describeRegister(reg) {
 }
 
 /** One operator's 20h, 40h, 60h, 80h and E0h values from its editor values. */
-function operatorRegs(o) {
+export function operatorRegs(o) {
   return [
     ((o.TREM & 1) << 7) | ((o.VIB & 1) << 6) | ((o.SUS & 1) << 5) | ((o.KSR & 1) << 4) | (o.MULT & 15),
     (KSL_BITS[o.KSL & 3] << 6) | (63 - (o.OL & 63)),
@@ -118,10 +119,11 @@ function heardOperators(layer) {
   return layer.conn & 1 ? [0, 1] : [1];
 }
 
-/** A0h and B0h, without the key bit, of `note` on `layer` of a program with `octave`, with the part's `bend`. */
-function pitchRegs(note, octave, bend, layer) {
+/** A0h and B0h, without the key bit, of `note` on `layer` of `program`, with the part's `bend`; a fixed-pitch program plays its own note. */
+function pitchRegs(note, program, bend, layer) {
   const steps = Math.floor((bend + 8192 + 64) / 128) - 64;
-  const p = (note + octave * 12 + layer.interval + PITCH_LIFT) * 32 + steps + layer.detune;
+  const played = program.fixed || note + program.octave * 12;
+  const p = (played + layer.interval + PITCH_LIFT) * 32 + steps + layer.detune;
   const semitone = Math.floor(p / 32);
   const key = semitone % 12;
   let block = Math.floor(semitone / 12) - (key < 7 ? 9 : 8);
@@ -158,7 +160,10 @@ function startImage() {
  * The part's crossfader adds to each layer's attenuation, and a muted or faded-out layer's voices have no output bits.
  * `image()` is a copy of the image; `step(msg, events, model)` takes one message (null for the sensing
  * timeout's batch), the events the event model made for it, and the event model as it stands after them.
- * FREE and MARK events write nothing. The model keeps a working program for each part, starting from `programs`;
+ * FREE and MARK events write nothing. A program change writes nothing but its key-offs: the part's working program becomes
+ * the one the event model's `parts()` names, and the notes it left behind are never rewritten again, though a mute or a
+ * crossfader end still takes their output bits, which nothing gives back.
+ * The model keeps a working program for each part, starting from `programs`;
  * `edit(part, program, model)` makes `program` the part's, after the event model has made the edit's own events (and
  * `step` has applied their key-offs): it rewrites every sounding note of the part that has the new program's shape, so
  * a change of shape writes nothing for the notes it released (they keep the old shape), but brings back a note that has
@@ -166,9 +171,9 @@ function startImage() {
  * A note fading in another shape is left alone, by `step`'s refreshes and by `edit`.
  * The event model's shapes must be those of `programs`.
  *
- * @param {{ programs?: typeof PROGRAMS }} [options]
+ * @param {{ programs?: import('./sounds.mjs').Program[] }} [options] Each part's program; by default the Default multi.
  */
-export function createRegisterModel({ programs = PROGRAMS } = {}) {
+export function createRegisterModel({ programs = DEFAULTS.map((n) => BANKS[0].programs[n]) } = {}) {
   const regs = startImage();
   const working = programs.map(cloneProgram);
 
@@ -181,7 +186,7 @@ export function createRegisterModel({ programs = PROGRAMS } = {}) {
   };
 
   const writePitch = (v, part, layer, note, bend, key) => {
-    const [lo, hi] = pitchRegs(note, working[part].octave, bend, working[part].layers[layer]);
+    const [lo, hi] = pitchRegs(note, working[part], bend, working[part].layers[layer]);
     regs[chReg(0xa0, v)] = lo;
     regs[chReg(0xb0, v)] = hi | key;
   };
@@ -224,13 +229,13 @@ export function createRegisterModel({ programs = PROGRAMS } = {}) {
   };
 
   /**
-   * A mute or a crossfader end on every voice of the part, those fading in an old shape too: a sounding voice keeps its
-   * position, and a removed layer's is only ever silenced.
+   * A mute or a crossfader end on every voice of the part, those fading in an old shape or left behind too: a sounding
+   * voice keeps its position, and a removed layer's or a left-behind note's is only ever silenced.
    */
   const setHeard = (voices, part, ctl) => voices.forEach((voice, v) => {
     if (voice.state === 'free' || voice.part !== part) return;
     const bits = outBits(part, voice.layer, ctl);
-    if (bits && (regs[chReg(0xc0, v)] & 0x30 || voice.removed)) return;
+    if (bits && (regs[chReg(0xc0, v)] & 0x30 || voice.removed || voice.leftBehind)) return;
     setOut(v, bits);
   });
 
@@ -251,8 +256,8 @@ export function createRegisterModel({ programs = PROGRAMS } = {}) {
     }
   };
 
-  /** Whether `v` is a layer's first voice of a note of `part`, held or fading, in the shape the part's program has now. */
-  const rewritable = (voice, v, part) => voice.state !== 'free' && voice.part === part
+  /** Whether `v` is a layer's first voice of a note of `part`, held or fading, in the shape the part's program has now and not left behind. */
+  const rewritable = (voice, v, part) => voice.state !== 'free' && voice.part === part && !voice.leftBehind
     && (!voice.four || FIRST_VOICES.has(v)) && voice.shape === programShape(working[part]);
 
   /** What a message rewrites for the part's sounding notes, held or fading: on each layer's first voice, and the output bits of every voice for a mute or the crossfader. */
@@ -290,6 +295,10 @@ export function createRegisterModel({ programs = PROGRAMS } = {}) {
         if (e.kind === KIND.ON) noteOn(e, voices[e.voice].vel, parts[e.part]);
         else if (e.kind === KIND.OFF) layerVoices(e).forEach(keyOff);
         else if (e.kind === KIND.CUT) damp(e);
+      }
+      if (msg?.kind === 'channel' && (msg.status & 0xf0) === 0xc0) {
+        const part = msg.status & 0x0f;
+        working[part] = cloneProgram(BANKS[parts[part].bank].programs[parts[part].pgm]);
       }
       refresh(msg, voices, parts);
     },

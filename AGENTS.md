@@ -18,7 +18,7 @@ people read writes **SynthBlaster**; the program's output, the repo and file nam
 | Folder | What it holds | Guide |
 |---|---|---|
 | `tools/` | The `synblast` CLI, its libraries and its unit tests | [tools/AGENTS.md](tools/AGENTS.md) |
-| `src/` | The DOS program's C source and `targets.json` | [src/AGENTS.md](src/AGENTS.md) |
+| `src/` | The DOS program's C source, its factory banks and `targets.json` | [src/AGENTS.md](src/AGENTS.md) |
 | `tests/` | The reference screens SYNBLAST draws from sample data, checked by the DOS suite | [tests/AGENTS.md](tests/AGENTS.md) |
 | `env/` | The pinned tool manifest, the eight 86Box machine profiles and the DOS boot files: the definition of the dev environment | [env/AGENTS.md](env/AGENTS.md) |
 | `release/` | The package's hand-made files (`README.TXT`, `LICENSES.TXT`) | [release/AGENTS.md](release/AGENTS.md) |
@@ -32,7 +32,8 @@ Skills: [`synblast-dev`](.claude/skills/synblast-dev/SKILL.md) drives the CLI: e
 adding a command · [`update-docs`](.claude/skills/update-docs/SKILL.md) keeps the docs true before a commit ·
 [`release`](.claude/skills/release/SKILL.md) cuts a release · [`update-site`](.claude/skills/update-site/SKILL.md) edits and previews the page and remakes the
 wordmark images · [`drive-synblast`](.claude/skills/drive-synblast/SKILL.md) drives SYNBLAST on a lab VM and takes its pictures ·
-[`test-midi`](.claude/skills/test-midi/SKILL.md) tries MIDI by hand from a browser panel · [`demo-video`](.claude/skills/demo-video/SKILL.md) cuts a demo video and fills in its YouTube draft.
+[`test-midi`](.claude/skills/test-midi/SKILL.md) tries MIDI by hand from a browser panel · [`midi-player`](.claude/skills/midi-player/SKILL.md)
+plays song files into SynthBlaster from a browser · [`demo-video`](.claude/skills/demo-video/SKILL.md) cuts a demo video and fills in its YouTube draft.
 
 ## 3. Orient fast
 
@@ -109,15 +110,33 @@ build rules and [tools/AGENTS.md](tools/AGENTS.md) covers how the CLI is put tog
 ## 7. Testing
 
 - `synblast test run --suite tools` runs the CLI's `node --test` suites in `tools/test/`.
-- `synblast test run --suite dos` checks `SYNBLAST.EXE`'s help, its engine fed from a file and then driven through every view and command by a key script, Esc and the volume and position keys typed through DOSBox-X's keyboard, both refusals and every screen against `tests/screens/` (`--write-screens` rewrites them), in DOSBox-X. It sends no MIDI and plays no sound.
+- `synblast test run --suite dos` checks `SYNBLAST.EXE`'s help, its engine fed from a file and then driven through every view and command by a key script, Esc and the program, volume and position keys typed through DOSBox-X's keyboard, both refusals and every screen against `tests/screens/` (`--write-screens` rewrites them), in DOSBox-X. It sends no MIDI and plays no sound.
 - Tests build their own fixtures in a temp folder; no binary fixtures are committed.
 - CI runs on every PR as `tools (windows-latest)`, `tools (ubuntu-latest)` and `tools (macos-latest)`, the three checks the `main` ruleset requires. Each runs `env check`, `version check`, the tools suite, `tool fetch open-watcom`, `build run`, `release create --skip-build`, `site create --offline` with `site check`, and `repo check --strict`. Ubuntu also runs `fsck.fat` on the floppy image; Windows also runs `tool fetch dosbox-x` and the `dos` suite.
+
+### Which checks to run
+
+> [!IMPORTANT]
+> **Planners and subagents: the full lab matrix runs ONCE, at final review. Not per task, not per phase.**
+>
+> **Why:** it takes 72 minutes or more, and its combinations replay the same MIDI set under different boots and
+> routes. Rerunning it at each step adds hours for little new coverage. The one run at the end still checks everything.
+
+| When | Run |
+|---|---|
+| While coding | Only the test files in play: `node --test tools/test/<file>.test.mjs` |
+| Task done | The tools suite. If `src/` changed, also `build run` and the DOS suite. If the note path, MIDI service or drawing changed, also one lab combination: `engine check slow-386sx --boot none --route mpu` |
+| Task review or fix | Only what the change or finding touches |
+| Phase review | The tools and DOS suites, then `engine check` on `slow-386sx` (`--boot none --route mpu`), `mirror-msdos` (`--boot emm386 --route sb`) and `mirror-msdos` (`--boot jemm --route mpu`). If drawing changed, one combination each on `ega-msdos` and `hercules-msdos` too |
+| Final review | The full matrix, once: `engine check` on every free machine. After a fix, rerun only what failed |
+
+**Planners:** write these checks, and no more, into handoffs and exit criteria. **Subagents:** run your row. Run the tools and DOS suites one after the other: run together, the DOS suite can time out.
 
 ## 8. Commits & PRs
 
 - Conventional Commits, scoped by area (`tools`, `src`, `release`, `env`, `docs`, `site`, `ci`),
   for example `feat(tools): add test list`.
-- **Never** write `Co-Authored-By` or any other agent attribution trailer on a commit or PR.
+- **Never** write `Co-Authored-By` or any other agent attribution trailer on a commit or PR. The one exception is the `Rad-Orc:` trailer that the project's pipeline writes on its commits.
 - PRs target `main`, open as drafts, and are squash-merged. The ruleset allows squash only.
 - `AGENTS.md`, docs and [CHANGELOG.md](CHANGELOG.md) change in the same PR as the code.
 
@@ -176,25 +195,6 @@ with its own invariants, split into a nested `AGENTS.md`. Never raise a budget.
 **`CHANGELOG.md`** follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/): high level and
 player-facing, under `## [Unreleased]` until a release is cut.
 
-**Template:**
-
-```markdown
-# <folder>
-
-> One-line purpose.
-
-## What's here
-| Path | Role |
-
-## Rules
-What must stay true.
-
-## Pitfalls
-Mistakes that did or will bite.
-
-## Run / test
-Folder-specific commands only.
-
-## Related
-Links.
-```
+**Template:** `# <folder>`, a `>` one-line purpose, then `## What's here` (a Path and Role table), `## Rules` (what
+must stay true), `## Pitfalls` (mistakes that did or will bite), `## Run / test` (folder commands only) and
+`## Related` (links).

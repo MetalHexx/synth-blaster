@@ -19,9 +19,9 @@ says what the agent does at each step.
 - **Merging into `main` publishes.** Never mark the PR ready, merge, push to `main` or use the
   admin bypass without the user's explicit go for this release.
 - Talk in short steps, and lead with what the user must do or decide.
-- **No agent attribution** in commits, the PR, the notes or the squash message. Before the PR is
-  ready, grep `git log --format='%an %ae %cn %ce%n%B' origin/main..HEAD` and the PR body for
-  `Co-Authored-By`, `Generated with`, `claude`, `anthropic`. Read each: `.claude/` paths match.
+- **No agent attribution** in commits, the PR, the notes or the squash message. The one exception is the `Rad-Orc:` trailer that
+  the project's pipeline writes on its commits. Before the PR is ready, grep `git log --format='%an %ae %cn %ce%n%B' origin/main..HEAD`
+  and the PR body for `Co-Authored-By`, `Generated with`, `claude`, `anthropic`. Read each: `.claude/` paths match.
 
 ## 1. Read the branch
 
@@ -60,8 +60,8 @@ Suggest one, then let the user choose. `0.0.x` versions are published as GitHub 
 1. Rewrite `## [Unreleased]` from the commits, following [the changelog rules](references/changelog.md).
    Stay high level and concise: several commits for one feature make one bullet.
 2. Check every link, as the rules say.
-3. `synblast release create`, then show the user `build/release/NOTES.md`. It is exactly what the
-   GitHub Release will say. Wait for their OK or their edits.
+3. Show the user the `[Unreleased]` entry, which the GitHub Release will say as written, and wait for their OK or edits.
+   Not `build/release/NOTES.md`: until the bump, `release create` writes the current version's notes there.
 
 ## 4. Bump and run the automatic checks
 

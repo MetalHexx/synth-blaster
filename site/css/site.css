@@ -346,10 +346,6 @@ kbd {
 }
 
 .hero__status {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 4px 12px;
   max-width: 640px;
   margin: 0 0 28px;
   padding: 12px 16px;
@@ -359,13 +355,6 @@ kbd {
   color: var(--text-dim);
   font-size: 15px;
   line-height: 1.5;
-}
-.hero__status-tag {
-  font-family: var(--font-display);
-  font-size: var(--fs-label);
-  letter-spacing: 0;
-  text-transform: uppercase;
-  color: var(--cyan);
 }
 
 .hero__actions {

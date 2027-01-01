@@ -7,8 +7,9 @@
 | Path | Role |
 |---|---|
 | `targets.json` | The build targets: `name` (8.3, uppercase), `source` (a folder in `src/`), `shared` (folders in `src/` whose `*.c` join the target: `common`), `format` (`exe`) |
+| [`banks/`](banks/AGENTS.md) | The factory banks' source files and `banks.json`, which the build turns into far data in `SYNBLAST.EXE` |
 | `common/` | Code both programs share: the BLASTER fields (`card`), the BIOS clock, the MIDI byte parser (`parse`), the interrupt handler (`isr`), the COM1 link to the host (`link`), CRC-32 and the BIOS screen helpers (`show`, which only `MIDITEST.EXE` draws with) |
-| `synblast/` | `SYNBLAST.EXE`: `main` (startup, options, the input decision, quitting), `config` (`SYNBLAST.CFG`, the saved MIDI input beside the EXE, and the critical-error handler that keeps a disk from asking Abort, Retry, Fail), `setup` (the setup screen's loop: it polls both inputs for a note, and takes keys and the mouse), `input` (opens, listens to and closes the input, the MPU-401 or Sound Blaster MIDI, polling the DSP on the latter, and feeds MIDI to the engine), `engine` (16 parts over the OPL3's 18 voices), `fm` (the chip's registers), `sounds` (the 16 built-in programs, of one or two layers, and the rules that change them), the interface (`video`, `roles`, `kbd`, `keys`, `mouse`, `meter`, `editor`, `undo`, `dice`, `ui`, `scr_*`: [its rules](synblast/AGENTS.md); [what it does](../docs/guide/playing.md)), `check` (the lab-only `/CHECK` mode, which reports the engine and the screen to the host over COM1 for `synblast engine check`), `keyscr` (the key script `/KEYS=` plays into the interface after the engine's report) |
+| `synblast/` | `SYNBLAST.EXE`: `main` (startup, options, the input decision, quitting), `config` (`SYNBLAST.CFG`, the saved MIDI input beside the EXE, and the critical-error handler that keeps a disk from asking Abort, Retry, Fail), `setup` (the setup screen's loop: it polls both inputs for a note, and takes keys and the mouse), `input` (opens, listens to and closes the input, the MPU-401 or Sound Blaster MIDI, polling the DSP on the latter, and feeds MIDI to the engine), `engine` (16 parts over the OPL3's 18 voices), `fm` (the chip's registers), `sounds` (the program model, one or two layers, and the rules that change it), `bank` (the factory banks, 128 programs each), the interface (`video`, `roles`, `kbd`, `keys`, `mouse`, `meter`, `editor`, `undo`, `dice`, `ui`, `scr_*`: [its rules](synblast/AGENTS.md); [what it does](../docs/guide/playing.md)), `check` (the lab-only `/CHECK` mode, which reports the engine and the screen to the host over COM1 for `synblast engine check`), `keyscr` (the key script `/KEYS=` plays into the interface after the engine's report) |
 | `miditest/` | `MIDITEST.EXE`: a silent lab tool that reads MIDI on the card's interrupt and shows it, or with `/CHECK` reports it to the host over COM1. It is lab-only: it goes to `D:\LAB`, never into the release package ([how to use it](../docs/lab/86box-lab.md#miditestexe)) |
 
 ## Rules
@@ -21,12 +22,13 @@
 - **Shared code lives in `common/`.** A file in `synblast/` or `miditest/` includes it as `"../common/<name>.h"`.
 - **No floating point in the engine.** `synblast/engine.c` stays integer-only.
 - **The note path keeps up with a 386SX:** `common/parse.c` and `synblast/engine.c`, `fm.c` and `sounds.c` are built
-  without stack checks, `fm.c` with inline `inp` and `outp`. After changing them, run `synblast engine check slow-386sx`.
-- **The built-in table is each channel's starting program.** `synblast/sounds.c` holds it, const; the engine copies it into 16 working programs, which every note and sounding voice reads and `engine_set_program` replaces.
+  without stack checks, `fm.c` with inline `inp` and `outp`. After changing them, run `synblast engine check slow-386sx --boot none --route mpu` ([which checks when](../AGENTS.md#which-checks-to-run)).
+- **Each channel starts on its program of the Default multi** (`bank_default`, in the first factory bank). The engine copies programs out of the banks into 16 working programs, which every note and sounding voice reads. `engine_pick` and `engine_restore` change which program a part holds; `engine_set_program` edits it.
 - **The version comes only from `build/gen/version.h`** (`SYNBLAST_VERSION`, `SYNBLAST_VER_MAJOR/MINOR/PATCH`), generated from
   `package.json`. Use the compile-time literal (`"SYNTH-BLASTER " SYNBLAST_VERSION`), never `printf("%s", ...)`, so the
   EXE's bytes hold the version string.
 - **Output names are 8.3 and uppercase.**
+- **`build/gen/bankdata.h` is generated from `banks/`** and only `synblast/bank.c` includes it. Generated C is never committed.
 - **Includes:** a quoted include resolves beside the including file, and the build adds only `build/gen` to the include path.
 
 ## Pitfalls
@@ -45,7 +47,7 @@
 ```sh
 synblast tool fetch open-watcom
 synblast build run
-synblast engine check     # the engine on the lab machines
+synblast engine check     # the full matrix, about 72 minutes: see the root AGENTS.md, "Which checks to run"
 ```
 
 Then run `SYNBLAST` in DOS.

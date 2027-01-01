@@ -14,7 +14,7 @@ int fm_detect(void);
 /* Takes the OPL3 and makes the register copy match the chip. */
 void fm_init(void);
 
-/* Hands the chip back silent. */
+/* Hands the chip back silent, at Shallow depth. */
 void fm_shutdown(void);
 
 /* reg 000h-1FFh, bit 8 = bank 1. Skips a value the copy already holds. */
@@ -22,6 +22,11 @@ void fm_write(unsigned reg, unsigned char val);
 
 /* The copy: the last value written. */
 unsigned char fm_reg(unsigned reg);
+
+/* The chip's tremolo and vibrato depth, the two together for every voice: Deep, or Shallow as fm_init leaves it.
+   fm_deep reads it from the register copy. */
+void fm_set_deep(int deep);
+int fm_deep(void);
 
 /* A0h, B0h or C0h of voice 0-17 (9-17 are bank 1). */
 unsigned fm_ch_reg(unsigned base, int voice);

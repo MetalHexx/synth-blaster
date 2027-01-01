@@ -1,7 +1,7 @@
 # SynthBlaster reference screen: channel-2op, mono
-# the channel view of channel 12 with sample data: the one-layer two-op program Bell, edited (AM, feedback 5, octave 5), focus on Connection; the piano's C, E and G held (names C4 E4 G4 at octave 5)
+# the channel view of channel 12 with sample data: the one-layer two-op program Bell from F2 15, edited (AM, feedback 5, octave 5), focus on Connection; the piano's C, E and G held (names C4 E4 G4 at octave 5)
 glyphs
- Channel ◄ 12 ►  Program Bell                                                   
+ Channel ◄ 12 ►  Bank ◄ F2 Fat Man 2-OP ►  Program ◄  15 ► Bell             *   
   Layer 1   + Layer 2                                             Variant 2-OP  
 ┌ Connection ─────────────────────────────────────┬ Feedback ─────────────────┐ 
 │ ▐1▌────────────┐       AM                       │ ┌─◄─┐                     │ 
@@ -27,7 +27,7 @@ glyphs
 │ Pulse-sine          │                 ╓╥╬╟__________________________________│ 
  ♫ •▀ ▀• ▀•▀ ▀▌ ▀ ▀▌ ▀ ▀ ▀▌ ▀ ▀  C4 E4 G4                     Octave 5  F1 Help 
 fg
-777777777F7FF7F7777777777FFFFFFFFFFFFFFFF777777777777777777777777777777777777777
+777777777F7FF7F7777777F7FFFFFFFFFFFFFFF7F7777777777F7FFF7F7FFFFFFFFFFFFFFFF7F777
 70000000007888888888887777777777777777777777777777777777777777777777777777FFFF77
 8FFFFFFFFFFFF8888888888888888888888888888888888888877777777778888888888888888887
 87F0F888888888888877777770077777777777777777777777878888877777777777777777777787

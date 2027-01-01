@@ -5,6 +5,7 @@
 #include "version.h"
 #include "../common/isr.h"
 #include "../common/parse.h"
+#include "bank.h"
 #include "engine.h"
 #include "fm.h"
 #include "input.h"
@@ -24,17 +25,27 @@
 
 #define COL_MARK 0
 #define COL_NUMBER 1
-#define COL_NAME 4
-#define COL_NAME_END 20     /* the selection's reverse video covers the number and the name, up to here */
-#define COL_LAYERED 20
-#define COL_FOUR 21
-#define COL_LIGHT 26
-#define COL_BLOCKS 28
-#define COL_COUNT 47
+#define COL_BANK 4
+#define COL_PROGRAM 8
+#define FIELD_CELLS 3       /* the bank's and the program number's */
+#define COL_NAME 12
+#define COL_EDITED 28       /* the selection's reverse video covers from the channel's number up to here */
+#define COL_LAYERED 30
+#define COL_FOUR 31
+#define COL_LIGHT 35
+#define COL_METER 37        /* FM_VOICES / 2 cells, two voices a cell */
+#define COL_COUNT 46
+#define COL_TOTAL_LABEL 4   /* the total row's label, its bar of FM_VOICES cells and its count */
+#define COL_TOTAL 28
+#define COL_TOTAL_COUNT 47
 #define COL_BAR 50
 #define COL_VALUE 67
 #define COL_POSITION 71     /* seven cells: " L C R ", with brackets in the spaces beside the current letter */
 #define COL_MUTED 78        /* the last column drawn, after the position: M when a layer is muted */
+
+#define DEPTH_X 21          /* the F4 hint, after "F1 Help" and "F3 Sounds" */
+#define DEPTH_CHECK_X 28    /* and after the /CHECK line */
+#define DEPTH_CELLS 17      /* "F4 Depth: Shallow"; Deep is padded to it, so that what follows stays put */
 
 #define BAR_CELLS 16
 #define VOLUME_MAX OVW_VOLUME_MAX
@@ -112,9 +123,8 @@ static void draw_head(const ovw_state_t *st)
 static void draw_columns(void)
 {
     clear_row(ROW_COLUMNS);
-    put(COL_NUMBER, ROW_COLUMNS, "CH", R_TEXT);
-    put(COL_NAME, ROW_COLUMNS, "PROGRAM", R_TEXT);
-    put(COL_BLOCKS, ROW_COLUMNS, "VOICES", R_TEXT);
+    put(COL_NUMBER, ROW_COLUMNS, "CH BNK PGM NAME", R_TEXT);
+    put(COL_METER, ROW_COLUMNS, "VOICES", R_TEXT);
     put(COL_BAR, ROW_COLUMNS, "VOLUME", R_TEXT);
     put(COL_POSITION - 1, ROW_COLUMNS, "POSITION", R_TEXT);
 }
@@ -152,6 +162,22 @@ static void draw_position(int y, unsigned char pan, int focused)
     scr_put(x, y, letter, role(R_FOCUSTEXT), role(focused ? R_FOCUS : R_SELECT));
 }
 
+/* A focused bank or program number: its cells from column x on the focus colour, between pointers turned in at them,
+   which a mono view needs, its focus colour being the selection's. */
+static void draw_focused_field(int x, int y)
+{
+    scr_put(x - 1, y, "\x10", role(R_FOCUSTEXT), role(R_SELECT));
+    scr_paint(x, y, FIELD_CELLS, 1, role(R_FOCUSTEXT), role(R_FOCUS));
+    scr_put(x + FIELD_CELLS, y, "\x11", role(R_FOCUSTEXT), role(R_SELECT));
+}
+
+/* The channel's voices: a full block for each two, then a left half block for an odd one. */
+static void draw_meter(int y, unsigned voices)
+{
+    if (voices / 2) scr_fill(COL_METER, y, (int)(voices / 2), 1, '\xDB', role(R_BODY), role(R_GROUND));
+    if (voices & 1) scr_put(COL_METER + (int)(voices / 2), y, "\xDD", role(R_BODY), role(R_GROUND));
+}
+
 static void draw_channel(const ovw_state_t *st, int i)
 {
     const ovw_chan_t *c = &st->chan[i];
@@ -160,25 +186,35 @@ static void draw_channel(const ovw_state_t *st, int i)
     unsigned vol = c->vol > VOLUME_MAX ? VOLUME_MAX : c->vol;
     unsigned voices = c->voices > FM_VOICES ? FM_VOICES : c->voices;
     char text[8];
+    char label[5];
 
     clear_row(y);
     if (is_selected) scr_put(COL_MARK, y, "\x10", role(R_ACCENT), role(R_GROUND));
     number(text, (unsigned long)i + 1, 2);
     put(COL_NUMBER, y, text, R_VALUE);
+    bank_label(c->bank, label);
+    put(COL_BANK, y, label, R_VALUE);
+    number(text, (unsigned long)c->number + 1, FIELD_CELLS);
+    put(COL_PROGRAM, y, text, R_VALUE);
     put(COL_NAME, y, c->name, R_VALUE);
-    if (is_selected) scr_paint(COL_NUMBER, y, COL_NAME_END - COL_NUMBER, 1, role(R_FOCUSTEXT), role(R_SELECT));
+    if (is_selected) {
+        scr_paint(COL_NUMBER, y, COL_EDITED - COL_NUMBER, 1, role(R_FOCUSTEXT), role(R_SELECT));
+        if (st->focus == OVW_FOCUS_BANK) draw_focused_field(COL_BANK, y);
+        else if (st->focus == OVW_FOCUS_PROGRAM) draw_focused_field(COL_PROGRAM, y);
+    }
+    if (c->edited) put(COL_EDITED, y, "*", R_VALUE);
     if (c->layered) put(COL_LAYERED, y, "\xF0", R_BODY);
     if (c->four) put(COL_FOUR, y, "4-OP", R_BODY);
     if (c->active) scr_put(COL_LIGHT, y, "\x07", role(R_MIDI), role(R_GROUND));
     else scr_put(COL_LIGHT, y, "\x09", role(R_DIM), role(R_GROUND));
-    if (voices) scr_fill(COL_BLOCKS, y, (int)voices, 1, '\xFE', role(R_BODY), role(R_GROUND));
+    draw_meter(y, voices);
     number(text, voices, 2);
     put(COL_COUNT, y, text, voices ? R_VALUE : R_DIM);
     draw_bar(y, vol);
     number(text, vol, 3);
-    if (is_selected && st->focus == 0) scr_put(COL_VALUE, y, text, role(R_FOCUSTEXT), role(R_FOCUS));
+    if (is_selected && st->focus == OVW_FOCUS_VOLUME) scr_put(COL_VALUE, y, text, role(R_FOCUSTEXT), role(R_FOCUS));
     else put(COL_VALUE, y, text, R_VALUE);
-    draw_position(y, c->pan, is_selected && st->focus == 1);
+    draw_position(y, c->pan, is_selected && st->focus == OVW_FOCUS_POSITION);
     if (c->muted) put(COL_MUTED, y, "M", R_VALUE);
 }
 
@@ -189,11 +225,11 @@ static void draw_voices(const ovw_state_t *st)
     char text[16];
 
     clear_row(ROW_VOICES);
-    put(COL_NAME, ROW_VOICES, "Voices", R_TEXT);
-    scr_fill(COL_BLOCKS, ROW_VOICES, FM_VOICES, 1, '\xB0', role(R_DIM), role(R_GROUND));
-    if (n) scr_fill(COL_BLOCKS, ROW_VOICES, (int)n, 1, '\xDB', role(R_LIT), role(R_GROUND));
+    put(COL_TOTAL_LABEL, ROW_VOICES, "Voices", R_TEXT);
+    scr_fill(COL_TOTAL, ROW_VOICES, FM_VOICES, 1, '\xB0', role(R_DIM), role(R_GROUND));
+    if (n) scr_fill(COL_TOTAL, ROW_VOICES, (int)n, 1, '\xDB', role(R_LIT), role(R_GROUND));
     sprintf(text, "%2u/%u", n, FM_VOICES);
-    put(COL_COUNT, ROW_VOICES, text, R_VALUE);
+    put(COL_TOTAL_COUNT, ROW_VOICES, text, R_VALUE);
 }
 
 static void draw_notice(const ovw_state_t *st)
@@ -217,18 +253,18 @@ static int hint(int x, const char *keys, const char *what)
 
 static void draw_hints(const ovw_state_t *st)
 {
+    const char *depth = st->deep ? "Depth: Deep   " : "Depth: Shallow";
     int x = 1;
 
     clear_row(ROW_HINTS);
     if (st->check) {
         put(x, ROW_HINTS, "/CHECK: reporting on COM1", R_TEXT);
+        hint(DEPTH_CHECK_X, "F4", depth);
         return;
     }
     x = hint(x, "F1", "Help");
-    x = hint(x, "Up Down", "Channel");
-    x = hint(x, "Tab", "Field");
-    x = hint(x, "Left Right", "Change");
-    x = hint(x, "Enter", "Edit");
+    x = hint(x, "F3", "Sounds");
+    x = hint(x, "F4", depth);
     hint(x, "Esc", "Quit");
 }
 
@@ -267,7 +303,7 @@ static int row_differs(const ovw_state_t *st, const ovw_state_t *was, int y)
     }
     if (y == ROW_VOICES) return st->voices != was->voices;
     if (y == ROW_NOTICE) return st->notice != was->notice;
-    if (y == ROW_HINTS) return st->check != was->check;
+    if (y == ROW_HINTS) return st->check != was->check || st->deep != was->deep;
     if (y == ROW_KEYS) return st->piano != was->piano || st->octave != was->octave;
     return 0;
 }
@@ -279,7 +315,7 @@ void ovw_open(int route, unsigned port, int check, int notice)
     check_mode = check;
     notice_kind = notice;
     selected = 0;
-    focus = 0;
+    focus = OVW_FOCUS_PROGRAM;
 }
 
 int ovw_selected(void)
@@ -299,7 +335,7 @@ int ovw_focus(void)
 
 void ovw_set_focus(int f)
 {
-    focus = f != 0;
+    focus = f < 0 ? 0 : (f >= OVW_FOCUS_COUNT ? OVW_FOCUS_COUNT - 1 : f);
 }
 
 void ovw_bar_at(int x, int *column, int *value)
@@ -314,15 +350,23 @@ void ovw_bar_at(int x, int *column, int *value)
 int ovw_hit(int x, int y, ovw_hit_t *hit)
 {
     int offset = x - (COL_POSITION + 1);
+    int depth_x = check_mode ? DEPTH_CHECK_X : DEPTH_X;
 
     hit->kind = OVW_HIT_NONE;
     hit->chan = 0;
     hit->column = 0;
     hit->value = 0;
+    if (y == ROW_HINTS && x >= depth_x && x < depth_x + DEPTH_CELLS) return hit->kind = OVW_HIT_DEPTH;
     if (y < ROW_FIRST || y >= ROW_FIRST + OVW_CHANNELS || x < 0 || x >= WIDTH) return OVW_HIT_NONE;
     hit->chan = y - ROW_FIRST;
     hit->kind = OVW_HIT_ROW;
-    if (x >= COL_BAR && x < COL_BAR + BAR_CELLS) {
+    if (x >= COL_BANK && x < COL_BANK + FIELD_CELLS) {
+        hit->kind = OVW_HIT_BANK;
+    } else if (x >= COL_PROGRAM && x < COL_PROGRAM + FIELD_CELLS) {
+        hit->kind = OVW_HIT_PROGRAM;
+    } else if (x >= COL_NAME && x < COL_EDITED) {
+        hit->kind = OVW_HIT_NAME;
+    } else if (x >= COL_BAR && x < COL_BAR + BAR_CELLS) {
         hit->kind = OVW_HIT_BAR;
         ovw_bar_at(x, &hit->column, &hit->value);
     } else if (offset >= 0 && offset <= 4 && offset % 2 == 0) {
@@ -349,6 +393,7 @@ void ovw_fill(ovw_state_t *st)
     st->notice = notice_kind;
     st->selected = selected;
     st->focus = focus;
+    st->deep = fm_deep();
     st->piano = piano_held();
     st->octave = engine_program(selected)->octave;
     for (i = 0; i < OVW_CHANNELS; i++) {
@@ -357,6 +402,9 @@ void ovw_fill(ovw_state_t *st)
         c->vol = part.vol;
         c->pan = part.pan;
         c->muted = part.mute != 0;
+        c->bank = part.bank;
+        c->number = part.number;
+        c->edited = part.edited;
         c->voices = (unsigned char)engine_part_voices(i);
         c->active = c->voices > 0;
         shape = program_shape(engine_program(i));
@@ -375,6 +423,12 @@ int ovw_differs(const ovw_state_t *a, const ovw_state_t *b)
         if (row_differs(a, b, y)) return 1;
     }
     return 0;
+}
+
+void ovw_draw_dimmed_hints(const ovw_state_t *st)
+{
+    draw_hints(st);
+    scr_paint(0, ROW_HINTS, WIDTH, 1, role(R_DIM), role(R_GROUND));
 }
 
 void ovw_draw(const ovw_state_t *st, const ovw_state_t *shown, void (*yield)(void))

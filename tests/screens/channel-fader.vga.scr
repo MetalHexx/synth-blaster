@@ -1,7 +1,7 @@
 # SynthBlaster reference screen: channel-fader, vga
-# the channel view of channel 9 with sample data: the two-layer program Glass Choir, octave 4, no piano key held; layer 1 selected and muted, the crossfader focused at 65, one step past the centre
+# the channel view of channel 9 with sample data: the two-layer program Glass Choir from F1 92, octave 4, no piano key held; layer 1 selected and muted, the crossfader focused at 65, one step past the centre
 glyphs
- Channel ◄  9 ►  Program Glass Choir                                            
+ Channel ◄  9 ►  Bank ◄ F1 General MIDI ►  Program ◄  92 ► Glass Choir          
   Muted 1  ───────│─────  Layer 2                                 Variant 4-OP  
 ┌ Connection ─────────────────────────────────────┬ Feedback ─────────────────┐ 
 │ ▐1▌────────────┐       AM-FM                    │ ┌─◄─┐                     │ 
@@ -27,7 +27,7 @@ glyphs
 │ Even-sine           │╬╓                                        ╫╒╥╨╠╩_______│ 
  ♫  ▀ ▀▌ ▀ ▀ ▀▌ ▀ ▀▌ ▀ ▀ ▀▌ ▀ ▀                               Octave 4  F1 Help 
 fg
-777777777B7FF7B7777777777FFFFFFFFFFFFFFFF777777777777777777777777777777777777777
+777777777B7FF7B7777777B7FFFFFFFFFFFFFFF7B7777777777B7FFF7B7FFFFFFFFFFFFFFFF77777
 70000000007111111101111177777777777777777777777777777777777777777777777777FFFF77
 87777777777778888888888888888888888888888888888888877777777778888888888888888887
 87B0B88888888888887777777FFFFF77777777777777777777878888877777777777777777777787

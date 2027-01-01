@@ -15,12 +15,16 @@
 #define SCAN_BREAK 0x46   /* with E0: Ctrl+Break */
 #define SCAN_F1 0x3B
 #define SCAN_F2 0x3C
+#define SCAN_F3 0x3D
+#define SCAN_F4 0x3E
 #define SCAN_F11 0x57
 #define SCAN_F12 0x58
 #define SCAN_UP 0x48
+#define SCAN_PGUP 0x49
 #define SCAN_LEFT 0x4B
 #define SCAN_RIGHT 0x4D
 #define SCAN_DOWN 0x50
+#define SCAN_PGDN 0x51
 #define SCAN_INS 0x52
 #define SCAN_DEL 0x53
 
@@ -33,6 +37,12 @@ const KeyBinding key_table[] = {
     {KID_BTAB, K_OVERVIEW, SCAN_TAB, MOD_SHIFT},
     {KID_LEFT, K_OVERVIEW, SCAN_LEFT, 0},
     {KID_RIGHT, K_OVERVIEW, SCAN_RIGHT, 0},
+    {KID_PGM_PREV, K_OVERVIEW, SCAN_PGUP, 0},
+    {KID_PGM_NEXT, K_OVERVIEW, SCAN_PGDN, 0},
+    {KID_BANK_PREV, K_OVERVIEW, SCAN_PGUP, MOD_CTRL},
+    {KID_BANK_NEXT, K_OVERVIEW, SCAN_PGDN, MOD_CTRL},
+    {KID_LIST, K_OVERVIEW, SCAN_F3, 0},
+    {KID_DEPTH, K_OVERVIEW, SCAN_F4, 0},
     {KID_OPEN, K_OVERVIEW, SCAN_ENTER, 0},
     {KID_VIEW, K_OVERVIEW, SCAN_F2, 0},
     {KID_HELP, K_OVERVIEW, SCAN_F1, 0},
@@ -56,6 +66,12 @@ const KeyBinding key_table[] = {
     {KID_LAYER_MUTE, K_CHANNEL, SCAN_SPACE, MOD_SHIFT},
     {KID_CH_PREV, K_CHANNEL, SCAN_LEFT, MOD_CTRL},
     {KID_CH_NEXT, K_CHANNEL, SCAN_RIGHT, MOD_CTRL},
+    {KID_PGM_PREV, K_CHANNEL, SCAN_PGUP, 0},
+    {KID_PGM_NEXT, K_CHANNEL, SCAN_PGDN, 0},
+    {KID_BANK_PREV, K_CHANNEL, SCAN_PGUP, MOD_CTRL},
+    {KID_BANK_NEXT, K_CHANNEL, SCAN_PGDN, MOD_CTRL},
+    {KID_LIST, K_CHANNEL, SCAN_F3, 0},
+    {KID_DEPTH, K_CHANNEL, SCAN_F4, 0},
     {KID_OCT_UP, K_CHANNEL, SCAN_UP, MOD_CTRL},
     {KID_OCT_DOWN, K_CHANNEL, SCAN_DOWN, MOD_CTRL},
     {KID_UNDO, K_CHANNEL, SCAN_Z, MOD_CTRL},
@@ -78,7 +94,16 @@ const KeyBinding key_table[] = {
     {KID_UP, K_SETUP, SCAN_UP, 0},
     {KID_DOWN, K_SETUP, SCAN_DOWN, 0},
     {KID_PICK, K_SETUP, SCAN_ENTER, 0},
-    {KID_ESC, K_SETUP, SCAN_ESC, 0}
+    {KID_ESC, K_SETUP, SCAN_ESC, 0},
+    {KID_UP, K_LIST, SCAN_UP, 0},
+    {KID_DOWN, K_LIST, SCAN_DOWN, 0},
+    {KID_LEFT, K_LIST, SCAN_LEFT, 0},
+    {KID_RIGHT, K_LIST, SCAN_RIGHT, 0},
+    {KID_BANK_PREV, K_LIST, SCAN_PGUP, MOD_CTRL},
+    {KID_BANK_NEXT, K_LIST, SCAN_PGDN, MOD_CTRL},
+    {KID_DEPTH, K_LIST, SCAN_F4, 0},
+    {KID_PICK, K_LIST, SCAN_ENTER, 0},
+    {KID_ESC, K_LIST, SCAN_ESC, 0}
 };
 
 /* The piano's scan codes, key 0 up: Z S X D C V G B H N J M, then Q 2 W 3 E R 5 T 6 Y 7 U I 9 O 0 P. */
@@ -110,6 +135,10 @@ static const unsigned char IDS_LAYER_ADD[] = {KID_LAYER_ADD, 0};
 static const unsigned char IDS_LAYER_DEL[] = {KID_LAYER_DEL, 0};
 static const unsigned char IDS_LAYER_MUTE[] = {KID_LAYER_MUTE, 0};
 static const unsigned char IDS_LEAVE[] = {KID_VIEW, KID_ESC, 0};
+static const unsigned char IDS_PGM[] = {KID_PGM_PREV, KID_PGM_NEXT, 0};
+static const unsigned char IDS_BANK[] = {KID_BANK_PREV, KID_BANK_NEXT, 0};
+static const unsigned char IDS_LIST[] = {KID_LIST, 0};
+static const unsigned char IDS_DEPTH[] = {KID_DEPTH, 0};
 
 /* The right column's text starts 16 cells in, after the longest key text, "Ctrl+Left Right". */
 static const HelpRow HELP_OVERVIEW[] = {
@@ -120,14 +149,20 @@ static const HelpRow HELP_OVERVIEW[] = {
     {0, HR_KEYS, "F2", "same", IDS_VIEW},
     {0, HR_INFO, "Mouse", "click a row", 0},
     {0, HR_INFO, "", "double-click: edit", 0},
+    {0, HR_INFO, "", "click a name: list", 0},
     {0, HR_INFO, "", "", 0},
     {0, HR_HEADING, "GENERAL", "", 0},
     {0, HR_KEYS, "F1", "this help", IDS_HELP},
+    {0, HR_KEYS, "F4", "depth: shallow/deep", IDS_DEPTH},
+    {0, HR_INFO, "", "tremolo, vibrato", 0},
     {0, HR_KEYS, "Esc", "quit", IDS_ESC},
     {1, HR_HEADING, "VALUES", "", 0},
-    {1, HR_KEYS, "Tab", "Volume / Position", IDS_TAB},
-    {1, HR_KEYS, "Shift+Tab", "Volume / Position", IDS_BTAB},
+    {1, HR_KEYS, "Tab", "next field", IDS_TAB},
+    {1, HR_KEYS, "Shift+Tab", "previous field", IDS_BTAB},
     {1, HR_KEYS, "Left Right", "less / more", IDS_LEFTRIGHT},
+    {1, HR_KEYS, "PgUp PgDn", "program down / up", IDS_PGM},
+    {1, HR_KEYS, "Ctrl+PgUp PgDn", "bank down / up", IDS_BANK},
+    {1, HR_KEYS, "F3", "sound list", IDS_LIST},
     {1, HR_INFO, "Mouse", "click or drag a bar", 0},
     {1, HR_INFO, "", "click L, C or R", 0},
     {1, HR_INFO, "", "", 0},
@@ -144,11 +179,15 @@ static const HelpRow HELP_CHANNEL[] = {
     {0, HR_KEYS, "Left Right", "value down / up", IDS_LEFTRIGHT},
     {0, HR_KEYS, "Alt+1 to 4", "operator 1 to 4", IDS_OPS},
     {0, HR_KEYS, "Tab", "next operator", IDS_TAB},
+    {0, HR_KEYS, "PgUp PgDn", "program down / up", IDS_PGM},
+    {0, HR_KEYS, "Ctrl+PgUp PgDn", "bank down / up", IDS_BANK},
+    {0, HR_KEYS, "F3", "sound list", IDS_LIST},
     {0, HR_INFO, "Mouse", "click to focus, set", 0},
+    {0, HR_INFO, "", "click a name: list", 0},
     {0, HR_INFO, "", "", 0},
     {0, HR_HEADING, "CHANNELS", "", 0},
     {0, HR_KEYS, "Ctrl+Left Right", "previous / next", IDS_WRAP},
-    {0, HR_INFO, "Mouse", "click \x11 or \x10", 0},
+    {0, HR_INFO, "Mouse", "click top row \x11 \x10", 0},
     {0, HR_INFO, "", "", 0},
     {0, HR_HEADING, "PLAYING", "", 0},
     {0, HR_INFO, "Z to M", "lower white keys", 0},
@@ -172,7 +211,8 @@ static const HelpRow HELP_CHANNEL[] = {
     {1, HR_INFO, "", "", 0},
     {1, HR_HEADING, "GENERAL", "", 0},
     {1, HR_KEYS, "F2 or Esc", "back to the overview", IDS_LEAVE},
-    {1, HR_KEYS, "F1", "this help", IDS_HELP}
+    {1, HR_KEYS, "F1", "this help", IDS_HELP},
+    {1, HR_KEYS, "F4", "depth: shallow/deep", IDS_DEPTH}
 };
 
 const HelpRow *key_help(int ctx, int *count)

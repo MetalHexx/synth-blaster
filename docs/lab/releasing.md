@@ -41,7 +41,7 @@ CI has no lab. Run these on the release branch's build too, one machine at a tim
 | Check | About | Proves |
 |---|---|---|
 | `synblast midi check` | 17 min | MIDI reaches every machine, card and boot choice, and the program runs on each |
-| `synblast engine check` | 50 min | The engine plays as designed on every input each OPL3 card has (MPU-401 and Sound Blaster MIDI), the setup screen picks an input from a note and fails its save quietly on a write-protected floppy, and the OPL2 cards are refused |
+| `synblast engine check` | 72 min | The engine plays as designed on every input each OPL3 card has (MPU-401 and Sound Blaster MIDI), the setup screen picks an input from a note and fails its save quietly on a write-protected floppy, and the OPL2 cards are refused |
 
 ## 3. The checks done by a person
 
@@ -53,7 +53,7 @@ These gate the merge. A failed check means a fix on the branch, then section 2 a
   mounted in an emulator, with the same setup screen and overview. Left in A: at startup, the floppy
   hands the boot to the hard disk.
 - [ ] On `mirror-msdos` and `slow-386sx`, play it from a MIDI keyboard and from a DAW: every note
-  sounds, and none sticks.
+  sounds (channel 10 starts at volume 0), and none sticks.
 - [ ] The hand test, on your own PC and card, from a copy with no `SYNBLAST.CFG`: the first run
   asks; playing a key on the Sound Blaster MIDI input picks it; the next run starts straight in; `SYNBLAST /SETUP`
   asks again; notes, bends and the sustain pedal play. SYNBLAST finds the card's OPL3 and no note is

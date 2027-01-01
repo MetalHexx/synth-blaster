@@ -1,0 +1,371 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SynthBlaster MIDI player</title>
+<style>
+  body { font: 16px system-ui, sans-serif; background: #111; color: #eee; max-width: 640px; margin: 24px auto; padding: 0 16px; }
+  h1 { font-size: 20px; margin: 0 0 16px; }
+  fieldset { border: 1px solid #444; border-radius: 8px; margin: 0 0 14px; padding: 12px 14px; }
+  legend { padding: 0 6px; color: #aaa; }
+  label { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin: 8px 0; }
+  select, button, input[type=file] { font: inherit; background: #222; color: #eee; border: 1px solid #555; border-radius: 6px; padding: 6px 10px; }
+  select, input[type=file] { width: 340px; box-sizing: border-box; }
+  button { cursor: pointer; min-width: 110px; }
+  button:disabled { cursor: default; color: #777; }
+  button.on { background: #e055e0; color: #000; border-color: #e055e0; }
+  .row { display: flex; gap: 10px; align-items: center; }
+  #time { margin-left: auto; font-variant-numeric: tabular-nums; color: #aaa; }
+  #log { color: #8c8; font-family: ui-monospace, monospace; min-height: 1.4em; overflow-wrap: anywhere; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  td { padding: 2px 6px; border-bottom: 1px solid #2a2a2a; }
+  td:first-child { width: 3em; color: #aaa; }
+  small { color: #999; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<h1>SynthBlaster MIDI player</h1>
+
+<fieldset>
+  <legend>Song</legend>
+  <label>Game <select id="game"></select></label>
+  <label>Theme <select id="theme"></select></label>
+  <label>Or a file (.mid, .mus or Doom .wad) <input id="file" type="file" accept=".mid,.midi,.mus,.wad"></label>
+  <label id="lumprow" hidden>Track in the WAD <select id="lump"></select></label>
+  <p id="none" hidden><small></small></p>
+</fieldset>
+
+<fieldset>
+  <legend>Play</legend>
+  <label>Send to <select id="out"></select></label>
+  <div class="row"><button id="test">Test note</button><small>Middle C on channel 1. It changes no instrument.</small></div>
+  <label>Bank <select id="bank"></select></label>
+  <label>Skip drums (channel 10; no drum kit yet) <input id="nodrums" type="checkbox" checked></label>
+  <label>Loop <input id="loop" type="checkbox"></label>
+  <div class="row">
+    <button id="play" disabled>Play</button>
+    <button id="stop">Stop</button>
+    <span id="time">0:00 / 0:00</span>
+  </div>
+</fieldset>
+
+<fieldset>
+  <legend>What the song asks for</legend>
+  <table><tbody id="channels"><tr><td></td><td><small>No song loaded</small></td></tr></tbody></table>
+</fieldset>
+
+<div id="log">Ready</div>
+<p><small>Change the bank while a song plays to compare: it carries on from where it is. Playing a song changes the instruments on whatever is listening, so try Test note first.</small></p>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const log = (text) => { $('log').textContent = text; };
+const clock = (ms) => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`;
+const tag = (view, at, n = 4) => String.fromCharCode(...new Uint8Array(view.buffer, view.byteOffset + at, n));
+let names = [], songs = [], song = null, wad = null, playing = null, access = null, out = null;
+
+// Standard MIDI file -> [{ms, data}], channel messages only.
+function parseMidi(buffer) {
+  const v = new DataView(buffer);
+  if (tag(v, 0) !== 'MThd') throw new Error('not a MIDI file');
+  const tracks = v.getUint16(10), division = v.getUint16(12);
+  if (division & 0x8000) throw new Error('SMPTE timing is not supported');
+  const events = [];
+  let at = 8 + v.getUint32(4), order = 0;
+  for (let t = 0; t < tracks && at + 8 <= v.byteLength; ) {
+    const length = v.getUint32(at + 4), isTrack = tag(v, at) === 'MTrk';
+    let p = at + 8;
+    const end = Math.min(p + length, v.byteLength);
+    at = end;
+    if (!isTrack) continue;
+    t++;
+    let tick = 0, status = 0;
+    const vlq = () => { let n = 0, b; do { b = v.getUint8(p++); n = (n << 7) | (b & 0x7F); } while (b & 0x80); return n; };
+    while (p < end) {
+      tick += vlq();
+      const b = v.getUint8(p);
+      if (b === 0xFF) {
+        p++;
+        const type = v.getUint8(p++), n = vlq();
+        if (type === 0x51) events.push({ tick, order: order++, tempo: (v.getUint8(p) << 16) | (v.getUint8(p + 1) << 8) | v.getUint8(p + 2) });
+        p += n;
+        if (type === 0x2F) break;
+        continue;
+      }
+      if (b === 0xF0 || b === 0xF7) { p++; p += vlq(); continue; }
+      if (b & 0x80) { status = b; p++; }
+      if (!status) throw new Error('bad track data');
+      const data = [status, v.getUint8(p++)];
+      if ((status & 0xF0) !== 0xC0 && (status & 0xF0) !== 0xD0) data.push(v.getUint8(p++));
+      events.push({ tick, order: order++, data });
+    }
+  }
+  events.sort((a, b) => a.tick - b.tick || a.order - b.order);
+  let ms = 0, last = 0, tempo = 500000;
+  const timed = [];
+  for (const e of events) {
+    ms += (e.tick - last) * tempo / division / 1000;
+    last = e.tick;
+    if (e.tempo) tempo = e.tempo; else timed.push({ ms, data: e.data });
+  }
+  return timed;
+}
+
+// Doom's MUS format -> the same event list. It ticks 140 times a second; its channel 15 is the drums.
+function parseMus(buffer) {
+  const v = new DataView(buffer);
+  let p = v.getUint16(6, true), tick = 0;
+  const events = [], volume = new Array(16).fill(127);
+  while (p < v.byteLength) {
+    const b = v.getUint8(p++), type = (b >> 4) & 7, mus = b & 15;
+    const ch = mus === 15 ? 9 : mus >= 9 ? mus + 1 : mus;
+    const push = (...data) => events.push({ ms: tick * 1000 / 140, data });
+    if (type === 0) push(0x80 | ch, v.getUint8(p++) & 127, 0);
+    else if (type === 1) {
+      const n = v.getUint8(p++);
+      if (n & 128) volume[ch] = v.getUint8(p++) & 127;
+      push(0x90 | ch, n & 127, volume[ch]);
+    } else if (type === 2) { const bend = v.getUint8(p++) * 64; push(0xE0 | ch, bend & 127, (bend >> 7) & 127); }
+    else if (type === 3) {
+      const number = { 10: 120, 11: 123, 14: 121 }[v.getUint8(p++)];
+      if (number) push(0xB0 | ch, number, 0);
+    } else if (type === 4) {
+      const c = v.getUint8(p++), value = Math.min(127, v.getUint8(p++));
+      if (c === 0) push(0xC0 | ch, value);
+      else { const number = { 3: 7, 4: 10, 5: 11, 8: 64 }[c]; if (number) push(0xB0 | ch, number, value); }
+    } else if (type === 6) break;
+    else if (type === 7) p++;
+    if (b & 128) { let n = 0, d; do { d = v.getUint8(p++); n = (n << 7) | (d & 0x7F); } while (d & 0x80); tick += n; }
+  }
+  return events;
+}
+
+const parseSong = (buffer) => (tag(new DataView(buffer), 0, 3) === 'MUS' ? parseMus(buffer) : parseMidi(buffer));
+
+function parseWad(buffer) {
+  const v = new DataView(buffer), count = v.getInt32(4, true);
+  let at = v.getInt32(8, true);
+  const tracks = [];
+  for (let i = 0; i < count; i++, at += 16) {
+    const pos = v.getInt32(at, true), size = v.getInt32(at + 4, true), name = tag(v, at + 8, 8).replace(/\0.*$/, '');
+    if (name.startsWith('D_') && size > 16) tracks.push({ name, pos, size });
+  }
+  return tracks;
+}
+
+function load(events, name) {
+  stop();
+  const used = new Map();
+  for (const { data } of events) {
+    const ch = data[0] & 15;
+    if (!used.has(ch)) used.set(ch, new Set());
+    if ((data[0] & 0xF0) === 0xC0) used.get(ch).add(data[1]);
+  }
+  song = { events, name, used, length: events.length ? events[events.length - 1].ms : 0 };
+  $('channels').replaceChildren(...[...used.keys()].sort((a, b) => a - b).map((ch) => {
+    const tr = document.createElement('tr');
+    const programs = [...used.get(ch)].map((n) => `${n + 1} ${names[n]}`);
+    for (const text of [ch + 1, ch === 9 ? 'drums' : programs.join(', ') || `1 ${names[0]} (none asked for)`]) {
+      tr.appendChild(document.createElement('td')).textContent = text;
+    }
+    return tr;
+  }));
+  $('play').disabled = false;
+  $('time').textContent = `0:00 / ${clock(song.length)}`;
+  log(`Loaded ${name}`);
+}
+
+function stop() {
+  if (!playing) return;
+  clearInterval(playing.timer);
+  playing = null;
+  $('play').classList.remove('on');
+  hush();
+}
+
+// Drops what is waiting and silences every channel, now and again after what was already on its way.
+function hush() {
+  if (!out) return;
+  out.clear?.();
+  for (const when of [undefined, performance.now() + 300]) {
+    for (let ch = 0; ch < 16; ch++) for (const controller of [64, 123, 120]) out.send([0xB0 | ch, controller, 0], when);
+  }
+}
+
+function play() {
+  stop();
+  if (!song) return;
+  if (!out) return log('Pick a device to send to');
+  const bank = Number($('bank').value), noDrums = $('nodrums').checked;
+  // What a General MIDI reset would give: piano, full level, centre, on the chosen bank.
+  for (const ch of song.used.keys()) {
+    if (ch === 9) continue;
+    out.send([0xB0 | ch, 0, bank]);
+    out.send([0xC0 | ch, 0]);
+    out.send([0xB0 | ch, 121, 0]);
+    out.send([0xB0 | ch, 7, 100]);
+    out.send([0xB0 | ch, 10, 64]);
+  }
+  // The song's own bank selects are dropped, so the bank stays the one picked here.
+  const events = song.events.filter(({ data }) => !(noDrums && (data[0] & 15) === 9) &&
+    !((data[0] & 0xF0) === 0xB0 && (data[1] === 0 || data[1] === 32)));
+  const run = { start: performance.now() + 400, next: 0, events };
+  run.tick = () => {
+    const now = performance.now();
+    while (run.next < events.length && run.start + events[run.next].ms < now + (document.hidden ? 1500 : 250)) {
+      const e = events[run.next++];
+      out.send(e.data, run.start + e.ms);
+    }
+    const at = Math.max(0, now - run.start);
+    $('time').textContent = `${clock(Math.min(at, song.length))} / ${clock(song.length)}`;
+    if (at > song.length + 500) { if ($('loop').checked) play(); else { stop(); log('Finished'); } }
+  };
+  run.timer = setInterval(() => run.tick(), 50);
+  playing = run;
+  $('play').classList.add('on');
+  log(`Playing ${song.name}`);
+}
+
+// What each channel is doing this far into the song: its program, and the notes a key or the pedal is sounding.
+function channelState(events, at) {
+  const program = new Array(16).fill(0), pedal = new Array(16).fill(false), held = new Map();
+  const lift = (ch) => { for (const [id, note] of held) if (id >> 7 === ch && !note.down) held.delete(id); };
+  for (const { ms, data } of events) {
+    if (ms > at + 150) break; // a note about to end is not worth striking again, so endings count a little ahead
+    const kind = data[0] & 0xF0, ch = data[0] & 15, id = ch * 128 + data[1];
+    if (kind === 0x80 || (kind === 0x90 && !data[2])) {
+      const note = held.get(id);
+      if (note && pedal[ch]) note.down = false; else held.delete(id);
+    } else if (kind === 0xB0 && data[1] === 64) {
+      if (data[2] >= 64) { if (ms <= at) pedal[ch] = true; } else { pedal[ch] = false; lift(ch); }
+    } else if (kind === 0xB0 && data[1] === 121) { pedal[ch] = false; lift(ch); }
+    else if (kind === 0xB0 && (data[1] === 120 || data[1] === 123)) {
+      for (const key of held.keys()) if (key >> 7 === ch) held.delete(key);
+    } else if (ms <= at && kind === 0x90) held.set(id, { velocity: data[2], down: true });
+    else if (ms <= at && kind === 0xC0) program[ch] = data[1];
+  }
+  return { program, held };
+}
+
+// Moves a playing song to another bank without stopping it. A bank select waits for a program change, so each
+// channel gets both, and since the change lets its held notes go, they are struck again in the new program.
+function switchBank() {
+  if (!playing) return;
+  const bank = Number($('bank').value);
+  const { program, held } = channelState(playing.events, performance.now() - playing.start);
+  for (const ch of song.used.keys()) {
+    if (ch === 9) continue;
+    out.send([0xB0 | ch, 0, bank]);
+    out.send([0xC0 | ch, program[ch]]);
+  }
+  for (const [id, note] of held) {
+    const ch = id >> 7;
+    if (ch === 9) continue;
+    out.send([0x90 | ch, id & 127, note.velocity]);
+    if (!note.down) out.send([0x80 | ch, id & 127, 0]);
+  }
+  log(`Switched to ${$('bank').selectedOptions[0].text}`);
+}
+
+function themes() {
+  const list = songs.filter((s) => s.group === $('game').value);
+  $('theme').replaceChildren(new Option(`pick one of ${list.length}...`, ''), ...list.map((s) => new Option(s.label, s.file)));
+}
+
+function openWad(buffer) {
+  wad = { buffer, tracks: parseWad(buffer) };
+  if (!wad.tracks.length) throw new Error('no music in that WAD');
+  $('lump').replaceChildren(...wad.tracks.map((s, i) => new Option(s.name, i)));
+  $('lumprow').hidden = false;
+  loadLump();
+}
+
+function loadLump() {
+  const track = wad.tracks[$('lump').value];
+  load(parseSong(wad.buffer.slice(track.pos, track.pos + track.size)), track.name);
+}
+
+// A song file's bytes, from the list or the file box.
+function open(buffer, name) {
+  $('lumprow').hidden = true;
+  if (/^[IP]WAD$/.test(tag(new DataView(buffer), 0))) openWad(buffer);
+  else load(parseSong(buffer), name);
+}
+
+$('game').onchange = themes;
+$('theme').onchange = async () => {
+  if (!$('theme').value) return;
+  try {
+    const reply = await fetch('songs/' + $('theme').value.split('/').map(encodeURIComponent).join('/'));
+    if (!reply.ok) throw new Error('Could not read that song: reload the page');
+    open(await reply.arrayBuffer(), `${$('game').value}: ${$('theme').selectedOptions[0].text}`);
+    play();
+  } catch (error) { log(error.message); }
+};
+$('file').onchange = async () => {
+  const file = $('file').files[0];
+  if (!file) return;
+  try {
+    open(await file.arrayBuffer(), file.name);
+  } catch (error) { log(error.message); }
+};
+$('lump').onchange = () => { try { loadLump(); play(); } catch (error) { log(error.message); } };
+$('play').onclick = play;
+$('stop').onclick = () => { if (playing) stop(); else hush(); log('Stopped'); };
+$('bank').onchange = switchBank;
+$('nodrums').onchange = () => { if (playing) play(); };
+window.onbeforeunload = () => stop();
+document.onvisibilitychange = () => playing?.tick(); // a hidden page's timer slows, so queue further ahead at once
+
+$('test').onclick = () => {
+  if (!out) return log('Pick a device to send to');
+  out.send([0x90, 60, 100]);
+  out.send([0x80, 60, 0], performance.now() + 700);
+  log(`Sent middle C on channel 1 to ${out.name}`);
+};
+
+// Devices are remembered by name. With none remembered, the lab's loop port is picked if it is there.
+function choose(name) {
+  const port = [...access.outputs.values()].find((p) => p.name === name) ?? null;
+  if (port !== out) { stop(); out = port; }
+  $('out').value = out?.name ?? '';
+  log(out ? `Sending to ${out.name}` : 'Pick a device to send to');
+}
+const remembered = () => localStorage.getItem('synblastPlayerDevice') ?? 'SYNBLAST';
+let listed = '';
+const outputNames = () => [...access.outputs.values()].map((p) => p.name).join('\n');
+function devices() {
+  listed = outputNames();
+  const ports = [...access.outputs.values()];
+  $('out').replaceChildren(new Option('pick a device...', ''), ...ports.map((p) => new Option(p.name, p.name)));
+  choose(remembered());
+}
+$('out').onchange = () => {
+  localStorage.setItem('synblastPlayerDevice', $('out').value);
+  choose($('out').value);
+};
+
+(async () => {
+  try {
+    const bank = await (await fetch('banks.json')).json();
+    names = bank.names;
+    $('bank').replaceChildren(...bank.banks.map((name, i) => new Option(`F${i + 1} ${name}`, i)));
+    const list = await (await fetch('songs.json')).json();
+    songs = list.songs;
+    $('game').replaceChildren(...[...new Set(songs.map((s) => s.group))].map((group) => new Option(group, group)));
+    themes();
+    $('none').hidden = songs.length > 0;
+    $('none').firstChild.textContent = `No songs yet: put .mid, .mus or .wad files in a folder a game under ${list.folder}`;
+  } catch { return log('Could not read from the player: is it still running?'); }
+  try {
+    access = await navigator.requestMIDIAccess();
+  } catch {
+    return log('This browser gave no MIDI access: use Chrome or Edge, and allow MIDI for this page');
+  }
+  access.onstatechange = () => { if (outputNames() !== listed) devices(); }; // a device plugged in or pulled out
+  devices();
+})();
+</script>
+</body>
+</html>

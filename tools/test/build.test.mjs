@@ -3,6 +3,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { after, before, describe, test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { readImage } from '../lib/fat.mjs';
 import { layout, repoLayout } from '../lib/paths.mjs';
 import { makeTempDir, removeDir, runSynblast } from './helpers.mjs';
@@ -107,6 +108,30 @@ describe('build run and build clean', () => {
     assert.match(header, /^#define SYNBLAST_VER_MAJOR 12$/m);
     assert.match(header, /^#define SYNBLAST_VER_MINOR 3$/m);
     assert.match(header, /^#define SYNBLAST_VER_PATCH 45$/m);
+    removeDir(root);
+  });
+
+  test("writes build/gen/bankdata.h from the repo's banks, and none when it has no banks.json", () => {
+    const root = makeRepo({ version: '1.2.3' });
+    const header = path.join(root, 'build', 'gen', 'bankdata.h');
+    assert.equal(run(root).result.code, 0);
+    assert.equal(fs.existsSync(header), false);
+    fs.cpSync(fileURLToPath(new URL('../../src/banks', import.meta.url)), path.join(root, 'src', 'banks'), { recursive: true });
+    const { result } = run(root);
+    assert.equal(result.code, 0, result.stderr);
+    assert.equal(fs.existsSync(header), true);
+    removeDir(root);
+  });
+
+  test('a bank that cannot be converted fails the build before the compiler runs, naming its file', () => {
+    const root = makeRepo({ version: '1.2.3' });
+    const banks = path.join(root, 'src', 'banks');
+    fs.cpSync(fileURLToPath(new URL('../../src/banks', import.meta.url)), banks, { recursive: true });
+    fs.truncateSync(path.join(banks, 'GENMIDI.op2'), 100);
+    const { log, result } = run(root);
+    assert.equal(result.code, 1);
+    assert.match(result.stderr, /GENMIDI\.op2: 100 bytes/);
+    assert.equal(readCalls(log).length, 0);
     removeDir(root);
   });
 

@@ -52,7 +52,7 @@
           <p class="eyebrow eyebrow--hero"><span class="pip" aria-hidden="true"></span>A DOS FM synth for the Sound Blaster</p>
           <h1 class="hero__title" id="hero-title">Play an <span class="glow-text">OPL3 Sound Blaster</span> from any <span class="glow-midi">MIDI</span> keyboard or DAW.</h1>
           <p class="hero__lede">SynthBlaster is a DOS program that turns the card's FM chip into a 16-channel synth. MIDI comes in through the card's MPU-401 or its Sound Blaster MIDI input, and the chip plays up to 18 voices at once.</p>
-          <p class="hero__status"><span class="hero__status-tag">Early days</span><span>16 built-in programs. Tested on a real Sound Blaster Vibra 16, and in the 86Box emulator.</span></p>
+          <p class="hero__status">Three banks of 128 programs. Tested on a real Sound Blaster Vibra 16, and in the 86Box emulator.</p>
 
           <div class="hero__actions">
             <a class="btn btn--primary" href="https://github.com/MetalHexx/synth-blaster/releases/latest">
@@ -101,9 +101,23 @@
               <g fill="#f0f0f0"><rect x="1" y="8" width="2" height="1"/><rect x="4" y="4" width="2" height="1"/><rect x="7" y="1" width="2" height="1"/><rect x="10" y="5" width="2" height="1"/><rect x="13" y="9" width="2" height="1"/></g>
             </svg>
             <h3 class="card__title">16 channels at once</h3>
-            <p class="card__text">Every MIDI channel plays its own program, and all of them share the chip's 18 voices. When they run out, released notes give way first.</p>
+            <p class="card__text">Every MIDI channel plays its own program, picked on screen or from your DAW, and all of them share the chip's 18 voices. When they run out, released notes give way first.</p>
             <ul class="tags" aria-label="Engine">
               <li>Multitimbral</li><li>2-op and 4-op</li><li>Voice stealing</li>
+            </ul>
+          </article>
+
+          <article class="card" data-reveal data-glow>
+            <svg class="card__icon" viewBox="0 0 16 16" aria-hidden="true" shape-rendering="crispEdges">
+              <g fill="#aaaaaa"><rect x="1" y="1" width="14" height="4"/><rect x="1" y="6" width="14" height="4"/><rect x="1" y="11" width="14" height="4"/></g>
+              <g fill="#101010"><rect x="3" y="2" width="8" height="2"/><rect x="3" y="7" width="8" height="2"/><rect x="3" y="12" width="8" height="2"/></g>
+              <g fill="#18d0f0"><rect x="3" y="2" width="6" height="2"/><rect x="3" y="7" width="3" height="2"/><rect x="3" y="12" width="7" height="2"/></g>
+              <g fill="#f0f0f0"><rect x="12" y="2" width="2" height="2"/><rect x="12" y="7" width="2" height="2"/><rect x="12" y="12" width="2" height="2"/></g>
+            </svg>
+            <h3 class="card__title">Three banks of 128 programs</h3>
+            <p class="card__text">A General MIDI bank from DMXOPL3 by Sneakernets and two by The Fat Man, all in General MIDI order, so a song's program changes pick the right instrument. Try them by ear from a list on screen.</p>
+            <ul class="tags" aria-label="Sounds">
+              <li>General MIDI</li><li>Fat Man</li><li>Sound list</li>
             </ul>
           </article>
 
@@ -117,21 +131,6 @@
             <p class="card__text">Hit harder and it gets louder. Pitch bend, the sustain pedal, volume, expression and stereo position all work from your keyboard or DAW.</p>
             <ul class="tags" aria-label="Controls">
               <li>Velocity</li><li>Bend</li><li>Sustain</li><li>Pan</li>
-            </ul>
-          </article>
-
-          <article class="card" data-reveal data-glow>
-            <svg class="card__icon" viewBox="0 0 16 16" aria-hidden="true" shape-rendering="crispEdges">
-              <rect x="0" y="2" width="16" height="12" fill="#aaaaaa"/>
-              <rect x="1" y="5" width="14" height="8" fill="#101010"/>
-              <rect x="12" y="3" width="2" height="1" fill="#101010"/>
-              <g fill="#18d0f0"><rect x="3" y="7" width="8" height="1"/><rect x="3" y="9" width="5" height="1"/></g>
-              <rect x="3" y="11" width="2" height="1" fill="#f0f0f0"/>
-            </svg>
-            <h3 class="card__title">Clear answers, clean exit</h3>
-            <p class="card__text">On a card it can't use, it says what's missing and returns to DOS. When you're done, <kbd>Esc</kbd> silences the card and quits.</p>
-            <ul class="tags" aria-label="Behaviour">
-              <li>Live overview</li><li>Plain errors</li><li>No stuck notes</li>
             </ul>
           </article>
 
@@ -233,7 +232,7 @@
         <header class="sechead sechead--center" data-reveal>
           <p class="eyebrow"><span class="eyebrow__n">03</span>See it</p>
           <h2 class="sechead__title" id="demo-title">A look and a listen</h2>
-          <p class="sechead__lede">Sixteen channels, each with a program you can reshape. In the channel view, F12 rolls a random voice in two or four operators. Tested on real hardware and in 86Box.</p>
+          <p class="sechead__lede">Sixteen channels, each with a program you can pick from three banks of 128 and reshape. In the channel view, F12 rolls a random voice in two or four operators. Tested on real hardware and in 86Box.</p>
         </header>
 
         <div class="monitor tv" data-reveal>
@@ -249,7 +248,7 @@
                   </figure>
                   <div class="tv__ch video" role="group" aria-roledescription="slide" aria-label="3 of 3: the demo video" data-video-id="XRzkIPumES8" data-video-title="SynthBlaster sneak peek" hidden>
                     <a class="video__watch" href="https://www.youtube.com/watch?v=XRzkIPumES8">
-                      <img src="img/demo-poster.webp" width="848" height="636" alt="SynthBlaster's overview: 16 programs, one per channel, and all 18 voices playing" loading="lazy">
+                      <img src="img/demo-poster.webp" width="848" height="636" alt="An early SynthBlaster overview: 16 channels, and all 18 voices playing" loading="lazy">
                       <span class="video__label">Watch on YouTube</span>
                     </a>
                   </div>
@@ -364,7 +363,7 @@
             <span class="lock__shutter" aria-hidden="true"></span>
             <p class="lock__tag"><svg class="lock__icon" viewBox="0 0 10 12" aria-hidden="true" shape-rendering="crispEdges"><path fill="currentColor" d="M3 0h4v1h1v1h1v3H8V2H7V1H3v1H2v3H1V2h1V1h1zM0 5h10v7H0zm4 2v3h2V7z"/></svg>Coming</p>
             <h3 class="lock__title">Your own programs</h3>
-            <p class="lock__text">Save and load them, in place of the built-in sixteen: today edits are lost at quit.</p>
+            <p class="lock__text">Save and load them: today edits are lost at quit.</p>
           </article>
           <article class="lock" data-reveal>
             <span class="lock__shutter" aria-hidden="true"></span>
@@ -419,6 +418,7 @@
       <div class="footer__credits">
         <p>SynthBlaster is free and open source under the <a href="https://github.com/MetalHexx/synth-blaster/blob/main/LICENSE">MIT licence</a>.</p>
         <p>Headlines are set in Web437 IBM VGA 8x16, from VileR&#39;s <a href="https://int10h.org/oldschool-pc-fonts/">Ultimate Oldschool PC Font Pack</a>, under <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>.</p>
+        <p>The General MIDI bank is adapted from <a href="https://github.com/sneakernets/DMXOPL">DMXOPL3 by Sneakernets</a>, and the Fat Man banks are by The Fat Man (K. Weston Phelan and George Alistair Sanger).</p>
       </div>
       <p class="footer__prompt" aria-hidden="true">C:\&gt; SYNBLAST<span class="cursor"></span></p>
     </div>

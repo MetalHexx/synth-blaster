@@ -1,8 +1,8 @@
-import { CC_MUTE1, CC_MUTE2, CC_XFADE, FOUR_OP_PARTS, VOICES, XFADE_CENTRE } from './enginemodel.mjs';
+import { BANKS } from './banks.mjs';
+import { CC_MUTE1, CC_MUTE2, CC_XFADE, VOICES, XFADE_CENTRE } from './enginemodel.mjs';
 import { EDIT_CC, SNAP_CC } from './engineregs.mjs';
 import { parseMidi } from './midiparse.mjs';
 import { CABLE_BYTES_PER_SECOND, testSet } from './midiset.mjs';
-import { PROGRAMS } from './sounds.mjs';
 
 /** The cable carries one F8h about every this many bytes: about 120 BPM at cable speed. */
 const CLOCK_BYTES = 64;
@@ -11,17 +11,48 @@ const SENSING_GAP_BYTES = 100;
 const SENSING_COUNT = 30;
 const LONG_SYSEX_BYTES = 4096;
 
+/**
+ * What the cable set puts on each channel (bank and number from 0) before it plays. Channel 4 takes a four-operator
+ * program (F3), channels 3 and 16 two two-operator layers (F1), channels 7 and 8 a slow fade, the rest one two-operator
+ * layer (F2).
+ */
+export const LINEUP = [
+  { bank: 1, number: 24 }, // Nylon Guitar: no envelope value is 0, so the key script's Left then Right gives it back
+  { bank: 1, number: 33 }, // Finger Bass
+  { bank: 0, number: 49 }, // Slow Strings
+  { bank: 2, number: 4 }, // Electric Piano 1
+  { bank: 1, number: 16 }, // Drawbar Organ
+  { bank: 1, number: 80 }, // Square Lead
+  { bank: 1, number: 89 }, // Warm Pad
+  { bank: 1, number: 19 }, // Church Organ
+  { bank: 1, number: 45 }, // Pizzicato
+  { bank: 1, number: 61 }, // Brass Section
+  { bank: 1, number: 7 }, // Clavinet
+  { bank: 1, number: 38 }, // Synth Bass 1
+  { bank: 1, number: 12 }, // Marimba
+  { bank: 1, number: 73 }, // Flute
+  { bank: 1, number: 81 }, // Saw Lead
+  { bank: 0, number: 91 }, // Choir Pad
+];
+/**
+ * The channels (from 0) the set plays four-operator notes on: channel 4 by its program, channel 3 once scripted edit 8 has
+ * switched its first layer, as no bank holds a four- plus two-operator program.
+ */
+export const FOUR_OP_PARTS = [2, 3];
+const [STRINGS] = FOUR_OP_PARTS;
 /** The channel the `steal` part fills: a two-op sound with a slow fade. */
 const SLOW = 6;
-/** The channels whose built-in programs have two layers. */
-const TWO_LAYER_PARTS = PROGRAMS.flatMap((p, ch) => (p.layers.length > 1 ? [ch] : []));
+/** How many layers the line-up's program on `ch` has. */
+const layersOf = (ch) => BANKS[LINEUP[ch].bank].programs[LINEUP[ch].number].layers;
+/** The channels whose line-up programs have two layers. */
+const TWO_LAYER_PARTS = LINEUP.flatMap((_, ch) => (layersOf(ch).length > 1 ? [ch] : []));
 const FILL_BASE = 36;
 const CHURN_BASE = 64;
 const CHURN_NOTES = 56;
 const CHURN_STRIKES = 2400;
 const FINAL_BASE = 20;
 const SWEEP_STEP = 32;
-/** Channels (from 0) that hold notes through the sensing timeout; both four-op channels are among them. */
+/** Channels (from 0) that hold notes through the sensing timeout; a four-op and a layered one are among them. */
 const SENSING_CHANNELS = [0, 1, 2, 3, 4];
 
 const msg = (...bytes) => Buffer.from(bytes);
@@ -29,6 +60,9 @@ const noteOn = (ch, note, velocity = 100) => msg(0x90 | ch, note, velocity);
 const noteOff = (ch, note) => msg(0x80 | ch, note, 0x40);
 const control = (ch, number, value) => msg(0xb0 | ch, number, value);
 const bend = (ch, value) => msg(0xe0 | ch, (value + 8192) & 0x7f, (value + 8192) >> 7);
+const programChange = (ch, number) => msg(0xc0 | ch, number);
+/** A bank select and a program change. */
+const select = (ch, bank, number) => [control(ch, 0, bank), programChange(ch, number)];
 const CLOCK = msg(0xf8);
 const START = msg(0xfa);
 const STOP = msg(0xfc);
@@ -91,10 +125,16 @@ function sweep(b, ch) {
   for (let v = 8192 - SWEEP_STEP; v >= -8192; v -= SWEEP_STEP) b.send(bend(ch, v));
 }
 
+/** The line-up, one bank select and program change for each channel with nothing between them and the notes that follow. */
+function lineupPart(b) {
+  b.part('lineup');
+  b.send(START);
+  b.send(...LINEUP.flatMap(({ bank, number }, ch) => select(ch, bank, number)));
+}
+
 /** A note on every channel, in two halves: all sixteen at once would take more voices than the pool has. */
 function channelsPart(b) {
   b.part('channels');
-  b.send(START);
   const heldAt = [0, 8].map((from) => {
     const parts = Array.from({ length: 8 }, (_, i) => from + i);
     for (const ch of parts) b.send(noteOn(ch, 48 + ch));
@@ -109,6 +149,7 @@ function channelsPart(b) {
 function stealPart(b) {
   const [four1, four2] = FOUR_OP_PARTS;
   b.part('steal');
+  b.send(control(four1, EDIT_CC, 8));
   for (let i = 0; i < VOICES; i++) b.send(noteOn(SLOW, FILL_BASE + i));
   b.send(noteOn(SLOW, FILL_BASE + 4));
   for (const k of [5, 7, 9, 11, 13]) b.send(noteOff(SLOW, FILL_BASE + k));
@@ -121,12 +162,14 @@ function stealPart(b) {
   b.snapshot();
   b.send(noteOff(four1, 48), noteOff(four2, 52), noteOff(four1, 50), noteOff(four2, 55));
   for (let k = 0; k < 20; k++) b.send(noteOn(SLOW, FINAL_BASE + k));
+  b.send(control(four1, EDIT_CC, 11));
   b.send(...clearAll());
 }
 
 function sustainPart(b) {
   b.part('sustain');
-  for (const ch of [0, FOUR_OP_PARTS[0], 9]) {
+  b.send(control(STRINGS, EDIT_CC, 8));
+  for (const ch of [0, STRINGS, 9]) {
     b.send(control(ch, 64, 64));
     b.send(noteOn(ch, 60), noteOn(ch, 64), noteOn(ch, 67));
     b.send(noteOff(ch, 60), noteOff(ch, 64));
@@ -134,12 +177,14 @@ function sustainPart(b) {
     b.send(control(ch, 64, 63));
     b.send(noteOff(ch, 67));
   }
+  b.send(control(STRINGS, EDIT_CC, 11));
   b.send(...clearAll());
 }
 
 function controllersPart(b) {
   b.part('controllers');
-  const held = [0, 1, FOUR_OP_PARTS[0], 9];
+  const held = [0, 1, STRINGS, 9];
+  b.send(control(STRINGS, EDIT_CC, 8));
   for (const ch of held) b.send(noteOn(ch, 60 + ch));
   for (const ch of held) sweep(b, ch);
 
@@ -148,7 +193,7 @@ function controllersPart(b) {
   }
   for (const value of [0, 31, 32, 64, 95, 96, 127]) b.send(control(4, 10, value));
 
-  b.send(msg(0xc0, 5), control(0, 1, 100), msg(0xd0, 20), msg(0xa0, 60, 30), control(1, 1, 0));
+  b.send(control(0, 1, 100), msg(0xd0, 20), msg(0xa0, 60, 30), control(1, 1, 0));
 
   const reset = FOUR_OP_PARTS[1];
   b.send(control(reset, 7, 60), control(reset, 10, 10), control(reset, 11, 20), bend(reset, 1000));
@@ -171,21 +216,23 @@ function controllersPart(b) {
     b.send(control(ch, 7, vol), control(ch, 11, expr), control(ch, 10, pan), bend(ch, value));
   }
   b.snapshot();
+  b.send(control(STRINGS, EDIT_CC, 11));
   b.send(...clearAll());
 }
 
-/** The note the `registers` part holds on each channel: low enough on channel 11 (a sound an octave down) and high enough on 15 to reach both ends of the block range. */
-const registerNote = (ch) => ({ 11: 30, 15: 120 })[ch] ?? 36 + 4 * ch;
+/** The note the `registers` part holds on each channel: low enough on channel 12 (below the chip's lowest block, so its F-number is halved) and high enough on 16 to reach both ends of the block range. */
+const registerNote = (ch) => ({ 11: 18, 15: 120 })[ch] ?? 36 + 4 * ch;
 const registerVelocity = (ch) => 20 + Math.round((ch * 107) / 15);
 
 /**
  * One note on every channel with its controllers set first, then three register snapshots: as struck, retuned while
  * held, and changed while half of them fade. The two-layer channels lose layer 2 for these, so sixteen notes fit the
- * pool; a fourth snapshot then holds a note on each of them with their built-in programs back.
+ * pool; a fourth snapshot then holds a note on each of them with their programs back, channel 3's four-operator again.
  */
 function registersPart(b) {
   b.part('registers');
   for (const ch of TWO_LAYER_PARTS) b.send(control(ch, EDIT_CC, 13));
+  b.send(control(STRINGS, EDIT_CC, 8));
   const pans = [0, 64, 127];
   for (let ch = 0; ch < 16; ch++) b.send(control(ch, 10, pans[ch % 3]));
   for (const [ch, vol, expr] of [[1, 80, 127], [2, 90, 100], [4, 100, 90], [7, 60, 110], [10, 127, 50], [13, 30, 127]]) {
@@ -212,12 +259,14 @@ function registersPart(b) {
   b.send(...clearAll());
 
   for (const ch of TWO_LAYER_PARTS) b.send(control(ch, EDIT_CC, 11));
+  b.send(control(STRINGS, EDIT_CC, 8));
   const own = [[90, 0, 3000], [55, 127, -5000]];
   TWO_LAYER_PARTS.forEach((ch, i) => {
     const [vol, pan, value] = own[i];
     b.send(control(ch, 7, vol), control(ch, 10, pan), bend(ch, value), noteOn(ch, registerNote(ch), registerVelocity(ch)));
   });
   b.snapshot();
+  b.send(control(STRINGS, EDIT_CC, 11));
   b.send(...clearAll());
 }
 
@@ -225,18 +274,19 @@ function registersPart(b) {
 const FIRST_EDITS = [[0, 0], [1, 1], [2, 2], [3, 3], [4, 4], [5, 5], [6, 8], [7, 11], [10, 3]];
 /** The channel the shape-switch edits (8 and 9) work on: a held two-op sound with a slow fade, so a note fading in the old shape outlasts the part's few messages. */
 const SWITCHED = SLOW;
-/** The channels the `edits` part edits: each ends on its built-in sound again (edit 11). */
+/** The channels the `edits` part edits: each ends on its line-up program again (edit 11). */
 const EDITED = [...new Set([...FIRST_EDITS.map(([, ch]) => ch), SWITCHED])];
 
 /**
- * Scripted edits (CC 103), with a snapshot after each. Notes sound first: held ones on several channels, both four-op
- * channels among them, and on channel 0 also a sustained one and a fading one. Each of edits 0-7 and 10 then changes a
+ * Scripted edits (CC 103), with a snapshot after each. Channel 3 is switched to four- plus two-operator, then notes
+ * sound: held ones on several channels, both four-op channels among them, and on channel 0 also a sustained one and a fading one. Each of edits 0-7 and 10 then changes a
  * value its channel's sound does not already hold. Edit 8 switches a held two-op channel to four operators (its notes
  * release), a new note takes a pair, and a note-on for a key fading in the old shape starts another new note; edit 9
- * switches it back. Edit 11 puts every edited channel back on its built-in sound.
+ * switches it back. Edit 11 puts every edited channel back on its line-up program.
  */
 function editsPart(b) {
   b.part('edits');
+  b.send(control(STRINGS, EDIT_CC, 8));
   b.send(noteOn(0, 67), noteOff(0, 67));
   b.send(control(0, 64, 64), noteOn(0, 64), noteOff(0, 64), noteOn(0, 60));
   for (const ch of [1, 2, 3, 4, 5, 8, 11]) b.send(noteOn(ch, 48 + ch));
@@ -267,7 +317,7 @@ const HELPER = 7;
  * the pool and steal, held and released ones, from each other; a one-layer note and a four-op note take voices from them; a
  * layered note takes two one-layer notes; edits of layer 2, controllers, the pedal and a struck-again key reach held
  * layered notes; layer 2 and then layer 1 go four-op; and all sound off, all notes off, the removal of the layer and the
- * built-in program end it.
+ * line-up program end it.
  */
 function layersPart(b) {
   b.part('layers');
@@ -396,6 +446,7 @@ function mixPart(b) {
 
   // The crossfader on a four-op and a two-op layer.
   reset(strings, 0);
+  edit(strings, 8);
   chord(strings);
   cc(strings, CC_XFADE, 32);
   snapshot();
@@ -449,6 +500,7 @@ function mixPart(b) {
 
   // Notes fading in an old shape are not moved by a pan, and another layer's mute leaves a sounding voice where it is.
   reset(strings, 0);
+  edit(strings, 8);
   chord(strings);
   edit(strings, 9);
   cc(strings, 10, 127);
@@ -515,6 +567,144 @@ function mixPart(b) {
   b.send(...clearAll());
 }
 
+/** The channels of the `picks` part: a one-layer program with a slow fade, two layers, and one to select banks on. */
+const PICKED = SLOW;
+const PICKED_LAYERS = 15;
+const SELECTED = 0;
+
+/**
+ * Programs picked by bank select and program change, with a snapshot where the registers tell. A pick of the same shape
+ * under a held, a sustained and a fading note, which every controller and a note-on for a fading key then leave alone, and
+ * the first program coming back to them; picks of other shapes; a pick from a muted, faded-over two-layer program, a
+ * crossfader end after it, an edit after it, and the same program again while edited and unedited; a bank select alone,
+ * one serving two program changes, CC 32 and CC 121; banks that don't exist; a fixed-pitch program; and a layer added to
+ * a program with an interval. It ends with every channel on its line-up program.
+ */
+function picksPart(b) {
+  b.part('picks');
+  const cc = (ch, number, value) => b.send(control(ch, number, value));
+  const on = (ch, ...keys) => b.send(...keys.map((key) => noteOn(ch, key)));
+  const off = (ch, ...keys) => b.send(...keys.map((key) => noteOff(ch, key)));
+  const pick = (ch, bank, number) => b.send(...select(ch, bank, number));
+  const again = (ch, number) => b.send(programChange(ch, number));
+  const silence = (...channels) => b.send(...channels.map((ch) => control(ch, 120, 0)));
+  const snapshot = () => b.snapshot();
+  const reset = (ch) => {
+    cc(ch, 121, 0);
+    cc(ch, 7, 100);
+    cc(ch, 10, 64);
+  };
+
+  silence(...Array.from({ length: 16 }, (_, ch) => ch));
+
+  reset(PICKED);
+  on(PICKED, 48);
+  off(PICKED, 48);
+  cc(PICKED, 64, 127);
+  on(PICKED, 52);
+  off(PICKED, 52);
+  on(PICKED, 55);
+  pick(PICKED, 1, 19);
+  snapshot();
+  b.send(bend(PICKED, 3000));
+  cc(PICKED, 7, 60);
+  cc(PICKED, 11, 80);
+  cc(PICKED, 10, 0);
+  snapshot();
+  on(PICKED, 57);
+  cc(PICKED, CC_MUTE1, 127);
+  snapshot();
+  cc(PICKED, CC_MUTE1, 0);
+  snapshot();
+  on(PICKED, 48);
+  snapshot();
+  pick(PICKED, LINEUP[PICKED].bank, LINEUP[PICKED].number);
+  b.send(bend(PICKED, -3000));
+  on(PICKED, 55);
+  snapshot();
+  off(PICKED, 48, 55, 57);
+  cc(PICKED, 64, 0);
+
+  // Other shapes: four-operator, then two layers.
+  on(PICKED, 60);
+  pick(PICKED, 2, 4);
+  on(PICKED, 60);
+  b.send(bend(PICKED, -2000));
+  snapshot();
+  pick(PICKED, 0, 49);
+  on(PICKED, 62);
+  snapshot();
+
+  silence(PICKED);
+  reset(PICKED_LAYERS);
+  on(PICKED_LAYERS, 48);
+  off(PICKED_LAYERS, 48);
+  on(PICKED_LAYERS, 52);
+  cc(PICKED_LAYERS, CC_XFADE, 32);
+  cc(PICKED_LAYERS, CC_MUTE1, 127);
+  snapshot();
+  pick(PICKED_LAYERS, 0, 89);
+  snapshot();
+  on(PICKED_LAYERS, 55);
+  cc(PICKED_LAYERS, 7, 70);
+  snapshot();
+  cc(PICKED_LAYERS, CC_XFADE, 127);
+  cc(PICKED_LAYERS, CC_XFADE, 0);
+  cc(PICKED_LAYERS, CC_XFADE, XFADE_CENTRE);
+  snapshot();
+  cc(PICKED_LAYERS, EDIT_CC, 0);
+  snapshot();
+  again(PICKED_LAYERS, 89);
+  on(PICKED_LAYERS, 59);
+  snapshot();
+  cc(PICKED_LAYERS, CC_MUTE1, 127);
+  again(PICKED_LAYERS, 89);
+  snapshot();
+  off(PICKED_LAYERS, 59);
+  cc(PICKED_LAYERS, CC_MUTE1, 0);
+
+  silence(PICKED_LAYERS);
+  reset(SELECTED);
+  cc(SELECTED, 0, 2);
+  on(SELECTED, 60);
+  snapshot();
+  again(SELECTED, 4);
+  on(SELECTED, 62);
+  cc(SELECTED, 121, 0);
+  again(SELECTED, 80);
+  on(SELECTED, 64);
+  snapshot();
+  cc(SELECTED, 32, 1);
+  again(SELECTED, 0);
+  on(SELECTED, 65);
+  snapshot();
+
+  // Banks 4, 65 and 128 don't exist: each plays the first bank's program.
+  silence(SELECTED);
+  for (const [bank, number, key] of [[3, 10, 60], [64, 11, 62], [127, 12, 64]]) {
+    pick(SELECTED, bank, number);
+    on(SELECTED, key);
+    snapshot();
+  }
+
+  // A fixed-pitch program (Helicopter) on two keys, with a bend.
+  silence(SELECTED);
+  pick(SELECTED, 0, 125);
+  on(SELECTED, 30, 90);
+  b.send(bend(SELECTED, 4000));
+  snapshot();
+
+  // A layer added to a one-layer program with an interval (Tinkle Bell, up a fourth): layer 2 sounds at that interval too.
+  silence(SELECTED);
+  pick(SELECTED, 0, 112);
+  cc(SELECTED, EDIT_CC, 12);
+  on(SELECTED, 60);
+  snapshot();
+
+  for (const ch of [PICKED, PICKED_LAYERS, SELECTED]) pick(ch, LINEUP[ch].bank, LINEUP[ch].number);
+  b.send(...clearAll());
+}
+
 /** The `load` part of the cable set: about 5 seconds of cable time. */
 const LOAD_BYTES = 5 * CABLE_BYTES_PER_SECOND;
 /** The phase-B load: about 20 seconds of cable time. */
@@ -542,7 +732,7 @@ const knob = (i, step) => {
  */
 function swingFaders(b) {
   for (const ch of TWO_LAYER_PARTS) {
-    const [first, second] = PROGRAMS[ch].layers;
+    const [first, second] = layersOf(ch);
     const voices = first.ops / 2 + second.ops / 2;
     const keys = Array.from({ length: Math.floor(VOICES / voices) }, (_, i) => LOAD_NOTE_BASE + 2 * i);
     b.send(...keys.map((key) => noteOn(ch, key)));
@@ -673,9 +863,9 @@ const LAYOUTS = ['cable', 'feed', 'feed-only'];
  * - `feed`: raw bytes the engine replays before READY (`FEED.BIN`): malformed fragments,
  *   running status, real-time bytes inside messages, one 4,096-byte SysEx, and an end that leaves
  *   nothing held.
- * - `parts`, `messages`, `bytes`: the cable set, back to back, in the order `channels`, `steal`,
- *   `sustain`, `controllers`, `registers`, `edits`, `layers` (layered notes on channel 7), `mix` (the layer crossfader
- *   and mutes), `load` (every channel busy for about 5 seconds of cable time), `sysex` and, in the default layout,
+ * - `parts`, `messages`, `bytes`: the cable set, back to back, in the order `lineup` (each channel's `LINEUP` program),
+ *   `channels`, `steal`, `sustain`, `controllers`, `registers`, `edits`, `layers` (layered notes on channel 7), `mix` (the
+ *   layer crossfader and mutes), `picks` (program change and bank select), `load` (every channel busy for about 5 seconds of cable time), `sysex` and, in the default layout,
  *   `sensing`. Each message is one full-status message of at most 3 bytes or a SysEx; a clock runs through all of it.
  * - `heldAt`: two `{ at, parts }`. `at` is an index into `parseMidi(feed ++ bytes).messages`: that of the message just
  *   after the last note-on of a half of `channels`. Before it, exactly `parts` hold a note, one each.
@@ -698,6 +888,7 @@ export function engineSet({ sensing = 'cable' } = {}) {
 
   const opening = Buffer.concat([malformedPart(), runningStatusPart(), realtimeInsidePart(), longSysexPart(), ...clearAll()]);
   const b = cableBuilder();
+  lineupPart(b);
   const heldAt = channelsPart(b);
   stealPart(b);
   sustainPart(b);
@@ -706,6 +897,7 @@ export function engineSet({ sensing = 'cable' } = {}) {
   editsPart(b);
   layersPart(b);
   mixPart(b);
+  picksPart(b);
   loadPart(b);
   sysexPart(b);
   if (sensing === 'cable') sensingPart(b);

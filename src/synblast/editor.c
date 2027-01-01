@@ -77,6 +77,12 @@ void editor_goto(Editor *e, int part, const program_t *p)
     settle(e);
 }
 
+void editor_follow(Editor *e, const program_t *p)
+{
+    e->prog = *p;
+    settle(e);
+}
+
 void editor_focus(Editor *e, int row)
 {
     undo_break(e->part);
@@ -112,13 +118,25 @@ void editor_layer(Editor *e, int layer)
     settle(e);
 }
 
+/* The slot the channel's program came from, from the engine: the Editor's own is for drawing and can be behind. */
+static slot_t slot_of(int part)
+{
+    engine_part_t cur;
+    slot_t slot;
+
+    engine_part_state(part, &cur);
+    slot.bank = cur.bank;
+    slot.number = cur.number;
+    return slot;
+}
+
 /* Gives the channel `e->prog` when it is no longer `before`, recording `before` as an undo step first (a held key or a
    drag on one cell of one row, layer and operator is one step): the sounding notes and the next ones take it at once.
    Returns 1 when it changed. */
 static int commit(Editor *e, const program_t *before, int row, int repeat)
 {
     if (memcmp(before, &e->prog, sizeof *before) == 0) return 0;
-    undo_edit(e->part, before, (unsigned)(row << 3 | e->layer << 2 | e->cur), repeat);
+    undo_edit(e->part, before, slot_of(e->part), (unsigned)(row << 3 | e->layer << 2 | e->cur), repeat);
     engine_set_program(e->part, &e->prog);
     return 1;
 }
@@ -338,12 +356,18 @@ int piano_event(int part, int playing, unsigned event)
 
 /* ---- History and the dice ---- */
 
-/* Ctrl+Z and Ctrl+Y: swaps the working program with the channel's previous or next snapshot, and the chip follows. */
+/* Ctrl+Z and Ctrl+Y: swaps the working program and its slot with the channel's previous or next step, and the chip
+   follows. Stepping over a change of program, to the same slot or another, is one itself and releases the channel's
+   held notes; stepping over an edit releases them only when it changes the program's shape. */
 static void history_step(Editor *e, int redo)
 {
-    if (!(redo ? undo_redo(e->part, &e->prog) : undo_undo(e->part, &e->prog))) return;
+    slot_t slot = slot_of(e->part);
+    int step = redo ? undo_redo(e->part, &e->prog, &slot) : undo_undo(e->part, &e->prog, &slot);
+
+    if (step == 0) return;
     settle(e);
-    engine_set_program(e->part, &e->prog);
+    if (step == UNDO_PICK) engine_restore(e->part, &e->prog, slot);
+    else engine_set_program(e->part, &e->prog);
 }
 
 void editor_undo(Editor *e)
@@ -432,6 +456,12 @@ int editor_event(Editor *e, unsigned event)
     case KID_LAYER_DEL: editor_remove_layer(e); break;
     case KID_CH_PREV: return EA_PREV;
     case KID_CH_NEXT: return EA_NEXT;
+    case KID_PGM_PREV: return EA_PGM_PREV;
+    case KID_PGM_NEXT: return EA_PGM_NEXT;
+    case KID_BANK_PREV: return EA_BANK_PREV;
+    case KID_BANK_NEXT: return EA_BANK_NEXT;
+    case KID_LIST: return EA_LIST;
+    case KID_DEPTH: return EA_DEPTH;
     case KID_OCT_UP: octave_step(e, 1, repeat); break;
     case KID_OCT_DOWN: octave_step(e, -1, repeat); break;
     case KID_UNDO: editor_undo(e); break;
@@ -476,6 +506,11 @@ int editor_press(Editor *e, const SynthHit *h, int x)
     switch (h->kind) {
     case SH_PREV: return EA_PREV;
     case SH_NEXT: return EA_NEXT;
+    case SH_NAME: return EA_LIST;
+    case SH_BANK_PREV: return EA_BANK_PREV;
+    case SH_BANK_NEXT: return EA_BANK_NEXT;
+    case SH_PGM_PREV: return EA_PGM_PREV;
+    case SH_PGM_NEXT: return EA_PGM_NEXT;
     case SH_HELP: editor_help(e, 1); break;
     case SH_LAYER: editor_layer(e, h->k); break;
     case SH_ADD: editor_add_layer(e); break;

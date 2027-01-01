@@ -4,6 +4,7 @@ import path from 'node:path';
 import { describe, test } from 'node:test';
 import { createModel, firstCandidate } from '../lib/enginemodel.mjs';
 import { ATT, BEND, FNUM, KEY_ON, OP_BASES, chReg, createRegisterModel, describeRegister, fadeLevel, opReg } from '../lib/engineregs.mjs';
+import { BANKS, DEFAULTS } from '../lib/banks.mjs';
 import { SHAPE_FOUR, SHAPE_LAYERED, addLayer, cloneProgram, programShape, setOps } from '../lib/sounds.mjs';
 
 const channel = (status, d0, d1 = 0) => ({ kind: 'channel', status, d0, d1 });
@@ -19,9 +20,9 @@ const SUB_BASS = 11;
 
 /** One operator's values in the order AR DR SL RR OL KSL MULT WAVE TREM VIB SUS KSR. */
 const op = (...values) => Object.fromEntries(['AR', 'DR', 'SL', 'RR', 'OL', 'KSL', 'MULT', 'WAVE', 'TREM', 'VIB', 'SUS', 'KSR'].map((field, i) => [field, values[i]]));
-const oneLayer = (name, ops, octave, conn, fb, ...operators) => ({ name, octave, layers: [{ ops, detune: 0, interval: 0, conn, fb, op: operators }] });
+const oneLayer = (name, ops, octave, conn, fb, ...operators) => ({ name, octave, fixed: 0, layers: [{ ops, detune: 0, interval: 0, conn, fb, op: operators }] });
 
-/** The bank these tests play, one layer each, so that the built-in programs can change: every part is the piano but the three the tests name. */
+/** The bank these tests play, one layer each, so that the factory banks can change: every part is the piano but the three the tests name. */
 const PIANO = oneLayer('Piano', 2, 0, 0, 3, op(15, 6, 8, 6, 40, 1, 1, 0, 0, 0, 0, 1), op(15, 4, 4, 6, 63, 1, 1, 0, 0, 0, 0, 1));
 const OTHERS = {
   [WARM_STRINGS]: oneLayer('Strings', 4, 0, 1, 2, op(7, 2, 13, 4, 45, 0, 1, 0, 0, 1, 1, 0), op(8, 3, 12, 4, 28, 0, 1, 0, 0, 1, 1, 0), op(8, 3, 12, 5, 30, 0, 2, 0, 0, 0, 1, 0), op(8, 2, 14, 4, 58, 0, 1, 0, 0, 1, 1, 0)),
@@ -335,7 +336,7 @@ describe('controllers', () => {
     const r = rig();
     r.send(on(GRAND_PIANO, 60));
     const before = Uint8Array.from(r.regs.image());
-    for (const m of [cc(1, 7, 0), cc(1, 10, 0), bend(1, 4000), cc(GRAND_PIANO, 64, 127), cc(GRAND_PIANO, 1, 90), cc(GRAND_PIANO, 102, 3), channel(0xc0, 5), channel(0xd0, 20)]) r.send(m);
+    for (const m of [cc(1, 7, 0), cc(1, 10, 0), bend(1, 4000), cc(GRAND_PIANO, 64, 127), cc(GRAND_PIANO, 1, 90), cc(GRAND_PIANO, 102, 3), cc(GRAND_PIANO, 0, 2), cc(GRAND_PIANO, 32, 1), channel(0xd0, 20)]) r.send(m);
     assert.deepEqual(r.regs.image(), before);
   });
 
@@ -384,6 +385,43 @@ describe('describeRegister', () => {
       }
     }
     assert.equal(seen.size, 180);
+  });
+});
+
+describe('a fixed-pitch program', () => {
+  const fixed = (change = {}) => BANK.map(() => ({ ...PIANO, fixed: 60, ...change }));
+  /** A0h and B0h of the first voice a note-on of `key` takes, after the `before` messages. */
+  const struck = (programs, key, ...before) => {
+    const r = rig(programs);
+    for (const message of before) r.send(message);
+    r.send(on(GRAND_PIANO, key, 127));
+    return [r.reg(chReg(0xa0, 6)), r.reg(chReg(0xb0, 6))];
+  };
+
+  test('plays its own note on every key, whatever its octave', () => {
+    const middle = struck(BANK, 60);
+    assert.deepEqual([struck(fixed(), 30), struck(fixed(), 90), struck(fixed({ octave: 2 }), 90)], [middle, middle, middle]);
+  });
+
+  test('still bends', () => {
+    const up = bend(GRAND_PIANO, 4096);
+    assert.deepEqual(struck(fixed(), 30, up), struck(BANK, 60, up));
+    assert.notDeepEqual(struck(fixed(), 30, up), struck(fixed(), 30));
+  });
+
+  test("still adds a layer's interval and detune", () => {
+    const [layer] = PIANO.layers;
+    const moved = [{ ...layer, interval: 12, detune: 16 }];
+    assert.deepEqual(struck(fixed({ layers: moved }), 30), struck(BANK.map((p) => ({ ...p, layers: moved })), 60));
+  });
+
+  test('keeps two keys as two notes on their own voices', () => {
+    const r = rig(fixed());
+    const [first] = r.send(on(GRAND_PIANO, 30));
+    const [second] = r.send(on(GRAND_PIANO, 90));
+    assert.notEqual(first.voice, second.voice);
+    assert.deepEqual([r.reg(chReg(0xa0, first.voice)), r.reg(chReg(0xb0, first.voice))], [r.reg(chReg(0xa0, second.voice)), r.reg(chReg(0xb0, second.voice))]);
+    assert.ok(r.reg(chReg(0xb0, second.voice)) & KEY_ON);
   });
 });
 
@@ -841,5 +879,81 @@ describe('the crossfader and the mutes', () => {
     assert.deepEqual(bits(r, 6, 7), [0, 0]);
     send(r, GRAND_PIANO, [81, 0], [82, 0]);
     assert.deepEqual(bits(r, 6, 7), [0x10, 0x10]);
+  });
+});
+
+describe('a pick', () => {
+  /** A part on a two-layer program of the Default multi; its layers take voices 6 and 7 first. */
+  const PART = 8;
+  const pc = (p, number) => channel(0xc0 | p, number);
+
+  /** Both models on the factory banks, driven together. */
+  function multi() {
+    const model = createModel();
+    const regs = createRegisterModel();
+    const send = (...messages) => messages.map((msg) => {
+      const events = model.message(msg, firstCandidate);
+      regs.step(msg, events, model);
+      return events;
+    });
+    const voiceRegs = (v) => [...OP_BASES.flatMap((base) => [opReg(base, v, 0), opReg(base, v, 1)]), chReg(0xa0, v), chReg(0xb0, v), chReg(0xc0, v)].map((reg) => regs.image()[reg]);
+    const bits = (...voices) => voices.map((v) => regs.image()[chReg(0xc0, v)] & 0x30);
+    /** The voices of the notes a pick left behind. */
+    const behind = () => model.voices().flatMap((v, i) => (v.leftBehind ? [i] : []));
+    return { model, regs, send, voiceRegs, bits, behind };
+  }
+
+  test('writes nothing but the key-offs of the notes it releases', () => {
+    const m = multi();
+    m.send(on(PART, 60), off(PART, 60), on(PART, 62));
+    const before = m.regs.image();
+    m.send(pc(PART, 7));
+    const after = m.regs.image();
+    assert.deepEqual([...after.keys()].filter((i) => after[i] !== before[i]).map(describeRegister), [chReg(0xb0, 8), chReg(0xb0, 15)].map(describeRegister));
+  });
+
+  test('a note left behind is reached by no bend, volume, expression, position, CC 121, note-on for its key or edit', () => {
+    const m = multi();
+    m.send(on(PART, 60), off(PART, 60), cc(PART, 64, 127), on(PART, 62), off(PART, 62), on(PART, 64), pc(PART, 7));
+    const left = m.behind();
+    assert.equal(left.length, 6);
+    const kept = left.map(m.voiceRegs);
+    m.send(bend(PART, 3000), cc(PART, 7, 30), cc(PART, 11, 40), cc(PART, 10, 0), cc(PART, 121, 0), on(PART, 60), on(PART, 62), on(PART, 64), bend(PART, -3000));
+    m.regs.edit(PART, cloneProgram(BANKS[0].programs[7]), m.model);
+    m.send(pc(PART, DEFAULTS[PART]), bend(PART, 1000), cc(PART, 7, 90), on(PART, 60));
+    assert.deepEqual(left.map(m.voiceRegs), kept);
+  });
+
+  test('a mute or a crossfader end silences a note left behind, and nothing gives its output bits back', () => {
+    for (const silencer of [[cc(PART, 81, 127), cc(PART, 82, 127)], [cc(PART, 80, 127), cc(PART, 80, 0)]]) {
+      const m = multi();
+      m.send(on(PART, 60), off(PART, 60), pc(PART, 7), on(PART, 62));
+      const left = m.behind();
+      assert.deepEqual(m.bits(...left), [0x30, 0x30]);
+      m.send(...silencer);
+      assert.deepEqual(m.bits(...left), [0, 0]);
+      m.send(cc(PART, 81, 0), cc(PART, 82, 0), cc(PART, 80, 64), cc(PART, 10, 0), pc(PART, 8), cc(PART, 81, 0));
+      assert.deepEqual(m.bits(...left), [0, 0]);
+    }
+  });
+
+  test('clearing the mutes in the pick leaves a muted fading voice silent, and the next note is heard', () => {
+    const m = multi();
+    m.send(on(PART, 60), off(PART, 60), cc(PART, 81, 127), cc(PART, 82, 127), pc(PART, 7), on(PART, 62));
+    assert.deepEqual(m.bits(...m.behind()), [0, 0]);
+    const fresh = m.model.voices().flatMap((v, i) => (v.note === 62 ? [i] : []));
+    assert.deepEqual(m.bits(...fresh), [0x30, 0x30]);
+  });
+
+  test('the next note is written from the picked program, and a bank that does not exist from the first bank', () => {
+    const written = (...messages) => {
+      const m = multi();
+      m.send(...messages, on(PART, 60));
+      return m.voiceRegs(6);
+    };
+    const first = written(pc(PART, 40));
+    for (const bank of [3, 64, 127]) assert.deepEqual(written(cc(PART, 0, bank), pc(PART, 40)), first, `bank ${bank}`);
+    assert.notDeepEqual(written(cc(PART, 0, 1), pc(PART, 40)), first);
+    assert.notDeepEqual(written(cc(PART, 0, 2), pc(PART, 40)), first);
   });
 });

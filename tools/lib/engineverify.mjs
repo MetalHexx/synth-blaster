@@ -1,9 +1,11 @@
+import { isDeepStrictEqual } from 'node:util';
+import { BANKS, DEFAULTS } from './banks.mjs';
 import { CUT_CAUSE, KIND, MARK_CAUSE, ModelError, OFF_CAUSE, REASON, VOICES, createModel, layerVoices } from './enginemodel.mjs';
 import { EDIT_CC, FIRST_VOICES, KEY_ON, OP_BASES, QUIT_TAG, SNAP_CC, chReg, createRegisterModel, describeRegister, opReg } from './engineregs.mjs';
 import { pollAllowance } from './midicheck.mjs';
 import { parseMidi } from './midiparse.mjs';
 import { DISPLAYS, monoCardCells } from './screens.mjs';
-import { PROGRAMS, SHAPE_FOUR, SHAPE_LAYERED, applyEdit, cloneProgram, programShape } from './sounds.mjs';
+import { SHAPE_FOUR, SHAPE_LAYERED, applyEdit, cloneProgram, programShape } from './sounds.mjs';
 
 /** What the overview's header calls each input, by route. */
 export const INPUT_NAMES = { mpu: 'MPU-401', sb: 'Sound Blaster MIDI' };
@@ -159,14 +161,14 @@ function newStats() {
     pairCuts: 0,
     layeredCuts: 0,
     layeredTwoCuts: 0,
-    offs: { key: 0, pedal: 0, allNotesOff: 0, sensing: 0, edit: 0 },
+    offs: { key: 0, pedal: 0, allNotesOff: 0, sensing: 0, edit: 0, pick: 0 },
     cutsAllSoundOff: 0,
     snapshots: 0,
   };
 }
 
 const ON_STAT = { [REASON.REUSE]: 'reuse', [REASON.FREE]: 'free', [REASON.RELEASED]: 'released', [REASON.HELD]: 'held' };
-const OFF_STAT = { [OFF_CAUSE.KEY]: 'key', [OFF_CAUSE.PEDAL]: 'pedal', [OFF_CAUSE.ALL_NOTES_OFF]: 'allNotesOff', [OFF_CAUSE.SENSING]: 'sensing', [OFF_CAUSE.EDIT]: 'edit' };
+const OFF_STAT = { [OFF_CAUSE.KEY]: 'key', [OFF_CAUSE.PEDAL]: 'pedal', [OFF_CAUSE.ALL_NOTES_OFF]: 'allNotesOff', [OFF_CAUSE.SENSING]: 'sensing', [OFF_CAUSE.EDIT]: 'edit', [OFF_CAUSE.PICK]: 'pick' };
 
 function tally(stats, batch) {
   const stolen = batch.filter((e) => e.kind === KIND.CUT && e.cause === CUT_CAUSE.STOLEN).length;
@@ -200,11 +202,12 @@ function someOf(diffs) {
  * of the first voice only, so the second keeps what an earlier note on it left, which the replay cannot always place);
  * for a voice the model holds free, only B0h's key bit, which must be clear; and the chip-wide registers.
  * A free voice may still hold what the engine refreshed while it faded, which the log cannot place.
+ * A difference on a note a pick left behind says so.
  */
 function imageDifferences(got, want, model) {
   const diffs = [];
-  const compare = (reg) => {
-    if (got[reg] !== want[reg]) diffs.push(`${describeRegister(reg)} is ${hexH(got[reg])}, expected ${hexH(want[reg])}`);
+  const compare = (reg, note = '') => {
+    if (got[reg] !== want[reg]) diffs.push(`${describeRegister(reg)} is ${hexH(got[reg])}, expected ${hexH(want[reg])}${note}`);
   };
   model.voices().forEach((voice, v) => {
     if (voice.state === 'free') {
@@ -212,18 +215,22 @@ function imageDifferences(got, want, model) {
       if (got[reg] & KEY_ON) diffs.push(`${describeRegister(reg)} has the key on, but the model's voice ${v} is free`);
       return;
     }
-    for (const base of OP_BASES) for (const op of [0, 1]) compare(opReg(base, v, op));
-    compare(chReg(0xc0, v));
+    const note = voice.leftBehind ? ' (a note left behind by a pick)' : '';
+    for (const base of OP_BASES) for (const op of [0, 1]) compare(opReg(base, v, op), note);
+    compare(chReg(0xc0, v), note);
     if (!voice.four || FIRST_VOICES.has(v)) {
-      compare(chReg(0xa0, v));
-      compare(chReg(0xb0, v));
+      compare(chReg(0xa0, v), note);
+      compare(chReg(0xb0, v), note);
     }
   });
-  CHIP_WIDE.forEach(compare);
+  CHIP_WIDE.forEach((reg) => compare(reg));
   return diffs;
 }
 
-/** What the quit snapshot must show once the chip is silent: no key on, every TL at 3Fh, no four-op pairs, OPL3 mode off. */
+/**
+ * What the quit snapshot must show once the chip is handed back: no key on, every TL at 3Fh, tremolo and vibrato depth
+ * Shallow (BDh 00h), no four-op pairs, OPL3 mode off.
+ */
 function quitDifferences(image) {
   const diffs = [];
   for (let v = 0; v < VOICES; v++) {
@@ -233,7 +240,7 @@ function quitDifferences(image) {
       if (image[reg] !== 0x3f) diffs.push(`${describeRegister(reg)} is ${hexH(image[reg])}, expected 3Fh`);
     }
   }
-  for (const reg of [0x104, 0x105]) if (image[reg] !== 0) diffs.push(`${describeRegister(reg)} is ${hexH(image[reg])}, expected 00h`);
+  for (const reg of [0x0bd, 0x104, 0x105]) if (image[reg] !== 0) diffs.push(`${describeRegister(reg)} is ${hexH(image[reg])}, expected 00h`);
   return diffs;
 }
 
@@ -258,7 +265,12 @@ export function quitProblems(snapshots) {
 function replay({ log, set, stats, fail, snapshots }) {
   const model = createModel();
   const regs = createRegisterModel();
-  const working = PROGRAMS.map(cloneProgram);
+  const working = DEFAULTS.map((n) => cloneProgram(BANKS[0].programs[n]));
+  /** The program the part last picked, as its bank holds it. */
+  const picked = (part) => {
+    const { bank, pgm } = model.parts()[part];
+    return BANKS[bank].programs[pgm];
+  };
   const markFor = (cause, m) => ({ kind: KIND.MARK, cause, part: m.status & 0x0f, note: m.d1, voice: 0, shape: 0, voice2: -1 });
   let markers = 0;
   const { messages } = parseMidi(Buffer.concat([set.feed, set.bytes]));
@@ -329,11 +341,15 @@ function replay({ log, set, stats, fail, snapshots }) {
     if (isControl(messages[i], EDIT_CC)) {
       const part = messages[i].status & 0x0f;
       expected.push(markFor(MARK_CAUSE.EDIT, messages[i]));
-      edited = applyEdit(working[part], messages[i].d1, PROGRAMS[part]);
+      edited = applyEdit(working[part], messages[i].d1, picked(part));
       if (edited) {
         working[part] = edited;
-        expected.push(...model.edit(part, programShape(edited)));
+        expected.push(...model.edit(part, programShape(edited), !isDeepStrictEqual(edited, picked(part))));
       }
+    }
+    if (messages[i].kind === 'channel' && (messages[i].status & 0xf0) === 0xc0) {
+      const part = messages[i].status & 0x0f;
+      working[part] = cloneProgram(picked(part));
     }
     if (!match(expected, label)) return null;
     regs.step(messages[i], expected, model);
@@ -357,7 +373,7 @@ function replay({ log, set, stats, fail, snapshots }) {
   return model;
 }
 
-const FIELDS = ['vol', 'expr', 'pan', 'bend', 'sus', 'xfade', 'mute'];
+const FIELDS = ['vol', 'expr', 'pan', 'bend', 'sus', 'xfade', 'mute', 'bank', 'pgm', 'edited'];
 
 function checkChannels(channels, model, fail) {
   if (!Array.isArray(channels) || channels.length !== 16) {
@@ -382,14 +398,42 @@ export function isChannelRow(row, channel) {
   return row.length > 3 && (row[0] === ' ' || row[0] === '.') && row.slice(1, 4) === `${String(channel).padStart(2)} `;
 }
 
-function checkScreen(screen, version, route, port, fail) {
+/** The overview's columns from a channel's BNK to its `*`. */
+const PROGRAM_CELLS = { from: 4, to: 29 };
+/** The cells of `PROGRAM_CELLS`, counted from its first, that a focused BNK or PGM puts a pointer in. */
+const FIELD_POINTERS = [3, 7];
+
+/**
+ * A channel's overview row from column 4: the bank's label, the program's number (shown from 1) and its name, with `*`
+ * once it is edited, as `src/synblast/scr_ovw.c` lays them out. `bank` and `pgm` count from 0.
+ */
+export function programCells({ bank, pgm, edited }) {
+  const { name } = BANKS[bank].programs[pgm];
+  return `${`F${bank + 1}`.padEnd(3)} ${String(pgm + 1).padStart(3)} ${name.padEnd(16)}${edited ? '*' : ' '}`;
+}
+
+/** `row`'s program cells as `programCells` gives them, a focused field's pointers blank, without trailing spaces. */
+const shownProgram = (row) =>
+  [...row.slice(PROGRAM_CELLS.from, PROGRAM_CELLS.to)]
+    .map((ch, i) => (ch === '.' && FIELD_POINTERS.includes(i) ? ' ' : ch))
+    .join('')
+    .trimEnd();
+
+/** The overview at the end of a report. `parts` is the model's, for each row's program; without them it is not judged. */
+function checkScreen(screen, version, route, port, parts, fail) {
   const rows = Array.isArray(screen) ? screen : String(screen ?? '').split(/\r?\n/);
   const row0 = rows[0] ?? '';
   for (const text of [`SYNTH-BLASTER ${version}`, 'OPL3', `${INPUT_NAMES[route]} at ${port}h`]) {
     if (!row0.includes(text)) fail(`screen: row 0 lacks '${text}': '${row0}'`);
   }
   for (let c = 1; c <= 16; c++) {
-    if (!rows.some((row) => isChannelRow(row, c))) fail(`screen: no row for channel ${c}`);
+    const row = rows.find((r) => isChannelRow(r, c));
+    if (row === undefined) {
+      fail(`screen: no row for channel ${c}`);
+    } else if (parts) {
+      const want = programCells(parts[c - 1]).trimEnd();
+      if (shownProgram(row) !== want) fail(`screen: channel ${c}'s row shows '${shownProgram(row)}', expected '${want}'`);
+    }
   }
   if (!rows.some((row) => row.includes('Voices'))) fail("screen: no row with 'Voices'");
   if (!rows.some((row) => row.includes('/CHECK'))) fail("screen: no row with '/CHECK'");
@@ -439,6 +483,7 @@ function checkCoverage(stats, fail) {
     ...(stats.offs.allNotesOff ? [] : ['OFF all-notes-off']),
     ...(stats.offs.sensing ? [] : ['OFF sensing']),
     ...(stats.offs.edit ? [] : ['OFF edit']),
+    ...(stats.offs.pick ? [] : ['OFF pick']),
     ...(stats.snapshots ? [] : ['snapshot compared']),
   ];
   for (const what of missing) fail(`coverage: the log has no ${what}`);
@@ -467,10 +512,10 @@ export function shapeMasks(shapes) {
  * `route` (`mpu` or `sb`) and `port` are what the screen shows, and `result.polled` may be up to `pollAllowance(set)`. A
  * snapshot after each CC 102 marker must match the register model, and, unless `quit` is false, the last must be the quit snapshot (tag 255) of a silent chip. A CC 103
  * is a scripted edit: the log must hold its MARK, then the OFF edit events of a change of shape, and the register
- * model follows the edited program. `engine.four`, `four2` and `layered` must be the masks (`shapeMasks`) of the shapes
+ * model follows the edited program. A program change is a pick, by the same models. `engine.four`, `four2` and `layered` must be the masks (`shapeMasks`) of the shapes
  * the model ends with, and
- * `engine.wait` (the longest wait of MIDI for service) a count of microseconds under `WAIT_LIMIT_US` (a machine with a `waitException` may reach its ceiling). The screen must be the overview: see
- * `isChannelRow` for where a channel's row is. With `display` (`vga`, `ega` or `mono`, the machine's), the report's VIDEO
+ * `engine.wait` (the longest wait of MIDI for service) a count of microseconds under `WAIT_LIMIT_US` (a machine with a `waitException` may reach its ceiling). The screen must be the overview, each
+ * channel's row naming the program the model ends with (`programCells`): see `isChannelRow` for where a channel's row is. With `display` (`vga`, `ega` or `mono`, the machine's), the report's VIDEO
  * line must fit it and the card's screen memory must be the back buffer, as converted for a mono card; without one,
  * those are not checked.
  *
@@ -517,12 +562,13 @@ export function verifyEngine({ report, set, version, route = 'mpu', port, quit =
   if (quit) for (const problem of quitProblems(sent)) fail(problem);
 
   const logBytes = report.bytes ?? Buffer.alloc(0);
+  let model = null;
   if (logBytes.length % RECORD_BYTES) {
     fail(`the event log of ${logBytes.length} bytes is not whole ${RECORD_BYTES}-byte records`);
   } else {
     const log = decodeEvents(logBytes);
     stats.events = log.length;
-    const model = replay({ log, set, stats, fail, snapshots: markerSnapshots });
+    model = replay({ log, set, stats, fail, snapshots: markerSnapshots });
     if (model) {
       checkCoverage(stats, fail);
       for (const [name, mask] of Object.entries(shapeMasks(model.shapes()))) expect(`engine.${name}`, engine[name], mask);
@@ -533,7 +579,8 @@ export function verifyEngine({ report, set, version, route = 'mpu', port, quit =
     }
   }
 
-  checkScreen(report.screen, version, route, port, fail);
+  // A replay that stopped at a mismatch returns false or null: there is no model to read the rows' programs from.
+  checkScreen(report.screen, version, route, port, model ? model.parts() : null, fail);
   if (display !== undefined) checkVideo(report, display, fail);
   return { ok: problems.length === 0, problems, stats };
 }

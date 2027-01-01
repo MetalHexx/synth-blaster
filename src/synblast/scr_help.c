@@ -14,9 +14,10 @@
 #define MEANING_X 26     /* the second page's text, after its longest label ("Frequency Multiplier" is 20) */
 #define LEGEND_ROW 20
 #define NOTE_ROW 21
+#define CREDITS_ROW 20   /* the overview help's two lines on whose work the factory banks are */
 
-static const Win OVERVIEW_WIN = {2, 4, 77, 17};
-static const Win CHANNEL_WIN = {2, 1, 77, 22};
+static const Win OVERVIEW_WIN = {1, 3, 78, 22};   /* from column 1, where the notice starts, so none of it shows */
+static const Win CHANNEL_WIN = {2, 1, 77, 23};
 static const Win PROMPT_WIN = {17, 8, 62, 14};
 
 #define PROMPT_BUTTONS 2
@@ -37,8 +38,8 @@ static const struct {
     {"Key Scale Level", "High notes get quieter: 0, 1.5, 3 or 6 dB/octave.", NULL},
     {"Frequency Multiplier", "Pitch x\xAB" " to x15: x1 is the note, x2 an octave up.", NULL},
     {"Waveform", "The wave's shape, one of the OPL3's 8.", NULL},
-    {"Tremolo", "Volume wobbles, 1 or 4.8 dB (set for the chip).", NULL},
-    {"Vibrato", "Pitch wobbles, 7 or 14 cents (set for the chip).", NULL},
+    {"Tremolo", "Volume wobbles: 1 dB Shallow, 4.8 dB Deep (F4).", NULL},
+    {"Vibrato", "Pitch wobbles: 7 cents Shallow, 14 Deep (F4).", NULL},
     {"Sustained", "On: holds at Sustain Level until the key is up.", NULL},
     {"Key Scale Rate", "The envelope runs faster on higher notes.", NULL},
     {"Connection", "How operators feed each other: carriers are heard,", "modulators shape them. 2-OP has 2 choices, 4-OP 4."},
@@ -47,8 +48,7 @@ static const struct {
     {"Interval", "Layer 2's pitch in semitones: +12 is an octave up.", NULL}
 };
 
-/* The view dimmed to one quiet colour on black, a row at a time. */
-static void dim_under(void (*yield)(void))
+void dim_under(void (*yield)(void))
 {
     int y;
 
@@ -122,6 +122,8 @@ void help_draw(const char *title, const HelpRow *rows, int count, void (*yield)(
     window_draw(&OVERVIEW_WIN, title, NULL);
     scr_put(31, OVERVIEW_WIN.y1, " F1 or Esc closes ", role(R_ACCENT), role(R_WINDOW));
     rows_draw(&OVERVIEW_WIN, rows, count);
+    scr_put(KEYS_X, CREDITS_ROW, "F1 bank: DMXOPL3 by Sneakernets.", role(R_TEXT), SCR_KEEP);
+    scr_put(KEYS_X, CREDITS_ROW + 1, "F2, F3: The Fat Man (K. Weston Phelan, George Alistair Sanger).", role(R_TEXT), SCR_KEEP);
     if (yield) yield();
 }
 

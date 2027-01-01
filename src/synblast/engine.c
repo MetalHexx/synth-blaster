@@ -1,7 +1,9 @@
 /* The 16-part engine: MIDI messages in, notes on the OPL3's 18 voices out.
    SPDX-License-Identifier: MIT */
+#include <string.h>
 #include "engine.h"
 #include "../common/clock.h"
+#include "bank.h"
 #include "fm.h"
 #include "sounds.h"
 
@@ -25,10 +27,11 @@
 #define TL_ROW 1               /* index of 40h in op_bases */
 #define TL_MAX 63
 #define ALL_LAYERS ((1u << LAYERS) - 1u)
+#define DRUM_PART 9   /* channel 10, General MIDI's drum channel: it starts silent */
 
 enum { EV_ON = 1, EV_OFF, EV_FREE, EV_CUT };
 enum { ON_REUSE, ON_FREE, ON_RELEASED, ON_HELD };
-enum { OFF_KEY, OFF_PEDAL, OFF_ALL_NOTES, OFF_SENSING, OFF_EDIT };
+enum { OFF_KEY, OFF_PEDAL, OFF_ALL_NOTES, OFF_SENSING, OFF_EDIT, OFF_PICK };
 enum { CUT_STOLEN, CUT_ALL_SOUND };
 enum { V_HELD = 1, V_RELEASED };
 /* What a refresh rewrites. R_LEVEL << k is the loudness of layer k. */
@@ -40,6 +43,7 @@ enum { R_PITCH = 1, R_PAN = 2, R_LEVEL = 4 };
 typedef struct {
     unsigned char state, part, note, vel, shape, down, fade;
     unsigned char removed;   /* its layer 2 has left the program: that may be silenced, never sounded again */
+    unsigned char left_behind;   /* a pick replaced its program: it is never rewritten, only silenced */
     unsigned char first[LAYERS];   /* each layer's first voice, NO_VOICE for a layer the note lacks */
     unsigned long started, released, off_tick;
 } note_t;
@@ -52,6 +56,7 @@ typedef struct {
 } mix_t;
 
 void (*engine_on_event)(const engine_event_t *e);
+void (*engine_on_pick)(int part, const program_t *before, slot_t from);
 
 static const unsigned op_bases[5] = {0x20, REG_KSLTL, 0x60, REG_SLRR, 0xE0};
 static const unsigned char lone[6] = {6, 7, 8, 15, 16, 17};
@@ -86,6 +91,7 @@ static const unsigned bend_tab[32] = {
 };
 
 static engine_part_t part_state[PARTS];
+static unsigned char selected_bank[PARTS];   /* the bank each part's next program change uses */
 static program_t working[PARTS];
 static mix_t mixes[PARTS];
 static note_t notes[FM_VOICES];
@@ -118,12 +124,13 @@ static void emit(int kind, int cause, int v)
     engine_on_event(&e);
 }
 
-/* The registers of a layer's pitch: the F-number and block for `note` semitones plus the program's octave, the layer's
-   interval and detune, and the part's bend. */
+/* The registers of a layer's pitch: the F-number and block for `note` semitones plus the program's octave (a
+   fixed-pitch program's own note instead of both), the layer's interval and detune, and the part's bend. */
 static void pitch_regs(int part, int note, const Layer *l, unsigned char *lo, unsigned char *hi)
 {
     int steps = (part_state[part].bend + 8192 + 64) / 128 - 64;   /* 1/32 semitones, -64 to 64 */
-    int p = (note + working[part].octave * 12 + l->interval + PITCH_LIFT) * 32 + steps + l->detune;
+    int played = working[part].fixed ? working[part].fixed : note + working[part].octave * 12;
+    int p = (played + l->interval + PITCH_LIFT) * 32 + steps + l->detune;
     int semi = p / 32;
     int key = semi % 12;
     int block = semi / 12 - (key < 7 ? 9 : 8);
@@ -297,8 +304,8 @@ static void put_pan(int v)
     }
 }
 
-/* A mute or a crossfader end, on every voice of the part, those of notes fading in an old shape too. A voice already
-   sounding keeps its position, and a removed layer's is only ever silenced. */
+/* A mute or a crossfader end, on every voice of the part, those of notes fading in an old shape or left behind too. A
+   voice already sounding keeps its position, and a removed layer's or a left-behind note's is only ever silenced. */
 static void refresh_out(int part)
 {
     int v;
@@ -313,7 +320,7 @@ static void refresh_out(int part)
             int x = n->first[k];
 
             if (x == NO_VOICE) continue;
-            if (out && ((fm_reg(fm_ch_reg(REG_FBCNT, x)) & FM_CENTRE) || (k && n->removed))) continue;
+            if (out && (n->left_behind || (k && n->removed) || (fm_reg(fm_ch_reg(REG_FBCNT, x)) & FM_CENTRE))) continue;
             set_layer_out(n, k, out);
         }
     }
@@ -375,13 +382,13 @@ static void evict(int v)
 /* A macro: as a function it is a call, dozens of times for every note that steals. */
 #define is_free(v) (owner[v] == NO_VOICE)
 
-/* True when the note has the shape its part's program has now. After an edit changes the shape (a layer's operators,
-   or the number of layers) a fading note may not: it keeps the old shape, and nothing finds it or rewrites more than its
-   output bits (`refresh_out`) until a later edit makes the shapes match again, when `engine_set_program` rewrites it as
-   it does any note of the part. */
+/* True when the note has the shape its part's program has now and no pick has left it behind. After an edit changes the
+   shape (a layer's operators, or the number of layers) a fading note may not: it keeps the old shape, and nothing finds it
+   or rewrites more than its output bits (`refresh_out`) until a later edit makes the shapes match again, when
+   `engine_set_program` rewrites it as it does any note of the part. A note left behind never is again. */
 static int in_shape(const note_t *n)
 {
-    return n->shape == program_shape(&working[n->part]);
+    return !n->left_behind && n->shape == program_shape(&working[n->part]);
 }
 
 /* The first voice of the note (part, note), or -1. */
@@ -565,6 +572,7 @@ static void start_note(int part, int note, int vel, unsigned long cut, int cause
     n->shape = (unsigned char)shape;
     n->down = 1;
     n->removed = 0;
+    n->left_behind = 0;
     n->started = ++seq;
     n->released = 0;
     n->first[0] = (unsigned char)v;
@@ -644,7 +652,7 @@ static void note_off(int part, int note)
     else release_note(v, OFF_KEY);
 }
 
-/* Rewrites what `what` names for every voice of the part, fading ones included but not those in the old shape. */
+/* Rewrites what `what` names for every voice of the part, fading ones included but not those out of shape. */
 static void refresh_part(int part, unsigned what)
 {
     int v;
@@ -720,6 +728,9 @@ static void controller(int part, int number, int value)
     engine_part_t *p = &part_state[part];
 
     switch (number) {
+    case 0:
+        selected_bank[part] = (unsigned char)value;
+        break;
     case 7:
         p->vol = (unsigned char)value;
         refresh_part(part, R_LEVELS);
@@ -767,14 +778,18 @@ void engine_init(void)
     int i;
 
     for (i = 0; i < PARTS; i++) {
-        part_state[i].vol = 100;
+        part_state[i].vol = i == DRUM_PART ? 0 : 100;
         part_state[i].expr = 127;
         part_state[i].pan = 'C';
         part_state[i].sus = 0;
         part_state[i].xfade = XFADE_CENTRE;
         part_state[i].mute = 0;
         part_state[i].bend = 0;
-        working[i] = programs[i];
+        part_state[i].bank = 0;
+        part_state[i].number = bank_default[i];
+        part_state[i].edited = 0;
+        selected_bank[i] = 0;
+        working[i] = *bank_program(0, bank_default[i]);
         set_mix(i);
     }
     for (i = 0; i < FM_VOICES; i++) owner[i] = NO_VOICE;
@@ -792,6 +807,63 @@ const program_t *engine_program(int part)
     return &working[part];
 }
 
+static unsigned char differs_from_bank(int part)
+{
+    const engine_part_t *p = &part_state[part];
+
+    return (unsigned char)(_fmemcmp(&working[part], bank_program(p->bank, p->number), sizeof working[part]) != 0);
+}
+
+/* What a change of program does before the new one is copied in: the held notes are released, each by the old program,
+   every note of the part is left behind, and the mix starts afresh. Nothing gives a voice its output bits back. */
+static void leave_program(int part)
+{
+    int v;
+
+    for (v = 0; v < FM_VOICES; v++) {
+        if (owner[v] != v || notes[v].part != part) continue;
+        if (notes[v].state == V_HELD) release_note(v, OFF_PICK);
+        notes[v].left_behind = 1;
+    }
+    part_state[part].mute = 0;
+    part_state[part].xfade = XFADE_CENTRE;
+}
+
+void engine_pick(int part, int bank, int number)
+{
+    engine_part_t *p = &part_state[part];
+    slot_t from;
+
+    if (!bank_exists(bank)) bank = 0;
+    selected_bank[part] = (unsigned char)bank;
+    if (p->bank == bank && p->number == number && !p->edited) return;
+    if (engine_on_pick) {
+        from.bank = p->bank;
+        from.number = p->number;
+        engine_on_pick(part, &working[part], from);
+    }
+    leave_program(part);
+    working[part] = *bank_program(bank, number);
+    p->bank = (unsigned char)bank;
+    p->number = (unsigned char)number;
+    p->edited = 0;
+    set_mix(part);
+}
+
+void engine_restore(int part, const program_t *p, slot_t from)
+{
+    engine_part_t *s = &part_state[part];
+
+    selected_bank[part] = from.bank;
+    if (s->bank == from.bank && s->number == from.number && memcmp(&working[part], p, sizeof *p) == 0) return;
+    leave_program(part);
+    working[part] = *p;
+    s->bank = from.bank;
+    s->number = from.number;
+    s->edited = differs_from_bank(part);
+    set_mix(part);
+}
+
 void engine_set_program(int part, const program_t *p)
 {
     int dropped = working[part].layers == LAYERS && p->layers < LAYERS;
@@ -803,6 +875,7 @@ void engine_set_program(int part, const program_t *p)
         }
     }
     working[part] = *p;
+    part_state[part].edited = differs_from_bank(part);
     if (dropped) {
         /* A layer that appears later must be heard, so layer 2's mute and the crossfader go back; the voices of the one
            that left are marked, so that nothing sounds them again. */
@@ -845,6 +918,9 @@ void engine_message(const parse_msg_t *m)
         break;
     case 0xB0:
         controller(part, m->d0, m->d1);
+        break;
+    case 0xC0:
+        engine_pick(part, selected_bank[part], m->d0);
         break;
     case 0xE0:
         part_state[part].bend = ((m->d1 << 7) | m->d0) - 8192;
