@@ -4,8 +4,11 @@ Changes to SynthBlaster that players notice, in [Keep a Changelog](https://keepa
 
 ## [Unreleased]
 
+## [0.5.0] - 2027-01-01
+
 <p align="center">
 <a href="https://github.com/MetalHexx/synth-blaster/blob/main/docs/images/interface/overview.png"><img src="https://raw.githubusercontent.com/MetalHexx/synth-blaster/main/docs/images/interface/overview.png" width="360" alt="The overview: 16 channels, each with its bank, program or drum kit, voices, volume and position, with channel 10 on its drum kit"></a>
+<a href="https://github.com/MetalHexx/synth-blaster/blob/main/docs/images/interface/channel-drum.png"><img src="https://raw.githubusercontent.com/MetalHexx/synth-blaster/main/docs/images/interface/channel-drum.png" width="360" alt="The channel view of channel 10's drum kit on 38 Snare 1, with its piano key held and its Pitch on the bottom row"></a>
 </p>
 
 ### Added
@@ -47,7 +50,7 @@ Changes to SynthBlaster that players notice, in [Keep a Changelog](https://keepa
 
 <p align="center">
 <a href="https://github.com/MetalHexx/synth-blaster/blob/main/docs/images/interface/overview.png"><img src="https://raw.githubusercontent.com/MetalHexx/synth-blaster/main/docs/images/interface/overview.png" width="360" alt="The overview: 16 channels, each with its bank, program number and name, the voices it is using, its volume and its position"></a>
-<a href="https://github.com/MetalHexx/synth-blaster/blob/main/docs/images/interface/sound-list.png"><img src="https://raw.githubusercontent.com/MetalHexx/synth-blaster/main/docs/images/interface/sound-list.png" width="360" alt="The sound list opened over the channel view: 48 programs of the General MIDI bank, with Slow Strings highlighted"></a>
+<a href="https://github.com/MetalHexx/synth-blaster/blob/main/docs/images/interface/sound-list.png"><img src="https://raw.githubusercontent.com/MetalHexx/synth-blaster/main/docs/images/interface/sound-list.png" width="360" alt="The sound list opened over the channel view: 48 programs of the DMXOPL3 bank, with Slow Strings highlighted"></a>
 <a href="https://github.com/MetalHexx/synth-blaster/blob/main/docs/images/interface/channel-layers.png"><img src="https://raw.githubusercontent.com/MetalHexx/synth-blaster/main/docs/images/interface/channel-layers.png" width="360" alt="The channel view of a two-layer program, with Layer 2 selected and its Detune and Interval showing"></a>
 <a href="https://github.com/MetalHexx/synth-blaster/blob/main/docs/images/interface/random.gif"><img src="https://raw.githubusercontent.com/MetalHexx/synth-blaster/main/docs/images/interface/random.gif" width="360" alt="The new channel view rolling random voices with F12, two-operator and four-operator in turn, each with its own envelope"></a>
 </p>

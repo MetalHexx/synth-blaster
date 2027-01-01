@@ -103,6 +103,8 @@ Each factory bank has one kit, in slot 1, so PgUp and PgDn have nowhere to step 
 Select channel 10 and press Enter. The [channel view](playing.md#the-channel-view) shows one drum of the kit, and its
 top row names it: `Kit ◄ 1 ► ◄ 36 Bass Drum 1 ►`. It opens on the kick, and later on the drum you chose last.
 
+![The channel view of channel 10 on 38 Snare 1 of the DMXOPL3 Kit, with its piano key held and named, and Pitch D3 on the bottom row](../images/interface/channel-drum.png)
+
 | To choose a drum | Do |
 |---|---|
 | Play it on the computer keyboard | [The piano keys](playing.md#the-computer-keyboard-as-a-piano), `Z` to `P`, are drums 36 to 64: `Z` is the kick, `X` the snare |
