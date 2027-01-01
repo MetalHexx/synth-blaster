@@ -14,8 +14,14 @@
 #define SENSING_TICKS 6      /* active sensing times out after more than 6 BIOS ticks: 330 to 385 ms of silence */
 #define MAX_BLOCK 7
 #define FNUM_MAX 1023
-#define PITCH_LIFT 84        /* semitones added so the pitch never goes negative: octave -4, a full bend down, the lowest
-                                interval and detune, on note 0 */
+#define PITCH_LIFT 108       /* semitones added so the pitch never goes negative: octave -4, a full bend down at the
+                                widest range, the lowest interval and detune, on note 0 */
+#define OCTAVE_STEPS (12 * 32)
+/* The first pitch that can be over the chip's top, G of the top block: below it no octave has to be dropped. */
+#define PITCH_TOP (((MAX_BLOCK + 10) * 12 + 7) * 32)
+#define RANGE_DEFAULT 2      /* the pitch bend's range, in semitones each way */
+#define RANGE_MAX 24
+#define PARAM_NONE 127       /* both bytes of a registered parameter number that chooses none */
 
 #define REG_KSLTL  0x40
 #define REG_SLRR   0x80
@@ -54,6 +60,11 @@ typedef struct {
     unsigned char att[LAYERS];   /* the crossfader's attenuation, in TL steps */
     unsigned char out[LAYERS];   /* C0h's output bits: none while the layer is silent */
 } mix_t;
+
+/* What CC 6 writes to: the registered parameter chosen, unless a non-registered pair has been touched since. */
+typedef struct {
+    unsigned char msb, lsb, nrpn;
+} choice_t;
 
 void (*engine_on_event)(const engine_event_t *e);
 void (*engine_on_pick)(int part, const program_t *before, slot_t from);
@@ -106,6 +117,8 @@ static engine_part_t part_state[PARTS];
 static unsigned char selected_bank[PARTS];   /* the bank each part's next program change uses */
 static program_t working[PARTS];
 static mix_t mixes[PARTS];
+static choice_t choices[PARTS];
+static int bend_steps[PARTS];   /* each part's bend at its range, in 1/32 semitones */
 static note_t notes[FM_VOICES];
 static unsigned char owner[FM_VOICES];   /* NO_VOICE for a free voice */
 static unsigned free_voices;
@@ -136,26 +149,51 @@ static void emit(int kind, int cause, int v)
     engine_on_event(&e);
 }
 
-/* The registers of a layer's pitch: the F-number and block for `note` semitones plus the program's octave (a
-   fixed-pitch program's own note instead of both), the layer's interval and detune, and the part's bend. */
-static void pitch_regs(int part, int note, const Layer *l, unsigned char *lo, unsigned char *hi)
+/* Works out the part's bend in 1/32 semitones, after the bend or the range changes. The product needs 32 bits. */
+static void set_steps(int part)
 {
-    int steps = (part_state[part].bend + 8192 + 64) / 128 - 64;   /* 1/32 semitones, -64 to 64 */
-    int played = working[part].fixed ? working[part].fixed : note + working[part].octave * 12;
-    int p = (played + l->interval + PITCH_LIFT) * 32 + steps + l->detune;
+    const engine_part_t *p = &part_state[part];
+
+    bend_steps[part] = (int)(((long)p->bend * p->range + 128) >> 8);
+}
+
+/* The F-number of pitch `p` (1/32 semitones from PITCH_LIFT below note 0, never negative) and its block, which may be
+   outside the chip's. */
+static unsigned pitch_fnum(int p, int *block)
+{
     int semi = p / 32;
     int key = semi % 12;
-    int block = semi / 12 - (key < 7 ? 9 : 8);
     /* The product over 32768, taken as the high word of twice it: here a long shift by 15 is a 15-pass loop, and this
        runs for every bend of every sounding layer. */
     unsigned f = (unsigned)((((unsigned long)fnum_tab[key] * bend_tab[p % 32] + 16384UL) << 1) >> 16);
 
+    *block = semi / 12 - (key < 7 ? 11 : 10);
     if (f > FNUM_MAX) {
         f = (f + 1) >> 1;
-        block++;
+        (*block)++;
     }
+    return f;
+}
+
+/* The registers of a layer's pitch: the F-number and block for `note` semitones plus the program's octave (a
+   fixed-pitch program's own note instead of both), the layer's interval and detune, and the part's bend. A note that is
+   over the chip's top without its bend drops the octaves that takes; a bend that then goes over stops at the top. */
+static void pitch_regs(int part, int note, const Layer *l, unsigned char *lo, unsigned char *hi)
+{
+    int played = working[part].fixed ? working[part].fixed : note + working[part].octave * 12;
+    int p = (played + l->interval + PITCH_LIFT) * 32 + l->detune;
+    int steps = bend_steps[part];
+    int block;
+    unsigned f;
+
+    if (p >= PITCH_TOP) {
+        pitch_fnum(p, &block);
+        if (block > MAX_BLOCK) p -= (block - MAX_BLOCK) * OCTAVE_STEPS;
+    }
+    f = pitch_fnum(p + steps, &block);
     if (block > MAX_BLOCK) {
         block = MAX_BLOCK;
+        f = FNUM_MAX;
     } else if (block < 0) {
         f = (f + (1U << (-block - 1))) >> -block;
         block = 0;
@@ -737,6 +775,24 @@ static void mute_layer(int part, int k, int mute)
     refresh_out(part);
 }
 
+/* CC 6 sets the bend range while registered parameter 0 is the one chosen, and changes nothing otherwise. */
+static void data_entry(int part, int value)
+{
+    const choice_t *c = &choices[part];
+
+    if (c->nrpn || c->msb || c->lsb) return;
+    part_state[part].range = (unsigned char)(value > RANGE_MAX ? RANGE_MAX : value);
+    set_steps(part);
+    refresh_part(part, R_PITCH);
+}
+
+static void choose_none(int part)
+{
+    choices[part].msb = PARAM_NONE;
+    choices[part].lsb = PARAM_NONE;
+    choices[part].nrpn = 0;
+}
+
 static void controller(int part, int number, int value)
 {
     engine_part_t *p = &part_state[part];
@@ -744,6 +800,9 @@ static void controller(int part, int number, int value)
     switch (number) {
     case 0:
         selected_bank[part] = (unsigned char)value;
+        break;
+    case 6:
+        data_entry(part, value);
         break;
     case 7:
         p->vol = (unsigned char)value;
@@ -758,6 +817,18 @@ static void controller(int part, int number, int value)
         p->expr = (unsigned char)value;
         refresh_part(part, R_LEVELS);
         break;
+    case 98:
+    case 99:
+        choices[part].nrpn = 1;
+        break;
+    case 100:
+        choices[part].lsb = (unsigned char)value;
+        choices[part].nrpn = 0;
+        break;
+    case 101:
+        choices[part].msb = (unsigned char)value;
+        choices[part].nrpn = 0;
+        break;
     case 64:
         p->sus = (unsigned char)(value >= 64);
         if (!p->sus) release_sustained(part);
@@ -769,6 +840,8 @@ static void controller(int part, int number, int value)
         p->bend = 0;
         p->expr = 127;
         p->sus = 0;
+        choose_none(part);
+        set_steps(part);
         release_sustained(part);
         refresh_part(part, R_PITCH | R_LEVELS);
         break;
@@ -799,6 +872,9 @@ void engine_init(void)
         part_state[i].xfade = XFADE_CENTRE;
         part_state[i].mute = 0;
         part_state[i].bend = 0;
+        part_state[i].range = RANGE_DEFAULT;
+        choose_none(i);
+        set_steps(i);
         part_state[i].bank = 0;
         part_state[i].number = bank_default[i];
         part_state[i].edited = 0;
@@ -938,6 +1014,7 @@ void engine_message(const parse_msg_t *m)
         break;
     case 0xE0:
         part_state[part].bend = ((m->d1 << 7) | m->d0) - 8192;
+        set_steps(part);
         refresh_part(part, R_PITCH);
         break;
     default:

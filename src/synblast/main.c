@@ -13,6 +13,7 @@
 #include "check.h"
 #include "config.h"
 #include "dice.h"
+#include "dicedump.h"
 #include "engine.h"
 #include "fm.h"
 #include "input.h"
@@ -218,12 +219,17 @@ static int open_input(int route)
     return notice;
 }
 
-/* Lab only: draws the reference screen from its sample data and writes the card's 4,000 bytes of screen memory to the
-   file. Checks no card and hooks nothing. */
+/* Lab only: /DUMP=dice writes the dice's rolls and mutations to the file; any other name draws that reference screen
+   from its sample data and writes the card's 4,000 bytes of screen memory. Checks no card and hooks nothing. */
 static int run_dump(void)
 {
     int written;
 
+    if (stricmp(opt.dump, "dice") == 0) {
+        if (dice_dump(opt.out)) return 0;
+        printf("SYNBLAST: cannot write '%s'\n", opt.out);
+        return EXIT_WRITE;
+    }
     if (!sample_known(opt.dump)) {
         printf("SYNBLAST: no screen '%s'\n", opt.dump);
         return EXIT_SCREEN;

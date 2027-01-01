@@ -6,12 +6,12 @@
 
 | Path | Role |
 |---|---|
-| `main.c` | Options (`/SB`, `/MPU`, `/SETUP`, `/MONO`, `/CHECK`, `/FEED=`, `/KEYS=`; lab-only `/DUMP=<screen> /OUT=<file>`), the input decision, startup and cleanup order, the loop |
+| `main.c` | Options (`/SB`, `/MPU`, `/SETUP`, `/MONO`, `/CHECK`, `/FEED=`, `/KEYS=`; lab-only `/DUMP=<screen|dice> /OUT=<file>`), the input decision, startup and cleanup order, the loop |
 | `config.c` `setup.c` | `SYNBLAST.CFG` and the quiet disk-error handler; the setup screen's loop (its listening, keys and mouse) |
 | `bank.c` | The factory banks and drum kits as far data (from `build/gen/bankdata.h`): copy a program out (`_fmemcpy`, assignment), compare with `_fmemcmp`, keep no near pointer to one |
 | `video.c` `roles.c` `meter.c` | The screen layer (far back buffer and shadow, row flush, mono, soft font); the one colour table; the wait meter |
 | `kbd.c` `keys.c` `mouse.c` | The INT 9 hook and its ring; the one key-binding table, with the help rows; the INT 33h mouse |
-| `editor.c` `undo.c` `dice.c` | The channel view's editor (no drawing; `settle` keeps its selected layer and operator on what the program has), per-channel undo, Random and Mutate |
+| `editor.c` `undo.c` `dice.c` `dicedump.c` | The channel view's editor (no drawing; `settle` keeps its selected layer and operator on what the program has), per-channel undo, Random and Mutate (neither may put a key out of tune: a heard operator's multiplier is rolled from 1/2, 1, 2, 4 and 8 and never nudged), and `/DUMP=dice` |
 | `ui.c` `scr_*.c` `screens.h` | The loop's interface pass; one screen each (state and drawing; `scr_midi.c` is the setup screen, `scr_list.c` the sound list). `sample.c` holds the sample state `/DUMP=` draws: a new screen goes there and in `SCREENS` (`tools/lib/screens.mjs`) |
 
 ## Rules

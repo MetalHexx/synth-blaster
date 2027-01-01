@@ -13,10 +13,10 @@
 /* The most shots a key script may take. */
 #define CHECK_MAX_SHOTS 16
 
-/* Opens COM1, allocates the 64,000-byte event log (12,800 records of 5 bytes), the store of 96 register snapshots and the
+/* Opens COM1, allocates the 64,000-byte event log (12,800 records of 5 bytes), the store of 120 register snapshots and the
    8,000 bytes for the screen read-back, and hooks the engine's events and the input's messages into them. A control change
    102 on any channel, value n, logs a MARK record (`5 << 4`, the channel, n, 0, FFh) and stores the register copy as
-   snapshot tag n; a 97th marker still logs its MARK but stores nothing. Returns 0, after sending FAIL, when there is no
+   snapshot tag n; a 121st marker still logs its MARK but stores nothing. Returns 0, after sending FAIL, when there is no
    memory. */
 int check_open(void);
 
@@ -45,7 +45,7 @@ int check_poll(void);
 
 /* Sends the first half of the report: RESULT, ENGINE (`wait` is the longest MIDI wait since the loop began, in
    microseconds; `four`, `four2` and `layered` are masks, bit p for part p: its layer 1 is four-operator, its layer 2 is,
-   it has two layers), CHAN for each part (its controllers, crossfader and mutes, then `bank`, `pgm` and `edited`: the
+   it has two layers), CHAN for each part (its controllers, bend range, crossfader and mutes, then `bank`, `pgm` and `edited`: the
    program picked on it, both from 0, and whether its working program differs from that), SCREEN for each row as the card's
    text memory holds it, VIDEO (`mode` the BIOS mode, `mono` the mono view, `card` a mode-7 card, `blocks` the soft-font
    block lines 16, 14 or 0), CELLS back and CELLS card (the back buffer and the card's screen memory, taken together at

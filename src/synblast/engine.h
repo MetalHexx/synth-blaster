@@ -33,6 +33,7 @@ typedef struct { unsigned char kind, cause, part, note, voice, shape, voice2; } 
 typedef struct {
     unsigned char vol, expr, pan, sus, xfade, mute;
     int bend;
+    unsigned char range;          /* the pitch bend's reach each way, in semitones: 0-24, set by RPN 0 */
     unsigned char bank, number;   /* the program picked last, both from 0 */
     unsigned char edited;         /* the working program differs from it */
 } engine_part_t;
@@ -52,7 +53,7 @@ const program_t *engine_program(int part);
    Otherwise, after engine_on_pick: the part's held notes, sustained ones included, are released as a key-off would (OFF,
    cause 5) and fade by the old program; every sounding note of the part is left behind; the new program is copied in;
    the mutes are cleared and the crossfader centred. Cuts nothing; no other part is touched, and volume, expression,
-   position, bend and pedal stay.
+   position, bend, bend range and pedal stay.
    A note left behind keeps the sound it had until it ends, whatever program comes back: no edit, bend, volume,
    expression, position or note-on for its key reaches it. Only a mute or a crossfader end still silences it, and nothing
    gives a silenced voice of it its output bits back. */

@@ -23,6 +23,9 @@ export const CC_MUTE1 = 81;
 export const CC_MUTE2 = 82;
 /** The crossfader with both layers full. */
 export const XFADE_CENTRE = 64;
+/** The pitch bend's range at the start, and the widest one, in semitones each way. */
+export const BEND_RANGE = 2;
+export const BEND_RANGE_MAX = 24;
 /** Channel 10 (from 0), General MIDI's drum channel: it starts at volume 0. */
 const DRUM_PART = 9;
 
@@ -98,7 +101,11 @@ const oldest = (list, key) => list.reduce((a, b) => (key(b) < key(a) ? b : a));
  *   `removed`, until a later shape matches theirs again.
  * - `message` also keeps each part's crossfader (`xfade`) and `mute` bits (bit k for layer k + 1) from controllers 80 to
  *   82; 80 and 82 are ignored on a one-layer part.
- * - `parts()`, `voices()`, `heldNotes()` and `shapes()` read the state. `parts()` gives each part's controllers and
+ * - `message` keeps each part's bend `range`. CC 101 and 100 choose a registered parameter, CC 99 and 98 a non-registered
+ *   one, and the pair touched last is the one chosen: CC 6 sets the range, at most `BEND_RANGE_MAX`, while registered
+ *   parameter 0 is chosen, and changes nothing otherwise. 127 and 127, the start and CC 121 choose none; CC 121 and a
+ *   program change keep the range.
+ * - `parts()`, `voices()`, `heldNotes()` and `shapes()` read the state. `parts()` gives each part's controllers, `range`,
  *   `bank`, `pgm` and `edited` (the program picked last, from 0, and 1 once it differs). `voices()` gives each voice
  *   `{ state, part, note, four, vel, layer, shape, removed, leftBehind }`: `layer` 0 or 1, `four` that layer's, `shape` the
  *   whole note's; `vel` is the velocity the note last sounded with, -1 on a free voice (whose `layer` is -1).
@@ -112,7 +119,10 @@ export function createModel({ shapes = DEFAULTS.map((n) => programShape(BANKS[0]
   const slots = DEFAULTS.map((pgm) => ({ bank: 0, pgm, edited: 0, next: 0 }));
   /** The note occupying each voice; a note occupies every voice of its layers. */
   const owner = new Array(VOICES).fill(null);
-  const controls = Array.from({ length: 16 }, (_, part) => ({ vol: part === DRUM_PART ? 0 : 100, expr: 127, pan: 'C', bend: 0, sus: 0, xfade: XFADE_CENTRE, mute: 0 }));
+  const controls = Array.from({ length: 16 }, (_, part) => ({ vol: part === DRUM_PART ? 0 : 100, expr: 127, pan: 'C', bend: 0, range: BEND_RANGE, sus: 0, xfade: XFADE_CENTRE, mute: 0 }));
+  /** What CC 6 writes to on each part: the registered parameter chosen, unless `nrpn`. */
+  const noChoice = () => ({ msb: 127, lsb: 127, nrpn: false });
+  const choices = Array.from({ length: 16 }, noChoice);
   let seq = 0;
   let sensingSeen = false;
 
@@ -273,6 +283,21 @@ export function createModel({ shapes = DEFAULTS.map((n) => programShape(BANKS[0]
       case 0:
         slots[part].next = value;
         return [];
+      case 6: {
+        const { msb, lsb, nrpn } = choices[part];
+        if (!nrpn && msb === 0 && lsb === 0) c.range = Math.min(value, BEND_RANGE_MAX);
+        return [];
+      }
+      case 98:
+      case 99:
+        choices[part].nrpn = true;
+        return [];
+      case 100:
+        Object.assign(choices[part], { lsb: value, nrpn: false });
+        return [];
+      case 101:
+        Object.assign(choices[part], { msb: value, nrpn: false });
+        return [];
       case CC_XFADE:
         if (shapeOf[part] & SHAPE_LAYERED) c.xfade = value;
         return [];
@@ -298,6 +323,7 @@ export function createModel({ shapes = DEFAULTS.map((n) => programShape(BANKS[0]
         c.bend = 0;
         c.expr = 127;
         c.sus = 0;
+        choices[part] = noChoice();
         return releaseSustained(part);
       case 123:
         return allNotesOff(part);

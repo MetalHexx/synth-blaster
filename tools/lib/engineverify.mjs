@@ -373,7 +373,7 @@ function replay({ log, set, stats, fail, snapshots }) {
   return model;
 }
 
-const FIELDS = ['vol', 'expr', 'pan', 'bend', 'sus', 'xfade', 'mute', 'bank', 'pgm', 'edited'];
+const FIELDS = ['vol', 'expr', 'pan', 'bend', 'range', 'sus', 'xfade', 'mute', 'bank', 'pgm', 'edited'];
 
 function checkChannels(channels, model, fail) {
   if (!Array.isArray(channels) || channels.length !== 16) {

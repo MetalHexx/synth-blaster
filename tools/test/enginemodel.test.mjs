@@ -394,7 +394,7 @@ describe('CC120 and CC121', () => {
     m.message(on(0, 62), () => 7);
     m.message(off(0, 60));
     assert.deepEqual(m.message(cc(0, 121, 0)), [OFF(OFF_CAUSE.PEDAL, 0, 60, 6)]);
-    assert.deepEqual(m.parts()[0], { vol: 50, expr: 127, pan: 'L', bend: 0, sus: 0, xfade: 64, mute: 0, bank: 0, pgm: DEFAULTS[0], edited: 0 });
+    assert.deepEqual(m.parts()[0], { vol: 50, expr: 127, pan: 'L', bend: 0, range: 2, sus: 0, xfade: 64, mute: 0, bank: 0, pgm: DEFAULTS[0], edited: 0 });
     assert.equal(m.voices()[7].state, 'held');
   });
 });
@@ -413,7 +413,7 @@ describe('controllers', () => {
     const m = fresh();
     m.message(cc(1, 7, 33));
     m.message(cc(1, 11, 44));
-    assert.deepEqual(m.parts()[1], { vol: 33, expr: 44, pan: 'C', bend: 0, sus: 0, xfade: 64, mute: 0, bank: 0, pgm: DEFAULTS[1], edited: 0 });
+    assert.deepEqual(m.parts()[1], { vol: 33, expr: 44, pan: 'C', bend: 0, range: 2, sus: 0, xfade: 64, mute: 0, bank: 0, pgm: DEFAULTS[1], edited: 0 });
     assert.equal(m.parts()[0].vol, 100);
   });
 
@@ -439,6 +439,61 @@ describe('controllers', () => {
     for (const message of ignored) assert.deepEqual(m.message(message), []);
     assert.equal(JSON.stringify([m.parts(), m.voices()]), before);
     assert.deepEqual(m.sensingTimeout(), [], 'none of them is active sensing');
+  });
+});
+
+describe('the bend range', () => {
+  /** Part 0's range after `controls` ([number, value] pairs), each sent on part 0. */
+  const rangeAfter = (...controls) => {
+    const m = fresh();
+    for (const [number, value] of controls) m.message(cc(0, number, value));
+    return m.parts()[0].range;
+  };
+  const RPN0 = [[101, 0], [100, 0]];
+  const NRPN0 = [[99, 0], [98, 0]];
+
+  test('every part starts at 2 semitones with no parameter chosen, so that a CC 6 alone changes nothing', () => {
+    assert.ok(fresh().parts().every((p) => p.range === 2));
+    assert.equal(rangeAfter([6, 12]), 2);
+  });
+
+  test('CC 6 sets it once RPN 0 is chosen, on that part alone, and holds it at 24', () => {
+    assert.equal(rangeAfter(...RPN0, [6, 12]), 12);
+    assert.equal(rangeAfter(...RPN0, [6, 127]), 24);
+    assert.equal(rangeAfter(...RPN0, [6, 12], [6, 0]), 0);
+    const m = fresh();
+    for (const msg of [cc(3, 101, 0), cc(3, 100, 0), cc(3, 6, 7)]) m.message(msg);
+    assert.deepEqual([m.parts()[3].range, m.parts()[2].range], [7, 2]);
+  });
+
+  test('both bytes must be 0: one alone, and any other registered parameter, choose another', () => {
+    assert.equal(rangeAfter([101, 0], [6, 12]), 2);
+    assert.equal(rangeAfter([100, 0], [6, 12]), 2);
+    assert.equal(rangeAfter([101, 0], [100, 1], [6, 12]), 2);
+    assert.equal(rangeAfter([101, 1], [100, 0], [6, 12]), 2);
+    assert.equal(rangeAfter(...RPN0, [101, 127], [100, 127], [6, 12]), 2);
+  });
+
+  test('the pair touched last is the one chosen: either byte of an NRPN ends the choice, and an RPN byte takes it back', () => {
+    assert.equal(rangeAfter(...RPN0, ...NRPN0, [6, 12]), 2);
+    assert.equal(rangeAfter(...RPN0, [99, 0], [6, 12]), 2);
+    assert.equal(rangeAfter(...RPN0, [98, 0], [6, 12]), 2);
+    assert.equal(rangeAfter(...RPN0, ...NRPN0, [100, 0], [6, 12]), 12);
+    assert.equal(rangeAfter(...NRPN0, [6, 12]), 2);
+  });
+
+  test('CC 38, 96 and 97 are ignored', () => {
+    assert.equal(rangeAfter(...RPN0, [38, 12], [96, 0], [97, 0]), 2);
+  });
+
+  test('CC 121 keeps it and puts the choice back to none; a program change keeps both', () => {
+    assert.equal(rangeAfter(...RPN0, [6, 12], [121, 0]), 12);
+    assert.equal(rangeAfter(...RPN0, [6, 12], [121, 0], [6, 5]), 12);
+    const m = fresh();
+    for (const msg of [cc(0, 101, 0), cc(0, 100, 0), cc(0, 6, 12), channel(0xc0, 40)]) m.message(msg);
+    assert.equal(m.parts()[0].range, 12);
+    m.message(cc(0, 6, 5));
+    assert.equal(m.parts()[0].range, 5);
   });
 });
 

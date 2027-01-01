@@ -220,6 +220,69 @@ function controllersPart(b) {
   b.send(...clearAll());
 }
 
+/**
+ * The channels (from 0) the `range` part bends and the range each takes, all one-layer two-op programs at octave 0 that no
+ * earlier part leaves bent.
+ */
+const RANGES = [[4, 2], [5, 12], [8, 24], [10, 0]];
+/** A value for CC 6 that none of the `range` part's channels holds when it must be ignored. */
+const UNWANTED_RANGE = 5;
+
+/**
+ * The pitch bend's range, set by RPN 0, with a snapshot where the registers tell: a held note fully bent up and then down
+ * at each of `RANGES`; a range changed under a bent note and a value over the widest; CC 6 after another RPN, after an NRPN
+ * and after RPN 127 127, and CC 38; CC 121 and a program change, which keep the range; and notes at the chip's ends, a full
+ * bend up on note 120 and down on note 0. It ends with every range at 2, no bend and the line-up programs.
+ */
+function rangePart(b) {
+  b.part('range');
+  const [[two], [twelve], [widest], [none]] = RANGES;
+  const cc = (ch, number, value) => b.send(control(ch, number, value));
+  const rpn = (ch, msb, lsb) => b.send(control(ch, 101, msb), control(ch, 100, lsb));
+  const setRange = (ch, value) => {
+    rpn(ch, 0, 0);
+    cc(ch, 6, value);
+  };
+
+  for (const [ch, range] of RANGES) {
+    setRange(ch, range);
+    b.send(noteOn(ch, 60));
+  }
+  for (const value of [8191, -8192]) {
+    for (const [ch] of RANGES) b.send(bend(ch, value));
+    b.snapshot();
+  }
+
+  cc(two, 6, 7);
+  cc(twelve, 6, 127);
+  b.snapshot();
+
+  rpn(two, 0, 1);
+  cc(two, 6, UNWANTED_RANGE);
+  b.send(control(twelve, 99, 0), control(twelve, 98, 0));
+  cc(twelve, 6, UNWANTED_RANGE);
+  rpn(widest, 127, 127);
+  cc(widest, 6, UNWANTED_RANGE);
+  cc(none, 38, UNWANTED_RANGE);
+  b.snapshot();
+
+  cc(two, 121, 0);
+  cc(two, 6, UNWANTED_RANGE);
+  b.send(bend(two, 8191));
+  b.send(programChange(twelve, LINEUP[two].number), noteOn(twelve, 62));
+  b.snapshot();
+
+  b.send(noteOn(widest, 120), bend(widest, 8191), noteOn(twelve, 0));
+  b.snapshot();
+
+  for (const [ch] of RANGES) {
+    setRange(ch, 2);
+    b.send(bend(ch, 0));
+  }
+  b.send(programChange(twelve, LINEUP[twelve].number));
+  b.send(...clearAll());
+}
+
 /** The note the `registers` part holds on each channel: low enough on channel 12 (below the chip's lowest block, so its F-number is halved) and high enough on 16 to reach both ends of the block range. */
 const registerNote = (ch) => ({ 11: 18, 15: 120 })[ch] ?? 36 + 4 * ch;
 const registerVelocity = (ch) => 20 + Math.round((ch * 107) / 15);
@@ -864,7 +927,7 @@ const LAYOUTS = ['cable', 'feed', 'feed-only'];
  *   running status, real-time bytes inside messages, one 4,096-byte SysEx, and an end that leaves
  *   nothing held.
  * - `parts`, `messages`, `bytes`: the cable set, back to back, in the order `lineup` (each channel's `LINEUP` program),
- *   `channels`, `steal`, `sustain`, `controllers`, `registers`, `edits`, `layers` (layered notes on channel 7), `mix` (the
+ *   `channels`, `steal`, `sustain`, `controllers`, `range` (the pitch bend's range), `registers`, `edits`, `layers` (layered notes on channel 7), `mix` (the
  *   layer crossfader and mutes), `picks` (program change and bank select), `load` (every channel busy for about 5 seconds of cable time), `sysex` and, in the default layout,
  *   `sensing`. Each message is one full-status message of at most 3 bytes or a SysEx; a clock runs through all of it.
  * - `heldAt`: two `{ at, parts }`. `at` is an index into `parseMidi(feed ++ bytes).messages`: that of the message just
@@ -893,6 +956,7 @@ export function engineSet({ sensing = 'cable' } = {}) {
   stealPart(b);
   sustainPart(b);
   controllersPart(b);
+  rangePart(b);
   registersPart(b);
   editsPart(b);
   layersPart(b);

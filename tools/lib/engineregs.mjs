@@ -20,7 +20,8 @@ const OPERATOR_SPAN = 0x16;
 const PAN_BITS = { L: 0x10, R: 0x20, C: 0x30 };
 const LEVEL_MAX = 63;
 const RELEASE_FASTEST = 0x0f;
-const PITCH_LIFT = 84;
+const PITCH_LIFT = 108;
+const OCTAVE_STEPS = 12 * 32;
 const MAX_BLOCK = 7;
 const FNUM_MAX = 1023;
 const KSL_BITS = [0, 2, 1, 3];
@@ -127,26 +128,41 @@ export function operatorRegs(o) {
 }
 
 /** The operators (0-3) a layer's connection sends to the output, which is what the note's loudness scales. */
-function heardOperators(layer) {
+export function heardOperators(layer) {
   if (layer.ops === 4) return [[3], [0, 3], [1, 3], [0, 2, 3]][layer.conn & 3];
   return layer.conn & 1 ? [0, 1] : [1];
 }
 
-/** A0h and B0h, without the key bit, of `note` on `layer` of `program`, with the part's `bend`; a fixed-pitch program plays its own note. */
-function pitchRegs(note, program, bend, layer) {
-  const steps = Math.floor((bend + 8192 + 64) / 128) - 64;
-  const played = program.fixed || note + program.octave * 12;
-  const p = (played + layer.interval + PITCH_LIFT) * 32 + steps + layer.detune;
+/** The Frequency Multiplier values Random may give a heard operator: 1/2, 1, 2, 4 and 8, which keep the note in tune. */
+export const HEARD_MULTS = [0, 1, 2, 4, 8];
+
+/** The F-number and block of pitch `p` (1/32 semitones from `PITCH_LIFT` below note 0); the block may be outside the chip's. */
+function pitchFnum(p) {
   const semitone = Math.floor(p / 32);
   const key = semitone % 12;
-  let block = Math.floor(semitone / 12) - (key < 7 ? 9 : 8);
+  let block = Math.floor(semitone / 12) - (key < 7 ? 11 : 10);
   let fnum = (FNUM[key] * BEND[p % 32] + 16384) >> 15;
   if (fnum > FNUM_MAX) {
     fnum = (fnum + 1) >> 1;
     block++;
   }
+  return [fnum, block];
+}
+
+/**
+ * A0h and B0h, without the key bit, of `note` on `layer` of `program`, with the part's `bend` (-8192 to 8191) at a range of
+ * `range` semitones each way; a fixed-pitch program plays its own note. A note over the chip's top without its bend drops
+ * the octaves that takes; a bend that then goes over stops at the top.
+ */
+export function pitchRegs(note, program, bend, layer, range = 2) {
+  const steps = Math.floor((bend * range + 128) / 256);
+  const played = program.fixed || note + program.octave * 12;
+  const unbent = (played + layer.interval + PITCH_LIFT) * 32 + layer.detune;
+  const dropped = Math.max(0, pitchFnum(unbent)[1] - MAX_BLOCK);
+  let [fnum, block] = pitchFnum(unbent - dropped * OCTAVE_STEPS + steps);
   if (block > MAX_BLOCK) {
     block = MAX_BLOCK;
+    fnum = FNUM_MAX;
   } else if (block < 0) {
     fnum = (fnum + (1 << (-block - 1))) >> -block;
     block = 0;
@@ -198,8 +214,8 @@ export function createRegisterModel({ programs = DEFAULTS.map((n) => BANKS[0].pr
     regs[chReg(0xb0, v)] &= ~KEY_ON;
   };
 
-  const writePitch = (v, part, layer, note, bend, key) => {
-    const [lo, hi] = pitchRegs(note, working[part], bend, working[part].layers[layer]);
+  const writePitch = (v, part, layer, note, { bend, range }, key) => {
+    const [lo, hi] = pitchRegs(note, working[part], bend, working[part].layers[layer], range);
     regs[chReg(0xa0, v)] = lo;
     regs[chReg(0xb0, v)] = hi | key;
   };
@@ -262,7 +278,7 @@ export function createRegisterModel({ programs = DEFAULTS.map((n) => BANKS[0].pr
     layerVoices(e).forEach((v, layer) => {
       if (fresh && PAIR_OF[v] >= 0) setPair(PAIR_OF[v], Boolean(e.shape & (SHAPE_FOUR << layer)));
       writeLayer(v, e.part, layer, vel, ctl, fresh);
-      writePitch(v, e.part, layer, e.note, ctl.bend, KEY_ON);
+      writePitch(v, e.part, layer, e.note, ctl, KEY_ON);
     });
   };
 
@@ -286,13 +302,13 @@ export function createRegisterModel({ programs = DEFAULTS.map((n) => BANKS[0].pr
     if ((msg.status & 0xf0) === 0xe0) what = PITCH;
     else if ((msg.status & 0xf0) === 0xb0) {
       if ((msg.d0 === CC_XFADE || msg.d0 === CC_MUTE2) && working[part].layers.length < 2) return;
-      what = { 7: LEVEL, 11: LEVEL, 10: PAN, [CC_XFADE]: LEVEL | HEARD, [CC_MUTE1]: HEARD, [CC_MUTE2]: HEARD, 121: PITCH | LEVEL }[msg.d0] ?? 0;
+      what = { 6: PITCH, 7: LEVEL, 11: LEVEL, 10: PAN, [CC_XFADE]: LEVEL | HEARD, [CC_MUTE1]: HEARD, [CC_MUTE2]: HEARD, 121: PITCH | LEVEL }[msg.d0] ?? 0;
     }
     if (!what) return;
     const ctl = parts[part];
     voices.forEach((voice, v) => {
       if (!rewritable(voice, v, part)) return;
-      if (what & PITCH) writePitch(v, part, voice.layer, voice.note, ctl.bend, regs[chReg(0xb0, v)] & KEY_ON);
+      if (what & PITCH) writePitch(v, part, voice.layer, voice.note, ctl, regs[chReg(0xb0, v)] & KEY_ON);
       if (what & LEVEL) writeLayer(v, part, voice.layer, voice.vel, ctl, false);
       if (what & PAN) {
         const bits = outBits(part, voice.layer, ctl);
@@ -329,7 +345,7 @@ export function createRegisterModel({ programs = DEFAULTS.map((n) => BANKS[0].pr
       voices.forEach((voice, v) => {
         if (!rewritable(voice, v, part)) return;
         writeLayer(v, part, voice.layer, voice.vel, ctl, true);
-        writePitch(v, part, voice.layer, voice.note, ctl.bend, regs[chReg(0xb0, v)] & KEY_ON);
+        writePitch(v, part, voice.layer, voice.note, ctl, regs[chReg(0xb0, v)] & KEY_ON);
       });
       // The crossfader went back to the centre and a muted channel silences the removed layer's voices too.
       if (dropped) setHeard(voices, part, ctl);

@@ -36,7 +36,7 @@ export function linkPaths(id) {
 
 const HEX = /^(?:[0-9A-Fa-f]{2})*$/;
 const COUNTS = ['bytes', 'overrun', 'lost', 'errors', 'polled'];
-const CHAN_NUMBERS = ['ch', 'vol', 'expr', 'bend', 'sus', 'xfade', 'mute', 'bank', 'pgm', 'edited'];
+const CHAN_NUMBERS = ['ch', 'vol', 'expr', 'bend', 'range', 'sus', 'xfade', 'mute', 'bank', 'pgm', 'edited'];
 const VIDEO_NUMBERS = ['mode', 'mono', 'card', 'blocks'];
 
 function keyValues(text) {
@@ -55,8 +55,8 @@ function keyValues(text) {
  * and CHOSE (`route`, `by`, `saved`) likewise, SETUP needing a `prog` and CHOSE a `route`; COUNT `{ count }`; RESULT `{ bytes, overrun, lost,
  * errors, polled }` as numbers; DATA `{}`, with `hex`; FILE `{ name }`, with `hex`; END `{ crc }`
  * as an unsigned number; FAIL `{ reason }`; REFUSE `{ reason }`; ENGINE the `key=value` pairs, all
- * digits, as numbers; CHAN `{ ch, vol, expr, pan, bend, sus, xfade, mute, bank, pgm, edited }`, `pan` being L, C or R,
- * `bend` possibly negative, `mute` bit k set for a muted layer k + 1, `bank` and `pgm` the program picked (from 0) and
+ * digits, as numbers; CHAN `{ ch, vol, expr, pan, bend, range, sus, xfade, mute, bank, pgm, edited }`, `pan` being L, C or R,
+ * `bend` possibly negative, `range` the bend's reach in semitones, `mute` bit k set for a muted layer k + 1, `bank` and `pgm` the program picked (from 0) and
  * `edited` 1 once the working program differs from it; SCREEN `{ text }`, the text possibly empty; VIDEO `{ mode, mono, card, blocks }` as numbers;
  * CELLS `{ tag }` (a word, or `<shot>.back` or `<shot>.card`), with `hex`; SNAP `{ tag }` as a number; REGS `{}`, with `hex`;
  * PROGRAM `{ ch, layer, octave, fixed, layers, curve, trim, ops, detune, interval, conn, fb, op }`, one layer of a channel's program

@@ -107,7 +107,7 @@ export const WAIT_US = 1800;
 export const hex = (buf) => buf.toString('hex').toUpperCase();
 
 /** The CHAN line of channel `i` (from 0), whose controllers are `p`. */
-const chanLine = (i, p) => `CHAN ch=${i + 1} vol=${p.vol} expr=${p.expr} pan=${p.pan} bend=${p.bend} sus=${p.sus} xfade=${p.xfade} mute=${p.mute} bank=${p.bank} pgm=${p.pgm} edited=${p.edited}`;
+const chanLine = (i, p) => `CHAN ch=${i + 1} vol=${p.vol} expr=${p.expr} pan=${p.pan} bend=${p.bend} range=${p.range} sus=${p.sus} xfade=${p.xfade} mute=${p.mute} bank=${p.bank} pgm=${p.pgm} edited=${p.edited}`;
 
 /** A MARK event of SYNBLAST's event log: the channel and the tag or edit number, no shape and no voice. */
 const mark = (cause, m) => ({ kind: KIND.MARK, cause, part: m.status & 0x0f, note: m.d1, voice: 0, shape: 0, voice2: -1 });
@@ -319,6 +319,26 @@ export function engineReport({ feed, cable, script, route = 'mpu', port, polled 
     ...snapshotLines(snapshots),
     `END crc=${crc32(log).toString(16).toUpperCase().padStart(8, '0')}`,
   ];
+}
+
+/**
+ * The file a `/DUMP=dice` run writes: 1,000 rolls and 1,000 mutations for 2- and 4-operator voices, every multiplier 1. A
+ * roll differs from the voice it replaced in its feedback, and so does a mutation. `bad` gives one heard operator of one
+ * roll MULT 3.
+ */
+export function diceDump(bad = false) {
+  const voice = (fb) => {
+    const out = Buffer.alloc(50);
+    out[1] = fb;
+    for (let k = 0; k < 4; k++) out[2 + k * 12 + 6] = 1;
+    return out;
+  };
+  const records = [2, 4].flatMap((ops) =>
+    [0, 1].flatMap((mutated) =>
+      Array.from({ length: 1000 }, (_, i) => Buffer.concat([Buffer.from([ops, mutated]), voice(i & 1), voice(1 - (i & 1))]))));
+  // Operator 2 of a two-operator FM voice is heard.
+  if (bad) records[0][2 + 50 + 2 + 12 + 6] = 3;
+  return Buffer.concat(records);
 }
 
 /**

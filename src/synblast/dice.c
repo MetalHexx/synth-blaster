@@ -19,8 +19,9 @@
 static const unsigned char W_AR[16] = { 1,  1,  2,  2,  3,  3,  4,  4,  5,  6,  8, 10, 12, 14, 14, 12 };
 /* Release Rate: middling; a carrier takes it from FLOOR_RR up. */
 static const unsigned char W_RR[16] = { 2,  2,  2,  2,  4,  5,  6,  7,  8,  8,  8,  7,  6,  5,  4,  3 };
-/* Frequency Multiplier of a carrier: mostly 1/2, 1 and 2 (values 0 to 2). */
-static const unsigned char W_MULT_CAR[16] = { 20, 30, 20,  4,  3,  2,  2,  1,  1,  1,  1,  0,  0,  0,  0,  0 };
+/* Frequency Multiplier of a heard operator: only 1/2, 1, 2, 4 and 8, which keep the note in tune; mostly the first
+   three. Mutate leaves it alone. */
+static const unsigned char W_MULT_CAR[16] = { 20, 30, 20,  0,  3,  0,  0,  0,  1,  0,  0,  0,  0,  0,  0,  0 };
 /* Frequency Multiplier of a modulator: wider, the high values rare. */
 static const unsigned char W_MULT_MOD[16] = {  8, 12, 10,  8,  8,  6,  5,  4,  3,  2,  2,  1,  1,  1,  1,  1 };
 /* A modulator's Output Level by eighths of 0 to 63; the loudest eighth (the harshest) is less likely. */
@@ -163,8 +164,9 @@ static int is_switch(int row)
 }
 
 /* A cell not yet picked: an operator's row, or (row P_COUNT) Feedback, numbered operator * (P_COUNT + 1) + row. Feedback
-   is one cell, numbered as operator 0's, whichever operator was drawn. */
-static int pick_cell(int n, const int *used, int nused)
+   is one cell, numbered as operator 0's, whichever operator was drawn. The Frequency Multiplier of an operator in
+   `carriers` is never picked: nudging it would take the key to another note. */
+static int pick_cell(int n, unsigned carriers, const int *used, int nused)
 {
     int cell;
     int k;
@@ -177,7 +179,7 @@ static int pick_cell(int n, const int *used, int nused)
         cell = (row == P_COUNT ? 0 : k) * (P_COUNT + 1) + row;
         for (i = 0; i < nused && used[i] != cell; i++) {
         }
-    } while (i < nused);
+    } while (i < nused || (row == P_MULT && (carriers & (1u << k))));
     return cell;
 }
 
@@ -221,7 +223,7 @@ void dice_mutate(Voice *v, int n, int wavmax)
     for (tries = 0; tries < MUT_TRIES; tries++) {
         picks = MUT_MIN + dice_below(MUT_MAX - MUT_MIN + 1);
         for (i = 0; i < picks; i++) {
-            used[i] = pick_cell(n, used, i);
+            used[i] = pick_cell(n, carriers, used, i);
             nudge(v, used[i], (int)((carriers >> (used[i] / (P_COUNT + 1))) & 1), wavmax);
         }
         if (memcmp(v, &before, sizeof before) != 0) return;

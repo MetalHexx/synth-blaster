@@ -84,6 +84,72 @@ describe('the lookup tables', () => {
   });
 });
 
+describe('the pitch at a bend range', () => {
+  /** Part 0 on a one-layer two-op program at `octave`, its range set by RPN 0, with `note` held on voice 6. */
+  const held = (note, range, octave = 0) => {
+    const r = rig(BANK.map((program, part) => (part === 0 ? { ...program, octave } : program)));
+    for (const [number, value] of [[101, 0], [100, 0], [6, range]]) r.send(cc(0, number, value));
+    r.send(on(0, note));
+    return r;
+  };
+  const registers = (r) => [r.reg(chReg(0xa0, 6)), r.reg(chReg(0xb0, 6))];
+  const bent = (r, value) => {
+    r.send(bend(0, value));
+    return registers(r);
+  };
+  /** What the chip plays, in F-number units of block 0. */
+  const frequency = ([lo, hi]) => (((hi & 3) << 8) | lo) * 2 ** ((hi >> 2) & 7);
+
+  test('a full bend at range 12 is an octave either way, and at range 0 nothing', () => {
+    const r = held(60, 12);
+    const [lo, hi] = registers(r);
+    assert.deepEqual(bent(r, 8191), [lo, hi + 4]);
+    assert.deepEqual(bent(r, -8192), [lo, hi - 4]);
+    assert.deepEqual(bent(held(60, 0), 8191), [lo, hi]);
+  });
+
+  test('a range change moves a bent note at once', () => {
+    const r = held(60, 2);
+    r.send(bend(0, 8191));
+    r.send(cc(0, 6, 12));
+    assert.deepEqual(registers(r), registers(held(72, 2)));
+  });
+
+  for (const note of [0, 60, 127]) {
+    for (const octave of [3, -4]) {
+      test(`never steps down in frequency while a bend rises at range 24: note ${note}, octave ${octave}`, () => {
+        const r = held(note, 24, octave);
+        let last = 0;
+        for (let value = -8192; value <= 8191; value += 8) {
+          const now = frequency(bent(r, value));
+          assert.ok(now >= last, `bend ${value}: ${now} after ${last}`);
+          last = now;
+        }
+        assert.ok(last > frequency(bent(r, -8192)));
+      });
+    }
+  }
+
+  test('a note over the chip\'s top drops its octaves without the bend, which then stops at F-number 1023 of block 7', () => {
+    const r = held(120, 24);
+    assert.deepEqual(registers(r), [0xb2, 0x3e]);
+    assert.deepEqual(bent(r, 8191), [0xff, 0x3f]);
+    assert.deepEqual(bent(r, -8192), [0xb2, 0x36], 'two octaves under the note as it sounds');
+  });
+
+  test('a bend that crosses the top holds there instead of jumping down an octave', () => {
+    const r = held(113, 2);
+    assert.equal((registers(r)[1] >> 2) & 7, 7);
+    assert.deepEqual(bent(r, 8191), [0xff, 0x3f]);
+  });
+
+  test('a full bend down on note 0 halves the F-number into block 0', () => {
+    const r = held(0, 24, -4);
+    const [lo, hi] = bent(r, -8192);
+    assert.deepEqual([(hi >> 2) & 7, frequency([lo, hi]) > 0], [0, true]);
+  });
+});
+
 describe('the start image', () => {
   const image = createRegisterModel({ programs: BANK }).image();
 
@@ -452,10 +518,11 @@ describe('the pitch lift', () => {
     assert.deepEqual(pitch(-1, 60, 0), [lo, hi - 4]);
   });
 
-  test('registers are what the lift of 24 gave for every note, bend and octave 0 or -1 that it handled', () => {
+  test('registers are what the lift of 24 gave for octave 0 or -1: every note with no bend, and every bend under the chip\'s top', () => {
     const FNUM = [690, 731, 774, 820, 869, 921, 975, 517, 547, 580, 615, 651];
     const growth = (i) => Math.round(2 ** (i / 384) * 32768);
-    const old = (note, transpose, value) => {
+    /** The F-number and block before the block is held to the chip's range. */
+    const unheld = (note, transpose, value) => {
       const p = (note + transpose + 24) * 32 + Math.floor((value + 8192 + 64) / 128) - 64;
       const semi = Math.floor(p / 32);
       const key = semi % 12;
@@ -465,6 +532,10 @@ describe('the pitch lift', () => {
         f = (f + 1) >> 1;
         block++;
       }
+      return [f, block];
+    };
+    const old = (note, transpose, value) => {
+      let [f, block] = unheld(note, transpose, value);
       if (block > 7) block = 7;
       else if (block < 0) {
         f = (f + (1 << (-block - 1))) >> -block;
@@ -474,7 +545,11 @@ describe('the pitch lift', () => {
     };
     for (const [octave, transpose] of [[0, 0], [-1, -12]]) {
       for (let note = 0; note < 128; note++) {
-        for (const value of [-8192, -1000, 0, 777, 8191]) assert.deepEqual(pitch(octave, note, value), old(note, transpose, value), `${octave} ${note} ${value}`);
+        for (const value of [-8192, -1000, 0, 777, 8191]) {
+          // Over the top a bend now stops there, and a note already over it drops its octaves before it bends.
+          if (value && Math.max(unheld(note, transpose, 0)[1], unheld(note, transpose, value)[1]) > 7) continue;
+          assert.deepEqual(pitch(octave, note, value), old(note, transpose, value), `${octave} ${note} ${value}`);
+        }
       }
     }
   });

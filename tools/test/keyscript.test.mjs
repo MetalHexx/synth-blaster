@@ -245,6 +245,22 @@ describe('verifyKeys', () => {
     assert.deepEqual(problems(3, 2, () => ({ detune: detune + 1 })), wrong('Slow Strings', '1 and 2', `layer 2 detune is ${detune + 1}, line-up ${detune}`));
   });
 
+  test("refuses a revoiced layer whose heard operator has a multiplier that puts the note out of tune", () => {
+    /** The verdict once channel 16's revoiced layer 2 has FM or AM connection `conn` and MULT 3 on operator `k` (from 0). */
+    const problems = (conn, k) => {
+      const given = report();
+      const at = given.programs.findIndex((line) => line.ch === 16 && line.layer === 2);
+      const line = given.programs[at];
+      const op = line.op.map((values, j) => (j === k ? values.map((value, i) => (i === 6 ? 3 : value)) : values));
+      given.programs[at] = { ...line, conn, op };
+      return verify(given).problems;
+    };
+    assert.deepEqual(problems(0, 0), [], 'a modulator may have any multiplier');
+    for (const [conn, k] of [[0, 1], [1, 0]]) {
+      assert.deepEqual(problems(conn, k), [`program 16: expected its line-up program (Choir Pad) with a new voice in layer 2, but layer 2 operator ${k + 1} is heard with MULT 3, which is out of tune`]);
+    }
+  });
+
   test('judges a layer the walk added and revoiced against the program it added it to', () => {
     const { program } = expect.programs.find((p) => p.ch === 10);
     const [, added] = program.layers;

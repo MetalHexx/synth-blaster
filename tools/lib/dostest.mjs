@@ -4,6 +4,7 @@ import { CliError } from './cli.mjs';
 import { DOSBOX_LOG, READ_ONLY_DIR, dosboxConf, startDosbox } from './dosbox.mjs';
 import { EXIT_MARKER, REFUSALS, SYNBLAST_OUT, outProblems, summarize } from './enginecheck.mjs';
 import { createModel } from './enginemodel.mjs';
+import { HEARD_MULTS, heardOperators } from './engineregs.mjs';
 import { engineSet } from './engineset.mjs';
 import { RECORD_BYTES, decodeEvents, describeEvent, verifyEngine } from './engineverify.mjs';
 import { decodeReport, openLink, splitReports } from './guestlink.mjs';
@@ -15,14 +16,23 @@ import { readVersion } from './version.mjs';
 // `test run --suite dos`: the built SYNBLAST.EXE in headless DOSBox-X. Nothing sends it MIDI and
 // nothing plays its sound: it covers the start, the card checks, the engine fed from a file and then driven through the
 // interface by a key script, the keyboard hook, volume and position set by typed keys, the setup screen and the
-// SYNBLAST.CFG it saves (typed at it, and judged by the file), the usage errors, and every reference screen drawn from its
-// sample data and compared with the `.scr` file checked in.
+// SYNBLAST.CFG it saves (typed at it, and judged by the file), the usage errors, the dice's rolls and mutations, and every
+// reference screen drawn from its sample data and compared with the `.scr` file checked in.
 
 const PROGRAM = 'SYNBLAST.EXE';
 const FEED_FILE = 'FEED.BIN';
 const KEYS_FILE = 'KEYS.TXT';
 /** The batch file's last line writes it: DOS is back and `SYNBLAST.OUT` is complete. */
 const DONE_FILE = 'DONE.TXT';
+/** What `/DUMP=dice` writes. */
+const DICE_FILE = 'DICE.BIN';
+/** The dump's voices for each operator count, rolled and again mutated. */
+const DICE_ROUNDS = 1000;
+/** A record of the dump: ops, mutated, then the voice before and after, each conn, fb and 4 operators of 12 values. */
+const VOICE_BYTES = 2 + 4 * 12;
+const DICE_RECORD_BYTES = 2 + 2 * VOICE_BYTES;
+/** Where MULT stands among an operator's values. */
+const MULT_VALUE = 6;
 /** The saved choice of MIDI input, beside the program. */
 const CONFIG_FILE = 'SYNBLAST.CFG';
 /** The program as the read-only case runs it: from D:, with C: the current directory. */
@@ -103,7 +113,8 @@ const HAND_KEYS = ['right', 'tab', 'right', 'right', 'tab', 'right', 'down', 'ta
  * help, unless `typed`: the key names (AUTOTYPE's) typed through the emulated keyboard at a SYNBLAST run, which must take
  * them and quit, giving DOS back; or `hand`: keys typed at a `/CHECK` run with no feed, whose CHAN lines must show the
  * program, volume and position they set; or `screens`: one run that dumps every screen of `SCREENS` in each of its views, for the
- * host to compare with the references. With `keyScript`, a case that plays also runs the interface walk of `lib/keyscript`
+ * host to compare with the references; or `dice`: one run that dumps the dice's rolls and mutations, which the host
+ * judges. With `keyScript`, a case that plays also runs the interface walk of `lib/keyscript`
  * after the engine's report, which `verifyKeys` judges. `args` go after `/CHECK`, or after `SYNBLAST` for a typed case.
  * `engine-sb` is the run on Sound Blaster MIDI (its BLASTER has no P field). `usage` is the list of `USAGE_ERRORS` to run,
  * each of which must print its message and exit with code 2.
@@ -126,6 +137,7 @@ export const DOS_CASES = [
   { name: 'refuse-opl2', expect: 'refuse-opl2', oplmode: 'opl2' },
   { name: 'refuse-mpu', expect: 'refuse-mpu', blaster: NO_MPU_BLASTER, args: '/MPU' },
   { name: 'refuse-usage', usage: USAGE_ERRORS },
+  { name: 'dice', dice: true },
   { name: 'screens', screens: true },
 ];
 
@@ -152,7 +164,8 @@ function screenDumps() {
   }));
 }
 
-function commandsFor({ expect, typed, hand, keyScript, screens, usage, args, readOnly }) {
+function commandsFor({ expect, typed, hand, keyScript, screens, usage, dice, args, readOnly }) {
+  if (dice) return [`${PROGRAM} /DUMP=dice /OUT=${DICE_FILE} > ${SYNBLAST_OUT}`, `ECHO DONE> ${DONE_FILE}`];
   if (screens) {
     return [
       ...screenDumps().map((d) => `${PROGRAM} /DUMP=${d.screen.name}${d.view === 'mono' ? ' /MONO' : ''} /OUT=${d.dump} >> ${SYNBLAST_OUT}`),
@@ -278,6 +291,45 @@ function judgeScreens({ dir, refs, writeScreens }) {
   return { problems, detail: writeScreens ? `wrote ${wrote} references` : `${dumps.length} screens match their references` };
 }
 
+/** Each operator the connection of `voice` (conn, fb, 4 operators) makes heard, with its multiplier. */
+const heardMults = (voice, ops) => heardOperators({ ops, conn: voice[0] }).map((k) => ({ k, mult: voice[2 + k * 12 + MULT_VALUE] }));
+
+/**
+ * The dice case's verdict: `DICE.BIN` must hold 1,000 rolls and 1,000 mutations for 2- and for 4-operator voices. A roll
+ * gives every heard operator a multiplier of `HEARD_MULTS`; a mutation changes the voice, but never a heard operator's
+ * multiplier.
+ */
+function judgeDice(dir) {
+  const file = path.join(dir, DICE_FILE);
+  const said = readText(path.join(dir, SYNBLAST_OUT)).trim();
+  const detail = `${4 * DICE_ROUNDS} voices keep every heard operator in tune`;
+  if (!fs.existsSync(file)) return { problems: [`SYNBLAST wrote no ${DICE_FILE}${said ? ` (it said: ${said})` : ''}`], detail };
+  const dump = fs.readFileSync(file);
+  if (dump.length !== 4 * DICE_ROUNDS * DICE_RECORD_BYTES) {
+    return { problems: [`${DICE_FILE} has ${dump.length} bytes, expected ${4 * DICE_ROUNDS * DICE_RECORD_BYTES}`], detail };
+  }
+  const problems = [];
+  const counts = new Map();
+  for (let at = 0; at < dump.length; at += DICE_RECORD_BYTES) {
+    const [ops, mutated] = dump.subarray(at, at + 2);
+    const before = dump.subarray(at + 2, at + 2 + VOICE_BYTES);
+    const after = dump.subarray(at + 2 + VOICE_BYTES, at + DICE_RECORD_BYTES);
+    const kind = `${ops}-operator ${mutated ? 'mutation' : 'roll'}`;
+    const n = (counts.get(kind) ?? 0) + 1;
+    counts.set(kind, n);
+    if (mutated && before.equals(after)) problems.push(`${kind} ${n} changed nothing`);
+    const was = new Map(heardMults(before, ops).map(({ k, mult }) => [k, mult]));
+    for (const { k, mult } of heardMults(after, ops)) {
+      if (mutated && mult !== was.get(k)) problems.push(`${kind} ${n} moved heard operator ${k + 1} from MULT ${was.get(k)} to ${mult}`);
+      else if (!mutated && !HEARD_MULTS.includes(mult)) problems.push(`${kind} ${n} gave heard operator ${k + 1} MULT ${mult}`);
+    }
+  }
+  for (const kind of [2, 4].flatMap((ops) => [`${ops}-operator roll`, `${ops}-operator mutation`])) {
+    if (counts.get(kind) !== DICE_ROUNDS) problems.push(`${DICE_FILE} holds ${counts.get(kind) ?? 0} of ${kind}, expected ${DICE_ROUNDS}`);
+  }
+  return { problems, detail };
+}
+
 /**
  * The hand-set case's verdict: the CHAN lines of the report must hold the engine's start (the Default multi, unedited,
  * channel 10 at volume 0) with the program, volume and position the typed `keys` set (see `HAND_KEYS`), which is what the
@@ -359,6 +411,7 @@ function judgeUsage(usage, out) {
 /** What a finished run got wrong, and the line that says what it showed. */
 function judge(spec, { dir, link, set, version, reason, refs, writeScreens, config }) {
   if (spec.screens) return judgeScreens({ dir, refs, writeScreens });
+  if (spec.dice) return judgeDice(dir);
   const out = readText(path.join(dir, SYNBLAST_OUT));
   if (spec.usage) return judgeUsage(spec.usage, out);
   if (spec.hand) {

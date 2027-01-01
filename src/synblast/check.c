@@ -29,7 +29,7 @@
 #define MARK_EDIT    1
 #define SNAP_CC      102
 #define EDIT_CC      103
-#define SNAP_MAX     96u
+#define SNAP_MAX     120u
 #define SNAP_REGS    0x200u
 #define SNAP_BYTES   (1u + SNAP_REGS)
 #define QUIT_TAG     255
@@ -330,9 +330,9 @@ static void send_counters(void)
     link_line(body);
     for (p = 0; p < PARTS; p++) {
         engine_part_state(p, &state);
-        sprintf(body, "CHAN ch=%d vol=%u expr=%u pan=%c bend=%d sus=%u xfade=%u mute=%u bank=%u pgm=%u edited=%u", p + 1,
-                state.vol, state.expr, state.pan, state.bend, state.sus, state.xfade, state.mute, state.bank, state.number,
-                state.edited);
+        sprintf(body, "CHAN ch=%d vol=%u expr=%u pan=%c bend=%d range=%u sus=%u xfade=%u mute=%u bank=%u pgm=%u edited=%u", p + 1,
+                state.vol, state.expr, state.pan, state.bend, state.range, state.sus, state.xfade, state.mute, state.bank,
+                state.number, state.edited);
         link_line(body);
     }
 }

@@ -1,5 +1,6 @@
 import { BANKS } from './banks.mjs';
 import { XFADE_CENTRE } from './enginemodel.mjs';
+import { HEARD_MULTS, heardOperators } from './engineregs.mjs';
 import { LINEUP } from './engineset.mjs';
 import { programCells, quitProblems, waitProblem } from './engineverify.mjs';
 import { DISPLAYS, monoCardCells } from './screens.mjs';
@@ -24,6 +25,7 @@ const VOLUME_MAX = 127;
 const CELL_BYTES = 4000;
 const COLS = 80;
 const OP_FIELDS = ['AR', 'DR', 'SL', 'RR', 'OL', 'KSL', 'MULT', 'WAVE', 'TREM', 'VIB', 'SUS', 'KSR'];
+const MULT_FIELD = OP_FIELDS.indexOf('MULT');
 const MAX_DIFFERENCES = 3;
 /** The rows Up takes from Attack Rate to Detune on layer 2: Feedback, Connection, Variant, Interval, Detune. */
 const AR_TO_DETUNE = 5;
@@ -442,7 +444,8 @@ export function interfaceScript() {
  * Where a channel's program (`lines`, its PROGRAM lines' fields) differs from `program`, as short phrases: the octave, the
  * fixed note, the number of layers, the curve, the trim, and each layer's operators, detune, interval, connection, feedback and operator values, named by its
  * layer unless `program` has only layer 1. `wanted` names `program`'s values in the phrases. A layer in `revoiced`
- * (1-based) must instead have another connection, feedback or operator value than `program`'s.
+ * (1-based) must instead have another connection, feedback or operator value than `program`'s, and a Frequency Multiplier
+ * of `HEARD_MULTS` on every operator its connection makes heard.
  */
 function differences(lines, program, wanted, revoiced = []) {
   const found = [];
@@ -469,8 +472,15 @@ function differences(lines, program, wanted, revoiced = []) {
     for (let k = 0; k < layer.ops; k++) {
       OP_FIELDS.forEach((field, i) => check(`${prefix}operator ${k + 1} ${field}`, sent.op?.[k]?.[i], layer.op[k][field], voice));
     }
-    if (!revoiced.includes(j + 1)) found.push(...voice);
-    else if (!voice.length) found.push(`layer ${j + 1} has no new voice`);
+    if (!revoiced.includes(j + 1)) {
+      found.push(...voice);
+      return;
+    }
+    if (!voice.length) found.push(`layer ${j + 1} has no new voice`);
+    for (const k of heardOperators({ ops: sent.ops, conn: sent.conn })) {
+      const mult = sent.op?.[k]?.[MULT_FIELD];
+      if (!HEARD_MULTS.includes(mult)) found.push(`layer ${j + 1} operator ${k + 1} is heard with MULT ${mult}, which is out of tune`);
+    }
   });
   return found;
 }
@@ -512,7 +522,7 @@ function shotProblems({ name, rows }, cells, display) {
  * (`decodeReport` of its lines), `before` report A decoded, for the counters and the CHAN volumes the walk changes;
  * `display` (`vga`, `ega` or `mono`) is the machine's. Each expected shot's card cells must equal its back cells (a mono
  * card's conversion of them) and pass its rows' text checks; each channel's program, every layer of it, is its line-up one,
- * revoiced in the expected layers, or the one given, as expected, its CHAN line naming the expected bank and number and
+ * revoiced in the expected layers (each heard operator's multiplier still in tune), or the one given, as expected, its CHAN line naming the expected bank and number and
  * `edited`; the hand-set
  * CHAN values are what the keys give; held notes, voices in use and keys on are 0, with no overrun and no more
  * parse errors than report A; its longest MIDI wait is under `WAIT_LIMIT_US` (a machine with a `waitException` may reach its ceiling); report B logs no events or snapshot of its own; and the quit snapshot is a silent chip.

@@ -121,6 +121,19 @@ for (const sensing of ['cable', 'feed']) {
       assert.equal(sim.events.filter((e) => e.kind === KIND.MARK && e.cause === MARK_CAUSE.SNAPSHOT).length, set.snapshots);
     });
 
+    test("fails a guest that takes an NRPN for an RPN, so that its range came from one", () => {
+      const asRpn = (m) => ((m[0] & 0xf0) === 0xb0 && (m[1] === 99 || m[1] === 98) ? Buffer.from([m[0], m[1] + 2, m[2]]) : m);
+      const faulty = simulate({ ...set, bytes: Buffer.concat(set.messages.map(asRpn)) });
+      const r = verdict(faulty.report);
+      assert.equal(r.ok, false);
+      assert.match(r.problems[0], /^message \d+ \(B\d 66 06\): snapshot 6 differs from the register model: /);
+    });
+
+    test("fails a CHAN line whose bend range is not the model's", () => {
+      const channels = sim.report.channels.map((c) => (c.ch === 6 ? { ...c, range: 12 } : c));
+      assert.deepEqual(verdict({ ...sim.report, channels }).problems, ['CHAN 6: range is 12, expected 2']);
+    });
+
     test("fails on a snapshot whose tag is not its marker's", () => {
       const r = verdict(withSnapshots(sim.report.snapshots.map((s) => (s.tag === 2 ? { ...s, tag: 9 } : s))));
       assert.equal(r.ok, false);
@@ -153,29 +166,29 @@ for (const sensing of ['cable', 'feed']) {
     });
 
     test('fails on a wrong byte on an owned voice, naming its voice and operator', () => {
-      const v = twoOp(2);
+      const v = twoOp(8);
       for (const [reg, named] of [[opReg(0x40, v, 1), 'second operator, 40h'], [opReg(0x60, v, 0), 'first operator, 60h'], [chReg(0xc0, v), 'C0h'], [chReg(0xa0, v), 'A0h']]) {
-        const r = verdict(flipped(3, [reg]));
+        const r = verdict(flipped(9, [reg]));
         assert.equal(r.ok, false);
         assert.equal(r.problems.length, 1);
-        assert.match(r.problems[0], new RegExp(`^message \\d+ \\(B\\d 66 03\\): snapshot 3 differs from the register model: .*\\(voice ${v}, .*${named}`));
+        assert.match(r.problems[0], new RegExp(`^message \\d+ \\(B\\d 66 09\\): snapshot 9 differs from the register model: .*\\(voice ${v}, .*${named}`));
       }
     });
 
     test('names up to three differing registers, then how many more', () => {
-      const v = twoOp(2);
-      const r = verdict(flipped(3, [opReg(0x20, v, 0), opReg(0x20, v, 1), opReg(0x60, v, 0), opReg(0x80, v, 1), chReg(0xc0, v)], 1));
+      const v = twoOp(8);
+      const r = verdict(flipped(9, [opReg(0x20, v, 0), opReg(0x20, v, 1), opReg(0x60, v, 0), opReg(0x80, v, 1), chReg(0xc0, v)], 1));
       assert.equal(r.problems.length, 1);
       assert.equal(r.problems[0].match(/ is [0-9A-F]{2}h, expected /g).length, 3);
       assert.match(r.problems[0], /; and 2 more$/);
     });
 
     test("a four-op note's second voice may hold any A0h and B0h, but not another C0h", () => {
-      const second = owned(2).find((i) => sim.atSnapshots[2][i].four && !FIRST_VOICES.has(i));
+      const second = owned(8).find((i) => sim.atSnapshots[8][i].four && !FIRST_VOICES.has(i));
       assert.notEqual(second, undefined);
-      assert.deepEqual(verdict(flipped(3, [chReg(0xa0, second)], 0xff)).problems, []);
-      assert.deepEqual(verdict(flipped(3, [chReg(0xb0, second)], 0xff)).problems, []);
-      assert.equal(verdict(flipped(3, [chReg(0xc0, second)], 0xff)).ok, false);
+      assert.deepEqual(verdict(flipped(9, [chReg(0xa0, second)], 0xff)).problems, []);
+      assert.deepEqual(verdict(flipped(9, [chReg(0xb0, second)], 0xff)).problems, []);
+      assert.equal(verdict(flipped(9, [chReg(0xc0, second)], 0xff)).ok, false);
     });
 
     test('fails on a chip-wide register that differs', () => {
@@ -226,7 +239,7 @@ for (const sensing of ['cable', 'feed']) {
     const editMark = (k) => sim.events.findIndex((e) => e.kind === KIND.MARK && e.cause === MARK_CAUSE.EDIT && e.part === 6 && e.note === k);
 
     test("fails on a guest that never applied an edit: the edited sound's registers are in the snapshot after it", () => {
-      const index = sim.report.snapshots.findIndex((s) => s.tag === 7);
+      const index = sim.report.snapshots.findIndex((s) => s.tag === 13);
       const voice = sim.atSnapshots[index].findIndex((v) => v.state === 'held' && v.part === 0);
       const [{ OL }] = BANKS[LINEUP[0].bank].programs[LINEUP[0].number].layers[0].op;
       const edited = sim.report.snapshots[index].regs[opReg(0x40, voice, 0)];
@@ -234,7 +247,7 @@ for (const sensing of ['cable', 'feed']) {
       const r = verdict(withSnapshots(sim.report.snapshots.map((s, i) => (i === index ? { ...s, regs: Object.assign(Buffer.from(s.regs), { [opReg(0x40, voice, 0)]: unedited }) } : s))));
       assert.equal(r.ok, false);
       const hex = (byte) => `${byte.toString(16).toUpperCase().padStart(2, '0')}h`;
-      assert.match(r.problems[0], new RegExp(`snapshot 7 differs from the register model: .*\\(voice ${voice}, first operator, 40h\\) is ${hex(unedited)}, expected ${hex(edited)}`));
+      assert.match(r.problems[0], new RegExp(`snapshot 13 differs from the register model: .*\\(voice ${voice}, first operator, 40h\\) is ${hex(unedited)}, expected ${hex(edited)}`));
     });
 
     test('fails on a missing MARK for an edit, and on a missing OFF edit', () => {
@@ -495,7 +508,7 @@ describe('verifyEngine coverage', () => {
       crcOk: true,
       result: { bytes: 6, overrun: 0, lost: 0, polled: 0, errors: 0 },
       engine: { four: 12, four2: 0, layered: 32772, notes: 1, feed: 0, keyon: 0, held: 0, voices: 0, sensing: 1, wait: 0 },
-      channels: Array.from({ length: 16 }, (_, i) => ({ ch: i + 1, vol: 100, expr: 127, pan: 'C', bend: 0, sus: 0, xfade: 64, mute: 0 })),
+      channels: Array.from({ length: 16 }, (_, i) => ({ ch: i + 1, vol: 100, expr: 127, pan: 'C', bend: 0, range: 2, sus: 0, xfade: 64, mute: 0 })),
       screen: [],
       bytes: encodeEvents(events),
     };
