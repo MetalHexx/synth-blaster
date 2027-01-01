@@ -18,6 +18,9 @@ typedef struct { unsigned char conn, fb; Op op[4]; } Voice;
 #define INTERVAL_MAX 24
 #define DETUNE_ADDED 3       /* what a layer just added is detuned by */
 
+/* How a program answers velocity, channel volume and expression: SYNBLAST's own curve, or one half as steep in dB. */
+enum { CURVE_FULL, CURVE_GENTLE };
+
 typedef struct {
     unsigned char ops;       /* 2 or 4 */
     signed char detune;      /* both added to this layer's pitch */
@@ -31,11 +34,13 @@ typedef struct {
     signed char octave;      /* whole octaves, -4 to +3, for both layers */
     unsigned char fixed;     /* the MIDI note (1-127) the program plays on every key, or 0 */
     unsigned char layers;    /* 1 or 2 */
+    unsigned char curve;     /* how it answers velocity, volume and expression: CURVE_FULL or CURVE_GENTLE */
+    unsigned char trim;      /* how far its bank is turned down, in TL steps of 0.75 dB */
     Layer layer[LAYERS];     /* layer[1] is all zero while `layers` is 1: programs are compared with memcmp */
-} program_t;                 /* 126 bytes, no padding */
+} program_t;                 /* 128 bytes, no padding */
 
-/* A note's shape is fixed when it starts; a note is "in shape" while its channel's program still has it, until a pick
-   replaces that program. */
+/* A note's shape is fixed when it starts; a note is "in shape" while what its channel plays (its program, or the drum on
+   the note's key) still has it, until a pick or a switch of the drums setting replaces that. */
 #define SHAPE_FOUR 1         /* layer 1 is four-operator; layer 2's bit is SHAPE_FOUR << 1 */
 #define SHAPE_LAYERED 4
 unsigned program_shape(const program_t *p);
@@ -68,5 +73,13 @@ unsigned layer_carriers(const Layer *l);
 /* BIOS ticks a released note takes to fade: the slowest carrier's release to 48 dB down, of either layer, 1 to 55.
    A carrier with attack rate 0 never sounds and does not count. */
 unsigned program_fade_ticks(const program_t *p);
+
+/* Does a drum with this sound die away by itself? Yes, unless a heard operator with an attack rate above 0, of either
+   layer, has Sustained on. */
+int program_rings(const program_t *p);
+
+/* BIOS ticks from the strike of a ringing drum to silence, 1 to 255: for the slowest heard operator, of either layer, its
+   attack, its decay to its sustain level and its release rate from there to 48 dB down, on the fade's time basis. */
+unsigned program_ring_ticks(const program_t *p);
 
 #endif

@@ -17,6 +17,7 @@
 #define SCAN_F2 0x3C
 #define SCAN_F3 0x3D
 #define SCAN_F4 0x3E
+#define SCAN_F5 0x3F
 #define SCAN_F11 0x57
 #define SCAN_F12 0x58
 #define SCAN_UP 0x48
@@ -43,6 +44,7 @@ const KeyBinding key_table[] = {
     {KID_BANK_NEXT, K_OVERVIEW, SCAN_PGDN, MOD_CTRL},
     {KID_LIST, K_OVERVIEW, SCAN_F3, 0},
     {KID_DEPTH, K_OVERVIEW, SCAN_F4, 0},
+    {KID_DRUMS, K_OVERVIEW, SCAN_F5, 0},
     {KID_OPEN, K_OVERVIEW, SCAN_ENTER, 0},
     {KID_VIEW, K_OVERVIEW, SCAN_F2, 0},
     {KID_HELP, K_OVERVIEW, SCAN_F1, 0},
@@ -72,6 +74,7 @@ const KeyBinding key_table[] = {
     {KID_BANK_NEXT, K_CHANNEL, SCAN_PGDN, MOD_CTRL},
     {KID_LIST, K_CHANNEL, SCAN_F3, 0},
     {KID_DEPTH, K_CHANNEL, SCAN_F4, 0},
+    {KID_DRUMS, K_CHANNEL, SCAN_F5, 0},
     {KID_OCT_UP, K_CHANNEL, SCAN_UP, MOD_CTRL},
     {KID_OCT_DOWN, K_CHANNEL, SCAN_DOWN, MOD_CTRL},
     {KID_UNDO, K_CHANNEL, SCAN_Z, MOD_CTRL},
@@ -99,6 +102,8 @@ const KeyBinding key_table[] = {
     {KID_DOWN, K_LIST, SCAN_DOWN, 0},
     {KID_LEFT, K_LIST, SCAN_LEFT, 0},
     {KID_RIGHT, K_LIST, SCAN_RIGHT, 0},
+    {KID_PGM_PREV, K_LIST, SCAN_PGUP, 0},
+    {KID_PGM_NEXT, K_LIST, SCAN_PGDN, 0},
     {KID_BANK_PREV, K_LIST, SCAN_PGUP, MOD_CTRL},
     {KID_BANK_NEXT, K_LIST, SCAN_PGDN, MOD_CTRL},
     {KID_DEPTH, K_LIST, SCAN_F4, 0},
@@ -139,14 +144,16 @@ static const unsigned char IDS_PGM[] = {KID_PGM_PREV, KID_PGM_NEXT, 0};
 static const unsigned char IDS_BANK[] = {KID_BANK_PREV, KID_BANK_NEXT, 0};
 static const unsigned char IDS_LIST[] = {KID_LIST, 0};
 static const unsigned char IDS_DEPTH[] = {KID_DEPTH, 0};
+static const unsigned char IDS_DRUMS[] = {KID_DRUMS, 0};
 
 /* The right column's text starts 16 cells in, after the longest key text, "Ctrl+Left Right". */
 static const HelpRow HELP_OVERVIEW[] = {
     {0, HR_HEADING, "CHANNELS", "", 0},
     {0, HR_KEYS, "Up Down", "previous / next", IDS_UPDOWN},
     {0, HR_KEYS, "Ctrl+Left Right", "same, wrapping", IDS_WRAP},
-    {0, HR_KEYS, "Enter", "edit the program", IDS_OPEN},
+    {0, HR_KEYS, "Enter", "edit program or kit", IDS_OPEN},
     {0, HR_KEYS, "F2", "same", IDS_VIEW},
+    {0, HR_KEYS, "F5", "drums on / off", IDS_DRUMS},
     {0, HR_INFO, "Mouse", "click a row", 0},
     {0, HR_INFO, "", "double-click: edit", 0},
     {0, HR_INFO, "", "click a name: list", 0},
@@ -154,22 +161,21 @@ static const HelpRow HELP_OVERVIEW[] = {
     {0, HR_HEADING, "GENERAL", "", 0},
     {0, HR_KEYS, "F1", "this help", IDS_HELP},
     {0, HR_KEYS, "F4", "depth: shallow/deep", IDS_DEPTH},
-    {0, HR_INFO, "", "tremolo, vibrato", 0},
     {0, HR_KEYS, "Esc", "quit", IDS_ESC},
     {1, HR_HEADING, "VALUES", "", 0},
     {1, HR_KEYS, "Tab", "next field", IDS_TAB},
     {1, HR_KEYS, "Shift+Tab", "previous field", IDS_BTAB},
     {1, HR_KEYS, "Left Right", "less / more", IDS_LEFTRIGHT},
-    {1, HR_KEYS, "PgUp PgDn", "program down / up", IDS_PGM},
+    {1, HR_KEYS, "PgUp PgDn", "program/kit down/up", IDS_PGM},
     {1, HR_KEYS, "Ctrl+PgUp PgDn", "bank down / up", IDS_BANK},
     {1, HR_KEYS, "F3", "sound list", IDS_LIST},
     {1, HR_INFO, "Mouse", "click or drag a bar", 0},
     {1, HR_INFO, "", "click L, C or R", 0},
     {1, HR_INFO, "", "", 0},
     {1, HR_HEADING, "PLAYING", "", 0},
-    {1, HR_INFO, "Z to M", "lower white keys", 0},
-    {1, HR_INFO, "Q to P", "upper white keys", 0},
-    {1, HR_INFO, "Black keys", "S D G H J, digits", 0}
+    {1, HR_INFO, "Z to M, Q to P", "white keys", 0},
+    {1, HR_INFO, "Black keys", "S D G H J, digits", 0},
+    {1, HR_INFO, "On drums", "drums; Z is the kick", 0}
 };
 
 /* Both columns' text starts 16 cells in, so a description is at most 20 cells. */
@@ -179,7 +185,7 @@ static const HelpRow HELP_CHANNEL[] = {
     {0, HR_KEYS, "Left Right", "value down / up", IDS_LEFTRIGHT},
     {0, HR_KEYS, "Alt+1 to 4", "operator 1 to 4", IDS_OPS},
     {0, HR_KEYS, "Tab", "next operator", IDS_TAB},
-    {0, HR_KEYS, "PgUp PgDn", "program down / up", IDS_PGM},
+    {0, HR_KEYS, "PgUp PgDn", "program/kit down/up", IDS_PGM},
     {0, HR_KEYS, "Ctrl+PgUp PgDn", "bank down / up", IDS_BANK},
     {0, HR_KEYS, "F3", "sound list", IDS_LIST},
     {0, HR_INFO, "Mouse", "click to focus, set", 0},
@@ -187,14 +193,15 @@ static const HelpRow HELP_CHANNEL[] = {
     {0, HR_INFO, "", "", 0},
     {0, HR_HEADING, "CHANNELS", "", 0},
     {0, HR_KEYS, "Ctrl+Left Right", "previous / next", IDS_WRAP},
+    {0, HR_KEYS, "F5", "drums on / off", IDS_DRUMS},
     {0, HR_INFO, "Mouse", "click top row \x11 \x10", 0},
     {0, HR_INFO, "", "", 0},
     {0, HR_HEADING, "PLAYING", "", 0},
-    {0, HR_INFO, "Z to M", "lower white keys", 0},
-    {0, HR_INFO, "Q to P", "upper white keys", 0},
+    {0, HR_INFO, "Z to M, Q to P", "white keys", 0},
     {0, HR_INFO, "Black keys", "S D G H J, digits", 0},
+    {0, HR_INFO, "On drums", "drums; Z is the kick", 0},
     {1, HR_HEADING, "PROGRAM", "", 0},
-    {1, HR_KEYS, "Ctrl+Up Down", "octave up / down", IDS_OCT},
+    {1, HR_KEYS, "Ctrl+Up Down", "octave, or drum", IDS_OCT},
     {1, HR_KEYS, "Ctrl+Z", "undo", IDS_UNDO},
     {1, HR_KEYS, "Ctrl+Y", "redo", IDS_REDO},
     {1, HR_KEYS, "F12", "random program", IDS_RANDOM},

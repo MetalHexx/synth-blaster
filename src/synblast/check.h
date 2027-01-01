@@ -11,13 +11,14 @@
  */
 
 /* The most shots a key script may take. */
-#define CHECK_MAX_SHOTS 16
+#define CHECK_MAX_SHOTS 24
 
-/* Opens COM1, allocates the 64,000-byte event log (12,800 records of 5 bytes), the store of 96 register snapshots and the
-   8,000 bytes for the screen read-back, and hooks the engine's events and the input's messages into them. A control change
+/* Opens COM1, allocates the 64,000-byte event log (12,800 records of 5 bytes), the store of 120 register snapshots, the
+   quit snapshot's slot and the 8,000 bytes for the screen read-back, and hooks the engine's events and the input's messages into them. A control change
    102 on any channel, value n, logs a MARK record (`5 << 4`, the channel, n, 0, FFh) and stores the register copy as
-   snapshot tag n; a 97th marker still logs its MARK but stores nothing. Returns 0, after sending FAIL, when there is no
-   memory. */
+   snapshot tag n; a 121st marker still logs its MARK but stores nothing. A 103 applies scripted edit n to that channel's
+   program, or on a drum channel to one drum, whose key a 104 names (36 until then). Returns 0, after sending FAIL, when
+   there is no memory. */
 int check_open(void);
 
 /* Sends REFUSE with `message`: SYNBLAST would not start. */
@@ -45,8 +46,10 @@ int check_poll(void);
 
 /* Sends the first half of the report: RESULT, ENGINE (`wait` is the longest MIDI wait since the loop began, in
    microseconds; `four`, `four2` and `layered` are masks, bit p for part p: its layer 1 is four-operator, its layer 2 is,
-   it has two layers), CHAN for each part (its controllers, crossfader and mutes, then `bank`, `pgm` and `edited`: the
-   program picked on it, both from 0, and whether its working program differs from that), SCREEN for each row as the card's
+   it has two layers; all three of the normal sides' programs), CHAN for each part (its controllers, bend range,
+   crossfader and mutes, then `bank`, `pgm` and `edited`: the program or kit picked on the side that plays, both from 0, and
+   whether that side differs from it, then `drums`: the channel plays a kit, and `unsaved`: either side is edited), DRUM
+   <ch>.<key>.<layer> <hex> for each layer of each edited drum, in PROGRAM's form, SCREEN for each row as the card's
    text memory holds it, VIDEO (`mode` the BIOS mode, `mono` the mono view, `card` a mode-7 card, `blocks` the soft-font
    block lines 16, 14 or 0), CELLS back and CELLS card (the back buffer and the card's screen memory, taken together at
    the start of the report, 4,000 bytes each in 64-byte lines), DATA (the event log), then each stored snapshot as
@@ -61,23 +64,24 @@ void check_finish(void);
    playing and no quit snapshot. */
 void check_end(void);
 
-/* Starts phase B: unhooks the engine's events and the input's messages, so that nothing more is logged, marked or
-   edited by script, and empties the event log. From now on check_poll counts S instead of reporting. */
+/* Starts phase B, once report A is sent: unhooks the engine's events and the input's messages, so that nothing more is
+   logged, marked or edited by script, and frees the event log and the snapshot store, all but the quit snapshot's slot,
+   for the shots. From now on check_poll counts S instead of reporting. */
 void check_begin_keys(void);
 
 /* One S the host sent in phase B, if one is waiting: takes it off the count and returns 1. An S that came before
    the script asked is not lost. */
 int check_take_stop(void);
 
-/* Captures the back buffer and the card's screen memory now as shot `name` (up to 8 of a-z and 0-9), for report B. Takes 8,000
-   bytes with _fmalloc; when there are none, sends FAIL not enough memory for shot <name> and returns 0. At most
-   CHECK_MAX_SHOTS. */
+/* Captures the back buffer and the card's screen memory now as shot `name` (up to 8 of a-z and 0-9), for report B. Keeps
+   it run-length packed, so a text screen takes a fraction of its 8,000 bytes, and serves MIDI while it packs. When
+   _fmalloc has no room, sends FAIL not enough memory for shot <name> and returns 0. At most CHECK_MAX_SHOTS. */
 int check_shot(const char *name);
 
 /* Sends report B's first half, before the caller silences the chip: RESULT and ENGINE (the counters since start; held,
-   voices and keyon as they are now), CHAN and then PROGRAM <ch>.<layer> <hex> for each layer of each part's working
-   program (layer 1 or 2, 56 bytes: octave, fixed, layers, ops, detune, interval, conn, fb, then the 12 values of each
-   of 4 operators in P_* order), and for each shot CELLS <name>.back and CELLS <name>.card. check_finish then sends the quit
+   voices and keyon as they are now), CHAN, DRUM and then PROGRAM <ch>.<layer> <hex> for each layer of each part's normal
+   program (layer 1 or 2, 58 bytes: octave, fixed, layers, curve, trim, ops, detune, interval, conn, fb, then the 12
+   values of each of 4 operators in P_* order), and for each shot CELLS <name>.back and CELLS <name>.card. check_finish then sends the quit
    snapshot and END with the CRC of an empty log. */
 void check_report_keys(void);
 

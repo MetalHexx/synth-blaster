@@ -1,28 +1,47 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { BANKS, KITS } from './banks.mjs';
 import { CliError } from './cli.mjs';
 import { DOSBOX_LOG, READ_ONLY_DIR, dosboxConf, startDosbox } from './dosbox.mjs';
 import { EXIT_MARKER, REFUSALS, SYNBLAST_OUT, outProblems, summarize } from './enginecheck.mjs';
-import { createModel } from './enginemodel.mjs';
+import { createModel, kitIn } from './enginemodel.mjs';
+import { HEARD_MULTS, heardOperators } from './engineregs.mjs';
 import { engineSet } from './engineset.mjs';
 import { RECORD_BYTES, decodeEvents, describeEvent, verifyEngine } from './engineverify.mjs';
 import { decodeReport, openLink, splitReports } from './guestlink.mjs';
 import { interfaceScript, verifyKeys } from './keyscript.mjs';
 import { resolveBinary } from './run.mjs';
 import { SCREENS, compareScreens, describeDifferences, dumpToCells, formatScr, parseScr, referenceFile } from './screens.mjs';
+import { programRingTicks, programRings } from './sounds.mjs';
 import { readVersion } from './version.mjs';
 
 // `test run --suite dos`: the built SYNBLAST.EXE in headless DOSBox-X. Nothing sends it MIDI and
 // nothing plays its sound: it covers the start, the card checks, the engine fed from a file and then driven through the
 // interface by a key script, the keyboard hook, volume and position set by typed keys, the setup screen and the
-// SYNBLAST.CFG it saves (typed at it, and judged by the file), the usage errors, and every reference screen drawn from its
-// sample data and compared with the `.scr` file checked in.
+// SYNBLAST.CFG it saves (typed at it, and judged by the file), the usage errors, the dice's rolls and mutations, each
+// drum's ring time, and every reference screen drawn from its sample data and compared with the `.scr` file checked in.
 
 const PROGRAM = 'SYNBLAST.EXE';
 const FEED_FILE = 'FEED.BIN';
 const KEYS_FILE = 'KEYS.TXT';
 /** The batch file's last line writes it: DOS is back and `SYNBLAST.OUT` is complete. */
 const DONE_FILE = 'DONE.TXT';
+/** What `/DUMP=dice` writes. */
+const DICE_FILE = 'DICE.BIN';
+/** The dump's voices for each operator count, rolled and again mutated. */
+const DICE_ROUNDS = 1000;
+/** A record of the dump: ops, mutated, then the voice before and after, each conn, fb and 4 operators of 12 values. */
+const VOICE_BYTES = 2 + 4 * 12;
+const DICE_RECORD_BYTES = 2 + 2 * VOICE_BYTES;
+/** Where MULT stands among an operator's values. */
+const MULT_VALUE = 6;
+/** What `/DUMP=kits` writes: a record of bank, slot, key, rings and ring ticks for each drum. */
+const KITS_FILE = 'KITS.BIN';
+const KIT_RECORD_BYTES = 5;
+/** The drums of F1's kit (DMXOPL3's) that don't ring, and the keys of a cymbal and a snare in every kit. */
+const SUSTAINED_DRUMS = [46, 72];
+const CYMBAL = 49;
+const SNARE = 38;
 /** The saved choice of MIDI input, beside the program. */
 const CONFIG_FILE = 'SYNBLAST.CFG';
 /** The program as the read-only case runs it: from D:, with C: the current directory. */
@@ -103,7 +122,8 @@ const HAND_KEYS = ['right', 'tab', 'right', 'right', 'tab', 'right', 'down', 'ta
  * help, unless `typed`: the key names (AUTOTYPE's) typed through the emulated keyboard at a SYNBLAST run, which must take
  * them and quit, giving DOS back; or `hand`: keys typed at a `/CHECK` run with no feed, whose CHAN lines must show the
  * program, volume and position they set; or `screens`: one run that dumps every screen of `SCREENS` in each of its views, for the
- * host to compare with the references. With `keyScript`, a case that plays also runs the interface walk of `lib/keyscript`
+ * host to compare with the references; or `dice`: one run that dumps the dice's rolls and mutations, which the host
+ * judges; or `kits`: one run that dumps each drum's ring time, which the host judges. With `keyScript`, a case that plays also runs the interface walk of `lib/keyscript`
  * after the engine's report, which `verifyKeys` judges. `args` go after `/CHECK`, or after `SYNBLAST` for a typed case.
  * `engine-sb` is the run on Sound Blaster MIDI (its BLASTER has no P field). `usage` is the list of `USAGE_ERRORS` to run,
  * each of which must print its message and exit with code 2.
@@ -126,6 +146,8 @@ export const DOS_CASES = [
   { name: 'refuse-opl2', expect: 'refuse-opl2', oplmode: 'opl2' },
   { name: 'refuse-mpu', expect: 'refuse-mpu', blaster: NO_MPU_BLASTER, args: '/MPU' },
   { name: 'refuse-usage', usage: USAGE_ERRORS },
+  { name: 'dice', dice: true },
+  { name: 'kits', kits: true },
   { name: 'screens', screens: true },
 ];
 
@@ -152,7 +174,9 @@ function screenDumps() {
   }));
 }
 
-function commandsFor({ expect, typed, hand, keyScript, screens, usage, args, readOnly }) {
+function commandsFor({ expect, typed, hand, keyScript, screens, usage, dice, kits, args, readOnly }) {
+  if (kits) return [`${PROGRAM} /DUMP=kits /OUT=${KITS_FILE} > ${SYNBLAST_OUT}`, `ECHO DONE> ${DONE_FILE}`];
+  if (dice) return [`${PROGRAM} /DUMP=dice /OUT=${DICE_FILE} > ${SYNBLAST_OUT}`, `ECHO DONE> ${DONE_FILE}`];
   if (screens) {
     return [
       ...screenDumps().map((d) => `${PROGRAM} /DUMP=${d.screen.name}${d.view === 'mono' ? ' /MONO' : ''} /OUT=${d.dump} >> ${SYNBLAST_OUT}`),
@@ -278,14 +302,93 @@ function judgeScreens({ dir, refs, writeScreens }) {
   return { problems, detail: writeScreens ? `wrote ${wrote} references` : `${dumps.length} screens match their references` };
 }
 
+/** Each operator the connection of `voice` (conn, fb, 4 operators) makes heard, with its multiplier. */
+const heardMults = (voice, ops) => heardOperators({ ops, conn: voice[0] }).map((k) => ({ k, mult: voice[2 + k * 12 + MULT_VALUE] }));
+
+/**
+ * The dice case's verdict: `DICE.BIN` must hold 1,000 rolls and 1,000 mutations for 2- and for 4-operator voices. A roll
+ * gives every heard operator a multiplier of `HEARD_MULTS`; a mutation changes the voice, but never a heard operator's
+ * multiplier.
+ */
+function judgeDice(dir) {
+  const file = path.join(dir, DICE_FILE);
+  const said = readText(path.join(dir, SYNBLAST_OUT)).trim();
+  const detail = `${4 * DICE_ROUNDS} voices keep every heard operator in tune`;
+  if (!fs.existsSync(file)) return { problems: [`SYNBLAST wrote no ${DICE_FILE}${said ? ` (it said: ${said})` : ''}`], detail };
+  const dump = fs.readFileSync(file);
+  if (dump.length !== 4 * DICE_ROUNDS * DICE_RECORD_BYTES) {
+    return { problems: [`${DICE_FILE} has ${dump.length} bytes, expected ${4 * DICE_ROUNDS * DICE_RECORD_BYTES}`], detail };
+  }
+  const problems = [];
+  const counts = new Map();
+  for (let at = 0; at < dump.length; at += DICE_RECORD_BYTES) {
+    const [ops, mutated] = dump.subarray(at, at + 2);
+    const before = dump.subarray(at + 2, at + 2 + VOICE_BYTES);
+    const after = dump.subarray(at + 2 + VOICE_BYTES, at + DICE_RECORD_BYTES);
+    const kind = `${ops}-operator ${mutated ? 'mutation' : 'roll'}`;
+    const n = (counts.get(kind) ?? 0) + 1;
+    counts.set(kind, n);
+    if (mutated && before.equals(after)) problems.push(`${kind} ${n} changed nothing`);
+    const was = new Map(heardMults(before, ops).map(({ k, mult }) => [k, mult]));
+    for (const { k, mult } of heardMults(after, ops)) {
+      if (mutated && mult !== was.get(k)) problems.push(`${kind} ${n} moved heard operator ${k + 1} from MULT ${was.get(k)} to ${mult}`);
+      else if (!mutated && !HEARD_MULTS.includes(mult)) problems.push(`${kind} ${n} gave heard operator ${k + 1} MULT ${mult}`);
+    }
+  }
+  for (const kind of [2, 4].flatMap((ops) => [`${ops}-operator roll`, `${ops}-operator mutation`])) {
+    if (counts.get(kind) !== DICE_ROUNDS) problems.push(`${DICE_FILE} holds ${counts.get(kind) ?? 0} of ${kind}, expected ${DICE_ROUNDS}`);
+  }
+  return { problems, detail };
+}
+
+/**
+ * The kits case's verdict: `KITS.BIN` must hold a record for every drum of every filled kit slot, each ringing and taking
+ * as long as its sound says. Of F1's kit, keys 46 and 72 don't ring; every other drum of every kit does. Each time is 1 to
+ * 255 ticks, and every kit's cymbal outlasts its snare.
+ */
+function judgeKits(dir) {
+  const file = path.join(dir, KITS_FILE);
+  const said = readText(path.join(dir, SYNBLAST_OUT)).trim();
+  const drums = BANKS.flatMap((_, bank) => kitIn(bank, 0).drums.map((drum, i) => ({ bank, key: kitIn(bank, 0).low + i, drum })));
+  const detail = `${drums.length} drums ring and take as their kits say`;
+  if (!fs.existsSync(file)) return { problems: [`SYNBLAST wrote no ${KITS_FILE}${said ? ` (it said: ${said})` : ''}`], detail };
+  const dump = fs.readFileSync(file);
+  if (dump.length !== drums.length * KIT_RECORD_BYTES) {
+    return { problems: [`${KITS_FILE} has ${dump.length} bytes, expected ${drums.length * KIT_RECORD_BYTES}`], detail };
+  }
+  const problems = [];
+  const times = new Map();
+  drums.forEach(({ bank, key, drum }, i) => {
+    const [gotBank, slot, gotKey, rings, ticks] = dump.subarray(i * KIT_RECORD_BYTES, (i + 1) * KIT_RECORD_BYTES);
+    const name = `F${bank + 1}'s key ${key}`;
+    if (gotBank !== bank || slot !== 0 || gotKey !== key) {
+      problems.push(`record ${i} is bank ${gotBank}, slot ${slot}, key ${gotKey}, wanted ${name}`);
+      return;
+    }
+    times.set(`${bank}.${key}`, ticks);
+    const sustained = BANKS[bank].kit === BANKS[0].kit && SUSTAINED_DRUMS.includes(key);
+    if (Boolean(rings) === sustained) problems.push(`${name} ${rings ? 'rings' : 'does not ring'}`);
+    if (ticks < 1) problems.push(`${name} takes ${ticks} ticks`);
+    if (Boolean(rings) !== programRings(drum) || ticks !== programRingTicks(drum)) {
+      problems.push(`${name}: rings=${rings} ticks=${ticks}, its sound gives ${Number(programRings(drum))} and ${programRingTicks(drum)}`);
+    }
+  });
+  for (const bank of BANKS.keys()) {
+    const cymbal = times.get(`${bank}.${CYMBAL}`);
+    const snare = times.get(`${bank}.${SNARE}`);
+    if (!(cymbal > snare)) problems.push(`${KITS[BANKS[bank].kit].name}: key ${CYMBAL} takes ${cymbal} ticks, not longer than key ${SNARE}'s ${snare}`);
+  }
+  return { problems, detail };
+}
+
 /**
  * The hand-set case's verdict: the CHAN lines of the report must hold the engine's start (the Default multi, unedited,
- * channel 10 at volume 0) with the program, volume and position the typed `keys` set (see `HAND_KEYS`), which is what the
+ * channel 10 on drums, F1's kit, at volume 100) with the program, volume and position the typed `keys` set (see `HAND_KEYS`), which is what the
  * same changes as a program change and MIDI controllers 7 and 10 would give. Behind the sound list, the overview's hints
- * row must name the depth F4 switched to, dimmed as the header is.
+ * row must name the depth F4 switched to, dimmed as the header is, and the selected channel's drums setting, Off.
  */
 function judgeHand(keys, report) {
-  const want = createModel().parts().map(({ vol, pan, bank, pgm, edited }) => ({ vol, pan, bank, pgm, edited }));
+  const want = createModel().parts().map(({ vol, pan, bank, pgm, edited, drums }) => ({ vol, pan, bank, pgm, edited, drums }));
   want[0] = { ...want[0], pgm: want[0].pgm + 1, vol: want[0].vol + 2, pan: 'R' };
   want[1].vol -= 1;
   const problems = [];
@@ -295,7 +398,7 @@ function judgeHand(keys, report) {
     if (!got) return;
     if (got.vol !== expected.vol) problems.push(`channel ${i + 1}: volume ${got.vol}, wanted ${expected.vol}`);
     if (got.pan !== expected.pan) problems.push(`channel ${i + 1}: position ${got.pan}, wanted ${expected.pan}`);
-    for (const field of ['bank', 'pgm', 'edited']) {
+    for (const field of ['bank', 'pgm', 'edited', 'drums']) {
       if (got[field] !== expected[field]) problems.push(`channel ${i + 1}: ${field} ${got[field]}, wanted ${expected[field]}`);
     }
   });
@@ -303,6 +406,7 @@ function judgeHand(keys, report) {
   const attribute = (row, col) => report.cells.back?.[(row * 80 + col) * 2 + 1];
   if (!hints.includes('F4 Depth: Deep')) problems.push(`row 23 behind the sound list lacks 'F4 Depth: Deep': '${hints}'`);
   else if (attribute(23, hints.indexOf('F4')) !== attribute(0, 1)) problems.push('row 23 behind the sound list is not dimmed as the header is');
+  if (!hints.includes('F5 Drums: Off')) problems.push(`row 23 behind the sound list lacks 'F5 Drums: Off': '${hints}'`);
   const detail = `${keys.join(' ')} typed set channel 1 to program ${want[0].pgm + 1}, volume ${want[0].vol} and position ${want[0].pan}, channel 2 to volume ${want[1].vol}`;
   return { problems, detail };
 }
@@ -359,6 +463,8 @@ function judgeUsage(usage, out) {
 /** What a finished run got wrong, and the line that says what it showed. */
 function judge(spec, { dir, link, set, version, reason, refs, writeScreens, config }) {
   if (spec.screens) return judgeScreens({ dir, refs, writeScreens });
+  if (spec.dice) return judgeDice(dir);
+  if (spec.kits) return judgeKits(dir);
   const out = readText(path.join(dir, SYNBLAST_OUT));
   if (spec.usage) return judgeUsage(spec.usage, out);
   if (spec.hand) {
@@ -403,7 +509,7 @@ function showFailure(ctx, dir, lines) {
   const section = (title, list) => (list.length ? [`${title}:`, ...list.slice(-SHOWN_LINES).map((line) => `  ${line}`)] : []);
   const textLines = (file) => readText(path.join(dir, file)).split(/\r?\n/).filter(Boolean);
   const shown = [
-    ...section('the link', lines.filter((line) => !/ SBLAB (DATA|SCREEN|CHAN|PROGRAM|COUNT|SNAP|REGS|CELLS|VIDEO) /.test(line))),
+    ...section('the link', lines.filter((line) => !/ SBLAB (DATA|SCREEN|CHAN|PROGRAM|DRUM|COUNT|SNAP|REGS|CELLS|VIDEO) /.test(line))),
     ...section(SYNBLAST_OUT, textLines(SYNBLAST_OUT)),
     ...section("DOSBox-X's log", textLines(DOSBOX_LOG)),
     `run folder: ${dir}`,

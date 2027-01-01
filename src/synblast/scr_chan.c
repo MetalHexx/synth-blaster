@@ -37,8 +37,9 @@
 
 #define H_LINE "\xC4"
 
-/* The top row's fixed columns: the channel, then the bank and the number its program came from, each between its arrows,
-   then the program's name and the mark of an edited one. */
+/* The top row's fixed columns: the channel, then the bank and the number its program came from, each between its
+   arrows, then the program's name and the mark of an edited one. From the bank on, a drum channel has the kit's
+   number, then the drum's key and name, each between its arrows, and the mark of an edited drum. */
 #define TB_CHANNEL 1
 #define TB_PREV 9
 #define TB_NUMBER 11
@@ -55,6 +56,14 @@
 #define TB_NAME 59
 #define TB_NAME_W 16
 #define TB_EDITED 76
+#define TB_KIT 42
+#define TB_KIT_PREV 46
+#define TB_KIT_NUMBER 48
+#define TB_KIT_NEXT 52
+#define TB_DRUM_PREV 54
+#define TB_DRUM_KEY 56
+#define TB_DRUM_NEXT 76
+#define TB_DRUM_EDITED 78
 
 /* The layer row: the two tabs with the crossfader between them and the x that removes layer 2, or with one layer the
    first tab and the one that adds layer 2; then each field's label and value columns. */
@@ -73,9 +82,13 @@
 #define VARIANT_X 66
 #define VARIANT_VALUE_X 74
 
-/* The bottom row's Octave. */
+/* The bottom row's Octave, and on drums Pitch in its place, its note at most "C#-1". */
 #define OCTAVE_X 62
 #define OCTAVE_VALUE_X 69
+#define PITCH_X 61
+#define PITCH_VALUE_X 67
+#define PITCH_W 4
+#define NO_MEMORY "No memory to edit"   /* in the held names' place */
 
 /* The Feedback panel: its title, and the bar of its value two rows under it. */
 #define FB_X (MIDDLE + 1)
@@ -83,6 +96,7 @@
 
 #define HELP_X 72      /* "F1 Help" on the bottom row */
 
+static const char *const NOTE_NAME[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
 static const char *const PARAM_NAME[P_COUNT] = {
     "Attack Rate", "Decay Rate", "Sustain Level", "Release Rate", "Output Level", "Key Scale Level",
     "Frequency Multiplier", "Waveform", "Tremolo", "Vibrato", "Sustained", "Key Scale Rate"
@@ -288,14 +302,25 @@ static void top_bar(const Editor *e)
     sprintf(text, "%-*.*s", TB_BANK_NAME_W, TB_BANK_NAME_W, bank);
     scr_put(TB_BANK_NAME, 0, text, role(R_VALUE), SCR_KEEP);
     arrow(TB_BANK_NEXT, "\x10");
-    scr_put(TB_PROGRAM, 0, "Program", role(R_TEXT), SCR_KEEP);
-    arrow(TB_PGM_PREV, "\x11");
     sprintf(text, "%3u", e->slot.number + 1);
-    scr_put(TB_PGM, 0, text, role(R_VALUE), SCR_KEEP);
-    arrow(TB_PGM_NEXT, "\x10");
+    if (e->drums) {
+        scr_put(TB_KIT, 0, "Kit", role(R_TEXT), SCR_KEEP);
+        arrow(TB_KIT_PREV, "\x11");
+        scr_put(TB_KIT_NUMBER, 0, text, role(R_VALUE), SCR_KEEP);
+        arrow(TB_KIT_NEXT, "\x10");
+        arrow(TB_DRUM_PREV, "\x11");
+        sprintf(text, "%2d", e->key);
+        scr_put(TB_DRUM_KEY, 0, text, role(R_VALUE), SCR_KEEP);
+        arrow(TB_DRUM_NEXT, "\x10");
+    } else {
+        scr_put(TB_PROGRAM, 0, "Program", role(R_TEXT), SCR_KEEP);
+        arrow(TB_PGM_PREV, "\x11");
+        scr_put(TB_PGM, 0, text, role(R_VALUE), SCR_KEEP);
+        arrow(TB_PGM_NEXT, "\x10");
+    }
     sprintf(text, "%-*.*s", TB_NAME_W, TB_NAME_W, e->prog.name);
     scr_put(TB_NAME, 0, text, role(R_VALUE), SCR_KEEP);
-    if (e->edited) scr_put(TB_EDITED, 0, "*", role(R_VALUE), SCR_KEEP);
+    if (e->edited) scr_put(e->drums ? TB_DRUM_EDITED : TB_EDITED, 0, "*", role(R_VALUE), SCR_KEEP);
 }
 
 /* A value outside the grid: its label at column `x`, the value at `value_x`, in reverse video when focused. */
@@ -374,7 +399,6 @@ static void layer_bar(const Editor *e)
    what does not fit is counted as +n. */
 static void held_text(unsigned long held, int octave, char *out)
 {
-    static const char *const NAME[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
     int left = 0;
     int key;
 
@@ -385,7 +409,7 @@ static void held_text(unsigned long held, int octave, char *out)
         int more = left > 1 ? 2 : 0;
 
         if (!(held >> key & 1)) continue;
-        sprintf(name, "%s%s%d", out[0] != '\0' ? " " : "", NAME[key % 12], PIANO_LOW_OCTAVE + key / 12 + octave);
+        sprintf(name, "%s%s%d", out[0] != '\0' ? " " : "", NOTE_NAME[key % 12], PIANO_LOW_OCTAVE + key / 12 + octave);
         if ((int)(strlen(out) + strlen(name)) + more > HELD_W) break;
         strcat(out, name);
         left--;
@@ -393,7 +417,35 @@ static void held_text(unsigned long held, int octave, char *out)
     if (left > 0) sprintf(out + strlen(out), "+%d", left);
 }
 
-void piano_draw(int y, unsigned long held, int octave)
+void piano_drum_names(int part, unsigned long held, char out[STRIP_DRUMS_W + 1])
+{
+    program_t drum;
+    unsigned long named = 0;
+    int left = 0;
+    int key;
+
+    for (key = 0; key < KEY_PIANO_KEYS; key++) {
+        if ((held >> key & 1) && engine_drum(part, piano_note(key), &drum)) {
+            named |= 1UL << key;
+            left++;
+        }
+    }
+    out[0] = '\0';
+    for (key = 0; key < KEY_PIANO_KEYS; key++) {
+        const char *gap = out[0] != '\0' ? "  " : "";
+        int more = left > 10 ? 5 : left > 1 ? 4 : 0;   /* two spaces, + and the count of those after this one */
+
+        if (!(named >> key & 1)) continue;
+        engine_drum(part, piano_note(key), &drum);
+        if ((int)(strlen(out) + strlen(gap) + strlen(drum.name)) + more > STRIP_DRUMS_W) break;
+        strcat(out, gap);
+        strcat(out, drum.name);
+        left--;
+    }
+    if (left > 0) sprintf(out + strlen(out), "  +%d", left);   /* a name always fits, so this follows one */
+}
+
+void piano_draw(int y, unsigned long held, int octave, const char *drums)
 {
     char names[24];
     int i;
@@ -413,18 +465,24 @@ void piano_draw(int y, unsigned long held, int octave)
             scr_put(KB_X + i, y, " ", role(R_TEXT), role(lit ? R_MIDI : R_TEXT));
         }
     }
-    held_text(held, octave, names);
-    scr_put(HELD_X, y, names, role(R_MIDI), SCR_KEEP);
+    if (drums == NULL) held_text(held, octave, names);
+    scr_put(HELD_X, y, drums != NULL ? drums : names, role(R_MIDI), SCR_KEEP);
 }
 
-/* The bottom row: the piano strip with what is held, Octave and the help control. */
-static void bottom_bar(unsigned long held, int octave, int octave_focused)
+/* The bottom row: the piano strip with what is held (`drums` as piano_draw's), Octave, or for a `pitch` above 0 Pitch
+   with that note's name (MIDI 60 is C4), and the help control. */
+static void bottom_bar(unsigned long held, int octave, const char *drums, int pitch, int focused)
 {
-    char oct[8];
+    char text[8];
 
-    piano_draw(ROW_KEYS, held, octave);
-    sprintf(oct, "%d", 4 + octave);
-    field(OCTAVE_X, OCTAVE_VALUE_X, ROW_KEYS, "Octave", oct, octave_focused);
+    piano_draw(ROW_KEYS, held, octave, drums);
+    if (pitch > 0) {
+        sprintf(text, "%s%d", NOTE_NAME[pitch % 12], pitch / 12 - 1);
+        field(PITCH_X, PITCH_VALUE_X, ROW_KEYS, "Pitch", text, focused);
+    } else {
+        sprintf(text, "%d", 4 + octave);
+        field(OCTAVE_X, OCTAVE_VALUE_X, ROW_KEYS, "Octave", text, focused);
+    }
     scr_put(HELP_X, ROW_KEYS, "F1", role(R_ACCENT), SCR_KEEP);
     scr_put(HELP_X + 3, ROW_KEYS, "Help", role(R_TEXT), SCR_KEEP);
 }
@@ -836,15 +894,17 @@ static void part_band(const Editor *e, void (*yield)(void))
 
 static void part_bottom(const Editor *e, void (*yield)(void))
 {
+    const char *names = e->no_memory ? NO_MEMORY : e->drums ? e->drum_names : NULL;
+
     ground(ROW_KEYS, ROW_KEYS);
-    bottom_bar(e->piano, e->prog.octave, e->fk == F_OCTAVE);
+    bottom_bar(e->piano, e->prog.octave, names, e->drums ? editor_pitch(e) : 0, e->fk == F_OCTAVE);
     step(yield);
 }
 
-void chan_list_row(unsigned long held, int octave)
+void chan_list_row(unsigned long held, int octave, const char *drums, int pitch)
 {
     ground(ROW_KEYS, ROW_KEYS);
-    bottom_bar(held, octave, 0);
+    bottom_bar(held, octave, drums, pitch, 0);
     scr_paint(HELP_X, ROW_KEYS, EDGE - HELP_X + 1, 1, role(R_DIM), role(R_GROUND));
 }
 
@@ -891,7 +951,8 @@ unsigned chan_parts(const Editor *before, const Editor *after)
     if (before->help != after->help) return SD_ALL;
 
     if (before->part != after->part || before->slot.bank != after->slot.bank || before->slot.number != after->slot.number ||
-        before->edited != after->edited || strcmp(before->prog.name, after->prog.name) != 0) {
+        before->drums != after->drums || before->key != after->key || before->edited != after->edited ||
+        strcmp(before->prog.name, after->prog.name) != 0) {
         parts |= SD_TOP;
     }
 
@@ -922,7 +983,9 @@ unsigned chan_parts(const Editor *before, const Editor *after)
     }
 
     if (before->piano != after->piano || before->prog.octave != after->prog.octave ||
-        focus_differs(before, after, F_OCTAVE)) {
+        focus_differs(before, after, F_OCTAVE) || before->drums != after->drums || before->key != after->key ||
+        before->prog.fixed != after->prog.fixed || before->no_memory != after->no_memory ||
+        strcmp(before->drum_names, after->drum_names) != 0) {
         parts |= SD_BOTTOM;
     }
     return parts;
@@ -996,14 +1059,18 @@ void chan_hit(const Editor *e, int x, int y, SynthHit *h)
         else if (x == TB_NEXT) hit_set(h, SH_NEXT, 0, 0, 0, 0);
         else if (x == TB_BANK_PREV) hit_set(h, SH_BANK_PREV, 0, 0, 0, 0);
         else if (x == TB_BANK_NEXT) hit_set(h, SH_BANK_NEXT, 0, 0, 0, 0);
-        else if (x == TB_PGM_PREV) hit_set(h, SH_PGM_PREV, 0, 0, 0, 0);
-        else if (x == TB_PGM_NEXT) hit_set(h, SH_PGM_NEXT, 0, 0, 0, 0);
+        else if (x == (e->drums ? TB_KIT_PREV : TB_PGM_PREV)) hit_set(h, SH_PGM_PREV, 0, 0, 0, 0);
+        else if (x == (e->drums ? TB_KIT_NEXT : TB_PGM_NEXT)) hit_set(h, SH_PGM_NEXT, 0, 0, 0, 0);
+        else if (e->drums && x == TB_DRUM_PREV) hit_set(h, SH_DRUM_PREV, 0, 0, 0, 0);
+        else if (e->drums && x == TB_DRUM_NEXT) hit_set(h, SH_DRUM_NEXT, 0, 0, 0, 0);
         else if (x >= TB_NAME && x < TB_NAME + TB_NAME_W) hit_set(h, SH_NAME, 0, 0, 0, 0);
     } else if (y == ROW_LAYER) {
         layer_hit(e, x, h);
     } else if (y == ROW_KEYS) {
         if (x >= HELP_X && x <= EDGE) hit_set(h, SH_HELP, 0, 0, 0, 0);
-        else if (on_field(x, OCTAVE_X, OCTAVE_VALUE_X, 1)) hit_set(h, SH_FIELD, 0, F_OCTAVE, 0, 0);
+        else if (e->drums ? on_field(x, PITCH_X, PITCH_VALUE_X, PITCH_W) : on_field(x, OCTAVE_X, OCTAVE_VALUE_X, 1)) {
+            hit_set(h, SH_FIELD, 0, F_OCTAVE, 0, 0);
+        }
     } else if (y >= ROW_VOICE && y < ROW_HEAD) {
         if (x >= 1 && x < MIDDLE) {
             hit_set(h, x >= 2 && x <= 19 && y > ROW_VOICE ? SH_CONN_CYCLE : SH_CONN, 0, 0, 0, 0);

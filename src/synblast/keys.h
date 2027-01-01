@@ -12,8 +12,8 @@
 #define K_PROMPT 4     /* the quit prompt: its buttons are Quit and Stay; it has no help rows */
 #define K_SETUP 5      /* the setup screen: Up and Down move between the inputs, Enter takes one, Esc quits; no help rows */
 #define K_LIST 6       /* the sound list: the arrows move, Ctrl+PgUp and Ctrl+PgDn change bank, Enter keeps the program,
-                          Esc cancels, back to what was there, F4 switches the depth; its keys are on its own last row (all
-                          but F4), so no help rows */
+                          Esc cancels, back to what was there, F4 switches the depth, and in the kit list PgUp and PgDn move
+                          as Up and Down; its keys are on its own last row (all but F4 and PgUp PgDn), so no help rows */
 
 /* Binding ids. */
 #define KID_UP 1          /* previous channel (overview) or row (channel view), stopping at the first */
@@ -32,7 +32,7 @@
 #define KID_OP2 14
 #define KID_OP3 15
 #define KID_OP4 16
-#define KID_OCT_UP 17     /* Ctrl+Up and Ctrl+Down: the sound's octave */
+#define KID_OCT_UP 17     /* Ctrl+Up and Ctrl+Down: the sound's octave, or on drums the next drum */
 #define KID_OCT_DOWN 18
 #define KID_UNDO 19       /* Ctrl+Z and Ctrl+Y: the channel's own history */
 #define KID_REDO 20
@@ -54,8 +54,9 @@
 #define KID_BANK_NEXT 35
 #define KID_LIST 36           /* F3: the sound list of the selected channel */
 #define KID_DEPTH 37          /* F4: the chip's tremolo and vibrato depth, Shallow or Deep */
+#define KID_DRUMS 38          /* F5: the channel's drums on or off */
 
-#define KEY_PIANO_KEYS 29 /* the computer keyboard's piano: key 0 is C3, key 28 is E5 */
+#define KEY_PIANO_KEYS 29 /* the computer keyboard's piano: key 0 is C3 (on a drum channel the kick), key 28 E5 */
 
 #define MOD_SHIFT 1
 #define MOD_CTRL 2

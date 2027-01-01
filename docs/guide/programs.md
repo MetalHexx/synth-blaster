@@ -2,21 +2,27 @@
 
 A program is what a channel plays: the sound of its notes. SynthBlaster comes with 384 of them. Here is how to
 find one by ear, and how to ask for one from a DAW (a music program, such as Ableton Live). You need `SYNBLAST`
-running: see [getting started](getting-started.md).
+running: see [getting started](getting-started.md). A channel can play a kit of drums instead: see
+[playing drums](drums.md).
 
 ## The three banks
 
-A bank is a set of 128 programs. All three follow General MIDI, the standard list that gives 128 instruments a
-number each, so **the same number is the same instrument in every bank**: 34 is Finger Bass in all three.
+A bank is a set of 128 programs. Every factory bank follows the General MIDI order, the standard list that gives
+128 instruments a number each, so **the same number is the same instrument in every bank**: 34 is Finger Bass in all
+three.
 
 | `BNK` | Bank | [Layers](playing.md#layers) in a program | Voices a note takes |
 |---|---|---|---|
-| `F1` | General MIDI | One or two | 1 or 2 |
+| `F1` | DMXOPL3 | One or two | 1 or 2 |
 | `F2` | Fat Man 2-OP | One, of two operators | 1 |
 | `F3` | Fat Man 4-OP | One, of four operators | 2 |
 
 All 16 channels share the chip's 18 voices ([what layers cost](playing.md#what-layers-cost)). **For a busy song,
 use `F2`:** with `F1`'s two-layer programs, which are most of that bank, the voices are used up at nine notes.
+
+The three banks are made close to equal in loudness, so changing bank does not make a program jump out. The Fat
+Man's were turned down for this: they are quieter than in the release before. `F1` also has a drum kit, and `F2` and
+`F3` [share another](drums.md#the-two-kits).
 
 `F1` in the `BNK` column is a bank. The F1 key is help.
 
@@ -48,7 +54,8 @@ In the overview or the channel view, whatever is highlighted:
 ### From the list
 
 Press F3 in either view. A window titled `Sounds · Channel 1` (your channel's number) shows the bank and 48 of
-its programs, with the channel's own highlighted. Every move picks at once.
+its programs, with the channel's own highlighted. Every move picks at once. On a drum channel it lists the bank's
+[kits](drums.md#picking-a-kit) instead.
 
 | Key | Does |
 |---|---|
@@ -60,7 +67,7 @@ its programs, with the channel's own highlighted. Every move picks at once.
 | Enter | Keep it, and close the list |
 | Esc | Cancel: the bank and program the channel had, and close |
 
-![The sound list over channel 3's channel view: bank F1 General MIDI, programs 17 to 64 in three columns, with 50 Slow Strings highlighted](../images/interface/sound-list.png)
+![The sound list over channel 3's channel view: bank F1 DMXOPL3, programs 17 to 64 in three columns, with 50 Slow Strings highlighted](../images/interface/sound-list.png)
 
 With a mouse driver loaded before `SYNBLAST` starts:
 
@@ -95,7 +102,7 @@ From the keys, the mouse or MIDI, a change does the same to its channel, and lea
 |---|---|
 | Notes held by a key or the sustain pedal | Let go: they fade, sounding as they were |
 | Mutes and crossfader | Cleared and centred |
-| Volume, expression, position, pitch bend and the pedal | Kept |
+| Volume, expression, position, pitch bend, its range and the pedal | Kept |
 
 Play again to hear the new program.
 
@@ -107,7 +114,7 @@ A DAW or controller picks with two MIDI messages, sent on the channel you mean:
 - A **bank select** before it picks the bank. It is control change 0 (CC 0); its other half, CC 32, is ignored.
 
 With no bank select, the channel stays in its bank. A bank that doesn't exist, anything past the third, plays
-`F1`'s program with the same number.
+`F1`'s program with the same number. On a drum channel the same two messages [pick a kit](drums.md#picking-a-kit).
 
 Banks and programs count from 1 on screen, as Ableton Live shows them, where MIDI itself counts from 0.
 
@@ -149,12 +156,13 @@ In `F1`, Seashore, Helicopter and Applause play one pitch on every key, and Octa
 
 ## The Default multi
 
-A multi is a program for each of the 16 channels. SYNBLAST starts on the Default multi, all from `F1`:
+A multi is a program for each of the 16 channels. SYNBLAST starts on the Default multi, all from `F1`, with channel
+10 on drums:
 
 | Channel | Program | Channel | Program |
 |---|---|---|---|
 | 1 | 1 Grand Piano | 9 | 25 Nylon Guitar |
-| 2 | 34 Finger Bass | 10 | 82 Saw Lead |
+| 2 | 34 Finger Bass | 10 | DMXOPL3 Kit (82 Saw Lead with drums off) |
 | 3 | 49 Strings | 11 | 8 Clavinet |
 | 4 | 5 Electric Piano 1 | 12 | 39 Synth Bass 1 |
 | 5 | 17 Drawbar Organ | 13 | 13 Marimba |
@@ -162,14 +170,13 @@ A multi is a program for each of the 16 channels. SYNBLAST starts on the Default
 | 7 | 53 Choir Aahs | 15 | 20 Church Organ |
 | 8 | 11 Music Box | 16 | 56 Orchestra Hit |
 
-**Channel 10 starts at volume 0:** songs put drums there, and there is no drum kit yet. To hear it, press Down
-to channel 10, Tab to the volume, then hold Right, or click its bar. A song that sets channel 10's volume turns
-it up too.
+**Channel 10 starts on drums,** at volume 100 like the rest, because songs put their drums there. Press F5 on it to
+play 82 Saw Lead instead ([drums on any channel](drums.md#drums-on-any-channel)).
 
 ## Whose sounds they are
 
-- `F1`: [DMXOPL3](https://github.com/sneakernets/DMXOPL) by Sneakernets, MIT licence.
-- `F2` and `F3`: The Fat Man (K. Weston Phelan and George Alistair Sanger), from the bank files
+- `F1` and its drum kit: [DMXOPL3](https://github.com/sneakernets/DMXOPL) by Sneakernets, MIT licence.
+- `F2`, `F3` and their drum kit: The Fat Man (K. Weston Phelan and George Alistair Sanger), from the bank files
   published with [libADLMIDI](https://github.com/Wohlstand/libADLMIDI), MIT licence.
 
 The Fat Man's banks ask for Deep tremolo and vibrato: press `F4` to hear `F2` and `F3` as they were made.

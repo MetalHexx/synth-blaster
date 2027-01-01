@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { BANKS } from '../lib/banks.mjs';
+import { BANKS, KITS } from '../lib/banks.mjs';
 import { LINEUP, engineSet } from '../lib/engineset.mjs';
 import { waitExceptionFor } from '../lib/engineverify.mjs';
 import { decodeReport } from '../lib/guestlink.mjs';
 import { interfaceScript, verifyKeys } from '../lib/keyscript.mjs';
-import { DETUNE_ADDED } from '../lib/sounds.mjs';
+import { DETUNE_ADDED, programRingTicks } from '../lib/sounds.mjs';
 import { engineReport, keysReport, parseKeyScript } from './fakeguest.mjs';
 
 const prefixed = (lines) => lines.map((text) => `SBLAB ${text}`);
@@ -19,8 +19,9 @@ describe('interfaceScript', () => {
   const kinds = (kind) => steps.filter((step) => step.kind === kind);
   const index = (match) => steps.findIndex(match);
 
-  test('is a script the grammar accepts, with CRLF line ends', () => {
+  test('is a script the grammar accepts, in ASCII with CRLF line ends', () => {
     assert.equal(parseKeyScript(text).error, undefined);
+    assert.ok([...text].every((ch) => ch.charCodeAt(0) < 128));
     assert.ok(text.endsWith('\r\n') && !/[^\r]\n/.test(text));
   });
 
@@ -60,10 +61,11 @@ describe('interfaceScript', () => {
     assert.deepEqual([...down], []);
   });
 
-  test('expects channels 3, 9, 10 and 16 revoiced in their layers, 4, 7, 8 and 11 to 15 as the walk makes them and the rest on the line-up, channel 5 at L and channel 6 five steps quieter', () => {
+  test('expects channels 3, 9, 10 and 16 revoiced in their layers, 4, 5, 7, 8 and 11 to 15 as the walk makes them and the rest on the line-up, channel 1 muted, channel 5 at L and channel 6 five steps quieter', () => {
     assert.deepEqual(expect.programs.filter((p) => p.is !== 'lineup').map((p) => [p.ch, p.is, p.layers]), [
       [3, 'edited', [1, 2]],
       [4, 'program', undefined],
+      [5, 'program', undefined],
       [7, 'program', undefined],
       [8, 'program', undefined],
       [9, 'edited', [1, 2]],
@@ -84,12 +86,14 @@ describe('interfaceScript', () => {
     assert.deepEqual([program.octave, first.ops, first.op[0].WAVE, second.detune, second.interval, second.ops], [1, 2, 1, 4, 1, 4]);
     assert.equal(LINED_UP[6].layers.length, 1, "the bank's program is left alone");
     assert.deepEqual(expect.channels, [
+      { ch: 1, xfade: 64, mute: 1 },
       { ch: 5, pan: 'L' },
       { ch: 6, volDelta: -5 },
       { ch: 8, xfade: 64, mute: 1 },
       { ch: 9, xfade: 21, mute: 3 },
-      { ch: 10, xfade: 64, mute: 2 },
+      { ch: 10, xfade: 64, mute: 0 },
     ]);
+    assert.deepEqual(expect.programs[9].kit, { bank: 2, number: 0 }, 'channel 10 ends on drums, on F3’s kit');
     const shot = index((step) => step.kind === 'SHOT' && step.name === 'overview');
     const isLeft = (step) => step.kind === 'TAP' && step.keys.length === 1 && step.keys[0] === 0x4b + EXT;
     let counted = 0;
@@ -97,9 +101,70 @@ describe('interfaceScript', () => {
     assert.equal(counted, 5, 'the presses of Left right before the overview shot');
   });
 
+  test('ends by putting channel 10 on drums and striking a closed hi-hat with no note-off, then sends it nothing and waits past its ring', () => {
+    const drumsAt = steps.findLastIndex((step) => step.kind === 'MIDI' && step.bytes[0] === 0xb9);
+    assert.deepEqual(steps.slice(drumsAt, drumsAt + 2).map((step) => step.bytes), [[0xb9, 83, 127], [0x99, 42, 100]]);
+    assert.equal(steps[drumsAt + 2].kind, 'WAIT');
+    const { drums } = KITS[BANKS[1].kit];
+    assert.ok(steps[drumsAt + 2].ticks > programRingTicks(drums[42 - 35]), `${steps[drumsAt + 2].ticks} ticks`);
+    assert.ok(steps.slice(drumsAt + 2).every((step) => step.kind !== 'MIDI'));
+    assert.ok(drumsAt > steps.findLastIndex((step) => step.kind === 'AWAIT'), 'after the load');
+  });
+
+  test('silences channel 10 straight after the second AWAIT, ahead of its last strike: the load’s drums ring past its all-notes-off', () => {
+    const last = steps.findLastIndex((step) => step.kind === 'AWAIT');
+    assert.deepEqual(steps[last + 1], { kind: 'MIDI', bytes: [0xb9, 120, 0] });
+    assert.ok(last + 1 < steps.findLastIndex((step) => step.kind === 'MIDI' && step.bytes[0] === 0x99));
+  });
+
+  test('switches channel 10 by F5 from the overview and the channel view, once for a held key, and by CC 83 with the kit list open and closed', () => {
+    const F5 = 0x3f;
+    const held = index((step) => step.kind === 'DOWN' && step.key === F5);
+    assert.deepEqual(steps.slice(held, held + 3).map((step) => [step.kind, step.key]), [['DOWN', F5], ['DOWN', F5], ['UP', F5]]);
+    const closes = index((step) => step.kind === 'MIDI' && step.bytes[0] === 0xb9 && step.bytes[1] === 83);
+    assert.deepEqual(steps.slice(closes, closes + 2).map((step) => step.bytes), [[0xb9, 83, 0], [0xb9, 83, 127]]);
+    assert.deepEqual(steps[closes - 1].keys, [0x1d, 0x51 + EXT], 'the list has just moved a bank');
+    assert.deepEqual(steps.slice(closes + 2, closes + 5).map((step) => step.keys), [[0x1c], [F5], [0x01]], 'F5 in the channel view');
+  });
+
+  test('takes three shots of channel 10 on drums and back and five of its drums, which fills the script’s room', () => {
+    const names = expect.shots.map((shot) => shot.name);
+    assert.deepEqual(names.slice(names.indexOf('list') + 1), ['drums', 'kits', 'normal', 'top', 'edited', 'plain', 'kitback', 'replaced', 'prompt']);
+    assert.equal(names.length, 24);
+  });
+
+  test('chooses channel 10’s drums by X, C and P, steps past the kit’s last one, then sends notes over MIDI before the shot', () => {
+    const { low, drums } = KITS[BANKS[1].kit];
+    const ups = low + drums.length - 1 - 64 + 1;
+    const at = index((step) => step.kind === 'SHOT' && step.name === 'top');
+    const chosen = steps.slice(at - ups - 6, at);
+    assert.deepEqual(chosen.slice(0, 3).map((step) => step.keys), [[0x2d], [0x2e], [0x19]]);
+    assert.ok(chosen.slice(3, 3 + ups).every((step) => step.keys.join() === [0x1d, 0x48 + EXT].join()));
+    assert.deepEqual(chosen.slice(3 + ups).map((step) => step.bytes ?? step.kind), [[0x99, 45, 100], [0x99, 50, 100], 'WAIT']);
+  });
+
+  test('leaves the kick of channel 5’s kit and two snares of channel 10’s edited, each by what the walk did to it', () => {
+    const kit = KITS[BANKS[2].kit];
+    const factory = (key) => kit.drums[key - kit.low];
+    assert.deepEqual(expect.drums.map(({ ch, key }) => [ch, key]), [[5, 36], [10, 38], [10, 40]]);
+    const [, first, second] = expect.drums.map((drum) => drum.program);
+    assert.deepEqual([first.layers.length, first.fixed, first.layers[1].detune], [2, factory(38).fixed, DETUNE_ADDED]);
+    assert.deepEqual([second.layers.length, second.fixed, second.layers[0].op[0].OL], [1, factory(40).fixed + 1, factory(40).layers[0].op[0].OL - 1]);
+  });
+
+  test('switches every channel it puts on drums back, but channel 10, which ends there', () => {
+    const onDrums = new Set();
+    for (const { bytes } of kinds('MIDI')) {
+      if ((bytes[0] & 0xf0) !== 0xb0 || bytes[1] !== 83) continue;
+      if (bytes[2] >= 64) onDrums.add((bytes[0] & 0x0f) + 1);
+      else onDrums.delete((bytes[0] & 0x0f) + 1);
+    }
+    assert.deepEqual([...onDrums], [10]);
+  });
+
   test('expects the banks and numbers the walk leaves, edited only where an edit followed the pick', () => {
     const moved = expect.programs.filter((p) => p.slot).map((p) => [p.ch, p.slot.bank, p.slot.number, p.edited]);
-    assert.deepEqual(moved, [[4, 2, 5, false], [11, 2, 16, true], [13, 1, 126, false], [14, 0, 5, false], [15, 2, 98, false]]);
+    assert.deepEqual(moved, [[4, 2, 5, false], [5, 1, 5, false], [11, 2, 16, true], [13, 1, 126, false], [14, 0, 5, false], [15, 2, 98, false]]);
     const { program } = expect.programs[11];
     assert.equal(program.layers[0].op[0].OL, LINED_UP[11].layers[0].op[0].OL - 2, "channel 12 stops two edits down: the history keeps ten steps");
   });
@@ -182,14 +247,14 @@ describe('the key script grammar, as the fake guest reads it', () => {
     for (const bad of ['WAIT 65536', 'WAIT 000001']) assert.match(error(bad), /^key script line 1: WAIT takes 0 to 65535 ticks$/);
   });
 
-  test('takes shot names of 1 to 8 of a-z and 0-9, each once, and at most sixteen shots', () => {
+  test('takes shot names of 1 to 8 of a-z and 0-9, each once, and at most twenty-four shots', () => {
     assert.equal(parse('SHOT a', 'SHOT abcdefg8').error, undefined);
     assert.equal(error('SHOT'), 'key script line 1: SHOT needs a name');
     for (const bad of ['SHOT abcdefghi', 'SHOT a-b', 'SHOT a_b']) assert.match(error(bad), /a shot name is 1 to 8 of a-z and 0-9$/);
     assert.equal(error('SHOT one', 'SHOT ONE'), 'key script line 2: a shot name can be used once');
-    const shots = Array.from({ length: 17 }, (_, i) => `SHOT s${i}`);
-    assert.equal(parse(...shots.slice(0, 16)).error, undefined);
-    assert.equal(error(...shots), 'key script line 17: at most 16 shots');
+    const shots = Array.from({ length: 25 }, (_, i) => `SHOT s${i}`);
+    assert.equal(parse(...shots.slice(0, 24)).error, undefined);
+    assert.equal(error(...shots), 'key script line 25: at most 24 shots');
   });
 
   test('takes 1,024 steps at most, counting steps and not lines, and lines of under 127 characters', () => {
@@ -245,6 +310,22 @@ describe('verifyKeys', () => {
     assert.deepEqual(problems(3, 2, () => ({ detune: detune + 1 })), wrong('Slow Strings', '1 and 2', `layer 2 detune is ${detune + 1}, line-up ${detune}`));
   });
 
+  test("refuses a revoiced layer whose heard operator has a multiplier that puts the note out of tune", () => {
+    /** The verdict once channel 16's revoiced layer 2 has FM or AM connection `conn` and MULT 3 on operator `k` (from 0). */
+    const problems = (conn, k) => {
+      const given = report();
+      const at = given.programs.findIndex((line) => line.ch === 16 && line.layer === 2);
+      const line = given.programs[at];
+      const op = line.op.map((values, j) => (j === k ? values.map((value, i) => (i === 6 ? 3 : value)) : values));
+      given.programs[at] = { ...line, conn, op };
+      return verify(given).problems;
+    };
+    assert.deepEqual(problems(0, 0), [], 'a modulator may have any multiplier');
+    for (const [conn, k] of [[0, 1], [1, 0]]) {
+      assert.deepEqual(problems(conn, k), [`program 16: expected its line-up program (Choir Pad) with a new voice in layer 2, but layer 2 operator ${k + 1} is heard with MULT 3, which is out of tune`]);
+    }
+  });
+
   test('judges a layer the walk added and revoiced against the program it added it to', () => {
     const { program } = expect.programs.find((p) => p.ch === 10);
     const [, added] = program.layers;
@@ -275,6 +356,15 @@ describe('verifyKeys', () => {
     layered.programs[1] = { ...layered.programs[1], layers: 2 };
     layered.programs.splice(2, 0, { ...layered.programs[1], layer: 2 });
     assert.deepEqual(verify(layered).problems, ['program 2: expected its line-up program (Finger Bass), but layers is 2, line-up 1']);
+  });
+
+  test("names a curve or a trim that is not the program's", () => {
+    const given = report();
+    const [first] = given.programs;
+    given.programs[0] = { ...first, curve: first.curve ^ 1, trim: first.trim + 1 };
+    assert.deepEqual(verify(given).problems, [
+      `program 1: expected its line-up program (${LINED_UP[0].name}), but curve is ${first.curve ^ 1}, line-up ${first.curve}; trim is ${first.trim + 1}, line-up ${first.trim}`,
+    ]);
   });
 
   test('names the layer of a wrong detune, interval or shape in a program the walk made, and of an edit on the wrong layer', () => {
@@ -419,6 +509,32 @@ describe('verifyKeys', () => {
     assert.deepEqual(verify(given).problems, ['CHAN 8: mute: expected 1, got 3', 'CHAN 9: xfade: expected 21, got 64']);
   });
 
+  test('names a wrong drums setting, kit or hint of channel 10', () => {
+    const given = report();
+    const channel = (ch) => given.channels.find((c) => c.ch === ch);
+    channel(10).bank = 1; // what an undo that went past the dropped kit would leave
+    assert.deepEqual(verify(given).problems, ['CHAN 10: bank: expected 2, got 1']);
+
+    const setting = report();
+    setting.channels.find((c) => c.ch === 10).drums = 0;
+    assert.deepEqual(verify(setting).problems, ['CHAN 10: drums: expected 1, got 0']);
+
+    const hinted = report();
+    for (const tag of ['drums.back', 'drums.card']) {
+      const at = hinted.cells[tag].indexOf(Buffer.from('O\x07n\x07', 'latin1'), 23 * 160);
+      hinted.cells[tag].write('O\x07f\x07', at, 'latin1');
+    }
+    assert.match(verify(hinted).problems.join(), /^shot drums: row 23 lacks 'F5 Drums: On': '.*F5 Drums: Of.*'$/);
+
+    const unmarked = report();
+    for (const tag of ['drums.back', 'drums.card']) unmarked.cells[tag].write(' \x07', (11 * 80 + 31) * 2, 'latin1');
+    assert.match(verify(unmarked).problems.join(), /^shot drums: row 11 from column 31 lacks 'DRUM': /);
+
+    const named = report();
+    for (const tag of ['kits.back', 'kits.card']) named.cells[tag].fill(Buffer.from(' \x07', 'latin1'), 4 * 160, 5 * 160);
+    assert.match(verify(named).problems.join(), /^shot kits: row 4 lacks '1 Fat Man Kit': ''$/);
+  });
+
   test('names a wrong slot, mute or undo step left by the sound list', () => {
     const given = report();
     const channel = (ch) => given.channels.find((c) => c.ch === ch);
@@ -448,5 +564,67 @@ describe('verifyKeys', () => {
     const raised = report();
     raised.channels[5].vol = 127;
     assert.deepEqual(verifyKeys({ report: raised, before: loud, expect: { ...expect, channels: [{ ch: 6, volDelta: 5 }] }, display: 'vga' }), { ok: true, problems: [] });
+  });
+});
+
+describe('verifyKeys and drums', () => {
+  const set = engineSet({ sensing: 'feed-only' });
+  const before = decodeReport(prefixed(engineReport({ feed: set.feed, cable: Buffer.alloc(0), port: '330', version: '0.0.1', quit: false })));
+  const { expect, text } = interfaceScript();
+  const shotNames = parseKeyScript(text).steps.filter((step) => step.kind === 'SHOT').map((step) => step.name);
+  const verify = (report) => verifyKeys({ report, before, expect, display: 'vga' });
+  const faithful = () => decodeReport(prefixed(keysReport({ before, shotNames })));
+
+  test('wants channel 10 on drums, its CHAN line the kit’s, and channel 2’s kit edit still unsaved', () => {
+    assert.deepEqual(verify(faithful()).problems, []);
+    const with_ = (ch, change) => ({ ...faithful(), channels: faithful().channels.map((c) => (c.ch === ch ? { ...c, ...change } : c)) });
+    assert.deepEqual(verify(with_(10, { drums: 0 })).problems, ['CHAN 10: drums: expected 1, got 0']);
+    assert.deepEqual(verify(with_(2, { unsaved: 0 })).problems, ['CHAN 2: unsaved: expected 1, got 0']);
+  });
+
+  test('fails a drum that never dies: a voice still in use at the end', () => {
+    const report = faithful();
+    assert.match(verify({ ...report, engine: { ...report.engine, voices: 2 } }).problems.join(), /engine\.voices: expected 0, got 2/);
+  });
+
+  /** The problems of a faithful report whose DRUM lines are `change`d. */
+  const withDrums = (change) => {
+    const report = faithful();
+    return verify({ ...report, drums: change(report.drums) }).problems;
+  };
+  const snare2 = (line) => line.ch === 10 && line.key === 40;
+
+  test('wants report A’s DRUM lines on the channels whose drums the walk leaves alone', () => {
+    assert.ok(before.drums.length > 0, 'the set leaves one drum edited');
+    assert.deepEqual(withDrums((drums) => drums.filter((line) => line.ch === 5 || line.ch === 10)), [
+      'key script report: the DRUM lines differ from report A\'s on a channel whose drums the walk leaves alone',
+    ]);
+  });
+
+  test('names a wrong drum, a wrong pitch and a second changed key', () => {
+    assert.deepEqual(withDrums((drums) => drums.map((line) => (snare2(line) ? { ...line, key: 41 } : line))), [
+      'DRUM 10.40: the report has no line for this edited drum',
+      'DRUM 10.41: that drum is not edited',
+    ]);
+    const { fixed } = expect.drums.find((drum) => drum.ch === 10 && drum.key === 40).program;
+    assert.deepEqual(withDrums((drums) => drums.map((line) => (snare2(line) ? { ...line, fixed: fixed + 1 } : line))), [
+      `DRUM 10.40: fixed is ${fixed + 1}, expected ${fixed}`,
+    ]);
+    assert.deepEqual(withDrums((drums) => [...drums, { ...drums.find(snare2), key: 41 }]), ['DRUM 10.41: that drum is not edited']);
+  });
+
+  test('names a lost * of an edited drum', () => {
+    const report = faithful();
+    for (const tag of ['edited.back', 'edited.card']) report.cells[tag].write(' \x07', 78 * 2, 'latin1');
+    assert.match(verify(report).problems.join(), /^shot edited: row 0 from column 24 lacks 'F3 Fat Man 4-OP \. Kit [^']+\*': /);
+  });
+
+  test('wants channel 5 back on its normal side, unedited there and unsaved for its drum', () => {
+    const report = faithful();
+    const channel = report.channels.find((c) => c.ch === 5);
+    assert.deepEqual([channel.drums, channel.edited, channel.unsaved], [0, 0, 1]);
+    Object.assign(channel, { unsaved: 0 });
+    assert.deepEqual(verify(report).problems, ['CHAN 5: unsaved: expected 1, got 0']);
+    assert.deepEqual(withDrums((drums) => drums.filter((line) => line.ch !== 5)), ['DRUM 5.36: the report has no line for this edited drum']);
   });
 });

@@ -5,11 +5,11 @@ glyphs
   ┌─ Help · Channel ──────────────────────────────────────────────── 1 of 2 ─┐  
 ┌ │                                                                          │┐ 
 │ │ MOVING AND EDITING                   PROGRAM                             ││ 
-│ │ Up Down         previous / next row  Ctrl+Up Down    octave up / down    ││ 
+│ │ Up Down         previous / next row  Ctrl+Up Down    octave, or drum     ││ 
 │ │ Left Right      value down / up      Ctrl+Z          undo                ││ 
 ├ │ Alt+1 to 4      operator 1 to 4      Ctrl+Y          redo                │┤ 
 │►│ Tab             next operator        F12             random program      ││ 
-│ │ PgUp PgDn       program down / up    F11             nudge the program   ││ 
+│ │ PgUp PgDn       program/kit down/up  F11             nudge the program   ││ 
 │ │ Ctrl+PgUp PgDn  bank down / up       Shift+F11 F12   this layer only     ││ 
 │ │ F3              sound list                                               ││ 
 │ │ Mouse           click to focus, set  LAYERS                              ││ 
@@ -17,13 +17,13 @@ glyphs
 │ │                                      Shift+Ins       add layer 2         ││ 
 │ │ CHANNELS                             Shift+Del       remove layer 2      ││ 
 │ │ Ctrl+Left Right previous / next      Shift+Space     mute this layer     ││ 
-│ │ Mouse           click top row ◄ ►    Mouse           click a tab or x    ││ 
-│ │                                      Right-click tab mute that layer     ││ 
-│ │ PLAYING                                                                  │┤ 
-│ │ Z to M          lower white keys     GENERAL                             ││ 
-│ │ Q to P          upper white keys     F2 or Esc       back to the overview││ 
+│ │ F5              drums on / off       Mouse           click a tab or x    ││ 
+│ │ Mouse           click top row ◄ ►    Right-click tab mute that layer     ││ 
+│ │                                                                          │┤ 
+│ │ PLAYING                              GENERAL                             ││ 
+│ │ Z to M, Q to P  white keys           F2 or Esc       back to the overview││ 
 │ │ Black keys      S D G H J, digits    F1              this help           ││ 
-│ │                                      F4              depth: shallow/deep ││ 
+│ │ On drums        drums; Z is the kick F4              depth: shallow/deep ││ 
 │ └─────────────────────────── ◄ ► page   F1 or Esc closes ──────────────────┘│ 
  ♫  ▀ ▀▌ ▀ ▀ ▀▌•▀ ▀▌ ▀•▀ ▀▌ ▀ ▀  C3 G3                        Octave 3  F1 Help 
 fg

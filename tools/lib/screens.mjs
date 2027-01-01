@@ -19,15 +19,25 @@ export const DISPLAYS = {
   mono: { card: 1, mono: 1, blocks: 0 },
 };
 
-const OVERVIEW_BASE =
+const OVERVIEW_CHANNELS =
   'the overview with sample data: version X.Y.Z, Sound Blaster MIDI at 220h, Dropped 0, Errors 0; 16 channels, their programs ' +
   'from banks F1 to F3 with numbers from 1 to 128, channel 3 edited (*), some sounding with ' +
   'lit activity and voices (a full block for two, a half block for one), channels 4 and 9 four-op, channel 1 layered with a four-op layer and channel 11 layered with two ' +
-  'two-op layers, channels 1 and 11 with a muted layer (M at the end of the row), volumes from 0 to 127 with partial tip cells, all three positions; ' +
-  "channel 3 selected with focus on Program and its sound at octave 0; 11 of 18 voices in use; the piano's C4 and G4 held " +
-  '(names C4 G4)';
+  'two-op layers, channels 1 and 11 with a muted layer (M at the end of the row), channel 10 on drums (DRUM, F1\'s kit), volumes from 0 to 127 with partial tip cells, all three positions';
+
+const OVERVIEW_BASE =
+  `${OVERVIEW_CHANNELS}; channel 3 selected with focus on Program and its sound at octave 0; 13 of 18 voices in use; ` +
+  "the piano's C4 and G4 held (names C4 G4)";
 
 const OVERVIEW_SAMPLE = `${OVERVIEW_BASE}; the passed-over notice on row 21 (the saved MPU-401 does not answer: playing from Sound Blaster MIDI)`;
+
+const OVERVIEW_DRUMS_SAMPLE =
+  `${OVERVIEW_CHANNELS}; channel 10 selected with focus on Program; 13 of 18 voices in use; the piano's keys 36 and 38 ` +
+  'held on it (names Bass Drum 1, Snare 1); the passed-over notice on row 21';
+
+const KIT_LIST_SAMPLE =
+  `${OVERVIEW_DRUMS_SAMPLE}; the kit list open over it on channel 10: bank F1 DMXOPL3, slots 1 to 48, its one kit in ` +
+  'slot 1 selected and the other slots empty';
 
 const UNSAVED_SAMPLE = `${OVERVIEW_BASE}; the unsaved notice on row 21 (could not save the input in SYNBLAST.CFG: SYNBLAST asks again next time)`;
 
@@ -60,12 +70,16 @@ const CHANNEL_LAYER2_SAMPLE =
 const CHANNEL_FADER_SAMPLE = `${LAYERED_BASE}; layer 1 selected and muted, the crossfader focused at 65, one step past the centre`;
 
 const LIST_SAMPLE =
-  `${OVERVIEW_SAMPLE}; the sound list open over it on channel 3: bank F1 General MIDI, programs 17 to 64, program 57 ` +
+  `${OVERVIEW_SAMPLE}; the sound list open over it on channel 3: bank F1 DMXOPL3, programs 17 to 64, program 57 ` +
   "selected; the piano's C4 and G4 held at octave 4";
 
 const LIST_CHANNEL_SAMPLE =
   'the sound list open over the channel view of channel-4op: bank F3 Fat Man 4-OP, programs 81 to 128, program 128 selected; ' +
   "the piano's C4 and G4 held at octave 4";
+
+const CHANNEL_DRUM_SAMPLE =
+  "the channel view of channel 10 on drums with sample data: F1 DMXOPL3's kit 1, the drum on key 38, Snare 1, of two " +
+  "layers and edited, focus on its Pitch, D2; the piano's keys 36 and 38 held (names Bass Drum 1, Snare 1)";
 
 /**
  * The reference screens, the one list: `name` is what `SYNBLAST /DUMP=` draws, `views` the views checked ('vga' is the
@@ -86,6 +100,9 @@ export const SCREENS = [
   { name: 'setup-heard', views: ['vga', 'mono'], sample: SETUP_HEARD_SAMPLE },
   { name: 'sound-list', views: ['vga', 'mono'], sample: LIST_SAMPLE },
   { name: 'sound-list-channel', views: ['vga', 'mono'], sample: LIST_CHANNEL_SAMPLE },
+  { name: 'overview-drums', views: ['vga', 'mono'], sample: OVERVIEW_DRUMS_SAMPLE },
+  { name: 'kit-list', views: ['vga', 'mono'], sample: KIT_LIST_SAMPLE },
+  { name: 'channel-drum', views: ['vga', 'mono'], sample: CHANNEL_DRUM_SAMPLE },
 ];
 
 /** The reference file's name for a screen in a view. */

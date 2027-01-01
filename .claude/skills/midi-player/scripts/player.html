@@ -41,7 +41,6 @@
   <label>Send to <select id="out"></select></label>
   <div class="row"><button id="test">Test note</button><small>Middle C on channel 1. It changes no instrument.</small></div>
   <label>Bank <select id="bank"></select></label>
-  <label>Skip drums (channel 10; no drum kit yet) <input id="nodrums" type="checkbox" checked></label>
   <label>Loop <input id="loop" type="checkbox"></label>
   <div class="row">
     <button id="play" disabled>Play</button>
@@ -193,23 +192,36 @@ function hush() {
   }
 }
 
-function play() {
+// Sent before a song's first event, on all 16 channels: drums on channel 10, the picked bank and its first program,
+// bend range 2, no RPN chosen, then centre and full volume. A restart by Loop keeps channel 10's kit, so its bank and
+// program and the song's program changes there are left out: SYNBLAST puts the factory kit back when a program change
+// names the slot an edited kit is on, which would undo the drum being shaped.
+function reset(bank, restart) {
+  const all = [...Array(16).keys()];
+  const controllers = (pairs) => { for (const ch of all) for (const [number, value] of pairs) out.send([0xB0 | ch, number, value]); };
+  for (const ch of all) out.send([0xB0 | ch, 83, ch === 9 ? 127 : 0]);
+  for (const ch of all) {
+    if (restart && ch === 9) continue;
+    out.send([0xB0 | ch, 0, bank]);
+    out.send([0xC0 | ch, 0]);
+  }
+  controllers([[121, 0]]);
+  controllers([[101, 0], [100, 0], [6, 2]]);
+  controllers([[101, 127], [100, 127]]);
+  controllers([[7, 100], [10, 64]]);
+}
+
+function play(restart = false) {
   stop();
   if (!song) return;
   if (!out) return log('Pick a device to send to');
-  const bank = Number($('bank').value), noDrums = $('nodrums').checked;
-  // What a General MIDI reset would give: piano, full level, centre, on the chosen bank.
-  for (const ch of song.used.keys()) {
-    if (ch === 9) continue;
-    out.send([0xB0 | ch, 0, bank]);
-    out.send([0xC0 | ch, 0]);
-    out.send([0xB0 | ch, 121, 0]);
-    out.send([0xB0 | ch, 7, 100]);
-    out.send([0xB0 | ch, 10, 64]);
-  }
-  // The song's own bank selects are dropped, so the bank stays the one picked here.
-  const events = song.events.filter(({ data }) => !(noDrums && (data[0] & 15) === 9) &&
-    !((data[0] & 0xF0) === 0xB0 && (data[1] === 0 || data[1] === 32)));
+  reset(Number($('bank').value), restart);
+  // The song's own bank selects are dropped, so the bank stays the one picked here. Its RPNs pass through.
+  const events = song.events.filter(({ data }) => {
+    const kind = data[0] & 0xF0, ch = data[0] & 15;
+    if (kind === 0xB0 && (data[1] === 0 || data[1] === 32)) return false;
+    return !(restart && ch === 9 && kind === 0xC0);
+  });
   const run = { start: performance.now() + 400, next: 0, events };
   run.tick = () => {
     const now = performance.now();
@@ -219,7 +231,7 @@ function play() {
     }
     const at = Math.max(0, now - run.start);
     $('time').textContent = `${clock(Math.min(at, song.length))} / ${clock(song.length)}`;
-    if (at > song.length + 500) { if ($('loop').checked) play(); else { stop(); log('Finished'); } }
+    if (at > song.length + 500) { if ($('loop').checked) play(true); else { stop(); log('Finished'); } }
   };
   run.timer = setInterval(() => run.tick(), 50);
   playing = run;
@@ -249,13 +261,13 @@ function channelState(events, at) {
 }
 
 // Moves a playing song to another bank without stopping it. A bank select waits for a program change, so each
-// channel gets both, and since the change lets its held notes go, they are struck again in the new program.
+// channel gets both, and since the change lets its held notes go, they are struck again in the new program. Channel
+// 10 gets its bank and kit too, but its drums are not struck again: they ring on, and a second strike doubles the hit.
 function switchBank() {
   if (!playing) return;
   const bank = Number($('bank').value);
   const { program, held } = channelState(playing.events, performance.now() - playing.start);
-  for (const ch of song.used.keys()) {
-    if (ch === 9) continue;
+  for (const ch of new Set([...song.used.keys(), 9])) {
     out.send([0xB0 | ch, 0, bank]);
     out.send([0xC0 | ch, program[ch]]);
   }
@@ -311,10 +323,9 @@ $('file').onchange = async () => {
   } catch (error) { log(error.message); }
 };
 $('lump').onchange = () => { try { loadLump(); play(); } catch (error) { log(error.message); } };
-$('play').onclick = play;
+$('play').onclick = () => play();
 $('stop').onclick = () => { if (playing) stop(); else hush(); log('Stopped'); };
 $('bank').onchange = switchBank;
-$('nodrums').onchange = () => { if (playing) play(); };
 window.onbeforeunload = () => stop();
 document.onvisibilitychange = () => playing?.tick(); // a hidden page's timer slows, so queue further ahead at once
 

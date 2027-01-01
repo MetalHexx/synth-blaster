@@ -3,8 +3,8 @@ import { describe, test } from 'node:test';
 import {
   CUT_CAUSE, KIND, LONE, ModelError, OFF_CAUSE, PAIRS, REASON, createModel, firstCandidate, noteVoices,
 } from '../lib/enginemodel.mjs';
-import { BANKS, DEFAULTS } from '../lib/banks.mjs';
-import { SHAPE_FOUR, SHAPE_LAYERED, programShape } from '../lib/sounds.mjs';
+import { BANKS, DEFAULTS, KITS } from '../lib/banks.mjs';
+import { SHAPE_FOUR, SHAPE_LAYERED, cloneProgram, programRings, programShape, removeLayer } from '../lib/sounds.mjs';
 
 const channel = (status, d0, d1 = 0) => ({ kind: 'channel', status, d0, d1 });
 const on = (p, n, velocity = 100) => channel(0x90 | p, n, velocity);
@@ -100,7 +100,7 @@ describe('choosing a free voice', () => {
     const events = m.message(on(FOUR, 61), (c) => (seen = c, 10));
     assert.deepEqual(seen, [[1, 2, 9, 10, 11]]);
     assert.deepEqual(events, [ON(REASON.FREE, FOUR, 61, 10, true)]);
-    assert.deepEqual(m.voices()[13], { state: 'held', part: FOUR, note: 61, four: true, vel: 100, layer: 0, shape: SHAPE_FOUR, removed: false, leftBehind: false });
+    assert.deepEqual(m.voices()[13], { state: 'held', part: FOUR, note: 61, four: true, vel: 100, layer: 0, shape: SHAPE_FOUR, removed: false, leftBehind: false, drum: false, rings: false });
     assert.throws(() => m.message(on(FOUR, 62), () => 4), ModelError, 'a pair is named by its first voice');
   });
 });
@@ -257,7 +257,7 @@ describe('stealing', () => {
     assert.equal(m.voices().filter((v) => v.state === 'free').length, 0);
     assert.deepEqual(m.message(off(FOUR, 20)), [OFF(OFF_CAUSE.KEY, FOUR, 20, 0, true)]);
     assert.deepEqual(m.message(on(0, 99)), [CUT(CUT_CAUSE.STOLEN, FOUR, 20, 0, true), ON(REASON.RELEASED, 0, 99, 0)]);
-    assert.deepEqual(m.voices()[0], { state: 'held', part: 0, note: 99, four: false, vel: 100, layer: 0, shape: 0, removed: false, leftBehind: false });
+    assert.deepEqual(m.voices()[0], { state: 'held', part: 0, note: 99, four: false, vel: 100, layer: 0, shape: 0, removed: false, leftBehind: false, drum: false, rings: false });
     assert.equal(m.voices()[3].state, 'free');
     let seen;
     assert.deepEqual(m.message(on(0, 100), (c) => (seen = c, 3)), [ON(REASON.FREE, 0, 100, 3)]);
@@ -394,7 +394,7 @@ describe('CC120 and CC121', () => {
     m.message(on(0, 62), () => 7);
     m.message(off(0, 60));
     assert.deepEqual(m.message(cc(0, 121, 0)), [OFF(OFF_CAUSE.PEDAL, 0, 60, 6)]);
-    assert.deepEqual(m.parts()[0], { vol: 50, expr: 127, pan: 'L', bend: 0, sus: 0, xfade: 64, mute: 0, bank: 0, pgm: DEFAULTS[0], edited: 0 });
+    assert.deepEqual(m.parts()[0], { vol: 50, expr: 127, pan: 'L', bend: 0, range: 2, sus: 0, xfade: 64, mute: 0, bank: 0, pgm: DEFAULTS[0], edited: 0, drums: 0, unsaved: 0 });
     assert.equal(m.voices()[7].state, 'held');
   });
 });
@@ -413,7 +413,7 @@ describe('controllers', () => {
     const m = fresh();
     m.message(cc(1, 7, 33));
     m.message(cc(1, 11, 44));
-    assert.deepEqual(m.parts()[1], { vol: 33, expr: 44, pan: 'C', bend: 0, sus: 0, xfade: 64, mute: 0, bank: 0, pgm: DEFAULTS[1], edited: 0 });
+    assert.deepEqual(m.parts()[1], { vol: 33, expr: 44, pan: 'C', bend: 0, range: 2, sus: 0, xfade: 64, mute: 0, bank: 0, pgm: DEFAULTS[1], edited: 0, drums: 0, unsaved: 0 });
     assert.equal(m.parts()[0].vol, 100);
   });
 
@@ -439,6 +439,61 @@ describe('controllers', () => {
     for (const message of ignored) assert.deepEqual(m.message(message), []);
     assert.equal(JSON.stringify([m.parts(), m.voices()]), before);
     assert.deepEqual(m.sensingTimeout(), [], 'none of them is active sensing');
+  });
+});
+
+describe('the bend range', () => {
+  /** Part 0's range after `controls` ([number, value] pairs), each sent on part 0. */
+  const rangeAfter = (...controls) => {
+    const m = fresh();
+    for (const [number, value] of controls) m.message(cc(0, number, value));
+    return m.parts()[0].range;
+  };
+  const RPN0 = [[101, 0], [100, 0]];
+  const NRPN0 = [[99, 0], [98, 0]];
+
+  test('every part starts at 2 semitones with no parameter chosen, so that a CC 6 alone changes nothing', () => {
+    assert.ok(fresh().parts().every((p) => p.range === 2));
+    assert.equal(rangeAfter([6, 12]), 2);
+  });
+
+  test('CC 6 sets it once RPN 0 is chosen, on that part alone, and holds it at 24', () => {
+    assert.equal(rangeAfter(...RPN0, [6, 12]), 12);
+    assert.equal(rangeAfter(...RPN0, [6, 127]), 24);
+    assert.equal(rangeAfter(...RPN0, [6, 12], [6, 0]), 0);
+    const m = fresh();
+    for (const msg of [cc(3, 101, 0), cc(3, 100, 0), cc(3, 6, 7)]) m.message(msg);
+    assert.deepEqual([m.parts()[3].range, m.parts()[2].range], [7, 2]);
+  });
+
+  test('both bytes must be 0: one alone, and any other registered parameter, choose another', () => {
+    assert.equal(rangeAfter([101, 0], [6, 12]), 2);
+    assert.equal(rangeAfter([100, 0], [6, 12]), 2);
+    assert.equal(rangeAfter([101, 0], [100, 1], [6, 12]), 2);
+    assert.equal(rangeAfter([101, 1], [100, 0], [6, 12]), 2);
+    assert.equal(rangeAfter(...RPN0, [101, 127], [100, 127], [6, 12]), 2);
+  });
+
+  test('the pair touched last is the one chosen: either byte of an NRPN ends the choice, and an RPN byte takes it back', () => {
+    assert.equal(rangeAfter(...RPN0, ...NRPN0, [6, 12]), 2);
+    assert.equal(rangeAfter(...RPN0, [99, 0], [6, 12]), 2);
+    assert.equal(rangeAfter(...RPN0, [98, 0], [6, 12]), 2);
+    assert.equal(rangeAfter(...RPN0, ...NRPN0, [100, 0], [6, 12]), 12);
+    assert.equal(rangeAfter(...NRPN0, [6, 12]), 2);
+  });
+
+  test('CC 38, 96 and 97 are ignored', () => {
+    assert.equal(rangeAfter(...RPN0, [38, 12], [96, 0], [97, 0]), 2);
+  });
+
+  test('CC 121 keeps it and puts the choice back to none; a program change keeps both', () => {
+    assert.equal(rangeAfter(...RPN0, [6, 12], [121, 0]), 12);
+    assert.equal(rangeAfter(...RPN0, [6, 12], [121, 0], [6, 5]), 12);
+    const m = fresh();
+    for (const msg of [cc(0, 101, 0), cc(0, 100, 0), cc(0, 6, 12), channel(0xc0, 40)]) m.message(msg);
+    assert.equal(m.parts()[0].range, 12);
+    m.message(cc(0, 6, 5));
+    assert.equal(m.parts()[0].range, 5);
   });
 });
 
@@ -635,7 +690,7 @@ describe('layered notes', () => {
     });
     assert.deepEqual(events, [two(KIND.ON, REASON.FREE, TWOS, 60, 6, 7)]);
     assert.deepEqual(asked, [[0, 6], [1, 5]]);
-    assert.deepEqual(m.voices()[7], { state: 'held', part: TWOS, note: 60, four: false, vel: 100, layer: 1, shape: SHAPE_LAYERED, removed: false, leftBehind: false });
+    assert.deepEqual(m.voices()[7], { state: 'held', part: TWOS, note: 60, four: false, vel: 100, layer: 1, shape: SHAPE_LAYERED, removed: false, leftBehind: false, drum: false, rings: false });
     assert.equal(m.heldNotes(), 1);
   });
 
@@ -873,10 +928,11 @@ describe('picking a program', () => {
   const PART = 8;
   const real = () => createModel();
 
-  test('every part starts on its program of the Default multi, unedited and in its shape, and channel 10 at volume 0', () => {
+  test('every part starts on its program of the Default multi, unedited and in its shape, at volume 100, and channel 10 on drums on F1’s kit', () => {
     const m = real();
-    assert.deepEqual(m.parts().map((p) => [p.bank, p.pgm, p.edited]), DEFAULTS.map((n) => [0, n, 0]));
-    assert.deepEqual(m.parts().map((p) => p.vol), DEFAULTS.map((_, part) => (part === 9 ? 0 : 100)));
+    assert.deepEqual(m.parts().map((p) => [p.bank, p.pgm, p.edited, p.drums]), DEFAULTS.map((n, part) => (part === 9 ? [0, 0, 0, 1] : [0, n, 0, 0])));
+    assert.deepEqual(m.slot(9), { bank: 0, pgm: DEFAULTS[9] }, 'its normal side');
+    assert.deepEqual(m.parts().map((p) => p.vol), DEFAULTS.map(() => 100));
     assert.deepEqual(m.shapes(), DEFAULTS.map((n) => programShape(BANKS[0].programs[n])));
   });
 
@@ -892,7 +948,7 @@ describe('picking a program', () => {
     m.message(cc(PART, 32, 2));
     m.message(pc(PART, 8));
     assert.deepEqual(slotOf(m, PART), [1, 8, 0], 'no bank select: the bank the channel is on');
-    assert.deepEqual(slotOf(m, PART + 1), [0, DEFAULTS[PART + 1], 0], 'no other part');
+    assert.deepEqual(slotOf(m, PART - 1), [0, DEFAULTS[PART - 1], 0], 'no other part');
   });
 
   test('a bank that does not exist gives the first, and that is the bank the next program change uses', () => {
@@ -969,5 +1025,260 @@ describe('picking a program', () => {
     const [event] = m.message(on(PART, 60));
     assert.equal(event.shape, SHAPE_FOUR);
     assert.equal(m.shapes()[PART], SHAPE_FOUR);
+  });
+});
+
+describe('drums', () => {
+  const DRUMS = 9;
+  const F2 = 1; // channel 2's Default program is in the first bank; picking the second bank's puts it on F2
+  const kit = (bank) => KITS[BANKS[bank].kit];
+  const drumAt = (bank, key) => kit(bank).drums[key - kit(bank).low];
+  const drumOn = (key, part = DRUMS) => on(part, key);
+  const toDrums = (m, part, value = 127) => m.message(cc(part, 83, value));
+  const kinds = (events) => events.map((e) => [e.kind, e.cause, e.note]);
+  const held = (m, part) => m.voices().filter((v) => v.part === part && v.state === 'held');
+  const shape = (bank, key) => programShape(drumAt(bank, key));
+
+  test('the keys these tests play are as they assume', () => {
+    assert.deepEqual([36, 38, 42, 44, 46].map((key) => [shape(0, key), programRings(drumAt(0, key))]), [[0, true], [SHAPE_LAYERED, true], [SHAPE_LAYERED, true], [0, true], [SHAPE_LAYERED, false]]);
+  });
+
+  test('a note takes the drum on its key, and a key with none makes no event and takes no voice', () => {
+    const m = createModel();
+    assert.deepEqual(m.message(drumOn(34)), []);
+    assert.deepEqual(m.message(drumOn(88)), []);
+    assert.ok(m.voices().every((v) => v.state === 'free'));
+    const [event] = m.message(drumOn(38));
+    assert.deepEqual([event.kind, event.shape], [KIND.ON, shape(0, 38)]);
+    assert.deepEqual(m.voices().filter((v) => v.state === 'held').map((v) => [v.drum, v.rings]), [[true, true], [true, true]]);
+  });
+
+  test('a switch to the side the channel is on is no switch: no event, and its held notes stay', () => {
+    const m = createModel();
+    m.message(drumOn(36));
+    m.message(on(0, 60));
+    assert.deepEqual(toDrums(m, DRUMS, 127), []);
+    assert.deepEqual(toDrums(m, DRUMS, 64), []);
+    assert.deepEqual(toDrums(m, 0, 63), []);
+    assert.deepEqual([m.heldNotes(), m.parts()[DRUMS].drums, m.parts()[0].drums], [2, 1, 0]);
+  });
+
+  test('a switch releases the held and sustained notes as OFF pick, leaves them behind and cuts nothing', () => {
+    const m = createModel();
+    m.message(cc(0, 64, 127));
+    m.message(on(0, 60));
+    m.message(off(0, 60));
+    m.message(on(0, 62));
+    const events = toDrums(m, 0);
+    assert.deepEqual(kinds(events), [[KIND.OFF, OFF_CAUSE.PICK, 60], [KIND.OFF, OFF_CAUSE.PICK, 62]]);
+    assert.ok(m.voices().filter((v) => v.part === 0).every((v) => v.state === 'released' && v.leftBehind && !v.drum));
+    assert.equal(m.message(on(0, 60))[0].cause, REASON.FREE, 'the drum side plays: a new note');
+  });
+
+  test('a channel’s first drum side takes slot 1 of the bank its normal side is on, and channel 10 starts on F1’s kit', () => {
+    const m = createModel();
+    m.message(cc(F2, 0, 1));
+    m.message(pc(F2, 40));
+    toDrums(m, F2);
+    assert.deepEqual([m.parts()[F2].bank, m.parts()[F2].pgm], [1, 0]);
+    assert.equal(m.message(drumOn(38, F2))[0].shape, shape(1, 38));
+    assert.deepEqual([m.parts()[DRUMS].bank, m.parts()[DRUMS].pgm], [0, 0]);
+    toDrums(m, F2, 0);
+    m.message(cc(F2, 0, 0));
+    m.message(pc(F2, 3));
+    toDrums(m, F2);
+    assert.equal(m.parts()[F2].bank, 1, 'the kit it had, not the new program’s bank');
+  });
+
+  test('each side keeps its own slot, edits, crossfader and mutes, and both come back', () => {
+    const m = createModel();
+    m.message(cc(2, 0, 0));
+    m.message(pc(2, 49));
+    m.message(cc(2, 80, 20));
+    m.message(cc(2, 82, 127));
+    m.edit(2, m.shapes()[2], true);
+    m.message(cc(2, 7, 90));
+    const normal = m.parts()[2];
+    toDrums(m, 2);
+    assert.deepEqual(m.parts()[2], { ...normal, drums: 1, pgm: 0, edited: 0, xfade: 64, mute: 0, unsaved: 1 });
+    m.message(cc(2, 80, 100));
+    m.message(cc(2, 81, 127));
+    m.editDrum(2, 38, { ...cloneProgram(drumAt(0, 38)), octave: 1 });
+    const drums = m.parts()[2];
+    assert.deepEqual([drums.xfade, drums.mute, drums.edited, drums.vol], [100, 1, 1, 90]);
+    toDrums(m, 2, 0);
+    assert.deepEqual(m.parts()[2], { ...normal, unsaved: 1 });
+    toDrums(m, 2);
+    assert.deepEqual(m.parts()[2], drums);
+    assert.equal(m.drum(2, 38).octave, 1);
+  });
+
+  test('CC 121, bank select and program change never change the setting', () => {
+    const m = createModel();
+    for (const msg of [cc(DRUMS, 121, 0), cc(DRUMS, 0, 1), pc(DRUMS, 5), cc(0, 121, 0), cc(0, 0, 1), pc(0, 5)]) m.message(msg);
+    assert.deepEqual([m.parts()[DRUMS].drums, m.parts()[0].drums], [1, 0]);
+  });
+
+  test('a pick takes the kit in the slot, slot 1 for an empty one and F1 for a missing bank, and clears the side’s mix', () => {
+    const m = createModel();
+    m.message(drumOn(36));
+    assert.deepEqual(m.message(pc(DRUMS, 24)), [], 'program 25 on an unedited slot 1 does nothing');
+    m.message(cc(DRUMS, 0, 1));
+    assert.deepEqual(kinds(m.message(pc(DRUMS, 24))), [[KIND.OFF, OFF_CAUSE.PICK, 36]]);
+    assert.deepEqual([m.parts()[DRUMS].bank, m.parts()[DRUMS].pgm], [1, 0]);
+    m.message(cc(DRUMS, 81, 127));
+    m.message(cc(DRUMS, 0, 5));
+    m.message(pc(DRUMS, 3));
+    assert.deepEqual([m.parts()[DRUMS].bank, m.parts()[DRUMS].pgm, m.parts()[DRUMS].mute], [0, 0, 0]);
+  });
+
+  test('a pick of the slot an edited kit is on puts the factory kit back', () => {
+    const m = createModel();
+    m.editDrum(DRUMS, 38, { ...cloneProgram(drumAt(0, 38)), octave: 1 });
+    m.message(drumOn(36));
+    assert.deepEqual(kinds(m.message(pc(DRUMS, 24))), [[KIND.OFF, OFF_CAUSE.PICK, 36]]);
+    assert.deepEqual([m.parts()[DRUMS].edited, m.drum(DRUMS, 38)], [0, drumAt(0, 38)]);
+  });
+
+  test('a bank select waits for the next program change, on whichever side plays then, and a pick ends the wait', () => {
+    const m = createModel();
+    m.message(cc(0, 0, 2));
+    toDrums(m, 0);
+    m.message(pc(0, 0));
+    assert.equal(m.parts()[0].bank, 2, 'on the drum side');
+    toDrums(m, 0, 0);
+    assert.equal(m.parts()[0].bank, 0, 'the normal side was not picked');
+    toDrums(m, 0);
+    m.message(cc(0, 0, 1));
+    toDrums(m, 0, 0);
+    m.message(pc(0, 7));
+    assert.deepEqual([m.parts()[0].bank, m.parts()[0].pgm], [1, 7], 'on the normal side');
+    m.message(pc(0, 8));
+    assert.equal(m.parts()[0].bank, 1, 'none waiting: the bank of the side that plays');
+    toDrums(m, 0);
+    m.message(pc(0, 0));
+    assert.equal(m.parts()[0].bank, 2, 'and on the drum side its own');
+  });
+
+  test('the pedal does not hold a drum, but is followed for the normal side', () => {
+    const m = createModel();
+    m.message(cc(DRUMS, 64, 127));
+    m.message(drumOn(36));
+    assert.deepEqual(kinds(m.message(off(DRUMS, 36))), [[KIND.OFF, OFF_CAUSE.KEY, 36]]);
+    toDrums(m, DRUMS, 0);
+    m.message(on(DRUMS, 60));
+    assert.deepEqual(m.message(off(DRUMS, 60)), [], 'sustained on the normal side');
+  });
+
+  test('CC 123 and the sensing timeout are a key up for every held drum, and CC 120 cuts them', () => {
+    const m = createModel();
+    m.message(realtime(0xfe));
+    m.message(cc(DRUMS, 64, 127));
+    m.message(drumOn(36));
+    m.message(drumOn(46));
+    assert.deepEqual(m.message(cc(DRUMS, 123, 0)).map((e) => [e.cause, e.note]), [[OFF_CAUSE.ALL_NOTES_OFF, 36], [OFF_CAUSE.ALL_NOTES_OFF, 46]]);
+    m.message(drumOn(38));
+    assert.deepEqual(m.sensingTimeout().map((e) => [e.cause, e.note]), [[OFF_CAUSE.SENSING, 38]]);
+    assert.deepEqual(m.message(cc(DRUMS, 120, 0)).map((e) => e.cause), Array(3).fill(CUT_CAUSE.ALL_SOUND_OFF));
+  });
+
+  test('a FREE takes a held drum that rings, and no held one that does not', () => {
+    const m = createModel();
+    const [ringing] = m.message(drumOn(36));
+    const [sustained] = m.message(drumOn(46));
+    assert.match(m.free(sustained.voice), /not released/);
+    assert.equal(m.free(ringing.voice), null);
+    assert.equal(m.voices()[ringing.voice].state, 'free');
+  });
+
+  for (const hat of [42, 44]) {
+    test(`a hit on ${hat} first cuts every drum on 46 of its channel, held, let go or left behind, and no other note`, () => {
+      const m = createModel();
+      toDrums(m, 0);
+      m.message(drumOn(46, 0));
+      m.message(on(1, 46));
+      m.message(drumOn(46));
+      m.message(cc(DRUMS, 0, 1));
+      m.message(pc(DRUMS, 0)); // left behind, sounding
+      m.message(drumOn(46));
+      m.message(off(DRUMS, 46));
+      const events = m.message(drumOn(hat));
+      assert.deepEqual(events.map((e) => [e.kind, e.cause, e.part, e.note]), [
+        [KIND.CUT, CUT_CAUSE.CHOKE, DRUMS, 46], [KIND.CUT, CUT_CAUSE.CHOKE, DRUMS, 46], [KIND.ON, REASON.FREE, DRUMS, hat],
+      ]);
+      assert.equal(m.voices().filter((v) => v.state !== 'free' && v.note === 46).length > 0, true, 'channels 1 and 2 keep theirs');
+    });
+  }
+
+  test('a normal note left behind on key 46 is no drum, and is not choked', () => {
+    const m = createModel();
+    m.message(on(0, 46));
+    toDrums(m, 0);
+    assert.deepEqual(m.message(drumOn(42, 0)).map((e) => e.kind), [KIND.ON]);
+  });
+
+  test('a hit on a hi-hat struck again chokes as it reuses its voices', () => {
+    const m = createModel();
+    m.message(drumOn(42));
+    m.message(drumOn(46));
+    assert.deepEqual(m.message(drumOn(42)).map((e) => [e.kind, e.cause, e.note]), [[KIND.CUT, CUT_CAUSE.CHOKE, 46], [KIND.ON, REASON.REUSE, 42]]);
+  });
+
+  test('the choke comes before the steal: the voices it frees are there for the new hit', () => {
+    const m = createModel({ shapes: new Array(16).fill(0) }); // one voice a note on the other channel
+    m.message(drumOn(46)); // two voices
+    for (let note = 0; note < 16; note++) m.message(on(0, 40 + note));
+    assert.equal(m.voices().filter((v) => v.state === 'free').length, 0);
+    const events = m.message(drumOn(42)); // two voices
+    assert.deepEqual(events.map((e) => [e.kind, e.cause, e.note]), [[KIND.CUT, CUT_CAUSE.CHOKE, 46], [KIND.ON, REASON.FREE, 42]]);
+  });
+
+  test('a drum channel takes the crossfader and both mutes whatever its drums’ layers', () => {
+    const m = createModel();
+    for (const msg of [cc(DRUMS, 80, 3), cc(DRUMS, 82, 127), cc(DRUMS, 81, 127)]) m.message(msg);
+    assert.deepEqual([m.parts()[DRUMS].xfade, m.parts()[DRUMS].mute], [3, 3]);
+  });
+
+  test('editing a drum releases its held notes alone when it changes their shape, and an edit back to the factory is none', () => {
+    const m = createModel();
+    m.message(drumOn(36));
+    m.message(drumOn(38));
+    const thinner = removeLayer(cloneProgram(drumAt(0, 38)));
+    assert.deepEqual(m.editDrum(DRUMS, 38, thinner).map((e) => [e.cause, e.note]), [[OFF_CAUSE.EDIT, 38]]);
+    assert.deepEqual([m.parts()[DRUMS].edited, m.parts()[DRUMS].unsaved, m.drumEdits()], [1, 1, [{ part: DRUMS, key: 38, program: thinner }]]);
+    assert.equal(m.message(drumOn(38))[0].shape, 0, 'the next note takes the new shape');
+    assert.deepEqual(m.editDrum(DRUMS, 36, { ...cloneProgram(drumAt(0, 36)), octave: 1 }), [], 'same shape');
+    m.editDrum(DRUMS, 36, cloneProgram(drumAt(0, 36)));
+    m.editDrum(DRUMS, 38, cloneProgram(drumAt(0, 38)));
+    assert.deepEqual([m.parts()[DRUMS].edited, m.parts()[DRUMS].unsaved, m.drumEdits()], [0, 0, []]);
+    assert.deepEqual(m.editDrum(DRUMS, 34, cloneProgram(drumAt(0, 36))), [], 'no drum on the key');
+  });
+
+  test('a drum edit leaves the channel’s crossfader and mutes alone', () => {
+    const m = createModel();
+    m.message(cc(DRUMS, 80, 0));
+    m.message(cc(DRUMS, 82, 127));
+    m.editDrum(DRUMS, 38, removeLayer(cloneProgram(drumAt(0, 38))));
+    assert.deepEqual([m.parts()[DRUMS].xfade, m.parts()[DRUMS].mute], [0, 2]);
+  });
+
+  test('an edit that turns Sustained on stops a drum ringing, held or let go', () => {
+    const m = createModel();
+    const [let_] = m.message(drumOn(36));
+    m.message(off(DRUMS, 36));
+    const sustaining = cloneProgram(drumAt(0, 36));
+    sustaining.layers[0].op[1].SUS = 1;
+    m.editDrum(DRUMS, 36, sustaining);
+    assert.equal(m.voices()[let_.voice].rings, false);
+    const [heldDrum] = m.message(drumOn(36));
+    assert.equal(m.voices()[heldDrum.voice].rings, false);
+    assert.match(m.free(heldDrum.voice), /not released/);
+  });
+
+  test('an edit of the normal program on a drum channel reaches no note', () => {
+    const m = createModel();
+    m.message(drumOn(36));
+    assert.deepEqual(m.edit(DRUMS, SHAPE_FOUR, true), []);
+    assert.deepEqual([held(m, DRUMS).length, m.shapes()[DRUMS], m.parts()[DRUMS].unsaved], [1, SHAPE_FOUR, 1]);
   });
 });

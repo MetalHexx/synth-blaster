@@ -1,8 +1,9 @@
 Other people's work in SynthBlaster
 ===================================
 
-The F1 General MIDI bank is adapted from DMXOPL3 by Sneakernets,
-https://github.com/sneakernets/DMXOPL. DMXOPL3's licence follows.
+The F1 bank, DMXOPL3, and its drum kit are adapted from DMXOPL3 by
+Sneakernets, https://github.com/sneakernets/DMXOPL. DMXOPL3's licence
+follows.
 
 MIT License
 
@@ -27,10 +28,10 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 
-The F2 Fat Man 2-OP and F3 Fat Man 4-OP banks are converted from bank files by
-The Fat Man (K. Weston Phelan and George Alistair Sanger), as published with
-libADLMIDI, https://github.com/Wohlstand/libADLMIDI. The notice those files
-give follows.
+The F2 Fat Man 2-OP and F3 Fat Man 4-OP banks, and the Fat Man Kit they share,
+are converted from bank files by The Fat Man (K. Weston Phelan and George
+Alistair Sanger), as published with libADLMIDI,
+https://github.com/Wohlstand/libADLMIDI. The notice those files give follows.
 
 Developed by K. Weston Phelan and George Alistair Sanger
 

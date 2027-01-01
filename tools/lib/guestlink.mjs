@@ -36,8 +36,26 @@ export function linkPaths(id) {
 
 const HEX = /^(?:[0-9A-Fa-f]{2})*$/;
 const COUNTS = ['bytes', 'overrun', 'lost', 'errors', 'polled'];
-const CHAN_NUMBERS = ['ch', 'vol', 'expr', 'bend', 'sus', 'xfade', 'mute', 'bank', 'pgm', 'edited'];
+const CHAN_NUMBERS = ['ch', 'vol', 'expr', 'bend', 'range', 'sus', 'xfade', 'mute', 'bank', 'pgm', 'edited', 'drums', 'unsaved'];
 const VIDEO_NUMBERS = ['mode', 'mono', 'card', 'blocks'];
+
+/** The 58-byte record of one layer of a program, in hex, as its fields. */
+function layerFields(hex) {
+  const record = Buffer.from(hex, 'hex');
+  return {
+    octave: record.readInt8(0),
+    fixed: record[1],
+    layers: record[2],
+    curve: record[3],
+    trim: record[4],
+    ops: record[5],
+    detune: record.readInt8(6),
+    interval: record.readInt8(7),
+    conn: record[8],
+    fb: record[9],
+    op: [0, 1, 2, 3].map((k) => [...record.subarray(10 + k * 12, 22 + k * 12)]),
+  };
+}
 
 function keyValues(text) {
   const out = {};
@@ -55,13 +73,14 @@ function keyValues(text) {
  * and CHOSE (`route`, `by`, `saved`) likewise, SETUP needing a `prog` and CHOSE a `route`; COUNT `{ count }`; RESULT `{ bytes, overrun, lost,
  * errors, polled }` as numbers; DATA `{}`, with `hex`; FILE `{ name }`, with `hex`; END `{ crc }`
  * as an unsigned number; FAIL `{ reason }`; REFUSE `{ reason }`; ENGINE the `key=value` pairs, all
- * digits, as numbers; CHAN `{ ch, vol, expr, pan, bend, sus, xfade, mute, bank, pgm, edited }`, `pan` being L, C or R,
- * `bend` possibly negative, `mute` bit k set for a muted layer k + 1, `bank` and `pgm` the program picked (from 0) and
- * `edited` 1 once the working program differs from it; SCREEN `{ text }`, the text possibly empty; VIDEO `{ mode, mono, card, blocks }` as numbers;
+ * digits, as numbers; CHAN `{ ch, vol, expr, pan, bend, range, sus, xfade, mute, bank, pgm, edited, drums, unsaved }`, `pan` being L, C or R,
+ * `bend` possibly negative, `range` the bend's reach in semitones, `mute` bit k set for a muted layer k + 1, `bank` and `pgm` the program
+ * or kit slot of the side that plays (from 0), `edited` 1 once that side differs from it, `drums` 1 while the kit plays and
+ * `unsaved` 1 once either side is edited; SCREEN `{ text }`, the text possibly empty; VIDEO `{ mode, mono, card, blocks }` as numbers;
  * CELLS `{ tag }` (a word, or `<shot>.back` or `<shot>.card`), with `hex`; SNAP `{ tag }` as a number; REGS `{}`, with `hex`;
- * PROGRAM `{ ch, layer, octave, fixed, layers, ops, detune, interval, conn, fb, op }`, one layer of a channel's program
- * (`layer` 1 or 2): the record's 56 bytes read as numbers (`octave`, `detune` and `interval` signed, `op` four arrays of the 12 values
- * in P_* order).
+ * PROGRAM `{ ch, layer, octave, fixed, layers, curve, trim, ops, detune, interval, conn, fb, op }`, one layer of a channel's program
+ * (`layer` 1 or 2): the record's 58 bytes read as numbers (`octave`, `detune` and `interval` signed, `op` four arrays of the 12 values
+ * in P_* order); DRUM the same with `key`, one layer of an edited drum.
  */
 export function parseLine(text) {
   const line = String(text).replace(/[\r\n]+$/, '');
@@ -129,24 +148,12 @@ export function parseLine(text) {
       return match ? { kind, fields: { tag: match[1] }, hex: match[2] } : null;
     }
     case 'PROGRAM': {
-      const match = /^(\d+)\.([12]) ((?:[0-9A-Fa-f]{2}){56})$/.exec(args);
-      if (!match) return null;
-      const record = Buffer.from(match[3], 'hex');
-      const op = [0, 1, 2, 3].map((k) => [...record.subarray(8 + k * 12, 20 + k * 12)]);
-      const fields = {
-        ch: Number(match[1]),
-        layer: Number(match[2]),
-        octave: record.readInt8(0),
-        fixed: record[1],
-        layers: record[2],
-        ops: record[3],
-        detune: record.readInt8(4),
-        interval: record.readInt8(5),
-        conn: record[6],
-        fb: record[7],
-        op,
-      };
-      return { kind, fields };
+      const match = /^(\d+)\.([12]) ((?:[0-9A-Fa-f]{2}){58})$/.exec(args);
+      return match ? { kind, fields: { ch: Number(match[1]), layer: Number(match[2]), ...layerFields(match[3]) } } : null;
+    }
+    case 'DRUM': {
+      const match = /^(\d+)\.(\d+)\.([12]) ((?:[0-9A-Fa-f]{2}){58})$/.exec(args);
+      return match ? { kind, fields: { ch: Number(match[1]), key: Number(match[2]), layer: Number(match[3]), ...layerFields(match[4]) } } : null;
     }
     case 'SNAP': {
       const match = /^tag=(\d+)$/.exec(args);
@@ -165,7 +172,8 @@ export function parseLine(text) {
  * `crcOk` is whether the `END` line's CRC-32 matches `bytes`; `complete` is whether both `RESULT`
  * and `END` arrived. `result` is null when `RESULT` never did. `engine` (the last `ENGINE` line's
  * fields, null until one arrives), `channels` (the `CHAN` lines), `screen` (the `SCREEN` rows'
- * text), `video` (the last `VIDEO` line's fields, null until one arrives), `programs` (the `PROGRAM` lines' fields), `cells`
+ * text), `video` (the last `VIDEO` line's fields, null until one arrives), `programs` (the `PROGRAM` lines' fields), `drums`
+ * (the `DRUM` lines' fields), `cells`
  * (`{ [tag]: Buffer }`, each `CELLS` tag's lines joined) and `snapshots` restart with each `RESULT`. A transcript of two
  * reports decodes as its last: `splitReports` tells them apart. `snapshots` is `[{ tag, regs }]` in arrival order,
  * each `SNAP` with the `REGS` lines after it joined as `regs` (512 bytes when the guest sent all 8).
@@ -180,6 +188,7 @@ export function decodeReport(lines) {
   let screen = [];
   let video = null;
   let programs = [];
+  let drums = [];
   let cells = new Map();
   let snapshots = [];
   let pending = null;
@@ -196,6 +205,7 @@ export function decodeReport(lines) {
       screen = [];
       video = null;
       programs = [];
+      drums = [];
       cells = new Map();
       snapshots = [];
       pending = null;
@@ -209,6 +219,8 @@ export function decodeReport(lines) {
       video = entry.fields;
     } else if (entry.kind === 'PROGRAM') {
       programs.push(entry.fields);
+    } else if (entry.kind === 'DRUM') {
+      drums.push(entry.fields);
     } else if (entry.kind === 'CELLS') {
       const parts = cells.get(entry.fields.tag) ?? [];
       parts.push(Buffer.from(entry.hex, 'hex'));
@@ -236,6 +248,7 @@ export function decodeReport(lines) {
     screen,
     video,
     programs,
+    drums,
     cells: Object.fromEntries([...cells].map(([tag, parts]) => [tag, Buffer.concat(parts)])),
     bytes,
     snapshots: snapshots.map(({ tag, parts }) => ({ tag, regs: Buffer.concat(parts) })),

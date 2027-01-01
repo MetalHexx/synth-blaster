@@ -28,6 +28,7 @@ a controller without setting up a hardware knob. **Windows only**, with loopMIDI
 | Bank, program, Previous, Next, Send | CC 0, then a program change | The channel's bank, number and name change; an open sound list (F3) moves to it |
 | Crossfader slider and its 0, 64, 127 | CC 80 | The fader's handle moves (two-layer programs only) |
 | Mute buttons | CC 81, 82: 127 mutes, 0 unmutes | The tab reads `Muted 1` or `Muted 2`; the overview shows `M` |
+| Drums button | CC 83: 127 switches the channel to its drum kit, 0 back to its program | The channel plays its drums or its program, as F5 does |
 | Sweep back and forth | CC 80, about 100 a second | Whether sound and screen keep up |
 | Hold a test chord | C4 E4 G4 | Voices light without a keyboard |
 | All notes off | CC 123 | Every note on the channel ends |

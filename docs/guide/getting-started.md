@@ -101,21 +101,23 @@ If the choice cannot be written, for example to a write-protected floppy, the ov
 ## The screen
 
 While it runs, SYNBLAST shows the overview: the 16 channels on one screen, each with its program (what the channel
-plays), the FM voices it holds, its volume and its position. You can set a channel's volume and position by hand,
-and open a channel to shape its program while it plays.
+plays) or drum kit, the FM voices it holds, its volume and its position. You can set a channel's volume and position
+by hand, and open a channel to shape its program or a drum while it plays.
 
 | Key | Does |
 |---|---|
 | Up and Down | Pick a channel |
 | Tab, then Left and Right | Pick a field (bank, program, volume or position) and change it |
 | `F3` | [Pick its program from a list](programs.md#from-the-list) |
-| Enter | Open the channel's program |
+| `F5` | Switch the channel between its program and its [drum kit](drums.md) |
+| Enter | Open the channel's program, or a drum |
 | `F1` | Show every key |
 | `F4` | Switch the tremolo and vibrato depth, Shallow or Deep, for every channel. Each run starts Shallow; it is not saved. `F2` and `F3` were made for Deep |
 | `Esc` | Stop SYNBLAST. Ctrl+C and Ctrl+Break stop it at once |
 
 [Playing it](playing.md) has every key, [layers](playing.md#layers), the piano on your computer keyboard, undo, the
-mouse, the setup screen's keys and the options. `SYNBLAST /?` prints the usage and exits.
+mouse, the setup screen's keys and the options. [Playing drums](drums.md) has the kits. `SYNBLAST /?` prints the usage
+and exits.
 
 ## When the hardware is wrong
 
@@ -136,13 +138,13 @@ When SYNBLAST cannot start, it prints `SYNBLAST:` and the reason, then exits. Th
 
 ## The programs
 
-SynthBlaster has three banks (sets) of 128 programs: General MIDI (a standard list of 128 instruments) and two
-from The Fat Man. Each channel starts on a program of the first, and you can give it another, on screen or from a
-DAW (a music program), and edit it while it plays ([playing it](playing.md#the-channel-view)). Channel 10 starts
-silent: songs put drums there, and there is no drum kit yet.
+SynthBlaster has three banks (sets) of 128 programs, DMXOPL3 and two from The Fat Man, and two drum kits (a drum on
+each key). Each channel starts on a program of the first bank, and you can give it another, on screen or from a DAW (a
+music program), and edit it while it plays ([playing it](playing.md#the-channel-view)). Channel 10 starts on drums, so
+a song has its drums with nothing to set ([playing drums](drums.md)).
 
-You cannot save your own programs yet: edits last until SYNBLAST quits. [Picking programs](programs.md) has how to
-choose, all 128 names, and whose sounds they are.
+You cannot save your own programs or kits yet: edits last until SYNBLAST quits. [Picking programs](programs.md) has
+how to choose, all 128 names, and whose sounds they are.
 
 ## The files
 

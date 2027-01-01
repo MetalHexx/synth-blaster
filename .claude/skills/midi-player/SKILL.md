@@ -45,11 +45,21 @@ songs/
 
 ## What it sends
 
-- At **Play**, on each channel the song uses: the picked bank (CC 0), program 1, then controllers reset, volume 100
-  and centre. The song's own bank selects are dropped.
-- Channel 10 is skipped unless you untick it: SynthBlaster has no drum kit yet.
-- Changing **Bank** mid-song sends bank select and the program again on each channel, then strikes the held notes
-  again, since a program change lets them go.
+- At **Play**, on all 16 channels and before the song's first event:
+
+  | Send | Value |
+  |---|---|
+  | CC 83 | 127 on channel 10 (its drum side), 0 on the others |
+  | CC 0, then program change | the picked bank, then 0 (program 1; on channel 10, its kit) |
+  | CC 121 | 0 |
+  | CC 101, 100, 6 | 0, 0, 2: a bend range of 2 |
+  | CC 101, 100 | 127, 127: no parameter left chosen |
+  | CC 7, CC 10 | 100, 64 |
+
+- The song's own bank selects are dropped. Its RPNs and program changes pass through.
+- **Loop** restarts with the same table, except channel 10's bank and kit, so a drum you have shaped stays.
+- Changing **Bank** mid-song sends bank select and the program again on each channel, channel 10 included. Held notes
+  are struck again, since a program change lets them go; channel 10's drums ring on instead.
 
 ## What goes wrong
 

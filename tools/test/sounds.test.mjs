@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { BANKS } from '../lib/banks.mjs';
+import { BANKS, KITS } from '../lib/banks.mjs';
 import {
-  DETUNE_ADDED, SCRIPTED_EDITS, SHAPE_FOUR, SHAPE_LAYERED, addLayer, applyEdit, cloneProgram, programShape, removeLayer, setOps,
+  DETUNE_ADDED, SCRIPTED_EDITS, SHAPE_FOUR, SHAPE_LAYERED, addLayer, applyEdit, cloneProgram, programRingTicks, programRings, programShape, removeLayer, setOps,
 } from '../lib/sounds.mjs';
 
 const ALL = BANKS.flatMap((bank) => bank.programs);
@@ -117,6 +117,19 @@ describe('adding and removing a layer', () => {
   });
 });
 
+describe("a program's response and level", () => {
+  test('stay through a copy, a switch of operators, an added or removed layer and every scripted edit', () => {
+    const p = { ...cloneProgram(LEAD), curve: 1, trim: 10 };
+    const same = (q, what) => assert.deepEqual([q.curve, q.trim], [1, 10], what);
+    same(cloneProgram(p), 'a copy');
+    same(removeLayer(addLayer(cloneProgram(p))), 'layers');
+    const switched = cloneProgram(p);
+    setOps(switched.layers[0], 4);
+    same(switched, 'operators');
+    SCRIPTED_EDITS.forEach((edit, k) => same(applyEdit(p, k, p), edit.name));
+  });
+});
+
 describe('programShape', () => {
   test('has a bit for each four-operator layer and one for the second layer', () => {
     const p = cloneProgram(LEAD);
@@ -133,11 +146,12 @@ describe('programShape', () => {
 });
 
 describe('the scripted edits', () => {
-  test('are the eighteen of the pinned table, in order', () => {
+  test('are the nineteen of the pinned table, in order', () => {
     assert.deepEqual(SCRIPTED_EDITS.map((e) => e.name), [
       'operator 1 OL = 20', 'operator 2 AR = 9', 'operator 2 RR = 3', 'operator 1 WAVE = 4', 'operator 1 MULT = 3', 'FB = 6', 'CONN = 1',
       'octave = +1', 'ops = 4', 'ops = 2', 'operator 4 OL = 50 (four-op only)', 'the picked program again',
       'add layer 2', 'remove layer 2', 'layer 2 detune = -7', 'layer 2 interval = +7', 'layer 2 ops = 4', 'layer 2 operator 2 OL = 40',
+      'the last operator SUS = 1',
     ]);
   });
 
@@ -194,6 +208,51 @@ describe('the scripted edits', () => {
   });
 
   test('an unknown edit is none: it gives null', () => {
-    for (const k of [18, 19, 127]) assert.equal(applyEdit(LEAD, k, LEAD), null);
+    for (const k of [19, 20, 127]) assert.equal(applyEdit(LEAD, k, LEAD), null);
+  });
+
+  test('18 turns Sustained on on the last operator of layer 1, which is always heard', () => {
+    assert.equal(applyEdit(PAD, 18, PAD).layers[0].op[1].SUS, 1);
+    assert.equal(applyEdit(STRINGS, 18, STRINGS).layers[0].op[3].SUS, 1);
+  });
+});
+
+describe('a drum’s ring', () => {
+  const kits = KITS.map((kit) => (key) => kit.drums[key - kit.low]);
+  const op = (values) => ({ AR: 15, DR: 0, SL: 15, RR: 0, OL: 63, KSL: 0, MULT: 1, WAVE: 0, TREM: 0, VIB: 0, SUS: 0, KSR: 0, ...values });
+  const voice = (values, extra = {}) => ({ name: 'Drum', octave: 0, fixed: 0, curve: 0, trim: 0, layers: [{ ops: 2, detune: 0, interval: 0, conn: 0, fb: 0, op: [op({}), op(values)], ...extra }] });
+
+  test('every drum rings but those with a heard, sounding operator that sustains', () => {
+    assert.equal(programRings(voice({ SL: 8, DR: 5, RR: 5 })), true);
+    assert.equal(programRings(voice({ SUS: 1 })), false);
+    assert.equal(programRings(voice({ SUS: 1, AR: 0 })), true, 'an operator that never sounds does not count');
+    assert.equal(programRings({ ...voice({}), layers: [{ ...voice({}).layers[0], op: [op({ SUS: 1 }), op({})] }] }), true, 'nor does a modulator');
+    assert.equal(programRings(addLayer(voice({ SUS: 1 }))), false);
+  });
+
+  test('DMXOPL3’s open hi-hat and long whistle don’t ring, every other drum of both kits does, and the cymbals outlast the snares', () => {
+    const [dmx] = KITS;
+    for (const kit of KITS) {
+      for (const [i, drum] of kit.drums.entries()) {
+        assert.equal(programRings(drum), !(kit === dmx && [46, 72].includes(kit.low + i)), `${kit.name} key ${kit.low + i}`);
+        const ticks = programRingTicks(drum);
+        assert.ok(ticks >= 1 && ticks <= 255, `${kit.name} key ${kit.low + i}: ${ticks}`);
+      }
+    }
+    for (const drumAt of kits) assert.ok(programRingTicks(drumAt(49)) > programRingTicks(drumAt(38)));
+  });
+
+  test('the time is the attack, the decay to Sustain Level and the release from there to 48 dB down, of the slowest heard operator', () => {
+    // 48 dB at rate r takes 39.3 s / 2^(r-1) / 4, in 55 ms ticks: rate 5 takes 11.2 ticks.
+    assert.equal(programRingTicks(voice({ SL: 15, RR: 5 })), 12, 'no decay: the release from 0 dB');
+    assert.equal(programRingTicks(voice({ SL: 7, DR: 5, RR: 5 })), 12, 'half each');
+    assert.equal(programRingTicks(voice({ SL: 0, DR: 5, RR: 0 })), 12, 'Sustain Level 93 dB: the decay is all of it');
+    assert.equal(programRingTicks(voice({ AR: 5, SL: 15, RR: 5 })), 23, 'and the attack');
+    assert.equal(programRingTicks(voice({ SL: 7, DR: 0, RR: 5 })), 255, 'a decay that never gets there');
+    assert.equal(programRingTicks(voice({ SL: 15, RR: 0 })), 255, 'a release that never does');
+    assert.equal(programRingTicks(voice({ SL: 15, RR: 15 })), 1, 'at least one');
+    const two = addLayer(voice({ SL: 15, RR: 5 }));
+    two.layers[1].op[1].RR = 4;
+    assert.equal(programRingTicks(two), 23, 'the slower layer');
   });
 });

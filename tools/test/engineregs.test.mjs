@@ -2,10 +2,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, test } from 'node:test';
-import { createModel, firstCandidate } from '../lib/enginemodel.mjs';
-import { ATT, BEND, FNUM, KEY_ON, OP_BASES, chReg, createRegisterModel, describeRegister, fadeLevel, opReg } from '../lib/engineregs.mjs';
-import { BANKS, DEFAULTS } from '../lib/banks.mjs';
-import { SHAPE_FOUR, SHAPE_LAYERED, addLayer, cloneProgram, programShape, setOps } from '../lib/sounds.mjs';
+import { createModel, firstCandidate, layerVoices } from '../lib/enginemodel.mjs';
+import { ATT, BEND, FNUM, GENTLE, KEY_ON, OP_BASES, chReg, createRegisterModel, describeRegister, fadeLevel, opReg, pitchRegs } from '../lib/engineregs.mjs';
+import { BANKS, DEFAULTS, KITS } from '../lib/banks.mjs';
+import { SHAPE_FOUR, SHAPE_LAYERED, addLayer, cloneProgram, programShape, removeLayer, setOps } from '../lib/sounds.mjs';
 
 const channel = (status, d0, d1 = 0) => ({ kind: 'channel', status, d0, d1 });
 const on = (p, n, velocity = 100) => channel(0x90 | p, n, velocity);
@@ -20,7 +20,7 @@ const SUB_BASS = 11;
 
 /** One operator's values in the order AR DR SL RR OL KSL MULT WAVE TREM VIB SUS KSR. */
 const op = (...values) => Object.fromEntries(['AR', 'DR', 'SL', 'RR', 'OL', 'KSL', 'MULT', 'WAVE', 'TREM', 'VIB', 'SUS', 'KSR'].map((field, i) => [field, values[i]]));
-const oneLayer = (name, ops, octave, conn, fb, ...operators) => ({ name, octave, fixed: 0, layers: [{ ops, detune: 0, interval: 0, conn, fb, op: operators }] });
+const oneLayer = (name, ops, octave, conn, fb, ...operators) => ({ name, octave, fixed: 0, curve: 0, trim: 0, layers: [{ ops, detune: 0, interval: 0, conn, fb, op: operators }] });
 
 /** The bank these tests play, one layer each, so that the factory banks can change: every part is the piano but the three the tests name. */
 const PIANO = oneLayer('Piano', 2, 0, 0, 3, op(15, 6, 8, 6, 40, 1, 1, 0, 0, 0, 0, 1), op(15, 4, 4, 6, 63, 1, 1, 0, 0, 0, 0, 1));
@@ -57,6 +57,7 @@ describe('the lookup tables', () => {
   // wrong entry in them, so both are held to the formulas here.
   const formulas = {
     att: Array.from({ length: 128 }, (_, x) => (x === 0 ? 63 : Math.min(63, Math.round((40 * Math.log10(127 / x)) / 0.75)))),
+    gentle: Array.from({ length: 128 }, (_, x) => (x === 0 ? 63 : Math.min(63, Math.round((20 * Math.log10(127 / x)) / 0.75)))),
     bend: Array.from({ length: 32 }, (_, i) => Math.round(2 ** (i / 384) * 32768)),
     // C to B of MIDI octave 4 from A = 440 Hz, as F-numbers inside 512-1023: block 3 for C to F#, block 4 for G to B.
     fnum: Array.from({ length: 12 }, (_, k) => Math.round((440 * 2 ** ((k - 9) / 12) * 2 ** (20 - (k < 7 ? 3 : 4))) / 49716)),
@@ -70,14 +71,82 @@ describe('the lookup tables', () => {
 
   test("the register model's are what the formulas give", () => {
     assert.deepEqual(ATT, formulas.att);
+    assert.deepEqual(GENTLE, formulas.gentle);
     assert.deepEqual(BEND, formulas.bend);
     assert.deepEqual(FNUM, formulas.fnum);
   });
 
   test("engine.c's are what the formulas give", () => {
     assert.deepEqual(cTable('att_tab'), formulas.att);
+    assert.deepEqual(cTable('gentle_tab'), formulas.gentle);
     assert.deepEqual(cTable('bend_tab'), formulas.bend);
     assert.deepEqual(cTable('fnum_tab'), formulas.fnum);
+  });
+});
+
+describe('the pitch at a bend range', () => {
+  /** Part 0 on a one-layer two-op program at `octave`, its range set by RPN 0, with `note` held on voice 6. */
+  const held = (note, range, octave = 0) => {
+    const r = rig(BANK.map((program, part) => (part === 0 ? { ...program, octave } : program)));
+    for (const [number, value] of [[101, 0], [100, 0], [6, range]]) r.send(cc(0, number, value));
+    r.send(on(0, note));
+    return r;
+  };
+  const registers = (r) => [r.reg(chReg(0xa0, 6)), r.reg(chReg(0xb0, 6))];
+  const bent = (r, value) => {
+    r.send(bend(0, value));
+    return registers(r);
+  };
+  /** What the chip plays, in F-number units of block 0. */
+  const frequency = ([lo, hi]) => (((hi & 3) << 8) | lo) * 2 ** ((hi >> 2) & 7);
+
+  test('a full bend at range 12 is an octave either way, and at range 0 nothing', () => {
+    const r = held(60, 12);
+    const [lo, hi] = registers(r);
+    assert.deepEqual(bent(r, 8191), [lo, hi + 4]);
+    assert.deepEqual(bent(r, -8192), [lo, hi - 4]);
+    assert.deepEqual(bent(held(60, 0), 8191), [lo, hi]);
+  });
+
+  test('a range change moves a bent note at once', () => {
+    const r = held(60, 2);
+    r.send(bend(0, 8191));
+    r.send(cc(0, 6, 12));
+    assert.deepEqual(registers(r), registers(held(72, 2)));
+  });
+
+  for (const note of [0, 60, 127]) {
+    for (const octave of [3, -4]) {
+      test(`never steps down in frequency while a bend rises at range 24: note ${note}, octave ${octave}`, () => {
+        const r = held(note, 24, octave);
+        let last = 0;
+        for (let value = -8192; value <= 8191; value += 8) {
+          const now = frequency(bent(r, value));
+          assert.ok(now >= last, `bend ${value}: ${now} after ${last}`);
+          last = now;
+        }
+        assert.ok(last > frequency(bent(r, -8192)));
+      });
+    }
+  }
+
+  test('a note over the chip\'s top drops its octaves without the bend, which then stops at F-number 1023 of block 7', () => {
+    const r = held(120, 24);
+    assert.deepEqual(registers(r), [0xb2, 0x3e]);
+    assert.deepEqual(bent(r, 8191), [0xff, 0x3f]);
+    assert.deepEqual(bent(r, -8192), [0xb2, 0x36], 'two octaves under the note as it sounds');
+  });
+
+  test('a bend that crosses the top holds there instead of jumping down an octave', () => {
+    const r = held(113, 2);
+    assert.equal((registers(r)[1] >> 2) & 7, 7);
+    assert.deepEqual(bent(r, 8191), [0xff, 0x3f]);
+  });
+
+  test('a full bend down on note 0 halves the F-number into block 0', () => {
+    const r = held(0, 24, -4);
+    const [lo, hi] = bent(r, -8192);
+    assert.deepEqual([(hi >> 2) & 7, frequency([lo, hi]) > 0], [0, true]);
   });
 });
 
@@ -449,10 +518,11 @@ describe('the pitch lift', () => {
     assert.deepEqual(pitch(-1, 60, 0), [lo, hi - 4]);
   });
 
-  test('registers are what the lift of 24 gave for every note, bend and octave 0 or -1 that it handled', () => {
+  test('registers are what the lift of 24 gave for octave 0 or -1: every note with no bend, and every bend under the chip\'s top', () => {
     const FNUM = [690, 731, 774, 820, 869, 921, 975, 517, 547, 580, 615, 651];
     const growth = (i) => Math.round(2 ** (i / 384) * 32768);
-    const old = (note, transpose, value) => {
+    /** The F-number and block before the block is held to the chip's range. */
+    const unheld = (note, transpose, value) => {
       const p = (note + transpose + 24) * 32 + Math.floor((value + 8192 + 64) / 128) - 64;
       const semi = Math.floor(p / 32);
       const key = semi % 12;
@@ -462,6 +532,10 @@ describe('the pitch lift', () => {
         f = (f + 1) >> 1;
         block++;
       }
+      return [f, block];
+    };
+    const old = (note, transpose, value) => {
+      let [f, block] = unheld(note, transpose, value);
       if (block > 7) block = 7;
       else if (block < 0) {
         f = (f + (1 << (-block - 1))) >> -block;
@@ -471,7 +545,11 @@ describe('the pitch lift', () => {
     };
     for (const [octave, transpose] of [[0, 0], [-1, -12]]) {
       for (let note = 0; note < 128; note++) {
-        for (const value of [-8192, -1000, 0, 777, 8191]) assert.deepEqual(pitch(octave, note, value), old(note, transpose, value), `${octave} ${note} ${value}`);
+        for (const value of [-8192, -1000, 0, 777, 8191]) {
+          // Over the top a bend now stops there, and a note already over it drops its octaves before it bends.
+          if (value && Math.max(unheld(note, transpose, 0)[1], unheld(note, transpose, value)[1]) > 7) continue;
+          assert.deepEqual(pitch(octave, note, value), old(note, transpose, value), `${octave} ${note} ${value}`);
+        }
       }
     }
   });
@@ -882,6 +960,53 @@ describe('the crossfader and the mutes', () => {
   });
 });
 
+describe("a program's response and level", () => {
+  /** The piano with `change` made to it, on every part. */
+  const pianos = (change = {}) => BANK.map(() => ({ ...cloneProgram(PIANO), ...change }));
+  /** The carrier's total level of a note struck at `velocity` on voice 6, after `controllers` on its part. */
+  function level(programs, velocity = 100, ...controllers) {
+    const r = rig(programs);
+    for (const [number, value] of controllers) r.send(cc(GRAND_PIANO, number, value));
+    r.send(on(GRAND_PIANO, 60, velocity));
+    return r.reg(opReg(0x40, 6, 1)) & 0x3f;
+  }
+
+  test('a gentle program takes half the dB a full one does for velocity, volume and expression', () => {
+    // At 100 the full curve takes 6 steps (4.5 dB) and the gentle one 3; PIANO's carrier is at total level 0.
+    assert.deepEqual([level(pianos()), level(pianos({ curve: 1 }))], [12, 6]);
+    assert.deepEqual([level(pianos(), 127, [11, 100]), level(pianos({ curve: 1 }), 127, [11, 100])], [12, 6]);
+    assert.deepEqual([level(pianos(), 127, [7, 127]), level(pianos({ curve: 1 }), 127, [7, 127])], [0, 0]);
+  });
+
+  test('the trim is added on either curve, and the sum stops at 63', () => {
+    assert.deepEqual([level(pianos({ trim: 10 })), level(pianos({ curve: 1, trim: 10 }))], [22, 16]);
+    assert.equal(level(pianos({ trim: 40 }), 10), 63);
+    assert.equal(level(pianos({ curve: 1, trim: 40 }), 1), 63);
+  });
+
+  test('the crossfader stays on the full curve for a gentle program', () => {
+    const r = rig(BANK.map(() => addLayer({ ...cloneProgram(PIANO), curve: 1 })));
+    r.send(on(GRAND_PIANO, 60, 127));
+    r.send(cc(GRAND_PIANO, 7, 127));
+    r.send(cc(GRAND_PIANO, 80, 32));
+    assert.equal(r.reg(opReg(0x40, 7, 1)) & 0x3f, ATT[fadeLevel(32, 1)]);
+  });
+
+  test('an edit, and a layer added, keep them', () => {
+    const r = rig(pianos({ curve: 1, trim: 10 }));
+    r.send(on(GRAND_PIANO, 60));
+    const changed = cloneProgram({ ...PIANO, curve: 1, trim: 10 });
+    changed.layers[0].fb = 6;
+    r.regs.edit(GRAND_PIANO, changed, r.model);
+    assert.equal(r.reg(opReg(0x40, 6, 1)) & 0x3f, 16);
+    const layered = addLayer(cloneProgram(changed));
+    r.regs.step(cc(GRAND_PIANO, 103, 12), r.model.edit(GRAND_PIANO, programShape(layered)), r.model);
+    r.regs.edit(GRAND_PIANO, layered, r.model);
+    r.send(on(GRAND_PIANO, 72));
+    assert.deepEqual([7, 8].map((v) => r.reg(opReg(0x40, v, 1)) & 0x3f), [16, 16]);
+  });
+});
+
 describe('a pick', () => {
   /** A part on a two-layer program of the Default multi; its layers take voices 6 and 7 first. */
   const PART = 8;
@@ -955,5 +1080,136 @@ describe('a pick', () => {
     for (const bank of [3, 64, 127]) assert.deepEqual(written(cc(PART, 0, bank), pc(PART, 40)), first, `bank ${bank}`);
     assert.notDeepEqual(written(cc(PART, 0, 1), pc(PART, 40)), first);
     assert.notDeepEqual(written(cc(PART, 0, 2), pc(PART, 40)), first);
+  });
+});
+
+describe('drums', () => {
+  const DRUMS = 9;
+  const kit = KITS[BANKS[0].kit];
+  const drumAt = (key) => kit.drums[key - kit.low];
+  const toDrums = (part, value = 127) => cc(part, 83, value);
+  const keyBit = (r, v) => r.reg(chReg(0xb0, v)) & KEY_ON;
+  const rigged = () => rig(BANK);
+  /** The voices of each layer of the note that the drum on `key` takes. */
+  const strike = (r, key, part = DRUMS) => layerVoices(r.send(on(part, key)).at(-1));
+  /** As the verifier applies a FREE. */
+  const free = (r, voice) => {
+    const note = r.model.noteAt(voice);
+    r.regs.free({ voice, voice2: note.voice2 }, r.model);
+    assert.equal(r.model.free(voice), null);
+  };
+  const editDrum = (r, key, change, part = DRUMS) => {
+    const was = r.model.drum(part, key);
+    const program = cloneProgram(was);
+    change(program);
+    const events = r.model.editDrum(part, key, program);
+    r.regs.step(null, events, r.model);
+    r.regs.editDrum(part, key, was, r.model);
+  };
+
+  test('a drum plays its fixed note, or its key when it has none, whatever the bend, range and octave', () => {
+    const r = rigged();
+    const [v] = strike(r, 36);
+    const pitch = () => [r.reg(chReg(0xa0, v)), r.reg(chReg(0xb0, v)) & ~KEY_ON];
+    const drum = drumAt(36);
+    const at = (note) => pitchRegs(note, { ...drum, octave: 0, fixed: 0 }, 0, drum.layers[0]);
+    assert.ok(drum.fixed, 'the kit gives it a note of its own');
+    assert.deepEqual(pitch(), at(drum.fixed));
+    for (const msg of [bend(DRUMS, 8191), cc(DRUMS, 101, 0), cc(DRUMS, 100, 0), cc(DRUMS, 6, 12)]) r.send(msg);
+    assert.deepEqual(pitch(), at(drum.fixed));
+    editDrum(r, 36, (p) => { p.octave = 2; });
+    assert.deepEqual(pitch(), at(drum.fixed));
+    editDrum(r, 36, (p) => { p.fixed = 0; });
+    assert.deepEqual(pitch(), at(36));
+  });
+
+  test('a released ringing drum keeps its key bit, and a freed one does not', () => {
+    const r = rigged();
+    const voices = strike(r, 38);
+    r.send(off(DRUMS, 38));
+    assert.deepEqual(voices.map((v) => keyBit(r, v)), [KEY_ON, KEY_ON]);
+    free(r, voices[0]);
+    assert.deepEqual(voices.map((v) => keyBit(r, v)), [0, 0]);
+  });
+
+  test('a drum that does not ring is keyed off when it is let go, and a held ringing one when it is freed', () => {
+    const r = rigged();
+    const sustained = strike(r, 46);
+    r.send(off(DRUMS, 46));
+    assert.deepEqual(sustained.map((v) => keyBit(r, v)), [0, 0]);
+    const [held] = strike(r, 36);
+    free(r, held);
+    assert.equal(keyBit(r, held), 0);
+  });
+
+  test('the choke damps the open hi-hat as a stolen note is damped', () => {
+    const r = rigged();
+    const open = strike(r, 46);
+    r.send(on(0, 60));
+    const closed = strike(r, 44);
+    for (const v of open.filter((x) => !closed.includes(x))) {
+      assert.deepEqual([0, 1].map((op) => r.reg(opReg(0x80, v, op)) & 0x0f), [15, 15]);
+      assert.equal(keyBit(r, v), 0);
+    }
+  });
+
+  test('the crossfader and CC 82 do nothing to a one-layer drum, CC 81 silences it, and a layered drum takes all three', () => {
+    const r = rigged();
+    const [single] = strike(r, 36);
+    const [first, second] = strike(r, 38);
+    const regsOf = (v) => [r.reg(opReg(0x40, v, 1)), r.reg(chReg(0xc0, v)) & 0x30];
+    const start = [single, first, second].map(regsOf);
+    r.send(cc(DRUMS, 80, 0));
+    assert.deepEqual([regsOf(single), regsOf(first), regsOf(second)[1]], [start[0], start[1], 0]);
+    r.send(cc(DRUMS, 80, 64));
+    r.send(cc(DRUMS, 82, 127));
+    assert.deepEqual([regsOf(single), regsOf(second)[1]], [start[0], 0]);
+    r.send(cc(DRUMS, 81, 127));
+    assert.deepEqual([single, first, second].map((v) => regsOf(v)[1]), [0, 0, 0]);
+  });
+
+  test('a switch writes nothing but the key offs of the held notes that do not ring', () => {
+    const r = rigged();
+    const ringing = strike(r, 38);
+    const sustained = strike(r, 46);
+    const before = r.regs.image();
+    r.send(toDrums(DRUMS, 0));
+    const after = r.regs.image();
+    const changed = [...after.keys()].filter((reg) => after[reg] !== before[reg]);
+    assert.deepEqual(changed, sustained.map((v) => chReg(0xb0, v)).sort((a, b) => a - b));
+    assert.deepEqual(ringing.map((v) => keyBit(r, v)), [KEY_ON, KEY_ON]);
+  });
+
+  test('Sustained on under a released ringing drum keys it off; under a held one it stays on', () => {
+    const r = rigged();
+    const [released] = strike(r, 36);
+    r.send(off(DRUMS, 36));
+    const sustain = (p) => { p.layers[0].op[1].SUS = 1; };
+    editDrum(r, 36, sustain);
+    assert.equal(keyBit(r, released), 0);
+    assert.equal(r.reg(opReg(0x20, released, 1)) & 0x20, 0x20, 'rewritten with the new sound');
+    const [held] = strike(r, 49);
+    editDrum(r, 49, sustain);
+    assert.equal(keyBit(r, held), KEY_ON);
+    r.send(off(DRUMS, 49));
+    assert.equal(keyBit(r, held), 0);
+  });
+
+  test('a drum losing layer 2 while it is muted leaves the removed voice silent whatever follows', () => {
+    const r = rigged();
+    const [first, second] = strike(r, 38);
+    r.send(cc(DRUMS, 82, 127));
+    editDrum(r, 38, removeLayer);
+    r.send(cc(DRUMS, 82, 0));
+    r.send(cc(DRUMS, 10, 0));
+    assert.deepEqual([first, second].map((v) => r.reg(chReg(0xc0, v)) & 0x30), [0x30, 0], 'the released note keeps its old position');
+  });
+
+  test('a mute on the side that plays silences the notes a switch left behind', () => {
+    const r = rigged();
+    const voices = strike(r, 38);
+    r.send(toDrums(DRUMS, 0));
+    r.send(cc(DRUMS, 81, 127));
+    assert.deepEqual(voices.map((v) => r.reg(chReg(0xc0, v)) & 0x30), [0, 0]);
   });
 });

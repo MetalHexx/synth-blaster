@@ -53,7 +53,7 @@ These gate the merge. A failed check means a fix on the branch, then section 2 a
   mounted in an emulator, with the same setup screen and overview. Left in A: at startup, the floppy
   hands the boot to the hard disk.
 - [ ] On `mirror-msdos` and `slow-386sx`, play it from a MIDI keyboard and from a DAW: every note
-  sounds (channel 10 starts at volume 0), and none sticks.
+  sounds, channel 10's as drums, and none sticks.
 - [ ] The hand test, on your own PC and card, from a copy with no `SYNBLAST.CFG`: the first run
   asks; playing a key on the Sound Blaster MIDI input picks it; the next run starts straight in; `SYNBLAST /SETUP`
   asks again; notes, bends and the sustain pedal play. SYNBLAST finds the card's OPL3 and no note is

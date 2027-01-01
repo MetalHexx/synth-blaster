@@ -1,7 +1,7 @@
 # SynthBlaster reference screen: channel-fader, mono
 # the channel view of channel 9 with sample data: the two-layer program Glass Choir from F1 92, octave 4, no piano key held; layer 1 selected and muted, the crossfader focused at 65, one step past the centre
 glyphs
- Channel ◄  9 ►  Bank ◄ F1 General MIDI ►  Program ◄  92 ► Glass Choir          
+ Channel ◄  9 ►  Bank ◄ F1 DMXOPL3      ►  Program ◄  92 ► Glass Choir          
   Muted 1  ───────│─────  Layer 2                                 Variant 4-OP  
 ┌ Connection ─────────────────────────────────────┬ Feedback ─────────────────┐ 
 │ ▐1▌────────────┐       AM-FM                    │ ┌─◄─┐                     │ 

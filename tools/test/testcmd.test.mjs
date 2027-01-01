@@ -62,7 +62,7 @@ describe('test list', () => {
     assert.ok(suites[0].files >= 1);
     assert.match(suites[0].runs, /node --test/);
     assert.equal(suites[1].files, null);
-    assert.match(suites[1].runs, /DOSBox-X, 13 cases \(Windows only\)/);
+    assert.match(suites[1].runs, /DOSBox-X, 15 cases \(Windows only\)/);
   });
 
   test('counts the test files under the repo root it is given', () => {
@@ -127,8 +127,8 @@ describe('test run --suite dos, with a fake DOSBox-X', () => {
       const result = runDos(root, {}, ['--json']);
       assert.equal(result.code, 0, result.stderr);
       const [suite] = JSON.parse(result.stdout).data.suites;
-      assert.deepEqual([suite.suite, suite.ok, suite.tests, suite.pass, suite.fail], ['dos', true, 13, 13, 0]);
-      assert.equal(suite.cases.length, 13);
+      assert.deepEqual([suite.suite, suite.ok, suite.tests, suite.pass, suite.fail], ['dos', true, 15, 15, 0]);
+      assert.equal(suite.cases.length, 15);
     });
   });
 
@@ -152,7 +152,7 @@ describe('test run --suite dos, with a fake DOSBox-X', () => {
 
       const written = runDos(root, { FAKEDOSBOX_SCRIPT: 'baddump@screens' }, ['--write-screens']);
       assert.equal(written.code, 0, written.stderr);
-      assert.match(written.stdout, /ok: screens: wrote 28 references/);
+      assert.match(written.stdout, /ok: screens: wrote 34 references/);
       assert.notEqual(fs.readFileSync(reference, 'utf8'), before);
       assert.equal(runDos(root, { FAKEDOSBOX_SCRIPT: 'baddump@screens' }).code, 0);
       assert.equal(runDos(root).code, 1);

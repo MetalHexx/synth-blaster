@@ -6,9 +6,16 @@
 #pragma off (check_stack)
 
 #define FADE_MAX 55
+#define RING_MAX 255
 
 /* Per RR 0-15: a quarter of 39.3 s / 2^(RR-1), in 55 ms ticks rounded up, at most 55. RR 0 never releases. */
 static const unsigned char fade_table[16] = {55, 55, 55, 45, 23, 12, 6, 3, 2, 1, 1, 1, 1, 1, 1, 1};
+
+/* The same basis in sixteenths of a tick, for a ring time's three phases: 48 dB at rate 1-15 takes RATE_TIME >> rate.
+   Rate 0 never gets there. */
+#define RATE_TIME 5716U
+#define SL_STEPS 16          /* 48 dB in the sustain level's 3 dB steps */
+#define RING_FOREVER 0xFFFFU
 
 static const unsigned char ksl_bits[4] = {0, 2, 1, 3};
 
@@ -91,6 +98,64 @@ unsigned program_fade_ticks(const program_t *p)
         if (second > ticks) ticks = second;
     }
     return ticks;
+}
+
+int program_rings(const program_t *p)
+{
+    int l;
+    int k;
+
+    for (l = 0; l < p->layers; l++) {
+        unsigned carriers = layer_carriers(&p->layer[l]);
+
+        for (k = 0; k < 4; k++) {
+            const unsigned char *v = p->layer[l].v.op[k].v;
+
+            if ((carriers & (1u << k)) && v[P_AR] && v[P_SUS]) return 0;
+        }
+    }
+    return 1;
+}
+
+/* An operator's attack, its decay to its sustain level and its release from there to 48 dB down, in sixteenths of a
+   tick, or RING_FOREVER. */
+static unsigned op_ring_time(const unsigned char *v)
+{
+    unsigned level = 15 - (v[P_SL] & 15);   /* in 3 dB steps down; 15 is the chip's 93 dB */
+    unsigned time = RATE_TIME >> (v[P_AR] & 15);
+
+    if (level == 15) level = SL_STEPS;
+    if (level) {
+        if (!(v[P_DR] & 15)) return RING_FOREVER;
+        time += ((RATE_TIME >> (v[P_DR] & 15)) * level) >> 4;
+    }
+    if (level < SL_STEPS) {
+        if (!(v[P_RR] & 15)) return RING_FOREVER;
+        time += ((RATE_TIME >> (v[P_RR] & 15)) * (SL_STEPS - level)) >> 4;
+    }
+    return time;
+}
+
+unsigned program_ring_ticks(const program_t *p)
+{
+    unsigned longest = 1;
+    int l;
+    int k;
+
+    for (l = 0; l < p->layers; l++) {
+        unsigned carriers = layer_carriers(&p->layer[l]);
+
+        for (k = 0; k < 4; k++) {
+            const unsigned char *v = p->layer[l].v.op[k].v;
+
+            if ((carriers & (1u << k)) && v[P_AR]) {
+                unsigned time = op_ring_time(v);
+
+                if (time > longest) longest = time;
+            }
+        }
+    }
+    return longest > RING_MAX * 16 ? RING_MAX : (longest + 15) >> 4;
 }
 
 unsigned program_shape(const program_t *p)

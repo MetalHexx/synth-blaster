@@ -12,8 +12,8 @@
 #define RIGHT_X 41
 #define TEXT_DX 16       /* the key text is this wide before the description ("Ctrl+Left Right" is 15) */
 #define MEANING_X 26     /* the second page's text, after its longest label ("Frequency Multiplier" is 20) */
-#define LEGEND_ROW 20
-#define NOTE_ROW 21
+#define LEGEND_ROW 21
+#define NOTE_ROW 22
 #define CREDITS_ROW 20   /* the overview help's two lines on whose work the factory banks are */
 
 static const Win OVERVIEW_WIN = {1, 3, 78, 22};   /* from column 1, where the notice starts, so none of it shows */
@@ -45,7 +45,8 @@ static const struct {
     {"Connection", "How operators feed each other: carriers are heard,", "modulators shape them. 2-OP has 2 choices, 4-OP 4."},
     {"Feedback", "Operator 1 feeds itself: 0 is pure, 7 is noisy.", NULL},
     {"Detune", "Layer 2's fine pitch, 1/32 semitone a step.", NULL},
-    {"Interval", "Layer 2's pitch in semitones: +12 is an octave up.", NULL}
+    {"Interval", "Layer 2's pitch in semitones: +12 is an octave up.", NULL},
+    {"Pitch", "A drum's own note: every hit plays it.", NULL}
 };
 
 void dim_under(void (*yield)(void))
