@@ -29,6 +29,8 @@
 #define MARK_EDIT    1
 #define SNAP_CC      102
 #define EDIT_CC      103
+#define DRUM_KEY_CC  104
+#define DRUM_KEY     36      /* the drum a scripted edit works on until DRUM_KEY_CC names another */
 #define SNAP_MAX     120u
 #define SNAP_REGS    0x200u
 #define SNAP_BYTES   (1u + SNAP_REGS)
@@ -43,6 +45,7 @@ static unsigned char __far *event_log;
 static unsigned char __far *cells;       /* the back buffer, then the card's screen memory, VIDEO_BYTES each, taken together */
 static unsigned char __far *snapshots;   /* SNAP_MAX slots of a tag byte and the registers, then the quit snapshot's */
 static unsigned snap_count;
+static unsigned char drum_key[PARTS];   /* the drum of each channel that a scripted edit works on */
 static unsigned log_len;
 static unsigned long lost;
 static unsigned long count_sent;
@@ -96,19 +99,25 @@ static void save_registers(unsigned slot, unsigned char tag)
     for (reg = 0; reg < SNAP_REGS; reg++) at[1 + reg] = fm_reg(reg);
 }
 
-/* Scripted edit `k` of channel `part`'s working program: logs its MARK, then applies it through engine_set_program, whose
-   OFF events follow the MARK. Edits 0-10 change layer 1 (7 the program's octave) and 11 puts back the program the part last
-   picked, from its bank; 14-17 change layer 2 and so nothing on a one-layer program. An unknown `k` logs its MARK and changes
-   nothing. */
+/* Scripted edit `k` of what channel `part` plays, its working program or, on drums, the drum on its `drum_key`: logs its
+   MARK, then applies it through engine_set_program or engine_set_drum, whose OFF events follow the MARK. Edits 0-10 change
+   layer 1 (7 the program's octave) and 11 puts back what the part last picked, from its bank or factory kit; 14-17 change
+   layer 2 and so nothing on a one-layer sound; 18 turns Sustained on on layer 1's last operator, which is always heard. An
+   unknown `k`, or a key with no drum, logs its MARK and changes nothing. */
 static void scripted_edit(int part, unsigned char k)
 {
-    program_t copy = *engine_program(part);
+    program_t copy;
     Layer *first = &copy.layer[0];
     Layer *second = &copy.layer[1];
-    int two = copy.layers == 2;
+    int two;
+    int key = drum_key[part];
     engine_part_t state;
 
     put_mark(MARK_EDIT, part, k);
+    engine_part_state(part, &state);
+    if (!state.drums) copy = *engine_program(part);
+    else if (!engine_drum(part, key, &copy)) return;
+    two = copy.layers == 2;
     switch (k) {
     case 0: first->v.op[0].v[P_OL] = 20; break;
     case 1: first->v.op[1].v[P_AR] = 9; break;
@@ -122,8 +131,8 @@ static void scripted_edit(int part, unsigned char k)
     case 9: layer_set_ops(first, 2); break;
     case 10: if (first->ops == 4) first->v.op[3].v[P_OL] = 50; break;
     case 11:
-        engine_part_state(part, &state);
-        copy = *bank_program(state.bank, state.number);
+        if (state.drums) copy = engine_kit(part)->drums[key - engine_kit(part)->low];
+        else copy = *bank_program(state.bank, state.number);
         break;
     case 12: program_add_layer(&copy); break;
     case 13: program_remove_layer(&copy); break;
@@ -131,14 +140,16 @@ static void scripted_edit(int part, unsigned char k)
     case 15: if (two) second->interval = 7; break;
     case 16: if (two) layer_set_ops(second, 4); break;
     case 17: if (two) second->v.op[1].v[P_OL] = 40; break;
+    case 18: first->v.op[first->ops - 1].v[P_SUS] = 1; break;
     default: return;
     }
-    engine_set_program(part, &copy);
+    if (!state.drums) engine_set_program(part, &copy);
+    else if (!engine_set_drum(part, key, &copy)) link_line("FAIL not enough memory for a drum edit");
 }
 
-/* A control change 102 stores a snapshot, and a 103 applies a scripted edit, both after the engine, which ignores them,
-   has seen the message. The MARK goes in the log first, so the log orders every FREE and every edit's events against
-   every snapshot. */
+/* A control change 102 stores a snapshot, a 103 applies a scripted edit and a 104 names the drum it works on, all after
+   the engine, which ignores them, has seen the message. The MARK goes in the log first, so the log orders every FREE and
+   every edit's events against every snapshot. */
 static void on_message(const parse_msg_t *m)
 {
     if (m->kind != PARSE_CHANNEL || (m->status & 0xF0) != 0xB0) return;
@@ -147,6 +158,8 @@ static void on_message(const parse_msg_t *m)
         if (snap_count < SNAP_MAX) save_registers(snap_count++, m->d1);
     } else if (m->d0 == EDIT_CC) {
         scripted_edit(m->status & 0x0F, m->d1);
+    } else if (m->d0 == DRUM_KEY_CC) {
+        drum_key[m->status & 0x0F] = m->d1;
     }
 }
 
@@ -168,6 +181,7 @@ int check_open(void)
         link_line("FAIL not enough memory for the screen read-back");
         return 0;
     }
+    memset(drum_key, DRUM_KEY, sizeof drum_key);
     engine_on_event = record_event;
     input_on_message = on_message;
     return 1;
@@ -314,7 +328,49 @@ static void send_snapshot(unsigned slot)
     }
 }
 
-/* RESULT, ENGINE and a CHAN for each part, as they are now. */
+/* The 58-byte record of layer `k` of `p`: octave, fixed, layers, curve, trim, ops, detune, interval, conn, fb, then
+   each operator's values in P_* order. */
+static void layer_record(const program_t *p, int k, unsigned char *out)
+{
+    const Layer *l = &p->layer[k];
+    unsigned op;
+
+    out[0] = (unsigned char)p->octave;
+    out[1] = p->fixed;
+    out[2] = p->layers;
+    out[3] = p->curve;
+    out[4] = p->trim;
+    out[5] = l->ops;
+    out[6] = (unsigned char)l->detune;
+    out[7] = (unsigned char)l->interval;
+    out[8] = l->v.conn;
+    out[9] = l->v.fb;
+    for (op = 0; op < 4; op++) memcpy(out + 10 + op * P_COUNT, l->v.op[op].v, P_COUNT);
+}
+
+/* DRUM <ch>.<key>.<layer> for each layer of each edited drum, of every channel. */
+static void send_drums(void)
+{
+    unsigned char record[LAYER_BYTES];
+    char label[24];
+    program_t drum;
+    int p;
+    int key;
+    int layer;
+
+    for (p = 0; p < PARTS; p++) {
+        for (key = 0; key < 128; key++) {
+            if (!engine_drum_edited(p, key) || !engine_drum(p, key, &drum)) continue;
+            for (layer = 0; layer < drum.layers; layer++) {
+                layer_record(&drum, layer, record);
+                sprintf(label, "DRUM %d.%d.%d", p + 1, key, layer + 1);
+                link_hex(label, record, LAYER_BYTES);
+            }
+        }
+    }
+}
+
+/* RESULT, ENGINE, a CHAN for each part and the edited drums, as they are now. */
 static void send_counters(void)
 {
     engine_part_t state;
@@ -330,11 +386,12 @@ static void send_counters(void)
     link_line(body);
     for (p = 0; p < PARTS; p++) {
         engine_part_state(p, &state);
-        sprintf(body, "CHAN ch=%d vol=%u expr=%u pan=%c bend=%d range=%u sus=%u xfade=%u mute=%u bank=%u pgm=%u edited=%u", p + 1,
-                state.vol, state.expr, state.pan, state.bend, state.range, state.sus, state.xfade, state.mute, state.bank,
-                state.number, state.edited);
+        sprintf(body, "CHAN ch=%d vol=%u expr=%u pan=%c bend=%d range=%u sus=%u xfade=%u mute=%u bank=%u pgm=%u edited=%u"
+                " drums=%u unsaved=%u", p + 1, state.vol, state.expr, state.pan, state.bend, state.range, state.sus,
+                state.xfade, state.mute, state.bank, state.number, state.edited, state.drums, state.unsaved);
         link_line(body);
     }
+    send_drums();
 }
 
 void check_report(void)
@@ -395,26 +452,6 @@ int check_shot(const char *name)
     strcpy(shot_name[shot_count], name);
     shot_cells[shot_count++] = at;
     return 1;
-}
-
-/* The 58-byte record of layer `k` of `p`: octave, fixed, layers, curve, trim, ops, detune, interval, conn, fb, then
-   each operator's values in P_* order. */
-static void layer_record(const program_t *p, int k, unsigned char *out)
-{
-    const Layer *l = &p->layer[k];
-    unsigned op;
-
-    out[0] = (unsigned char)p->octave;
-    out[1] = p->fixed;
-    out[2] = p->layers;
-    out[3] = p->curve;
-    out[4] = p->trim;
-    out[5] = l->ops;
-    out[6] = (unsigned char)l->detune;
-    out[7] = (unsigned char)l->interval;
-    out[8] = l->v.conn;
-    out[9] = l->v.fb;
-    for (op = 0; op < 4; op++) memcpy(out + 10 + op * P_COUNT, l->v.op[op].v, P_COUNT);
 }
 
 void check_report_keys(void)

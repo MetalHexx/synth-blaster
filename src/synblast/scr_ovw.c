@@ -410,7 +410,7 @@ void ovw_fill(ovw_state_t *st)
         shape = program_shape(engine_program(i));
         c->four = (shape & (SHAPE_FOUR | SHAPE_FOUR << 1)) != 0;
         c->layered = (shape & SHAPE_LAYERED) != 0;
-        strncpy(c->name, engine_program(i)->name, sizeof c->name - 1);
+        strncpy(c->name, part.drums ? engine_kit(i)->name : engine_program(i)->name, sizeof c->name - 1);
         c->name[sizeof c->name - 1] = '\0';
     }
 }

@@ -1,15 +1,15 @@
 // What the fake emulators (fake86box.mjs, fakedosbox.mjs) share when they play SYNBLAST in check
 // mode: its refusals, its report and, with a key script, the script's grammar and report B.
 import { isDeepStrictEqual } from 'node:util';
-import { BANKS, DEFAULTS } from '../lib/banks.mjs';
+import { BANKS, DEFAULTS, KITS } from '../lib/banks.mjs';
 import { KIND, MARK_CAUSE, VOICES, createModel, firstCandidate } from '../lib/enginemodel.mjs';
-import { EDIT_CC, QUIT_TAG, SNAP_CC, chReg, createRegisterModel, opReg } from '../lib/engineregs.mjs';
+import { QUIT_TAG, SNAP_CC, chReg, createRegisterModel, opReg } from '../lib/engineregs.mjs';
 import { LINEUP } from '../lib/engineset.mjs';
-import { INPUT_NAMES, WAIT_LIMIT_US, encodeEvents, shapeMasks } from '../lib/engineverify.mjs';
+import { INPUT_NAMES, WAIT_LIMIT_US, encodeEvents, labEditor, shapeMasks } from '../lib/engineverify.mjs';
 import { interfaceScript } from '../lib/keyscript.mjs';
 import { parseMidi } from '../lib/midiparse.mjs';
 import { monoCardCells } from '../lib/screens.mjs';
-import { applyEdit, cloneProgram, programShape } from '../lib/sounds.mjs';
+import { cloneProgram, programRingTicks, programRings } from '../lib/sounds.mjs';
 import { crc32 } from '../lib/zip.mjs';
 
 export const OPL2_REFUSAL = 'the FM chip is an OPL2: SYNTH-BLASTER needs an OPL3 for now';
@@ -107,7 +107,7 @@ export const WAIT_US = 1800;
 export const hex = (buf) => buf.toString('hex').toUpperCase();
 
 /** The CHAN line of channel `i` (from 0), whose controllers are `p`. */
-const chanLine = (i, p) => `CHAN ch=${i + 1} vol=${p.vol} expr=${p.expr} pan=${p.pan} bend=${p.bend} range=${p.range} sus=${p.sus} xfade=${p.xfade} mute=${p.mute} bank=${p.bank} pgm=${p.pgm} edited=${p.edited}`;
+const chanLine = (i, p) => `CHAN ch=${i + 1} vol=${p.vol} expr=${p.expr} pan=${p.pan} bend=${p.bend} range=${p.range} sus=${p.sus} xfade=${p.xfade} mute=${p.mute} bank=${p.bank} pgm=${p.pgm} edited=${p.edited} drums=${p.drums} unsaved=${p.unsaved}`;
 
 /** A MARK event of SYNBLAST's event log: the channel and the tag or edit number, no shape and no voice. */
 const mark = (cause, m) => ({ kind: KIND.MARK, cause, part: m.status & 0x0f, note: m.d1, voice: 0, shape: 0, voice2: -1 });
@@ -118,47 +118,47 @@ export function markFor(m) {
   return mark(MARK_CAUSE.SNAPSHOT, m);
 }
 
+/** Each guest's `labEditor`, which keeps the drum each channel's scripted edits work on. */
+const editors = new WeakMap();
+
 /**
  * What SYNBLAST does with one message, as its event model and register model do it: the events, in log order, and
  * the snapshot MARK when the message asks for one. A CC 103 logs its edit MARK, then the OFF edit events of a change
- * of shape, and the register model follows the edited program; a program change picks, by both models. `working` is the
- * 16 working programs, updated in place.
+ * of shape, and the register model follows the edited program or drum; a program change picks, by both models. `working`
+ * is the 16 normal programs, updated in place.
  *
  * @param {object} m A parsed message.
  * @param {{ model: ReturnType<typeof createModel>, regs: ReturnType<typeof createRegisterModel>, working: import('../lib/sounds.mjs').Program[] }} guest
  */
-export function playMessage(m, { model, regs, working }) {
+export function playMessage(m, guest) {
+  const { model, regs, working } = guest;
+  if (!editors.has(guest)) editors.set(guest, labEditor(model, working));
   const events = model.message(m, firstCandidate);
   const snapshot = markFor(m);
   if (snapshot) events.push(snapshot);
-  const part = m.status & 0x0f;
-  /** The program the part last picked, as its bank holds it. */
-  const picked = () => {
-    const { bank, pgm } = model.parts()[part];
-    return BANKS[bank].programs[pgm];
-  };
-  let edited = null;
-  if (m.kind === 'channel' && (m.status & 0xf0) === 0xb0 && m.d0 === EDIT_CC) {
-    events.push(mark(MARK_CAUSE.EDIT, m));
-    edited = applyEdit(working[part], m.d1, picked());
-    if (edited) {
-      working[part] = edited;
-      events.push(...model.edit(part, programShape(edited), !isDeepStrictEqual(edited, picked())));
-    }
+  const edit = editors.get(guest)(m);
+  if (edit) events.push(...edit.events);
+  if (m.kind === 'channel' && (m.status & 0xf0) === 0xc0) {
+    const part = m.status & 0x0f;
+    const { bank, pgm } = model.slot(part);
+    if (!model.parts()[part].drums) working[part] = cloneProgram(BANKS[bank].programs[pgm]);
   }
-  if (m.kind === 'channel' && (m.status & 0xf0) === 0xc0) working[part] = cloneProgram(picked());
   regs.step(m, events, model);
-  if (edited) regs.edit(part, edited, model);
+  edit?.follow(regs);
   return { events, mark: snapshot };
 }
 
-/** Frees every released note of `model`, as SYNBLAST does when their fades end, and returns the FREE events. */
-export function freeReleased(model) {
-  const voices = model.voices();
-  return voices.flatMap((v, i) => {
-    if (v.state !== 'released' || v.layer !== 0 || model.free(i) !== null) return [];
-    const voice2 = voices.findIndex((other) => other.layer === 1 && other.part === v.part && other.note === v.note && other.shape === v.shape);
-    return [{ kind: KIND.FREE, cause: 0, part: v.part, note: v.note, voice: i, shape: v.shape, voice2 }];
+/**
+ * Frees every released note of `model`, as SYNBLAST does when their fades and rings end, and returns the FREE events.
+ * With `regs`, the register model keys off the ringing drums among them.
+ */
+export function freeReleased(model, regs) {
+  return model.voices().flatMap((v, i) => {
+    const note = model.noteAt(i);
+    if (v.state !== 'released' || note?.voice !== i) return [];
+    const event = { kind: KIND.FREE, cause: 0, part: note.part, note: note.note, voice: i, shape: note.shape, voice2: note.voice2 };
+    regs?.free(event, model);
+    return model.free(i) === null ? [event] : [];
   });
 }
 
@@ -166,7 +166,8 @@ const POSITION_CELLS = { L: '[L]C R ', C: ' L[C]R ', R: ' L C[R]' };
 
 /**
  * The 25 rows of the overview SYNBLAST shows once a run is over, as the check reports them: what the card's memory holds,
- * a byte outside 20h-7Eh sent as '.', trailing spaces dropped. `parts` is the model's, `programs` the 16 working programs. Every
+ * a byte outside 20h-7Eh sent as '.', trailing spaces dropped. `parts` is the model's, `programs` the 16 normal programs,
+ * and a channel on drums shows its kit's name. Every
  * channel is silent, and the first is the selected one, its program number focused. A row's cells follow
  * `src/synblast/scr_ovw.c`.
  */
@@ -180,7 +181,7 @@ export function overviewRows({ version, route = 'mpu', port, parts, programs, de
     put(y, 1, String(i + 1).padStart(2));
     put(y, 4, `F${p.bank + 1}`);
     put(y, 8, String(p.pgm + 1).padStart(3));
-    put(y, 12, programs[i].name);
+    put(y, 12, p.drums ? KITS[BANKS[p.bank].kit].name : programs[i].name);
     if (i === 0) for (const [x, mark] of [[0, '.'], [7, '.'], [11, '.']]) put(y, x, mark);
     if (p.edited) put(y, 28, '*');
     if (programs[i].layers.length > 1) put(y, 30, '.');
@@ -267,7 +268,7 @@ const snapshotLines = (snapshots) =>
  * `badsteal` makes one CUT name another note; `stuck` reports a key still on; `badregs` changes one
  * register of the second snapshot; `badvideo` reports the wrong block lines for the display; `badcells` has the card
  * differ from the back buffer in one cell; `slowa` reports a longest MIDI wait at the limit; `badmulti` reports another
- * program on channel 2 and channel 10 at volume 100; `staledepth` shows Shallow whatever the `typed` F4s set. `display` (`vga`, `ega` or `mono`) is the machine's; it adds the VIDEO and
+ * program on channel 2 and channel 10 off drums; `staledepth` shows Shallow whatever the `typed` F4s set. `display` (`vga`, `ega` or `mono`) is the machine's; it adds the VIDEO and
  * CELLS lines after the SCREEN rows. `quit` false leaves the quit snapshot out, as report A of a run with a key script does.
  */
 export function engineReport({ feed, cable, script, route = 'mpu', port, polled = 0, version, display = 'vga', quit = true, typed = [] }) {
@@ -278,8 +279,9 @@ export function engineReport({ feed, cable, script, route = 'mpu', port, polled 
   const { messages, errors } = parseMidi(Buffer.concat([feed, cable]));
   const sensingAt = feed.includes(0xfe) ? parseMidi(feed).messages.length - 1 : messages.length - 1;
   const events = [];
+  const guest = { model, regs, working };
   messages.forEach((m, i) => {
-    const { events: batch, mark } = playMessage(m, { model, regs, working });
+    const { events: batch, mark } = playMessage(m, guest);
     events.push(...batch);
     if (mark) {
       const regsNow = regs.image();
@@ -293,7 +295,7 @@ export function engineReport({ feed, cable, script, route = 'mpu', port, polled 
     }
   });
   if (quit) snapshots.push({ tag: QUIT_TAG, regs: quitImage(regs.image()) });
-  events.push(...freeReleased(model));
+  events.push(...freeReleased(model, regs));
   if (script === 'badsteal') {
     const cut = events.find((e) => e.kind === KIND.CUT);
     if (cut) cut.note = (cut.note + 1) & 0x7f;
@@ -312,7 +314,8 @@ export function engineReport({ feed, cable, script, route = 'mpu', port, polled 
   return [
     `RESULT bytes=${cable.length} overrun=0 lost=0 errors=${errors} polled=${polled}`,
     `ENGINE notes=${notes} voices=0 held=0 keyon=${script === 'stuck' ? 1 : 0} sensing=1 feed=${feed.length} four=${four} four2=${four2} layered=${layered} wait=${script === 'slowa' ? WAIT_LIMIT_US : WAIT_US}`,
-    ...parts.map((p, i) => chanLine(i, script !== 'badmulti' ? p : i === 1 ? { ...p, pgm: p.pgm + 1 } : i === 9 ? { ...p, vol: 100 } : p)),
+    ...parts.map((p, i) => chanLine(i, script !== 'badmulti' ? p : i === 1 ? { ...p, pgm: p.pgm + 1 } : i === 9 ? { ...p, drums: 0 } : p)),
+    ...drumLines(drumRecords(model)),
     ...rows.map((row) => `SCREEN ${row}`),
     ...videoLines(screen),
     ...Array.from({ length: Math.ceil(log.length / 64) }, (_, k) => `DATA ${hex(log.subarray(k * 64, k * 64 + 64))}`),
@@ -339,6 +342,17 @@ export function diceDump(bad = false) {
   // Operator 2 of a two-operator FM voice is heard.
   if (bad) records[0][2 + 50 + 2 + 12 + 6] = 3;
   return Buffer.concat(records);
+}
+
+/**
+ * The file a `/DUMP=kits` run writes: bank, slot, key, rings and ring ticks for every drum of each bank's kit. `bad` has
+ * F1's open hi-hat (key 46) ring.
+ */
+export function kitsDump(bad = false) {
+  return Buffer.from(BANKS.flatMap((bank, i) => {
+    const kit = KITS[bank.kit];
+    return kit.drums.flatMap((drum, k) => [i, 0, kit.low + k, bad && i === 0 && kit.low + k === 46 ? 1 : Number(programRings(drum)), programRingTicks(drum)]);
+  }));
 }
 
 /**
@@ -473,27 +487,45 @@ export function parseKeyScript(text) {
   return { steps };
 }
 
-/** Layer `k` of a program as the 58-byte PROGRAM record: octave, fixed, layers, curve, trim, ops, detune, interval, conn, fb, then 12 values for each of 4 operators. */
-function layerRecord(program, k) {
-  const layer = program.layers[k];
+/** The 58-byte record of one layer: octave, fixed, layers, curve, trim, ops, detune, interval, conn, fb, then 12 values for each of 4 operators. */
+function layerRecord({ octave, fixed, layers, curve, trim, ops, detune, interval, conn, fb, op }) {
   const record = Buffer.alloc(58);
-  record.writeInt8(program.octave, 0);
-  record.writeUInt8(program.fixed, 1);
-  record.writeUInt8(program.layers.length, 2);
-  record.writeUInt8(program.curve, 3);
-  record.writeUInt8(program.trim, 4);
-  record.writeUInt8(layer.ops, 5);
-  record.writeInt8(layer.detune, 6);
-  record.writeInt8(layer.interval, 7);
-  record.writeUInt8(layer.conn, 8);
-  record.writeUInt8(layer.fb, 9);
-  layer.op.forEach((o, j) => Object.values(o).forEach((value, i) => record.writeUInt8(value, 10 + j * 12 + i)));
+  record.writeInt8(octave, 0);
+  record.writeUInt8(fixed, 1);
+  record.writeUInt8(layers, 2);
+  record.writeUInt8(curve, 3);
+  record.writeUInt8(trim, 4);
+  record.writeUInt8(ops, 5);
+  record.writeInt8(detune, 6);
+  record.writeInt8(interval, 7);
+  record.writeUInt8(conn, 8);
+  record.writeUInt8(fb, 9);
+  op.forEach((o, j) => Object.values(o).forEach((value, i) => record.writeUInt8(value, 10 + j * 12 + i)));
   return record;
 }
 
+/** Each layer of `program` as the fields a PROGRAM or DRUM line holds. */
+const layersOf = (program) => program.layers.map((layer, k) => ({
+  ...layer,
+  // As a decoded line holds them: 4 operators of 12 values, zero for those a two-operator layer lacks.
+  op: [0, 1, 2, 3].map((j) => (layer.op[j] ? Object.values(layer.op[j]) : new Array(12).fill(0))),
+  layer: k + 1,
+  octave: program.octave,
+  fixed: program.fixed,
+  layers: program.layers.length,
+  curve: program.curve,
+  trim: program.trim,
+}));
+
+/** The fields of the DRUM lines of `model`'s edited drums. */
+export const drumRecords = (model) => model.drumEdits().flatMap(({ part, key, program }) => layersOf(program).map((fields) => ({ ...fields, ch: part + 1, key })));
+
+/** DRUM lines of `records`, as `drumRecords` gives them or a decoded report's `drums`. */
+export const drumLines = (records) => records.map((fields) => `DRUM ${fields.ch}.${fields.key}.${fields.layer} ${hex(layerRecord(fields))}`);
+
 /** The PROGRAM lines of `programs`, channel 1's first: one for each layer a program has. */
 export const programLines = (programs) =>
-  programs.flatMap((program, i) => program.layers.map((_, k) => `PROGRAM ${i + 1}.${k + 1} ${hex(layerRecord(program, k))}`));
+  programs.flatMap((program, i) => layersOf(program).map((fields) => `PROGRAM ${i + 1}.${fields.layer} ${hex(layerRecord(fields))}`));
 
 /** A shot's screen: light grey on black, `rows` (`{ row, col, includes }`) written into their rows: at `col` when one names it, else one after another from column 1. */
 function shotScreen(rows, display) {
@@ -533,11 +565,14 @@ export function keysReport({ before, shotNames, script, display = 'vga', bytes =
   const edited = new Map(expect.programs.filter((p) => p.is === 'edited').map((p) => [p.ch, p.layers]));
   if (script === 'unrestored') edited.set(2, [1]);
   const made = new Map(expect.programs.filter((p) => p.program).map((p) => [p.ch, p.program]));
-  const programs = expect.programs.map(({ ch, slot = LINEUP[ch - 1] }, i) => {
+  const programs = expect.programs.map(({ ch, slot = LINEUP[ch - 1], kit }, i) => {
     const picked = BANKS[slot.bank].programs[slot.number];
     const program = cloneProgram(made.get(ch) ?? picked);
     for (const layer of edited.get(ch) ?? []) program.layers[layer - 1].fb = (program.layers[layer - 1].fb + 1) & 7;
-    Object.assign(channels[i], { bank: slot.bank, pgm: slot.number, edited: isDeepStrictEqual(program, picked) ? 0 : 1 });
+    const changed = isDeepStrictEqual(program, picked) ? 0 : 1;
+    const drumEdits = (before.drums ?? []).some((line) => line.ch === ch);
+    const shown = kit ? { bank: kit.bank, pgm: kit.number, edited: 0, drums: 1 } : { bank: slot.bank, pgm: slot.number, edited: changed, drums: 0 };
+    Object.assign(channels[i], shown, { unsaved: changed || drumEdits ? 1 : 0 });
     return program;
   });
   const shots = (script === 'noshot' ? shotNames.slice(0, -1) : shotNames).flatMap((name) => {
@@ -554,6 +589,7 @@ export function keysReport({ before, shotNames, script, display = 'vga', bytes =
     `RESULT bytes=${bytes} overrun=0 lost=0 errors=${result.errors} polled=0`,
     `ENGINE notes=${engine.notes} voices=0 held=${keyOn} keyon=${keyOn} sensing=${engine.sensing} feed=${engine.feed} four=${engine.four} four2=${engine.four2} layered=${engine.layered} wait=${script === 'slowb' ? WAIT_LIMIT_US : WAIT_US}`,
     ...channels.map((p, i) => chanLine(i, p)),
+    ...drumLines(before.drums ?? []),
     ...programLines(programs),
     ...shots,
     ...snapshotLines([{ tag: QUIT_TAG, regs: quit }]),

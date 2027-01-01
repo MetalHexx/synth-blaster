@@ -2,10 +2,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, test } from 'node:test';
-import { createModel, firstCandidate } from '../lib/enginemodel.mjs';
-import { ATT, BEND, FNUM, GENTLE, KEY_ON, OP_BASES, chReg, createRegisterModel, describeRegister, fadeLevel, opReg } from '../lib/engineregs.mjs';
-import { BANKS, DEFAULTS } from '../lib/banks.mjs';
-import { SHAPE_FOUR, SHAPE_LAYERED, addLayer, cloneProgram, programShape, setOps } from '../lib/sounds.mjs';
+import { createModel, firstCandidate, layerVoices } from '../lib/enginemodel.mjs';
+import { ATT, BEND, FNUM, GENTLE, KEY_ON, OP_BASES, chReg, createRegisterModel, describeRegister, fadeLevel, opReg, pitchRegs } from '../lib/engineregs.mjs';
+import { BANKS, DEFAULTS, KITS } from '../lib/banks.mjs';
+import { SHAPE_FOUR, SHAPE_LAYERED, addLayer, cloneProgram, programShape, removeLayer, setOps } from '../lib/sounds.mjs';
 
 const channel = (status, d0, d1 = 0) => ({ kind: 'channel', status, d0, d1 });
 const on = (p, n, velocity = 100) => channel(0x90 | p, n, velocity);
@@ -1080,5 +1080,136 @@ describe('a pick', () => {
     for (const bank of [3, 64, 127]) assert.deepEqual(written(cc(PART, 0, bank), pc(PART, 40)), first, `bank ${bank}`);
     assert.notDeepEqual(written(cc(PART, 0, 1), pc(PART, 40)), first);
     assert.notDeepEqual(written(cc(PART, 0, 2), pc(PART, 40)), first);
+  });
+});
+
+describe('drums', () => {
+  const DRUMS = 9;
+  const kit = KITS[BANKS[0].kit];
+  const drumAt = (key) => kit.drums[key - kit.low];
+  const toDrums = (part, value = 127) => cc(part, 83, value);
+  const keyBit = (r, v) => r.reg(chReg(0xb0, v)) & KEY_ON;
+  const rigged = () => rig(BANK);
+  /** The voices of each layer of the note that the drum on `key` takes. */
+  const strike = (r, key, part = DRUMS) => layerVoices(r.send(on(part, key)).at(-1));
+  /** As the verifier applies a FREE. */
+  const free = (r, voice) => {
+    const note = r.model.noteAt(voice);
+    r.regs.free({ voice, voice2: note.voice2 }, r.model);
+    assert.equal(r.model.free(voice), null);
+  };
+  const editDrum = (r, key, change, part = DRUMS) => {
+    const was = r.model.drum(part, key);
+    const program = cloneProgram(was);
+    change(program);
+    const events = r.model.editDrum(part, key, program);
+    r.regs.step(null, events, r.model);
+    r.regs.editDrum(part, key, was, r.model);
+  };
+
+  test('a drum plays its fixed note, or its key when it has none, whatever the bend, range and octave', () => {
+    const r = rigged();
+    const [v] = strike(r, 36);
+    const pitch = () => [r.reg(chReg(0xa0, v)), r.reg(chReg(0xb0, v)) & ~KEY_ON];
+    const drum = drumAt(36);
+    const at = (note) => pitchRegs(note, { ...drum, octave: 0, fixed: 0 }, 0, drum.layers[0]);
+    assert.ok(drum.fixed, 'the kit gives it a note of its own');
+    assert.deepEqual(pitch(), at(drum.fixed));
+    for (const msg of [bend(DRUMS, 8191), cc(DRUMS, 101, 0), cc(DRUMS, 100, 0), cc(DRUMS, 6, 12)]) r.send(msg);
+    assert.deepEqual(pitch(), at(drum.fixed));
+    editDrum(r, 36, (p) => { p.octave = 2; });
+    assert.deepEqual(pitch(), at(drum.fixed));
+    editDrum(r, 36, (p) => { p.fixed = 0; });
+    assert.deepEqual(pitch(), at(36));
+  });
+
+  test('a released ringing drum keeps its key bit, and a freed one does not', () => {
+    const r = rigged();
+    const voices = strike(r, 38);
+    r.send(off(DRUMS, 38));
+    assert.deepEqual(voices.map((v) => keyBit(r, v)), [KEY_ON, KEY_ON]);
+    free(r, voices[0]);
+    assert.deepEqual(voices.map((v) => keyBit(r, v)), [0, 0]);
+  });
+
+  test('a drum that does not ring is keyed off when it is let go, and a held ringing one when it is freed', () => {
+    const r = rigged();
+    const sustained = strike(r, 46);
+    r.send(off(DRUMS, 46));
+    assert.deepEqual(sustained.map((v) => keyBit(r, v)), [0, 0]);
+    const [held] = strike(r, 36);
+    free(r, held);
+    assert.equal(keyBit(r, held), 0);
+  });
+
+  test('the choke damps the open hi-hat as a stolen note is damped', () => {
+    const r = rigged();
+    const open = strike(r, 46);
+    r.send(on(0, 60));
+    const closed = strike(r, 44);
+    for (const v of open.filter((x) => !closed.includes(x))) {
+      assert.deepEqual([0, 1].map((op) => r.reg(opReg(0x80, v, op)) & 0x0f), [15, 15]);
+      assert.equal(keyBit(r, v), 0);
+    }
+  });
+
+  test('the crossfader and CC 82 do nothing to a one-layer drum, CC 81 silences it, and a layered drum takes all three', () => {
+    const r = rigged();
+    const [single] = strike(r, 36);
+    const [first, second] = strike(r, 38);
+    const regsOf = (v) => [r.reg(opReg(0x40, v, 1)), r.reg(chReg(0xc0, v)) & 0x30];
+    const start = [single, first, second].map(regsOf);
+    r.send(cc(DRUMS, 80, 0));
+    assert.deepEqual([regsOf(single), regsOf(first), regsOf(second)[1]], [start[0], start[1], 0]);
+    r.send(cc(DRUMS, 80, 64));
+    r.send(cc(DRUMS, 82, 127));
+    assert.deepEqual([regsOf(single), regsOf(second)[1]], [start[0], 0]);
+    r.send(cc(DRUMS, 81, 127));
+    assert.deepEqual([single, first, second].map((v) => regsOf(v)[1]), [0, 0, 0]);
+  });
+
+  test('a switch writes nothing but the key offs of the held notes that do not ring', () => {
+    const r = rigged();
+    const ringing = strike(r, 38);
+    const sustained = strike(r, 46);
+    const before = r.regs.image();
+    r.send(toDrums(DRUMS, 0));
+    const after = r.regs.image();
+    const changed = [...after.keys()].filter((reg) => after[reg] !== before[reg]);
+    assert.deepEqual(changed, sustained.map((v) => chReg(0xb0, v)).sort((a, b) => a - b));
+    assert.deepEqual(ringing.map((v) => keyBit(r, v)), [KEY_ON, KEY_ON]);
+  });
+
+  test('Sustained on under a released ringing drum keys it off; under a held one it stays on', () => {
+    const r = rigged();
+    const [released] = strike(r, 36);
+    r.send(off(DRUMS, 36));
+    const sustain = (p) => { p.layers[0].op[1].SUS = 1; };
+    editDrum(r, 36, sustain);
+    assert.equal(keyBit(r, released), 0);
+    assert.equal(r.reg(opReg(0x20, released, 1)) & 0x20, 0x20, 'rewritten with the new sound');
+    const [held] = strike(r, 49);
+    editDrum(r, 49, sustain);
+    assert.equal(keyBit(r, held), KEY_ON);
+    r.send(off(DRUMS, 49));
+    assert.equal(keyBit(r, held), 0);
+  });
+
+  test('a drum losing layer 2 while it is muted leaves the removed voice silent whatever follows', () => {
+    const r = rigged();
+    const [first, second] = strike(r, 38);
+    r.send(cc(DRUMS, 82, 127));
+    editDrum(r, 38, removeLayer);
+    r.send(cc(DRUMS, 82, 0));
+    r.send(cc(DRUMS, 10, 0));
+    assert.deepEqual([first, second].map((v) => r.reg(chReg(0xc0, v)) & 0x30), [0x30, 0], 'the released note keeps its old position');
+  });
+
+  test('a mute on the side that plays silences the notes a switch left behind', () => {
+    const r = rigged();
+    const voices = strike(r, 38);
+    r.send(toDrums(DRUMS, 0));
+    r.send(cc(DRUMS, 81, 127));
+    assert.deepEqual(voices.map((v) => r.reg(chReg(0xc0, v)) & 0x30), [0, 0]);
   });
 });

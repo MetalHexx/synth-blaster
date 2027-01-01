@@ -2,7 +2,7 @@ import { createModel } from '../lib/enginemodel.mjs';
 import { QUIT_TAG, createRegisterModel } from '../lib/engineregs.mjs';
 import { encodeEvents, shapeMasks } from '../lib/engineverify.mjs';
 import { parseMidi } from '../lib/midiparse.mjs';
-import { WAIT_US, freeReleased, overviewRows, playMessage, quitImage, startPrograms } from './fakeguest.mjs';
+import { WAIT_US, drumRecords, freeReleased, overviewRows, playMessage, quitImage, startPrograms } from './fakeguest.mjs';
 
 /**
  * Plays an engine test set through the model the way a faithful guest would: the first candidate
@@ -23,11 +23,12 @@ export function simulate(set, { freeEvery = 0, version = '0.0.1', route = 'mpu',
   const events = [];
   const atHeld = [];
   let beforeTimeout = null;
-  const free = () => events.push(...freeReleased(model));
+  const guest = { model, regs, working };
+  const free = () => events.push(...freeReleased(model, regs));
   messages.forEach((m, i) => {
     if (freeEvery && i && i % freeEvery === 0) free();
     if (set.heldAt.some((h) => h.at === i)) atHeld.push(model.voices());
-    const { events: batch, mark } = playMessage(m, { model, regs, working });
+    const { events: batch, mark } = playMessage(m, guest);
     events.push(...batch);
     if (mark) {
       snapshots.push({ tag: mark.note, regs: Buffer.from(regs.image()) });
@@ -51,6 +52,7 @@ export function simulate(set, { freeEvery = 0, version = '0.0.1', route = 'mpu',
     result: { bytes: set.bytes.length, overrun: 0, lost: 0, polled: 0, errors },
     engine: { ...shapeMasks(model.shapes()), notes, feed: set.feed.length, keyon: 0, held: 0, voices: 0, sensing: 1, wait: WAIT_US },
     channels: model.parts().map((p, i) => ({ ch: i + 1, ...p })),
+    drums: drumRecords(model),
     screen: rows,
     bytes: encodeEvents(events),
     snapshots,

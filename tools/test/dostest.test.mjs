@@ -17,7 +17,7 @@ import { captureStreams, makeTempDir, removeDir } from './helpers.mjs';
 
 const FAKE = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fakedosbox.mjs');
 const CASES = [
-  'help', 'engine', 'engine-sb', 'keys-hook', 'hand-set', 'setup-hand', 'setup-saved', 'setup-passed', 'setup-readonly', 'refuse-opl2', 'refuse-mpu', 'refuse-usage', 'dice', 'screens',
+  'help', 'engine', 'engine-sb', 'keys-hook', 'hand-set', 'setup-hand', 'setup-saved', 'setup-passed', 'setup-readonly', 'refuse-opl2', 'refuse-mpu', 'refuse-usage', 'dice', 'kits', 'screens',
 ];
 const TYPED = ['keys-hook', 'hand-set', 'setup-hand', 'setup-saved', 'setup-passed', 'setup-readonly'];
 
@@ -123,13 +123,13 @@ describe('dosboxConf', () => {
 });
 
 describe('runDosSuite with a fake DOSBox-X', () => {
-  test('all fourteen cases pass, in order, each in a DOSBox-X of its own that is gone afterwards', async () => {
+  test('all fifteen cases pass, in order, each in a DOSBox-X of its own that is gone afterwards', async () => {
     const result = await runDosSuite(ctx);
     assert.deepEqual(
       result.cases.map((c) => [c.name, c.ok, c.problem]),
       CASES.map((name) => [name, true, null]),
     );
-    assert.deepEqual([result.suite, result.ok, result.problem, result.tests, result.pass, result.fail], ['dos', true, null, 14, 14, 0]);
+    assert.deepEqual([result.suite, result.ok, result.problem, result.tests, result.pass, result.fail], ['dos', true, null, 15, 15, 0]);
     assert.deepEqual(launched().map((l) => l.name), CASES);
     await assertAllGone();
     assert.match(streams.out(), /ok: help: \/\? shows SYNTH-BLASTER \d+\.\d+\.\d+ \(/);
@@ -313,13 +313,14 @@ describe('runDosSuite with a fake DOSBox-X', () => {
     ['cfgonc@setup-readonly', /^SYNBLAST wrote SYNBLAST\.CFG into the current directory \(C:\), not beside the program: /],
     ['cfginro@setup-readonly', /^SYNBLAST wrote SYNBLAST\.CFG into the read-only folder$/],
     ['nohand@hand-set', /channel 1: volume 100, wanted 102; channel 1: position C, wanted R; channel 1: pgm \d+, wanted \d+; and 1 more/],
-    ['badmulti@hand-set', /^channel 2: pgm \d+, wanted \d+; channel 10: volume 100, wanted 0$/],
+    ['badmulti@hand-set', /^channel 2: pgm \d+, wanted \d+; channel 10: drums 0, wanted 1$/],
     ['staledepth@hand-set', /^row 23 behind the sound list lacks 'F4 Depth: Deep': /],
     ['accept@refuse-opl2', /SYNBLAST started on a card it must refuse/],
     ['accept@refuse-mpu', /SYNBLAST started on a card it must refuse/],
     ['otherreason@refuse-mpu', /refused for another reason: wanted 'no MPU-401', got '.*OPL2/],
     ['baddice@dice', /^2-operator roll 1 gave heard operator 2 MULT 3$/],
     ['nodump@dice', /^SYNBLAST wrote no DICE\.BIN$/],
+    ['badkits@kits', /^F1's key 46 rings; F1's key 46: rings=1 ticks=\d+, its sound gives 0 and \d+$/],
     ['crash@engine', /^DOSBox-X ended by itself \(exit code 3\): /],
     ['crash@help', /^DOSBox-X ended by itself \(exit code 3\): DOS never got back to the batch file$/],
   ];
@@ -330,18 +331,18 @@ describe('runDosSuite with a fake DOSBox-X', () => {
       const result = await runDosSuite(ctx);
       assert.deepEqual(result.cases.filter((c) => !c.ok).map((c) => c.name), [name]);
       assert.match(byName(result)[name].problem, problem);
-      assert.deepEqual([result.ok, result.problem, result.pass, result.fail], [false, name, 13, 1]);
+      assert.deepEqual([result.ok, result.problem, result.pass, result.fail], [false, name, 14, 1]);
       await assertAllGone();
       assert.match(streams.err(), new RegExp(`error: ${name}: `));
       assert.match(streams.out(), new RegExp(`run folder: .*${name}`));
     });
   }
 
-  test("a failed case's printout leaves out the bulk lines: DATA, SCREEN, CHAN, PROGRAM, COUNT, SNAP, REGS, CELLS and VIDEO", async () => {
+  test("a failed case's printout leaves out the bulk lines: DATA, SCREEN, CHAN, PROGRAM, DRUM, COUNT, SNAP, REGS, CELLS and VIDEO", async () => {
     ctx.env.FAKEDOSBOX_SCRIPT = 'badsteal@engine';
     await runDosSuite(ctx);
     assert.match(streams.out(), /guest: SBLAB RESULT /);
-    assert.doesNotMatch(streams.out(), / SBLAB (DATA|SCREEN|CHAN|PROGRAM|COUNT|SNAP|REGS|CELLS|VIDEO) /);
+    assert.doesNotMatch(streams.out(), / SBLAB (DATA|SCREEN|CHAN|PROGRAM|DRUM|COUNT|SNAP|REGS|CELLS|VIDEO) /);
   });
 
   const stalls = [
@@ -507,7 +508,7 @@ describe('runDosSuite with a fake DOSBox-X', () => {
     ctx.env.SYNBLAST_DOSBOX = path.join(tmp, 'no-such-dosbox');
     delete ctx.env.SYNBLAST_DOSBOX_PREFIX_ARGS;
     const result = await runDosSuite(ctx);
-    assert.equal(result.fail, 14);
+    assert.equal(result.fail, 15);
     for (const c of result.cases) {
       assert.match(c.problem, c.name === 'setup-saved' ? /^setup-hand left no SYNBLAST\.CFG/ : /^could not start .*no-such-dosbox/);
     }

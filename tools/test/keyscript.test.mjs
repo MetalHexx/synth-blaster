@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { BANKS } from '../lib/banks.mjs';
+import { BANKS, KITS } from '../lib/banks.mjs';
 import { LINEUP, engineSet } from '../lib/engineset.mjs';
 import { waitExceptionFor } from '../lib/engineverify.mjs';
 import { decodeReport } from '../lib/guestlink.mjs';
 import { interfaceScript, verifyKeys } from '../lib/keyscript.mjs';
-import { DETUNE_ADDED } from '../lib/sounds.mjs';
+import { DETUNE_ADDED, programRingTicks } from '../lib/sounds.mjs';
 import { engineReport, keysReport, parseKeyScript } from './fakeguest.mjs';
 
 const prefixed = (lines) => lines.map((text) => `SBLAB ${text}`);
@@ -88,13 +88,24 @@ describe('interfaceScript', () => {
       { ch: 6, volDelta: -5 },
       { ch: 8, xfade: 64, mute: 1 },
       { ch: 9, xfade: 21, mute: 3 },
-      { ch: 10, xfade: 64, mute: 2 },
+      { ch: 10, xfade: 64, mute: 0 },
     ]);
+    assert.deepEqual(expect.programs[9].kit, { bank: 0, number: 0 }, 'channel 10 ends on drums, on F1’s kit');
     const shot = index((step) => step.kind === 'SHOT' && step.name === 'overview');
     const isLeft = (step) => step.kind === 'TAP' && step.keys.length === 1 && step.keys[0] === 0x4b + EXT;
     let counted = 0;
     while (isLeft(steps[shot - 1 - counted])) counted++;
     assert.equal(counted, 5, 'the presses of Left right before the overview shot');
+  });
+
+  test('ends by putting channel 10 on drums and striking a closed hi-hat with no note-off, then sends it nothing and waits past its ring', () => {
+    const drumsAt = index((step) => step.kind === 'MIDI' && step.bytes[0] === 0xb9);
+    assert.deepEqual(steps.slice(drumsAt, drumsAt + 2).map((step) => step.bytes), [[0xb9, 83, 127], [0x99, 42, 100]]);
+    assert.equal(steps[drumsAt + 2].kind, 'WAIT');
+    const { drums } = KITS[BANKS[0].kit];
+    assert.ok(steps[drumsAt + 2].ticks > programRingTicks(drums[42 - 35]), `${steps[drumsAt + 2].ticks} ticks`);
+    assert.ok(steps.slice(drumsAt + 2).every((step) => step.kind !== 'MIDI'));
+    assert.ok(drumsAt > steps.findLastIndex((step) => step.kind === 'AWAIT'), 'after the load');
   });
 
   test('expects the banks and numbers the walk leaves, edited only where an edit followed the pick', () => {
@@ -473,5 +484,32 @@ describe('verifyKeys', () => {
     const raised = report();
     raised.channels[5].vol = 127;
     assert.deepEqual(verifyKeys({ report: raised, before: loud, expect: { ...expect, channels: [{ ch: 6, volDelta: 5 }] }, display: 'vga' }), { ok: true, problems: [] });
+  });
+});
+
+describe('verifyKeys and drums', () => {
+  const set = engineSet({ sensing: 'feed-only' });
+  const before = decodeReport(prefixed(engineReport({ feed: set.feed, cable: Buffer.alloc(0), port: '330', version: '0.0.1', quit: false })));
+  const { expect, text } = interfaceScript();
+  const shotNames = parseKeyScript(text).steps.filter((step) => step.kind === 'SHOT').map((step) => step.name);
+  const verify = (report) => verifyKeys({ report, before, expect, display: 'vga' });
+  const faithful = () => decodeReport(prefixed(keysReport({ before, shotNames })));
+
+  test('wants channel 10 on drums, its CHAN line the kit’s, and channel 2’s kit edit still unsaved', () => {
+    assert.deepEqual(verify(faithful()).problems, []);
+    const with_ = (ch, change) => ({ ...faithful(), channels: faithful().channels.map((c) => (c.ch === ch ? { ...c, ...change } : c)) });
+    assert.deepEqual(verify(with_(10, { drums: 0 })).problems, ['CHAN 10: drums: expected 1, got 0']);
+    assert.deepEqual(verify(with_(2, { unsaved: 0 })).problems, ['CHAN 2: unsaved: expected 1, got 0']);
+  });
+
+  test('fails a drum that never dies: a voice still in use at the end', () => {
+    const report = faithful();
+    assert.match(verify({ ...report, engine: { ...report.engine, voices: 2 } }).problems.join(), /engine\.voices: expected 0, got 2/);
+  });
+
+  test('wants report A’s DRUM lines, as the walk edits no drum', () => {
+    assert.ok(before.drums.length > 0, 'the set leaves one drum edited');
+    const [problem] = verify({ ...faithful(), drums: [] }).problems;
+    assert.match(problem, /the DRUM lines differ from report A's/);
   });
 });

@@ -1,11 +1,16 @@
 import { BANKS, DEFAULTS } from './banks.mjs';
 import { CC_MUTE1, CC_MUTE2, CC_XFADE, KIND, PAIRS, REASON, VOICES, XFADE_CENTRE, layerVoices, noteVoices } from './enginemodel.mjs';
-import { SHAPE_FOUR, cloneProgram, programShape } from './sounds.mjs';
+import { SHAPE_FOUR, SHAPE_LAYERED, cloneProgram, heardOperators, programShape } from './sounds.mjs';
+
+export { heardOperators };
 
 /** The control change that makes SYNBLAST (under `/CHECK` only) store its register copy: its value is the snapshot's tag. */
 export const SNAP_CC = 102;
 /** The control change that applies a scripted edit to a channel's working program under `/CHECK`: its value is the edit's number. */
 export const EDIT_CC = 103;
+/** The control change that names the drum of a channel a scripted edit works on, and the key it works on until then. */
+export const DRUM_KEY_CC = 104;
+export const DRUM_KEY = 36;
 /** The tag of the snapshot SYNBLAST sends after it has silenced the chip, when it quits. */
 export const QUIT_TAG = 255;
 /** B0h's key-on bit. */
@@ -127,12 +132,6 @@ export function operatorRegs(o) {
   ];
 }
 
-/** The operators (0-3) a layer's connection sends to the output, which is what the note's loudness scales. */
-export function heardOperators(layer) {
-  if (layer.ops === 4) return [[3], [0, 3], [1, 3], [0, 2, 3]][layer.conn & 3];
-  return layer.conn & 1 ? [0, 1] : [1];
-}
-
 /** The Frequency Multiplier values Random may give a heard operator: 1/2, 1, 2, 4 and 8, which keep the note in tune. */
 export const HEARD_MULTS = [0, 1, 2, 4, 8];
 
@@ -189,14 +188,17 @@ function startImage() {
  * The part's crossfader adds to each layer's attenuation, and a muted or faded-out layer's voices have no output bits.
  * `image()` is a copy of the image; `step(msg, events, model)` takes one message (null for the sensing
  * timeout's batch), the events the event model made for it, and the event model as it stands after them.
- * FREE and MARK events write nothing. A program change writes nothing but its key-offs: the part's working program becomes
+ * MARK events write nothing. A program change writes nothing but its key-offs: the part's working program becomes
  * the one the event model's `parts()` names, and the notes it left behind are never rewritten again, though a mute or a
  * crossfader end still takes their output bits, which nothing gives back.
- * The model keeps a working program for each part, starting from `programs`;
+ * The model keeps a working program for each part's normal side, starting from `programs`; a drum's program is the event
+ * model's `drum(part, key)`. A drum takes no bend or octave, and one that rings keeps its key bit when it is released:
+ * `free(event, model)`, called before the event model frees the note, keys it off.
  * `edit(part, program, model)` makes `program` the part's, after the event model has made the edit's own events (and
  * `step` has applied their key-offs): it rewrites every sounding note of the part that has the new program's shape, so
  * a change of shape writes nothing for the notes it released (they keep the old shape), but brings back a note that has
- * been fading since an earlier change and matches again.
+ * been fading since an earlier change and matches again. `editDrum(part, key, was, model)` does the same for the notes of
+ * one drum, `was` being its program before; a released one that no longer rings is keyed off.
  * A note fading in another shape is left alone, by `step`'s refreshes and by `edit`.
  * The event model's shapes must be those of `programs`.
  *
@@ -214,31 +216,45 @@ export function createRegisterModel({ programs = DEFAULTS.map((n) => BANKS[0].pr
     regs[chReg(0xb0, v)] &= ~KEY_ON;
   };
 
-  const writePitch = (v, part, layer, note, { bend, range }, key) => {
-    const [lo, hi] = pitchRegs(note, working[part], bend, working[part].layers[layer], range);
+  /** The program a note that is not left behind reads: its part's, or for a drum the drum on its key. */
+  const programOf = (voice, model) => (voice.drum ? model.drum(voice.part, voice.note) : working[voice.part]);
+
+  /** The layer count a note's mix goes by: its program's now, or on drums, for a note left behind, its own. */
+  const mixLayers = (voice, ctl, model) => {
+    if (!ctl.drums) return working[voice.part].layers.length;
+    if (voice.leftBehind) return voice.shape & SHAPE_LAYERED ? 2 : 1;
+    return model.drum(voice.part, voice.note).layers.length;
+  };
+
+  const writePitch = (v, program, layer, voice, { bend, range }, key) => {
+    const played = voice.drum ? { ...program, octave: 0 } : program;
+    const [lo, hi] = pitchRegs(voice.note, played, voice.drum ? 0 : bend, program.layers[layer], range);
     regs[chReg(0xa0, v)] = lo;
     regs[chReg(0xb0, v)] = hi | key;
   };
 
   /**
-   * C0h's output bits on a voice of the part's layer `layer` (0 or 1): its position, or none while the layer is muted or
-   * faded out. A one-layer program's only second voices are a removed layer's, silent when the channel is.
+   * C0h's output bits on a voice of layer `layer` (0 or 1) of a note whose mix goes by `layers` layers: the part's
+   * position, or none while the layer is muted or faded out. The crossfader does nothing to one layer, whose only second
+   * voices are a removed layer's, silent when the channel is.
    */
-  const outBits = (part, layer, ctl) => {
-    const k = working[part].layers.length > 1 ? layer : 0;
-    return ctl.mute & (1 << k) || ctl.xfade === (k ? 0 : 127) ? 0 : PAN_BITS[ctl.pan];
+  const outBits = (layers, layer, ctl) => {
+    const k = layers > 1 ? layer : 0;
+    return ctl.mute & (1 << k) || (layers > 1 && ctl.xfade === (k ? 0 : 127)) ? 0 : PAN_BITS[ctl.pan];
   };
 
   /**
-   * Writes one layer on its voices from `v`: every operator register and C0h (`all`), or only the heard operators' TL,
-   * attenuated by velocity, volume and expression on the program's curve, its trim, and the crossfader on the full curve.
+   * Writes one layer of `program` on its voices from `v`: every operator register and C0h (`all`), or only the heard
+   * operators' TL, attenuated by velocity, volume and expression on the program's curve, its trim, and on a two-layer
+   * program the crossfader on the full curve.
    */
-  const writeLayer = (v, part, layer, vel, ctl, all) => {
-    const sound = working[part].layers[layer];
+  const writeLayer = (v, program, layer, vel, ctl, all) => {
+    const sound = program.layers[layer];
     const heard = heardOperators(sound);
-    const { curve, trim } = working[part];
+    const { curve, trim, layers } = program;
     const table = CURVES[curve];
-    const attenuation = table[vel] + table[ctl.vol] + table[ctl.expr] + trim + ATT[fadeLevel(ctl.xfade, layer)];
+    const faded = layers.length > 1 ? ATT[fadeLevel(ctl.xfade, layer)] : 0;
+    const attenuation = table[vel] + table[ctl.vol] + table[ctl.expr] + trim + faded;
     sound.op.forEach((o, i) => {
       const values = operatorRegs(o);
       OP_BASES.forEach((base, k) => {
@@ -249,7 +265,7 @@ export function createRegisterModel({ programs = DEFAULTS.map((n) => BANKS[0].pr
     });
     if (!all) return;
     const feedback = (sound.fb & 7) * 2;
-    const pan = outBits(part, layer, ctl);
+    const pan = outBits(layers.length, layer, ctl);
     if (sound.ops === 4) {
       regs[chReg(0xc0, v)] = (feedback + (sound.conn & 1)) | pan;
       regs[chReg(0xc0, PARTNER[v])] = ((sound.conn >> 1) & 1) | pan;
@@ -266,19 +282,20 @@ export function createRegisterModel({ programs = DEFAULTS.map((n) => BANKS[0].pr
    * A mute or a crossfader end on every voice of the part, those fading in an old shape or left behind too: a sounding
    * voice keeps its position, and a removed layer's or a left-behind note's is only ever silenced.
    */
-  const setHeard = (voices, part, ctl) => voices.forEach((voice, v) => {
+  const setHeard = (voices, part, ctl, model) => voices.forEach((voice, v) => {
     if (voice.state === 'free' || voice.part !== part) return;
-    const bits = outBits(part, voice.layer, ctl);
+    const bits = outBits(mixLayers(voice, ctl, model), voice.layer, ctl);
     if (bits && (regs[chReg(0xc0, v)] & 0x30 || voice.removed || voice.leftBehind)) return;
     setOut(v, bits);
   });
 
-  const noteOn = (e, vel, ctl) => {
+  const noteOn = (e, voice, ctl, model) => {
     const fresh = e.cause !== REASON.REUSE;
+    const program = programOf(voice, model);
     layerVoices(e).forEach((v, layer) => {
       if (fresh && PAIR_OF[v] >= 0) setPair(PAIR_OF[v], Boolean(e.shape & (SHAPE_FOUR << layer)));
-      writeLayer(v, e.part, layer, vel, ctl, fresh);
-      writePitch(v, e.part, layer, e.note, ctl, KEY_ON);
+      writeLayer(v, program, layer, voice.vel, ctl, fresh);
+      writePitch(v, program, layer, voice, ctl, KEY_ON);
     });
   };
 
@@ -290,34 +307,46 @@ export function createRegisterModel({ programs = DEFAULTS.map((n) => BANKS[0].pr
     }
   };
 
-  /** Whether `v` is a layer's first voice of a note of `part`, held or fading, in the shape the part's program has now and not left behind. */
-  const rewritable = (voice, v, part) => voice.state !== 'free' && voice.part === part && !voice.leftBehind
-    && (!voice.four || FIRST_VOICES.has(v)) && voice.shape === programShape(working[part]);
+  /** Whether `v` is a layer's first voice of a note of `part`, held or fading, in the shape its program has now and not left behind. */
+  const rewritable = (voice, v, part, model) => voice.state !== 'free' && voice.part === part && !voice.leftBehind
+    && (!voice.four || FIRST_VOICES.has(v)) && voice.shape === programShape(programOf(voice, model));
 
   /** What a message rewrites for the part's sounding notes, held or fading: on each layer's first voice, and the output bits of every voice for a mute or the crossfader. */
-  const refresh = (msg, voices, parts) => {
+  const refresh = (msg, voices, parts, model) => {
     if (!msg || msg.kind !== 'channel') return;
     const part = msg.status & 0x0f;
     let what = 0;
     if ((msg.status & 0xf0) === 0xe0) what = PITCH;
     else if ((msg.status & 0xf0) === 0xb0) {
-      if ((msg.d0 === CC_XFADE || msg.d0 === CC_MUTE2) && working[part].layers.length < 2) return;
+      if (!parts[part].drums && (msg.d0 === CC_XFADE || msg.d0 === CC_MUTE2) && working[part].layers.length < 2) return;
       what = { 6: PITCH, 7: LEVEL, 11: LEVEL, 10: PAN, [CC_XFADE]: LEVEL | HEARD, [CC_MUTE1]: HEARD, [CC_MUTE2]: HEARD, 121: PITCH | LEVEL }[msg.d0] ?? 0;
     }
     if (!what) return;
     const ctl = parts[part];
+    if (ctl.drums) what &= ~PITCH;
     voices.forEach((voice, v) => {
-      if (!rewritable(voice, v, part)) return;
-      if (what & PITCH) writePitch(v, part, voice.layer, voice.note, ctl, regs[chReg(0xb0, v)] & KEY_ON);
-      if (what & LEVEL) writeLayer(v, part, voice.layer, voice.vel, ctl, false);
+      if (!rewritable(voice, v, part, model)) return;
+      const program = programOf(voice, model);
+      if (what & PITCH) writePitch(v, program, voice.layer, voice, ctl, regs[chReg(0xb0, v)] & KEY_ON);
+      if (what & LEVEL) writeLayer(v, program, voice.layer, voice.vel, ctl, false);
       if (what & PAN) {
-        const bits = outBits(part, voice.layer, ctl);
+        const bits = outBits(program.layers.length, voice.layer, ctl);
         setOut(v, bits);
         if (voice.four) setOut(PARTNER[v], bits);
       }
     });
-    if (what & HEARD) setHeard(voices, part, ctl);
+    if (what & HEARD) setHeard(voices, part, ctl, model);
   };
+
+  /** Every register of the sounding notes of `part` (with `key`, that drum's) that are in shape, after an edit. */
+  const rewrite = (part, key, voices, ctl, model) => voices.forEach((voice, v) => {
+    if (!rewritable(voice, v, part, model) || (key !== null && voice.note !== key)) return;
+    const program = programOf(voice, model);
+    // A released drum that no longer rings is keyed off; any other voice keeps its key bit.
+    const keyBit = voice.drum && voice.state === 'released' && !voice.rings ? 0 : regs[chReg(0xb0, v)] & KEY_ON;
+    writeLayer(v, program, voice.layer, voice.vel, ctl, true);
+    writePitch(v, program, voice.layer, voice, ctl, keyBit);
+  });
 
   return {
     image: () => Uint8Array.from(regs),
@@ -326,29 +355,40 @@ export function createRegisterModel({ programs = DEFAULTS.map((n) => BANKS[0].pr
       const voices = model.voices();
       const parts = model.parts();
       for (const e of events) {
-        if (e.kind === KIND.ON) noteOn(e, voices[e.voice].vel, parts[e.part]);
-        else if (e.kind === KIND.OFF) layerVoices(e).forEach(keyOff);
-        else if (e.kind === KIND.CUT) damp(e);
+        if (e.kind === KIND.ON) noteOn(e, voices[e.voice], parts[e.part], model);
+        else if (e.kind === KIND.OFF) {
+          if (!voices[e.voice].rings) layerVoices(e).forEach(keyOff);
+        } else if (e.kind === KIND.CUT) damp(e);
       }
       if (msg?.kind === 'channel' && (msg.status & 0xf0) === 0xc0) {
         const part = msg.status & 0x0f;
-        working[part] = cloneProgram(BANKS[parts[part].bank].programs[parts[part].pgm]);
+        if (!parts[part].drums) working[part] = cloneProgram(BANKS[parts[part].bank].programs[parts[part].pgm]);
       }
-      refresh(msg, voices, parts);
+      refresh(msg, voices, parts, model);
+    },
+
+    free(event, model) {
+      const note = model.noteAt(event.voice);
+      if (note?.rings && note.voice === event.voice) layerVoices(note).forEach(keyOff);
     },
 
     edit(part, program, model) {
       const dropped = working[part].layers.length > 1 && program.layers.length < 2;
       working[part] = cloneProgram(program);
-      const voices = model.voices();
       const ctl = model.parts()[part];
-      voices.forEach((voice, v) => {
-        if (!rewritable(voice, v, part)) return;
-        writeLayer(v, part, voice.layer, voice.vel, ctl, true);
-        writePitch(v, part, voice.layer, voice.note, ctl, regs[chReg(0xb0, v)] & KEY_ON);
-      });
+      if (ctl.drums) return;
+      const voices = model.voices();
+      rewrite(part, null, voices, ctl, model);
       // The crossfader went back to the centre and a muted channel silences the removed layer's voices too.
-      if (dropped) setHeard(voices, part, ctl);
+      if (dropped) setHeard(voices, part, ctl, model);
+    },
+
+    editDrum(part, key, was, model) {
+      const ctl = model.parts()[part];
+      if (!ctl.drums) return;
+      const voices = model.voices();
+      rewrite(part, key, voices, ctl, model);
+      if (was.layers.length > 1 && model.drum(part, key).layers.length < 2) setHeard(voices, part, ctl, model);
     },
   };
 }

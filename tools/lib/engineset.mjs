@@ -1,6 +1,6 @@
 import { BANKS } from './banks.mjs';
-import { CC_MUTE1, CC_MUTE2, CC_XFADE, VOICES, XFADE_CENTRE } from './enginemodel.mjs';
-import { EDIT_CC, SNAP_CC } from './engineregs.mjs';
+import { CC_DRUMS, CC_MUTE1, CC_MUTE2, CC_XFADE, VOICES, XFADE_CENTRE } from './enginemodel.mjs';
+import { DRUM_KEY_CC, EDIT_CC, SNAP_CC } from './engineregs.mjs';
 import { parseMidi } from './midiparse.mjs';
 import { CABLE_BYTES_PER_SECOND, testSet } from './midiset.mjs';
 
@@ -40,6 +40,8 @@ export const LINEUP = [
  */
 export const FOUR_OP_PARTS = [2, 3];
 const [STRINGS] = FOUR_OP_PARTS;
+/** Channel 10 (from 0), which starts on drums. */
+const DRUMS = 9;
 /** The channel the `steal` part fills: a two-op sound with a slow fade. */
 const SLOW = 6;
 /** How many layers the line-up's program on `ch` has. */
@@ -125,10 +127,28 @@ function sweep(b, ch) {
   for (let v = 8192 - SWEEP_STEP; v >= -8192; v -= SWEEP_STEP) b.send(bend(ch, v));
 }
 
-/** The line-up, one bank select and program change for each channel with nothing between them and the notes that follow. */
+/**
+ * A fresh start: notes on channel 10 alone, then bank select 0 and program change 0 on all 16 channels, which leaves its
+ * kit be, and notes on it again.
+ */
+function freshPart(b) {
+  b.part('fresh');
+  b.send(START);
+  b.send(noteOn(DRUMS, 36), noteOn(DRUMS, 38));
+  for (let ch = 0; ch < 16; ch++) b.send(...select(ch, 0, 0));
+  b.send(noteOn(DRUMS, 46), noteOn(DRUMS, 49));
+  b.snapshot();
+  b.send(...[36, 38, 46, 49].map((key) => noteOff(DRUMS, key)), control(DRUMS, 120, 0));
+  b.send(...clearAll());
+}
+
+/**
+ * The line-up: channel 10 switched to its normal side, then one bank select and program change for each channel with
+ * nothing between them and the notes that follow.
+ */
 function lineupPart(b) {
   b.part('lineup');
-  b.send(START);
+  b.send(control(DRUMS, CC_DRUMS, 0));
   b.send(...LINEUP.flatMap(({ bank, number }, ch) => select(ch, bank, number)));
 }
 
@@ -768,6 +788,216 @@ function picksPart(b) {
   b.send(...clearAll());
 }
 
+/** A channel on an F2 program, which the `drums` part switches to drums for the first time. */
+const F2_CHANNEL = 1;
+/** The channel whose notes the drums steal from and give way to: one voice a note, with a slow fade. */
+const CROWD = SLOW;
+
+/**
+ * Channel 10 on drums, and a first switch on an F2 channel, with a snapshot where the registers tell: both kits and a
+ * layered drum; keys with no drum; ringing and sustained drums let go; volume, expression, position, crossfader and mutes;
+ * the pedal, bend and range, which do nothing; the hi-hats over a sounding open one, and over one left behind by a change
+ * of kit; an empty slot and a missing bank, and a pick over an edited kit; the drums setting changed with notes held, sent
+ * twice, and there and back with both sides edited and mixed; a bank select that waits across a switch; CC 123, 121 and 120; scripted edits of one drum while
+ * another sounds, and drums stealing from and giving way to another channel's notes. It ends with channel 10 back on its
+ * line-up program and DMXOPL3's unedited kit, and `F2_CHANNEL` back on its own with one drum of its kit left edited.
+ */
+function drumsPart(b) {
+  b.part('drums');
+  const cc = (ch, number, value) => b.send(control(ch, number, value));
+  const on = (ch, ...keys) => b.send(...keys.map((key) => noteOn(ch, key)));
+  const off = (ch, ...keys) => b.send(...keys.map((key) => noteOff(ch, key)));
+  const silence = (...channels) => b.send(...channels.map((ch) => control(ch, 120, 0)));
+  const drums = (ch, value) => cc(ch, CC_DRUMS, value);
+  const pick = (ch, bank, number) => b.send(...select(ch, bank, number));
+  const edit = (ch, key, k) => b.send(control(ch, DRUM_KEY_CC, key), control(ch, EDIT_CC, k));
+  const snapshot = () => b.snapshot();
+
+  silence(...Array.from({ length: 16 }, (_, ch) => ch));
+  cc(DRUMS, 121, 0);
+  cc(DRUMS, 7, 100);
+  cc(DRUMS, 10, 64);
+  drums(DRUMS, 127);
+
+  // Keys 34 and 88 have no drum. Ringing drums (36, 38, 49) and sustained ones (46, 72) are struck and let go.
+  on(DRUMS, 34, 88, 36, 38, 46, 49, 72);
+  snapshot();
+  off(DRUMS, 34, 88, 36, 38, 46, 49, 72);
+  snapshot();
+
+  // The controllers on a one-layer drum (36) and two-layer ones (38, 49).
+  silence(DRUMS);
+  on(DRUMS, 36, 38, 49);
+  cc(DRUMS, 7, 80);
+  cc(DRUMS, 11, 90);
+  cc(DRUMS, 10, 0);
+  snapshot();
+  cc(DRUMS, CC_XFADE, 0);
+  snapshot();
+  cc(DRUMS, CC_XFADE, 127);
+  cc(DRUMS, CC_MUTE2, 127);
+  snapshot();
+  cc(DRUMS, CC_MUTE1, 127);
+  on(DRUMS, 41);
+  snapshot();
+  cc(DRUMS, CC_MUTE1, 0);
+  cc(DRUMS, CC_MUTE2, 0);
+  cc(DRUMS, CC_XFADE, 32);
+  snapshot();
+  cc(DRUMS, CC_XFADE, XFADE_CENTRE);
+  cc(DRUMS, 7, 100);
+  cc(DRUMS, 11, 127);
+  cc(DRUMS, 10, 64);
+
+  // The pedal, a bend and a range change, which do nothing.
+  silence(DRUMS);
+  cc(DRUMS, 64, 127);
+  on(DRUMS, 45);
+  off(DRUMS, 45);
+  b.send(bend(DRUMS, 5000), control(DRUMS, 101, 0), control(DRUMS, 100, 0), control(DRUMS, 6, 12));
+  on(DRUMS, 47);
+  b.send(bend(DRUMS, -5000));
+  snapshot();
+  off(DRUMS, 47);
+  cc(DRUMS, 64, 0);
+  b.send(bend(DRUMS, 0), control(DRUMS, 6, 2));
+
+  // The closed and pedal hi-hats choke the open one, held or fading, and a closed one struck again does too.
+  silence(DRUMS);
+  on(DRUMS, 46, 42);
+  snapshot();
+  on(DRUMS, 46);
+  off(DRUMS, 46);
+  on(DRUMS, 44);
+  on(DRUMS, 46, 42);
+  snapshot();
+
+  // An open hi-hat left behind by a change to the Fat Man kit is choked too; then both kinds of drum from that kit.
+  on(DRUMS, 46);
+  pick(DRUMS, 1, 0);
+  on(DRUMS, 42);
+  snapshot();
+  on(DRUMS, 36, 38, 46, 49);
+  snapshot();
+
+  // An empty slot is slot 1, here the kit the channel is on; a missing bank is F1, and the pick clears the mute and the
+  // crossfader. With no bank waiting, a program change stays on the kit's bank.
+  b.send(programChange(DRUMS, 24));
+  cc(DRUMS, CC_XFADE, 0);
+  cc(DRUMS, CC_MUTE1, 127);
+  pick(DRUMS, 5, 3);
+  b.send(programChange(DRUMS, 1));
+  on(DRUMS, 38);
+  snapshot();
+
+  // The drums setting, with notes held on each side, and sent again.
+  on(DRUMS, 36, 41);
+  drums(DRUMS, 0);
+  drums(DRUMS, 63);
+  on(DRUMS, 60);
+  drums(DRUMS, 127);
+  drums(DRUMS, 64);
+  on(DRUMS, 38);
+  snapshot();
+
+  // There and back with both sides edited: each plays its own edit, with its own crossfader and mute.
+  edit(DRUMS, 38, 0);
+  cc(DRUMS, CC_XFADE, 20);
+  drums(DRUMS, 0);
+  cc(DRUMS, EDIT_CC, 0);
+  cc(DRUMS, CC_MUTE1, 127);
+  on(DRUMS, 62);
+  drums(DRUMS, 127);
+  on(DRUMS, 38);
+  snapshot();
+  drums(DRUMS, 0);
+  on(DRUMS, 64);
+  snapshot();
+  cc(DRUMS, CC_MUTE1, 0);
+  cc(DRUMS, EDIT_CC, 11);
+  drums(DRUMS, 127);
+  cc(DRUMS, CC_XFADE, XFADE_CENTRE);
+  edit(DRUMS, 38, 11);
+
+  // A first switch takes the kit of the normal side's bank, F2's.
+  silence(DRUMS);
+  drums(F2_CHANNEL, 127);
+  on(F2_CHANNEL, 38, 49);
+  snapshot();
+
+  // A bank select waits across a switch, to the normal side and to the drum side.
+  cc(F2_CHANNEL, 0, 0);
+  drums(F2_CHANNEL, 0);
+  b.send(programChange(F2_CHANNEL, 5));
+  on(F2_CHANNEL, 60);
+  snapshot();
+  pick(F2_CHANNEL, LINEUP[F2_CHANNEL].bank, LINEUP[F2_CHANNEL].number);
+  cc(F2_CHANNEL, 0, 0);
+  drums(F2_CHANNEL, 127);
+  b.send(programChange(F2_CHANNEL, 0));
+  on(F2_CHANNEL, 38);
+  snapshot();
+  silence(F2_CHANNEL);
+
+  // All notes off is a key up for every held drum, pedal or not; reset all controllers leaves the setting; all sound off cuts.
+  cc(DRUMS, 64, 127);
+  on(DRUMS, 36, 46, 49);
+  cc(DRUMS, 123, 0);
+  snapshot();
+  on(DRUMS, 38);
+  cc(DRUMS, 11, 50);
+  cc(DRUMS, 121, 0);
+  snapshot();
+  silence(DRUMS);
+  snapshot();
+
+  // Edits of one drum while another sounds: Sustained on under a released drum, then under a held one, then layer 2 taken
+  // from it while muted, and both drums put back.
+  on(DRUMS, 49, 36);
+  off(DRUMS, 36);
+  on(DRUMS, 38);
+  edit(DRUMS, 36, 18);
+  snapshot();
+  edit(DRUMS, 38, 0);
+  snapshot();
+  edit(DRUMS, 38, 18);
+  off(DRUMS, 38);
+  snapshot();
+  on(DRUMS, 38);
+  cc(DRUMS, CC_MUTE2, 127);
+  edit(DRUMS, 38, 13);
+  on(DRUMS, 38);
+  snapshot();
+  cc(DRUMS, CC_MUTE2, 0);
+  snapshot();
+  edit(DRUMS, 36, 11);
+  edit(DRUMS, 38, 11);
+  on(DRUMS, 38);
+  snapshot();
+
+  // A full pool: drums take held notes of another channel, and give way to it once they are let go.
+  silence(DRUMS);
+  on(CROWD, ...Array.from({ length: VOICES }, (_, i) => FILL_BASE + i));
+  on(DRUMS, 36, 38);
+  off(DRUMS, 36, 38);
+  on(CROWD, 60, 62);
+  snapshot();
+
+  // A program change to an empty slot puts the factory kit back over an edited one. Then one drum of the F2 channel's
+  // kit stays edited, and channel 10 goes back to its line-up program.
+  drums(F2_CHANNEL, 127);
+  edit(F2_CHANNEL, 38, 0);
+  on(F2_CHANNEL, 38);
+  b.send(programChange(F2_CHANNEL, 24));
+  on(F2_CHANNEL, 38);
+  snapshot();
+  edit(F2_CHANNEL, 38, 0);
+  drums(F2_CHANNEL, 0);
+  drums(DRUMS, 0);
+  silence(DRUMS, F2_CHANNEL, CROWD);
+  b.send(...clearAll());
+}
+
 /** The `load` part of the cable set: about 5 seconds of cable time. */
 const LOAD_BYTES = 5 * CABLE_BYTES_PER_SECOND;
 /** The phase-B load: about 20 seconds of cable time. */
@@ -807,11 +1037,11 @@ function swingFaders(b) {
 /**
  * The layered channels' faders swung under full chords (`swingFaders`), then rounds of one new note on every channel, the
  * previous round's note on it released after, until the cable has carried `until` bytes: the pool sits near its 18 voices
- * and steals. Each channel also gets one of volume (CC 7), position (CC 10) and expression (CC 11) in turn every round, so
+ * and steals. The caller ends it. Each channel also gets one of volume (CC 7), position (CC 10) and expression (CC 11) in turn every round, so
  * bars, markers and lights redraw constantly; the layered channels a turning crossfader too; and some channel pressure,
  * as a keyboard sends: the slowest machine's engine takes about as long per message as the cable takes to carry it, and a
  * stream of notes and controllers alone fills its input ring. A channel in `quiet` (from 0) gets no volume or position
- * message, so a value set by hand on it stays. Ends with `clearAll()`.
+ * message, so a value set by hand on it stays.
  */
 function playLoad(b, { until, quiet = [] }) {
   const note = (ch, round) => LOAD_NOTE_BASE + ((round * 5 + ch * 3) % LOAD_NOTE_SPAN);
@@ -831,17 +1061,19 @@ function playLoad(b, { until, quiet = [] }) {
       if (round > 0) b.send(noteOff(ch, note(ch, round - 1)));
     }
   }
-  b.send(...clearAll());
 }
 
+/** The load with channel 10 on DMXOPL3's drums, the densest notes in a song, and back on its normal side after. */
 function loadPart(b) {
   b.part('load');
+  b.send(control(DRUMS, CC_DRUMS, 127), ...select(DRUMS, 0, 0));
   playLoad(b, { until: b.bytes() + LOAD_BYTES });
+  b.send(control(DRUMS, 120, 0), control(DRUMS, CC_DRUMS, 0), ...clearAll());
 }
 
 /**
  * The load of phase B, played while the key script drives the interface: every channel busy for about 20 seconds of
- * cable time, ending with `clearAll()`. `quiet` lists the channels (from 0) the script sets by hand: they get notes but no
+ * cable time, ending with `clearAll()`, every channel on its normal side. `quiet` lists the channels (from 0) the script sets by hand: they get notes but no
  * volume (CC 7) or position (CC 10) message, because the last change wins.
  *
  * @param {{ quiet?: number[] }} [options]
@@ -851,6 +1083,7 @@ export function loadSet({ quiet = [] } = {}) {
   const b = cableBuilder();
   b.part('load');
   playLoad(b, { until: PHASE_B_LOAD_BYTES, quiet });
+  b.send(...clearAll());
   const messages = b.parts[0].messages;
   return { messages, bytes: Buffer.concat(messages) };
 }
@@ -926,9 +1159,10 @@ const LAYOUTS = ['cable', 'feed', 'feed-only'];
  * - `feed`: raw bytes the engine replays before READY (`FEED.BIN`): malformed fragments,
  *   running status, real-time bytes inside messages, one 4,096-byte SysEx, and an end that leaves
  *   nothing held.
- * - `parts`, `messages`, `bytes`: the cable set, back to back, in the order `lineup` (each channel's `LINEUP` program),
- *   `channels`, `steal`, `sustain`, `controllers`, `range` (the pitch bend's range), `registers`, `edits`, `layers` (layered notes on channel 7), `mix` (the
- *   layer crossfader and mutes), `picks` (program change and bank select), `load` (every channel busy for about 5 seconds of cable time), `sysex` and, in the default layout,
+ * - `parts`, `messages`, `bytes`: the cable set, back to back, in the order `fresh` (notes on channel 10 at a fresh
+ *   start), `lineup` (each channel's `LINEUP` program, channel 10 on its normal side), `channels`, `steal`, `sustain`, `controllers`, `range` (the pitch bend's range), `registers`, `edits`, `layers` (layered notes on channel 7), `mix` (the
+ *   layer crossfader and mutes), `picks` (program change and bank select), `drums` (drum kits and the drums setting),
+ *   `load` (every channel busy for about 5 seconds of cable time, channel 10 on drums), `sysex` and, in the default layout,
  *   `sensing`. Each message is one full-status message of at most 3 bytes or a SysEx; a clock runs through all of it.
  * - `heldAt`: two `{ at, parts }`. `at` is an index into `parseMidi(feed ++ bytes).messages`: that of the message just
  *   after the last note-on of a half of `channels`. Before it, exactly `parts` hold a note, one each.
@@ -951,6 +1185,7 @@ export function engineSet({ sensing = 'cable' } = {}) {
 
   const opening = Buffer.concat([malformedPart(), runningStatusPart(), realtimeInsidePart(), longSysexPart(), ...clearAll()]);
   const b = cableBuilder();
+  freshPart(b);
   lineupPart(b);
   const heldAt = channelsPart(b);
   stealPart(b);
@@ -962,6 +1197,7 @@ export function engineSet({ sensing = 'cable' } = {}) {
   layersPart(b);
   mixPart(b);
   picksPart(b);
+  drumsPart(b);
   loadPart(b);
   sysexPart(b);
   if (sensing === 'cable') sensingPart(b);

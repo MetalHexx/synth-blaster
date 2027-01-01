@@ -34,7 +34,8 @@
 //                       held and a key on at the end), loudquit (the quit snapshot has a key on), noquit (the key
 //                       script ends without quitting), baddump (one cell of every
 //                       screen dump has another colour), unknownscreen (SYNBLAST does not draw overview-help),
-//                       nodump (/DUMP writes nothing), baddice (the dice dump has one heard operator out of tune), badhelp (/? names no /SETUP), nocfg (a save writes nothing),
+//                       nodump (/DUMP writes nothing), baddice (the dice dump has one heard operator out of tune), badkits (the
+//                       kits dump has a sustained drum ring), badhelp (/? names no /SETUP), nocfg (a save writes nothing),
 //                       rewritecfg (the run leaves SYNBLAST.CFG saying INPUT=MPU, rewritten), cfgonc (a save goes to C:
 //                       whatever folder the program is in), cfginro (a save lands in the read-only folder), askagain
 //                       (a saved input is ignored and the setup screen asks), nousage (clashing arguments are accepted),
@@ -45,7 +46,7 @@ import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
 import { decodeReport } from '../lib/guestlink.mjs';
-import { MPU_REFUSAL, OPL2_REFUSAL, configText, diceDump, engineReport, handCable, helpText, keysReport, parseKeyScript, readConfig, screenDump } from './fakeguest.mjs';
+import { MPU_REFUSAL, OPL2_REFUSAL, configText, diceDump, engineReport, handCable, helpText, keysReport, kitsDump, parseKeyScript, readConfig, screenDump } from './fakeguest.mjs';
 
 const argv = process.argv.slice(2);
 const conf = fs.readFileSync(argv[argv.indexOf('-conf') + 1], 'utf8');
@@ -261,7 +262,9 @@ function dump(args) {
   const mono = /\/MONO\b/.test(args);
   if (script === 'unknownscreen' && screen === 'overview-help') return { printed: `SYNBLAST: no screen '${screen}'\r\n`, code: 4 };
   if (script !== 'nodump') {
-    const bytes = screen === 'dice' ? diceDump(script === 'baddice') : screenDump(screen, mono, script === 'baddump');
+    const bytes = screen === 'dice' ? diceDump(script === 'baddice')
+      : screen === 'kits' ? kitsDump(script === 'badkits')
+        : screenDump(screen, mono, script === 'baddump');
     fs.writeFileSync(path.join(dir, /\/OUT=(\S+)/.exec(args)[1]), bytes);
   }
   return { printed: '', code: 0 };

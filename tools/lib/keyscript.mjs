@@ -1,10 +1,10 @@
-import { BANKS } from './banks.mjs';
-import { XFADE_CENTRE } from './enginemodel.mjs';
-import { HEARD_MULTS, heardOperators } from './engineregs.mjs';
+import { isDeepStrictEqual } from 'node:util';
+import { BANKS, KITS } from './banks.mjs';
+import { CC_DRUMS, XFADE_CENTRE, kitIn } from './enginemodel.mjs';
 import { LINEUP } from './engineset.mjs';
-import { programCells, quitProblems, waitProblem } from './engineverify.mjs';
+import { programCells, programDifferences, quitProblems, waitProblem } from './engineverify.mjs';
 import { DISPLAYS, monoCardCells } from './screens.mjs';
-import { addLayer, cloneProgram, setOps } from './sounds.mjs';
+import { addLayer, cloneProgram, programRingTicks, setOps } from './sounds.mjs';
 
 // The key script check mode runs in phase B (`SYNBLAST /CHECK /KEYS=`): the interface walk the lab runs, as the script
 // text SYNBLAST reads and what its report B must show. The grammar is in `src/synblast/keyscr.h`.
@@ -19,13 +19,15 @@ const VOLUME_PRESSES = 5;
 const FADE_TICKS = 60;
 /** The BIOS ticks that outlast `CLAVINET`'s fade (3), and are far short of the one its silent carrier would give (55). */
 const SHORT_FADE_TICKS = 10;
+/** The drum the walk strikes last and lets die away by itself: DMXOPL3's closed hi-hat, a short one. */
+const HI_HAT = 42;
+/** The BIOS ticks the walk waits past a drum's ring time. */
+const RING_MARGIN = 5;
 /** F1 8: one of its carriers has attack rate 0 and a release rate that would take the longest fade. */
 const CLAVINET = { bank: 0, number: 7 };
 const VOLUME_MAX = 127;
 const CELL_BYTES = 4000;
 const COLS = 80;
-const OP_FIELDS = ['AR', 'DR', 'SL', 'RR', 'OL', 'KSL', 'MULT', 'WAVE', 'TREM', 'VIB', 'SUS', 'KSR'];
-const MULT_FIELD = OP_FIELDS.indexOf('MULT');
 const MAX_DIFFERENCES = 3;
 /** The rows Up takes from Attack Rate to Detune on layer 2: Feedback, Connection, Variant, Interval, Detune. */
 const AR_TO_DETUNE = 5;
@@ -191,7 +193,9 @@ function restoredByWalk() {
  *
  * Last, those notes' fades are waited out, and channel 6 picks `CLAVINET`, plays and releases a note, goes back to its
  * line-up program and waits `SHORT_FADE_TICKS`: its voices are free by the end only if the carrier that never sounds does
- * not lengthen the fade. Then Esc (SHOT `prompt`) and Y to quit, still Deep, so the quit snapshot must show Shallow. A new voice is all the walk sees of F12 or F11, so it
+ * not lengthen the fade. Channel 10 then goes to drums over `MIDI` and strikes a closed hi-hat, with no note-off and nothing
+ * sent to it after: the voices are free by the end only if the drum dies away by itself. It ends on drums, its CHAN line
+ * naming its kit's slot, while its PROGRAM lines are still its normal side's. Then Esc (SHOT `prompt`) and Y to quit, still Deep, so the quit snapshot must show Shallow. A new voice is all the walk sees of F12 or F11, so it
  * does not tell a roll from a nudge. It has no mouse.
  *
  * `expect`: `shots` (each shot's `rows`: a row number and the text it must hold, `includes`, or must not, `lacks`,
@@ -199,10 +203,11 @@ function restoredByWalk() {
  * `programs` (each channel's program `is` its 'lineup' one; 'edited', which is `program` (the line-up one when there is
  * none) with a new voice in each of `layers`, 1-based, and nothing else changed; or the 'program' given with it. `slot` is
  * the bank and number its CHAN line must name, the line-up's when there is none, and `edited` what that line must say, 1
- * for all but a 'lineup' one when there is none) and `channels` (the hand-set CHAN values: `pan`, `xfade` and `mute`
+ * for all but a 'lineup' one when there is none; with `kit`, the bank and slot of a channel that ends on drums, whose CHAN
+ * line names them, unedited) and `channels` (the hand-set CHAN values: `pan`, `xfade` and `mute`
  * absolute, `volDelta` the change from report A's volume, clamped to 0-127).
  *
- * @returns {{ text: string, expect: { shots: { name: string, rows: { row: number, col?: number, includes?: string, lacks?: string }[] }[], programs: ({ ch: number, is: 'lineup' } | { ch: number, is: 'edited', layers: number[], program?: import('./sounds.mjs').Program } | { ch: number, is: 'program', program: import('./sounds.mjs').Program, slot?: { bank: number, number: number }, edited?: boolean })[], channels: { ch: number, volDelta?: number, pan?: 'L' | 'C' | 'R', xfade?: number, mute?: number }[] } }}
+ * @returns {{ text: string, expect: { shots: { name: string, rows: { row: number, col?: number, includes?: string, lacks?: string }[] }[], programs: ({ ch: number, is: 'lineup' } | { ch: number, is: 'edited', layers: number[], program?: import('./sounds.mjs').Program, kit?: { bank: number, number: number } } | { ch: number, is: 'program', program: import('./sounds.mjs').Program, slot?: { bank: number, number: number }, edited?: boolean })[], channels: { ch: number, volDelta?: number, pan?: 'L' | 'C' | 'R', xfade?: number, mute?: number }[] } }}
  */
 export function interfaceScript() {
   const lines = [];
@@ -315,6 +320,10 @@ export function interfaceScript() {
   const { quieter } = WALK;
   add(...select(quieter, CLAVINET), midi(0x90 | (quieter - 1), 60, 100), midi(0x80 | (quieter - 1), 60, 64));
   add(...select(quieter, LINEUP[quieter - 1]), `WAIT ${SHORT_FADE_TICKS}`);
+  const drumChannel = WALK.layerNudged - 1;
+  const hat = KITS[BANKS[0].kit].drums[HI_HAT - kitIn(0, 0).low];
+  add('; Channel 10 to drums, and a closed hi-hat that gets no note-off and nothing after: it must die away by itself.');
+  add(midi(0xb0 | drumChannel, CC_DRUMS, 127), midi(0x90 | drumChannel, HI_HAT, 100), `WAIT ${programRingTicks(hat) + RING_MARGIN}`);
   add('; Quit on Deep: channels are edited, so the prompt asks.', 'TAP ESC', 'SHOT prompt', 'TAP Y');
 
   const name = (ch) => lineupProgram(ch).name;
@@ -426,7 +435,7 @@ export function interfaceScript() {
         if (ch === WALK.mutated) return { ch, is: 'edited', layers: [1, 2] };
         if (ch === WALK.layerRolled) return { ch, is: 'edited', layers: [2] };
         if (ch === WALK.rolled) return { ch, is: 'edited', layers: [1, 2], program: rolledByWalk() };
-        if (ch === WALK.layerNudged) return { ch, is: 'edited', layers: [1], program: withLayerAdded(ch) };
+        if (ch === WALK.layerNudged) return { ch, is: 'edited', layers: [1], program: withLayerAdded(ch), kit: { bank: 0, number: 0 } };
         return { ch, is: 'lineup' };
       }),
       channels: [
@@ -434,55 +443,11 @@ export function interfaceScript() {
         { ch: WALK.quieter, volDelta: -VOLUME_PRESSES },
         { ch: WALK.restored, xfade: XFADE_CENTRE, mute: 1 },
         { ch: WALK.rolled, xfade: TWO_CELLS_IN, mute: 3 },
-        { ch: WALK.layerNudged, xfade: XFADE_CENTRE, mute: 2 },
+        // The kit side's: the walk's mute of layer 2 stays with the normal side, which the overview shot shows.
+        { ch: WALK.layerNudged, xfade: XFADE_CENTRE, mute: 0 },
       ],
     },
   };
-}
-
-/**
- * Where a channel's program (`lines`, its PROGRAM lines' fields) differs from `program`, as short phrases: the octave, the
- * fixed note, the number of layers, the curve, the trim, and each layer's operators, detune, interval, connection, feedback and operator values, named by its
- * layer unless `program` has only layer 1. `wanted` names `program`'s values in the phrases. A layer in `revoiced`
- * (1-based) must instead have another connection, feedback or operator value than `program`'s, and a Frequency Multiplier
- * of `HEARD_MULTS` on every operator its connection makes heard.
- */
-function differences(lines, program, wanted, revoiced = []) {
-  const found = [];
-  const [first] = lines;
-  const check = (label, got, want, into = found) => {
-    if (got !== want) into.push(`${label} is ${got}, ${wanted} ${want}`);
-  };
-  check('octave', first.octave, program.octave);
-  check('fixed', first.fixed, program.fixed);
-  check('layers', first.layers, program.layers.length);
-  check('curve', first.curve, program.curve);
-  check('trim', first.trim, program.trim);
-  if (lines.length !== first.layers) found.push(`${lines.length} PROGRAM lines came for ${first.layers} layers`);
-  program.layers.forEach((layer, j) => {
-    const sent = lines.find((line) => line.layer === j + 1);
-    if (!sent) {
-      found.push(`layer ${j + 1} has no PROGRAM line`);
-      return;
-    }
-    const prefix = program.layers.length > 1 ? `layer ${j + 1} ` : '';
-    for (const field of ['ops', 'detune', 'interval']) check(`${prefix}${field}`, sent[field], layer[field]);
-    const voice = [];
-    for (const field of ['conn', 'fb']) check(`${prefix}${field}`, sent[field], layer[field], voice);
-    for (let k = 0; k < layer.ops; k++) {
-      OP_FIELDS.forEach((field, i) => check(`${prefix}operator ${k + 1} ${field}`, sent.op?.[k]?.[i], layer.op[k][field], voice));
-    }
-    if (!revoiced.includes(j + 1)) {
-      found.push(...voice);
-      return;
-    }
-    if (!voice.length) found.push(`layer ${j + 1} has no new voice`);
-    for (const k of heardOperators({ ops: sent.ops, conn: sent.conn })) {
-      const mult = sent.op?.[k]?.[MULT_FIELD];
-      if (!HEARD_MULTS.includes(mult)) found.push(`layer ${j + 1} operator ${k + 1} is heard with MULT ${mult}, which is out of tune`);
-    }
-  });
-  return found;
 }
 
 /** The crossfader's glyphs as `rowText` shows them, so a shot can tell where the handle stands: line, handle, focused handle. */
@@ -522,8 +487,8 @@ function shotProblems({ name, rows }, cells, display) {
  * (`decodeReport` of its lines), `before` report A decoded, for the counters and the CHAN volumes the walk changes;
  * `display` (`vga`, `ega` or `mono`) is the machine's. Each expected shot's card cells must equal its back cells (a mono
  * card's conversion of them) and pass its rows' text checks; each channel's program, every layer of it, is its line-up one,
- * revoiced in the expected layers (each heard operator's multiplier still in tune), or the one given, as expected, its CHAN line naming the expected bank and number and
- * `edited`; the hand-set
+ * revoiced in the expected layers (each heard operator's multiplier still in tune), or the one given, as expected, its CHAN line naming the expected bank and number,
+ * `edited`, `drums` and `unsaved`; the DRUM lines are report A's, as the walk edits no drum; the hand-set
  * CHAN values are what the keys give; held notes, voices in use and keys on are 0, with no overrun and no more
  * parse errors than report A; its longest MIDI wait is under `WAIT_LIMIT_US` (a machine with a `waitException` may reach its ceiling); report B logs no events or snapshot of its own; and the quit snapshot is a silent chip.
  *
@@ -561,7 +526,7 @@ export function verifyKeys({ report, before, expect, display, waitException = nu
     }
     const picked = BANKS[slot.bank].programs[slot.number];
     const made = program !== undefined;
-    const found = differences(lines, made ? program : picked, made ? 'expected' : 'line-up', layers);
+    const found = programDifferences(lines, made ? program : picked, made ? 'expected' : 'line-up', layers);
     if (found.length) {
       const revoiced = layers ? ` with a new voice in layer ${layers.join(' and ')}` : '';
       const want = `${made ? `the program the walk makes of ${picked.name}` : `its line-up program (${picked.name})`}${revoiced}`;
@@ -570,16 +535,21 @@ export function verifyKeys({ report, before, expect, display, waitException = nu
     }
   }
 
-  for (const { ch, is, slot = LINEUP[ch - 1], edited = is !== 'lineup' } of expect.programs) {
+  for (const { ch, is, slot = LINEUP[ch - 1], edited = is !== 'lineup', kit } of expect.programs) {
     const got = report.channels?.find((c) => c.ch === ch);
     if (!got) {
       fail(`CHAN ${ch}: missing from the key script report`);
       continue;
     }
-    expectEqual(`CHAN ${ch}: bank`, got.bank, slot.bank);
-    expectEqual(`CHAN ${ch}: pgm`, got.pgm, slot.number);
-    expectEqual(`CHAN ${ch}: edited`, got.edited, edited ? 1 : 0);
+    const shown = kit ?? slot;
+    const drumEdits = (before.drums ?? []).some((line) => line.ch === ch);
+    expectEqual(`CHAN ${ch}: drums`, got.drums, kit ? 1 : 0);
+    expectEqual(`CHAN ${ch}: bank`, got.bank, shown.bank);
+    expectEqual(`CHAN ${ch}: pgm`, got.pgm, shown.number);
+    expectEqual(`CHAN ${ch}: edited`, got.edited, !kit && edited ? 1 : 0);
+    expectEqual(`CHAN ${ch}: unsaved`, got.unsaved, edited || drumEdits ? 1 : 0);
   }
+  if (!isDeepStrictEqual(report.drums ?? [], before.drums ?? [])) fail('key script report: the DRUM lines differ from report A\'s, though the walk edits no drum');
 
   for (const { ch, volDelta, pan, xfade, mute } of expect.channels) {
     const got = report.channels?.find((c) => c.ch === ch);

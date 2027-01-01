@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from 'node:util';
-import { BANKS, DEFAULTS } from './banks.mjs';
+import { BANKS, DEFAULTS, KITS } from './banks.mjs';
 import { CUT_CAUSE, KIND, MARK_CAUSE, ModelError, OFF_CAUSE, REASON, VOICES, createModel, layerVoices } from './enginemodel.mjs';
-import { EDIT_CC, FIRST_VOICES, KEY_ON, OP_BASES, QUIT_TAG, SNAP_CC, chReg, createRegisterModel, describeRegister, opReg } from './engineregs.mjs';
+import { DRUM_KEY, DRUM_KEY_CC, EDIT_CC, FIRST_VOICES, HEARD_MULTS, KEY_ON, OP_BASES, QUIT_TAG, SNAP_CC, chReg, createRegisterModel, describeRegister, heardOperators, opReg } from './engineregs.mjs';
 import { pollAllowance } from './midicheck.mjs';
 import { parseMidi } from './midiparse.mjs';
 import { DISPLAYS, monoCardCells } from './screens.mjs';
@@ -163,6 +163,7 @@ function newStats() {
     layeredTwoCuts: 0,
     offs: { key: 0, pedal: 0, allNotesOff: 0, sensing: 0, edit: 0, pick: 0 },
     cutsAllSoundOff: 0,
+    cutsChoke: 0,
     snapshots: 0,
   };
 }
@@ -184,16 +185,120 @@ function tally(stats, batch) {
     } else if (e.kind === KIND.CUT) {
       if (layered) stats.layeredCuts++;
       if (e.cause === CUT_CAUSE.ALL_SOUND_OFF) stats.cutsAllSoundOff++;
+      if (e.cause === CUT_CAUSE.CHOKE) stats.cutsChoke++;
     }
   }
 }
 
 const isControl = (m, number) => m.kind === 'channel' && (m.status & 0xf0) === 0xb0 && m.d0 === number;
 
+/** The MARK record a message leaves: its channel, and its value as the tag or edit number. */
+const markFor = (cause, m) => ({ kind: KIND.MARK, cause, part: m.status & 0x0f, note: m.d1, voice: 0, shape: 0, voice2: -1 });
+
+/**
+ * What SYNBLAST under `/CHECK` does beside its engine with a control change, as `check.c` does: 104 names the drum of its
+ * channel a scripted edit works on, and 103 edits the channel's normal program or, on drums, that drum. Returns a function
+ * of a message that gives null for one that edits nothing, else `{ events, follow(regs) }`: the MARK and the OFF edit
+ * events in log order, and what the register model then writes, once it has stepped over them.
+ *
+ * @param {ReturnType<typeof createModel>} model
+ * @param {import('./sounds.mjs').Program[]} working The 16 normal programs, updated in place.
+ */
+export function labEditor(model, working) {
+  const keys = new Array(16).fill(DRUM_KEY);
+  return (m) => {
+    if (isControl(m, DRUM_KEY_CC)) keys[m.status & 0x0f] = m.d1;
+    if (!isControl(m, EDIT_CC)) return null;
+    const part = m.status & 0x0f;
+    const events = [markFor(MARK_CAUSE.EDIT, m)];
+    const nothing = { events, follow: () => {} };
+    if (model.parts()[part].drums) {
+      const key = keys[part];
+      const was = model.drum(part, key);
+      const edited = was && applyEdit(was, m.d1, model.kitDrum(part, key));
+      if (!edited) return nothing;
+      events.push(...model.editDrum(part, key, edited));
+      return { events, follow: (regs) => regs.editDrum(part, key, was, model) };
+    }
+    const { bank, pgm } = model.slot(part);
+    const picked = BANKS[bank].programs[pgm];
+    const edited = applyEdit(working[part], m.d1, picked);
+    if (!edited) return nothing;
+    working[part] = edited;
+    events.push(...model.edit(part, programShape(edited), !isDeepStrictEqual(edited, picked)));
+    return { events, follow: (regs) => regs.edit(part, edited, model) };
+  };
+}
+
+const OP_FIELDS = ['AR', 'DR', 'SL', 'RR', 'OL', 'KSL', 'MULT', 'WAVE', 'TREM', 'VIB', 'SUS', 'KSR'];
+const MULT_FIELD = OP_FIELDS.indexOf('MULT');
+
+/**
+ * Where a program as a report gives it (`lines`, its PROGRAM or DRUM lines' fields) differs from `program`, as short
+ * phrases: the octave, the fixed note, the number of layers, the curve, the trim, and each layer's operators, detune,
+ * interval, connection, feedback and operator values, named by its layer unless `program` has only layer 1. `wanted` names
+ * `program`'s values in the phrases. A layer in `revoiced` (1-based) must instead have another connection, feedback or
+ * operator value than `program`'s, and a Frequency Multiplier of `HEARD_MULTS` on every operator its connection makes heard.
+ * `kind` is the lines' own name.
+ */
+export function programDifferences(lines, program, wanted, revoiced = [], kind = 'PROGRAM') {
+  const found = [];
+  const [first] = lines;
+  const check = (label, got, want, into = found) => {
+    if (got !== want) into.push(`${label} is ${got}, ${wanted} ${want}`);
+  };
+  check('octave', first.octave, program.octave);
+  check('fixed', first.fixed, program.fixed);
+  check('layers', first.layers, program.layers.length);
+  check('curve', first.curve, program.curve);
+  check('trim', first.trim, program.trim);
+  if (lines.length !== first.layers) found.push(`${lines.length} ${kind} lines came for ${first.layers} layers`);
+  program.layers.forEach((layer, j) => {
+    const sent = lines.find((line) => line.layer === j + 1);
+    if (!sent) {
+      found.push(`layer ${j + 1} has no ${kind} line`);
+      return;
+    }
+    const prefix = program.layers.length > 1 ? `layer ${j + 1} ` : '';
+    for (const field of ['ops', 'detune', 'interval']) check(`${prefix}${field}`, sent[field], layer[field]);
+    const voice = [];
+    for (const field of ['conn', 'fb']) check(`${prefix}${field}`, sent[field], layer[field], voice);
+    for (let k = 0; k < layer.ops; k++) {
+      OP_FIELDS.forEach((field, i) => check(`${prefix}operator ${k + 1} ${field}`, sent.op?.[k]?.[i], layer.op[k][field], voice));
+    }
+    if (!revoiced.includes(j + 1)) {
+      found.push(...voice);
+      return;
+    }
+    if (!voice.length) found.push(`layer ${j + 1} has no new voice`);
+    for (const k of heardOperators({ ops: sent.ops, conn: sent.conn })) {
+      const mult = sent.op?.[k]?.[MULT_FIELD];
+      if (!HEARD_MULTS.includes(mult)) found.push(`layer ${j + 1} operator ${k + 1} is heard with MULT ${mult}, which is out of tune`);
+    }
+  });
+  return found;
+}
+
+/** For a note-on a drum channel takes, which drum the model plays for it, or ''. */
+function aboutDrum(m, model) {
+  if (m.kind !== 'channel' || (m.status & 0xf0) !== 0x90 || m.d1 === 0) return '';
+  const { drums, bank } = model.parts()[m.status & 0x0f];
+  return drums ? `, the drum on key ${m.d0} of F${bank + 1}'s kit` : '';
+}
+
 /** Up to `MAX_REGISTERS` of the differences, as one sentence. */
 function someOf(diffs) {
   const shown = diffs.slice(0, MAX_REGISTERS).join('; ');
   return diffs.length > MAX_REGISTERS ? `${shown}; and ${diffs.length - MAX_REGISTERS} more` : shown;
+}
+
+/** What a difference on a sounding voice says about its note, in brackets, or ''. */
+function aboutVoice(voice, model) {
+  const about = [];
+  if (voice.leftBehind) about.push('a note left behind by a pick');
+  else if (voice.drum) about.push(`the drum on key ${voice.note} of F${model.parts()[voice.part].bank + 1}'s kit`);
+  if (voice.rings) about.push('a ringing drum, whose key stays on until it has died away');
+  return about.length ? ` (${about.join('; ')})` : '';
 }
 
 /**
@@ -202,7 +307,7 @@ function someOf(diffs) {
  * of the first voice only, so the second keeps what an earlier note on it left, which the replay cannot always place);
  * for a voice the model holds free, only B0h's key bit, which must be clear; and the chip-wide registers.
  * A free voice may still hold what the engine refreshed while it faded, which the log cannot place.
- * A difference on a note a pick left behind says so.
+ * A difference on a note a pick left behind, on a drum or on a ringing one says so.
  */
 function imageDifferences(got, want, model) {
   const diffs = [];
@@ -215,7 +320,7 @@ function imageDifferences(got, want, model) {
       if (got[reg] & KEY_ON) diffs.push(`${describeRegister(reg)} has the key on, but the model's voice ${v} is free`);
       return;
     }
-    const note = voice.leftBehind ? ' (a note left behind by a pick)' : '';
+    const note = aboutVoice(voice, model);
     for (const base of OP_BASES) for (const op of [0, 1]) compare(opReg(base, v, op), note);
     compare(chReg(0xc0, v), note);
     if (!voice.four || FIRST_VOICES.has(v)) {
@@ -266,18 +371,14 @@ function replay({ log, set, stats, fail, snapshots }) {
   const model = createModel();
   const regs = createRegisterModel();
   const working = DEFAULTS.map((n) => cloneProgram(BANKS[0].programs[n]));
-  /** The program the part last picked, as its bank holds it. */
-  const picked = (part) => {
-    const { bank, pgm } = model.parts()[part];
-    return BANKS[bank].programs[pgm];
-  };
-  const markFor = (cause, m) => ({ kind: KIND.MARK, cause, part: m.status & 0x0f, note: m.d1, voice: 0, shape: 0, voice2: -1 });
+  const labEdit = labEditor(model, working);
   let markers = 0;
   const { messages } = parseMidi(Buffer.concat([set.feed, set.bytes]));
   let cursor = 0;
 
   const applyFrees = () => {
     while (cursor < log.length && log[cursor].kind === KIND.FREE) {
+      regs.free(log[cursor], model);
       const why = model.free(log[cursor].voice);
       if (why) return fail(`event ${cursor}: ${describeEvent(log[cursor])} cannot be applied: ${why}`);
       cursor++;
@@ -313,7 +414,7 @@ function replay({ log, set, stats, fail, snapshots }) {
 
   for (let i = 0; i < messages.length; i++) {
     if (!applyFrees()) return null;
-    const label = `message ${i} (${describeMessage(messages[i])})`;
+    const label = `message ${i} (${describeMessage(messages[i])}${aboutDrum(messages[i], model)})`;
 
     const mark = set.heldAt.find((h) => h.at === i);
     if (mark) {
@@ -337,23 +438,16 @@ function replay({ log, set, stats, fail, snapshots }) {
     }
     const marker = isControl(messages[i], SNAP_CC);
     if (marker) expected.push(markFor(MARK_CAUSE.SNAPSHOT, messages[i]));
-    let edited = null;
-    if (isControl(messages[i], EDIT_CC)) {
-      const part = messages[i].status & 0x0f;
-      expected.push(markFor(MARK_CAUSE.EDIT, messages[i]));
-      edited = applyEdit(working[part], messages[i].d1, picked(part));
-      if (edited) {
-        working[part] = edited;
-        expected.push(...model.edit(part, programShape(edited), !isDeepStrictEqual(edited, picked(part))));
-      }
-    }
+    const edit = labEdit(messages[i]);
+    if (edit) expected.push(...edit.events);
     if (messages[i].kind === 'channel' && (messages[i].status & 0xf0) === 0xc0) {
       const part = messages[i].status & 0x0f;
-      working[part] = cloneProgram(picked(part));
+      const { bank, pgm } = model.slot(part);
+      if (!model.parts()[part].drums) working[part] = cloneProgram(BANKS[bank].programs[pgm]);
     }
     if (!match(expected, label)) return null;
     regs.step(messages[i], expected, model);
-    if (edited) regs.edit(messages[i].status & 0x0f, edited, model);
+    edit?.follow(regs);
     if (marker) checkSnapshot(label, messages[i].d1);
 
     if (i === set.sensingAt) {
@@ -373,7 +467,28 @@ function replay({ log, set, stats, fail, snapshots }) {
   return model;
 }
 
-const FIELDS = ['vol', 'expr', 'pan', 'bend', 'range', 'sus', 'xfade', 'mute', 'bank', 'pgm', 'edited'];
+const FIELDS = ['vol', 'expr', 'pan', 'bend', 'range', 'sus', 'xfade', 'mute', 'bank', 'pgm', 'edited', 'drums', 'unsaved'];
+
+/** A report's DRUM lines against the drums the model has edited (`drumEdits()`). */
+function checkDrums(lines, edits, fail) {
+  const sent = new Map();
+  for (const line of lines) {
+    const id = `${line.ch}.${line.key}`;
+    sent.set(id, [...(sent.get(id) ?? []), line]);
+  }
+  for (const { part, key, program } of edits) {
+    const id = `${part + 1}.${key}`;
+    const got = sent.get(id);
+    if (!got) {
+      fail(`DRUM ${id}: the report has no line for this edited drum`);
+      continue;
+    }
+    const found = programDifferences(got, program, 'expected', [], 'DRUM');
+    if (found.length) fail(`DRUM ${id}: ${found.slice(0, MAX_REGISTERS).join('; ')}`);
+    sent.delete(id);
+  }
+  for (const id of sent.keys()) fail(`DRUM ${id}: that drum is not edited`);
+}
 
 function checkChannels(channels, model, fail) {
   if (!Array.isArray(channels) || channels.length !== 16) {
@@ -404,11 +519,12 @@ const PROGRAM_CELLS = { from: 4, to: 29 };
 const FIELD_POINTERS = [3, 7];
 
 /**
- * A channel's overview row from column 4: the bank's label, the program's number (shown from 1) and its name, with `*`
- * once it is edited, as `src/synblast/scr_ovw.c` lays them out. `bank` and `pgm` count from 0.
+ * A channel's overview row from column 4: the bank's label, the program's or kit slot's number (shown from 1) and the
+ * program's or, with `drums`, the kit's name, with `*` once that side is edited, as `src/synblast/scr_ovw.c` lays them out.
+ * `bank` and `pgm` count from 0.
  */
-export function programCells({ bank, pgm, edited }) {
-  const { name } = BANKS[bank].programs[pgm];
+export function programCells({ bank, pgm, edited, drums }) {
+  const { name } = drums ? KITS[BANKS[bank].kit] : BANKS[bank].programs[pgm];
   return `${`F${bank + 1}`.padEnd(3)} ${String(pgm + 1).padStart(3)} ${name.padEnd(16)}${edited ? '*' : ' '}`;
 }
 
@@ -479,6 +595,7 @@ function checkCoverage(stats, fail) {
     ...(stats.layeredCuts ? [] : ['CUT of a layered note']),
     ...(stats.layeredTwoCuts ? [] : ['a layered ON with two CUTs']),
     ...(stats.cutsAllSoundOff ? [] : ['CUT all-sound-off']),
+    ...(stats.cutsChoke ? [] : ['CUT choke']),
     ...(stats.offs.pedal ? [] : ['OFF pedal']),
     ...(stats.offs.allNotesOff ? [] : ['OFF all-notes-off']),
     ...(stats.offs.sensing ? [] : ['OFF sensing']),
@@ -511,9 +628,10 @@ export function shapeMasks(shapes) {
  * snapshots, crcOk, complete }`, `bytes` being the event log and `snapshots` `[{ tag, regs }]`); `version`,
  * `route` (`mpu` or `sb`) and `port` are what the screen shows, and `result.polled` may be up to `pollAllowance(set)`. A
  * snapshot after each CC 102 marker must match the register model, and, unless `quit` is false, the last must be the quit snapshot (tag 255) of a silent chip. A CC 103
- * is a scripted edit: the log must hold its MARK, then the OFF edit events of a change of shape, and the register
- * model follows the edited program. A program change is a pick, by the same models. `engine.four`, `four2` and `layered` must be the masks (`shapeMasks`) of the shapes
- * the model ends with, and
+ * is a scripted edit (`labEditor`): the log must hold its MARK, then the OFF edit events of a change of shape, and the
+ * register model follows the edited program or drum. A program change is a pick, by the same models. The report's `drums`
+ * (DRUM lines) must be the drums the model has edited. `engine.four`, `four2` and `layered` must be the masks
+ * (`shapeMasks`) of the shapes the model ends with, and
  * `engine.wait` (the longest wait of MIDI for service) a count of microseconds under `WAIT_LIMIT_US` (a machine with a `waitException` may reach its ceiling). The screen must be the overview, each
  * channel's row naming the program the model ends with (`programCells`): see `isChannelRow` for where a channel's row is. With `display` (`vga`, `ega` or `mono`, the machine's), the report's VIDEO
  * line must fit it and the card's screen memory must be the back buffer, as converted for a mono card; without one,
@@ -576,6 +694,7 @@ export function verifyEngine({ report, set, version, route = 'mpu', port, quit =
       if (stuck.length) fail(`the model's voices are not all free at the end: ${stuck.join(', ')}`);
       if (model.heldNotes()) fail(`the model still holds ${model.heldNotes()} notes at the end`);
       checkChannels(report.channels, model, fail);
+      checkDrums(report.drums ?? [], model.drumEdits(), fail);
     }
   }
 
