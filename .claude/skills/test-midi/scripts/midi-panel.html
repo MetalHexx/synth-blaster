@@ -67,6 +67,13 @@
 </fieldset>
 
 <fieldset>
+  <legend>Drums</legend>
+  <div class="row">
+    <button id="drums">Drums on (CC 83)</button>
+  </div>
+</fieldset>
+
+<fieldset>
   <legend>Notes</legend>
   <div class="row">
     <button id="chord">Hold a test chord</button>
@@ -83,7 +90,7 @@ const $ = (id) => document.getElementById(id);
 const CHORD = [60, 64, 67];
 // SynthBlaster's banks, in bank select order.
 const BANKS = ['F1 DMXOPL3', 'F2 Fat Man 2-OP', 'F3 Fat Man 4-OP'];
-const state = Array.from({ length: 16 }, () => ({ x: 64, m1: false, m2: false, bank: 0, program: 1 }));
+const state = Array.from({ length: 16 }, () => ({ x: 64, m1: false, m2: false, drums: false, bank: 0, program: 1 }));
 let access, out = null, input = null, chordOn = false, sweep = null, direction = 1;
 
 const ch = () => Number($('ch').value);
@@ -123,6 +130,8 @@ function show() {
     button.classList.toggle('on', muted);
     button.textContent = `${muted ? 'Unmute' : 'Mute'} layer ${layer} (CC ${80 + layer})`;
   }
+  $('drums').classList.toggle('on', s.drums);
+  $('drums').textContent = `${s.drums ? 'Drums off' : 'Drums on'} (CC 83)`;
   $('chord').classList.toggle('on', chordOn);
   $('chord').textContent = chordOn ? 'Release the chord' : 'Hold a test chord';
   $('sweep').classList.toggle('on', sweep !== null);
@@ -206,6 +215,12 @@ for (const layer of [1, 2]) {
     show();
   };
 }
+$('drums').onclick = () => {
+  const s = state[ch()];
+  s.drums = !s.drums;
+  cc(83, s.drums ? 127 : 0);
+  show();
+};
 $('sweep').onclick = () => {
   if (sweep !== null) { stopSweep(); show(); return; }
   sweep = setInterval(() => {
