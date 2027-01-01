@@ -517,6 +517,8 @@ export function isChannelRow(row, channel) {
 const PROGRAM_CELLS = { from: 4, to: 29 };
 /** The cells of `PROGRAM_CELLS`, counted from its first, that a focused BNK or PGM puts a pointer in. */
 const FIELD_POINTERS = [3, 7];
+/** The overview's columns of the four-operator mark, which a drum channel's `DRUM` takes. */
+const DRUM_CELLS = { from: 31, to: 35 };
 
 /**
  * A channel's overview row from column 4: the bank's label, the program's or kit slot's number (shown from 1) and the
@@ -535,7 +537,10 @@ const shownProgram = (row) =>
     .join('')
     .trimEnd();
 
-/** The overview at the end of a report. `parts` is the model's, for each row's program; without them it is not judged. */
+/**
+ * The overview at the end of a report. `parts` is the model's, for each row's program, its `DRUM` mark and the selected
+ * channel's drums hint; without them those are not judged.
+ */
 function checkScreen(screen, version, route, port, parts, fail) {
   const rows = Array.isArray(screen) ? screen : String(screen ?? '').split(/\r?\n/);
   const row0 = rows[0] ?? '';
@@ -549,6 +554,11 @@ function checkScreen(screen, version, route, port, parts, fail) {
     } else if (parts) {
       const want = programCells(parts[c - 1]).trimEnd();
       if (shownProgram(row) !== want) fail(`screen: channel ${c}'s row shows '${shownProgram(row)}', expected '${want}'`);
+      const marked = row.slice(DRUM_CELLS.from, DRUM_CELLS.to) === 'DRUM';
+      if (marked !== Boolean(parts[c - 1].drums)) fail(`screen: channel ${c}'s row ${marked ? 'is' : 'is not'} marked DRUM, and the channel is ${marked ? 'not ' : ''}on drums`);
+      // The selected channel's row starts with the selection mark, which the report sends as '.'.
+      const hint = `F5 Drums: ${parts[c - 1].drums ? 'On' : 'Off'}`;
+      if (row[0] === '.' && !rows.some((r) => r.includes(hint))) fail(`screen: the hints row lacks '${hint}', the selected channel's setting`);
     }
   }
   if (!rows.some((row) => row.includes('Voices'))) fail("screen: no row with 'Voices'");

@@ -385,7 +385,7 @@ function judgeKits(dir) {
  * The hand-set case's verdict: the CHAN lines of the report must hold the engine's start (the Default multi, unedited,
  * channel 10 on drums, F1's kit, at volume 100) with the program, volume and position the typed `keys` set (see `HAND_KEYS`), which is what the
  * same changes as a program change and MIDI controllers 7 and 10 would give. Behind the sound list, the overview's hints
- * row must name the depth F4 switched to, dimmed as the header is.
+ * row must name the depth F4 switched to, dimmed as the header is, and the selected channel's drums setting, Off.
  */
 function judgeHand(keys, report) {
   const want = createModel().parts().map(({ vol, pan, bank, pgm, edited, drums }) => ({ vol, pan, bank, pgm, edited, drums }));
@@ -406,6 +406,7 @@ function judgeHand(keys, report) {
   const attribute = (row, col) => report.cells.back?.[(row * 80 + col) * 2 + 1];
   if (!hints.includes('F4 Depth: Deep')) problems.push(`row 23 behind the sound list lacks 'F4 Depth: Deep': '${hints}'`);
   else if (attribute(23, hints.indexOf('F4')) !== attribute(0, 1)) problems.push('row 23 behind the sound list is not dimmed as the header is');
+  if (!hints.includes('F5 Drums: Off')) problems.push(`row 23 behind the sound list lacks 'F5 Drums: Off': '${hints}'`);
   const detail = `${keys.join(' ')} typed set channel 1 to program ${want[0].pgm + 1}, volume ${want[0].vol} and position ${want[0].pan}, channel 2 to volume ${want[1].vol}`;
   return { problems, detail };
 }

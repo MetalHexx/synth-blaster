@@ -92,7 +92,7 @@ describe('interfaceScript', () => {
       { ch: 9, xfade: 21, mute: 3 },
       { ch: 10, xfade: 64, mute: 0 },
     ]);
-    assert.deepEqual(expect.programs[9].kit, { bank: 0, number: 0 }, 'channel 10 ends on drums, on F1’s kit');
+    assert.deepEqual(expect.programs[9].kit, { bank: 1, number: 0 }, 'channel 10 ends on drums, on F2’s kit');
     const shot = index((step) => step.kind === 'SHOT' && step.name === 'overview');
     const isLeft = (step) => step.kind === 'TAP' && step.keys.length === 1 && step.keys[0] === 0x4b + EXT;
     let counted = 0;
@@ -101,13 +101,35 @@ describe('interfaceScript', () => {
   });
 
   test('ends by putting channel 10 on drums and striking a closed hi-hat with no note-off, then sends it nothing and waits past its ring', () => {
-    const drumsAt = index((step) => step.kind === 'MIDI' && step.bytes[0] === 0xb9);
+    const drumsAt = steps.findLastIndex((step) => step.kind === 'MIDI' && step.bytes[0] === 0xb9);
     assert.deepEqual(steps.slice(drumsAt, drumsAt + 2).map((step) => step.bytes), [[0xb9, 83, 127], [0x99, 42, 100]]);
     assert.equal(steps[drumsAt + 2].kind, 'WAIT');
-    const { drums } = KITS[BANKS[0].kit];
+    const { drums } = KITS[BANKS[1].kit];
     assert.ok(steps[drumsAt + 2].ticks > programRingTicks(drums[42 - 35]), `${steps[drumsAt + 2].ticks} ticks`);
     assert.ok(steps.slice(drumsAt + 2).every((step) => step.kind !== 'MIDI'));
     assert.ok(drumsAt > steps.findLastIndex((step) => step.kind === 'AWAIT'), 'after the load');
+  });
+
+  test('silences channel 10 straight after the second AWAIT, ahead of its last strike: the load’s drums ring past its all-notes-off', () => {
+    const last = steps.findLastIndex((step) => step.kind === 'AWAIT');
+    assert.deepEqual(steps[last + 1], { kind: 'MIDI', bytes: [0xb9, 120, 0] });
+    assert.ok(last + 1 < steps.findLastIndex((step) => step.kind === 'MIDI' && step.bytes[0] === 0x99));
+  });
+
+  test('switches channel 10 by F5 from the overview and the channel view, once for a held key, and by CC 83 with the kit list open and closed', () => {
+    const F5 = 0x3f;
+    const held = index((step) => step.kind === 'DOWN' && step.key === F5);
+    assert.deepEqual(steps.slice(held, held + 3).map((step) => [step.kind, step.key]), [['DOWN', F5], ['DOWN', F5], ['UP', F5]]);
+    const closes = index((step) => step.kind === 'MIDI' && step.bytes[0] === 0xb9 && step.bytes[1] === 83);
+    assert.deepEqual(steps.slice(closes, closes + 2).map((step) => step.bytes), [[0xb9, 83, 0], [0xb9, 83, 127]]);
+    assert.deepEqual(steps[closes - 1].keys, [0x1d, 0x51 + EXT], 'the list has just moved a bank');
+    assert.deepEqual(steps.slice(closes + 2, closes + 5).map((step) => step.keys), [[0x1c], [F5], [0x01]], 'F5 in the channel view');
+  });
+
+  test('takes three shots of channel 10 on drums and back, which leaves the rest of the script’s room', () => {
+    const names = expect.shots.map((shot) => shot.name);
+    assert.deepEqual(names.slice(names.indexOf('list') + 1), ['drums', 'kits', 'normal', 'prompt']);
+    assert.equal(names.length, 19);
   });
 
   test('switches every channel it puts on drums back, but channel 10, which ends there', () => {
@@ -205,14 +227,14 @@ describe('the key script grammar, as the fake guest reads it', () => {
     for (const bad of ['WAIT 65536', 'WAIT 000001']) assert.match(error(bad), /^key script line 1: WAIT takes 0 to 65535 ticks$/);
   });
 
-  test('takes shot names of 1 to 8 of a-z and 0-9, each once, and at most sixteen shots', () => {
+  test('takes shot names of 1 to 8 of a-z and 0-9, each once, and at most twenty-four shots', () => {
     assert.equal(parse('SHOT a', 'SHOT abcdefg8').error, undefined);
     assert.equal(error('SHOT'), 'key script line 1: SHOT needs a name');
     for (const bad of ['SHOT abcdefghi', 'SHOT a-b', 'SHOT a_b']) assert.match(error(bad), /a shot name is 1 to 8 of a-z and 0-9$/);
     assert.equal(error('SHOT one', 'SHOT ONE'), 'key script line 2: a shot name can be used once');
-    const shots = Array.from({ length: 17 }, (_, i) => `SHOT s${i}`);
-    assert.equal(parse(...shots.slice(0, 16)).error, undefined);
-    assert.equal(error(...shots), 'key script line 17: at most 16 shots');
+    const shots = Array.from({ length: 25 }, (_, i) => `SHOT s${i}`);
+    assert.equal(parse(...shots.slice(0, 24)).error, undefined);
+    assert.equal(error(...shots), 'key script line 25: at most 24 shots');
   });
 
   test('takes 1,024 steps at most, counting steps and not lines, and lines of under 127 characters', () => {
@@ -465,6 +487,32 @@ describe('verifyKeys', () => {
     channel(8).mute = 3;
     channel(9).xfade = 64;
     assert.deepEqual(verify(given).problems, ['CHAN 8: mute: expected 1, got 3', 'CHAN 9: xfade: expected 21, got 64']);
+  });
+
+  test('names a wrong drums setting, kit or hint of channel 10', () => {
+    const given = report();
+    const channel = (ch) => given.channels.find((c) => c.ch === ch);
+    channel(10).bank = 2; // what a CC 83 that cancelled the list, or an Esc that kept its kit, would leave
+    assert.deepEqual(verify(given).problems, ['CHAN 10: bank: expected 1, got 2']);
+
+    const setting = report();
+    setting.channels.find((c) => c.ch === 10).drums = 0;
+    assert.deepEqual(verify(setting).problems, ['CHAN 10: drums: expected 1, got 0']);
+
+    const hinted = report();
+    for (const tag of ['drums.back', 'drums.card']) {
+      const at = hinted.cells[tag].indexOf(Buffer.from('O\x07n\x07', 'latin1'), 23 * 160);
+      hinted.cells[tag].write('O\x07f\x07', at, 'latin1');
+    }
+    assert.match(verify(hinted).problems.join(), /^shot drums: row 23 lacks 'F5 Drums: On': '.*F5 Drums: Of.*'$/);
+
+    const unmarked = report();
+    for (const tag of ['drums.back', 'drums.card']) unmarked.cells[tag].write(' \x07', (11 * 80 + 31) * 2, 'latin1');
+    assert.match(verify(unmarked).problems.join(), /^shot drums: row 11 from column 31 lacks 'DRUM': /);
+
+    const named = report();
+    for (const tag of ['kits.back', 'kits.card']) named.cells[tag].fill(Buffer.from(' \x07', 'latin1'), 4 * 160, 5 * 160);
+    assert.match(verify(named).problems.join(), /^shot kits: row 4 lacks '1 Fat Man Kit': ''$/);
   });
 
   test('names a wrong slot, mute or undo step left by the sound list', () => {

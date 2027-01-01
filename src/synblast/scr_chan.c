@@ -393,7 +393,35 @@ static void held_text(unsigned long held, int octave, char *out)
     if (left > 0) sprintf(out + strlen(out), "+%d", left);
 }
 
-void piano_draw(int y, unsigned long held, int octave)
+void piano_drum_names(int part, unsigned long held, char out[STRIP_DRUMS_W + 1])
+{
+    program_t drum;
+    unsigned long named = 0;
+    int left = 0;
+    int key;
+
+    for (key = 0; key < KEY_PIANO_KEYS; key++) {
+        if ((held >> key & 1) && engine_drum(part, piano_note(key), &drum)) {
+            named |= 1UL << key;
+            left++;
+        }
+    }
+    out[0] = '\0';
+    for (key = 0; key < KEY_PIANO_KEYS; key++) {
+        const char *gap = out[0] != '\0' ? "  " : "";
+        int more = left > 10 ? 5 : left > 1 ? 4 : 0;   /* two spaces, + and the count of those after this one */
+
+        if (!(named >> key & 1)) continue;
+        engine_drum(part, piano_note(key), &drum);
+        if ((int)(strlen(out) + strlen(gap) + strlen(drum.name)) + more > STRIP_DRUMS_W) break;
+        strcat(out, gap);
+        strcat(out, drum.name);
+        left--;
+    }
+    if (left > 0) sprintf(out + strlen(out), "  +%d", left);   /* a name always fits, so this follows one */
+}
+
+void piano_draw(int y, unsigned long held, int octave, const char *drums)
 {
     char names[24];
     int i;
@@ -413,16 +441,16 @@ void piano_draw(int y, unsigned long held, int octave)
             scr_put(KB_X + i, y, " ", role(R_TEXT), role(lit ? R_MIDI : R_TEXT));
         }
     }
-    held_text(held, octave, names);
-    scr_put(HELD_X, y, names, role(R_MIDI), SCR_KEEP);
+    if (drums == NULL) held_text(held, octave, names);
+    scr_put(HELD_X, y, drums != NULL ? drums : names, role(R_MIDI), SCR_KEEP);
 }
 
 /* The bottom row: the piano strip with what is held, Octave and the help control. */
-static void bottom_bar(unsigned long held, int octave, int octave_focused)
+static void bottom_bar(unsigned long held, int octave, const char *drums, int octave_focused)
 {
     char oct[8];
 
-    piano_draw(ROW_KEYS, held, octave);
+    piano_draw(ROW_KEYS, held, octave, drums);
     sprintf(oct, "%d", 4 + octave);
     field(OCTAVE_X, OCTAVE_VALUE_X, ROW_KEYS, "Octave", oct, octave_focused);
     scr_put(HELP_X, ROW_KEYS, "F1", role(R_ACCENT), SCR_KEEP);
@@ -837,14 +865,14 @@ static void part_band(const Editor *e, void (*yield)(void))
 static void part_bottom(const Editor *e, void (*yield)(void))
 {
     ground(ROW_KEYS, ROW_KEYS);
-    bottom_bar(e->piano, e->prog.octave, e->fk == F_OCTAVE);
+    bottom_bar(e->piano, e->prog.octave, NULL, e->fk == F_OCTAVE);
     step(yield);
 }
 
-void chan_list_row(unsigned long held, int octave)
+void chan_list_row(unsigned long held, int octave, const char *drums)
 {
     ground(ROW_KEYS, ROW_KEYS);
-    bottom_bar(held, octave, 0);
+    bottom_bar(held, octave, drums, 0);
     scr_paint(HELP_X, ROW_KEYS, EDGE - HELP_X + 1, 1, role(R_DIM), role(R_GROUND));
 }
 

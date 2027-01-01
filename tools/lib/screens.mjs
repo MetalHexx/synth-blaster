@@ -19,15 +19,25 @@ export const DISPLAYS = {
   mono: { card: 1, mono: 1, blocks: 0 },
 };
 
-const OVERVIEW_BASE =
+const OVERVIEW_CHANNELS =
   'the overview with sample data: version X.Y.Z, Sound Blaster MIDI at 220h, Dropped 0, Errors 0; 16 channels, their programs ' +
   'from banks F1 to F3 with numbers from 1 to 128, channel 3 edited (*), some sounding with ' +
   'lit activity and voices (a full block for two, a half block for one), channels 4 and 9 four-op, channel 1 layered with a four-op layer and channel 11 layered with two ' +
-  'two-op layers, channels 1 and 11 with a muted layer (M at the end of the row), volumes from 0 to 127 with partial tip cells, all three positions; ' +
-  "channel 3 selected with focus on Program and its sound at octave 0; 11 of 18 voices in use; the piano's C4 and G4 held " +
-  '(names C4 G4)';
+  'two-op layers, channels 1 and 11 with a muted layer (M at the end of the row), channel 10 on drums (DRUM, F1\'s kit), volumes from 0 to 127 with partial tip cells, all three positions';
+
+const OVERVIEW_BASE =
+  `${OVERVIEW_CHANNELS}; channel 3 selected with focus on Program and its sound at octave 0; 13 of 18 voices in use; ` +
+  "the piano's C4 and G4 held (names C4 G4)";
 
 const OVERVIEW_SAMPLE = `${OVERVIEW_BASE}; the passed-over notice on row 21 (the saved MPU-401 does not answer: playing from Sound Blaster MIDI)`;
+
+const OVERVIEW_DRUMS_SAMPLE =
+  `${OVERVIEW_CHANNELS}; channel 10 selected with focus on Program; 13 of 18 voices in use; the piano's keys 36 and 38 ` +
+  'held on it (names Bass Drum 1, Snare 1); the passed-over notice on row 21';
+
+const KIT_LIST_SAMPLE =
+  `${OVERVIEW_DRUMS_SAMPLE}; the kit list open over it on channel 10: bank F1 DMXOPL3, slots 1 to 48, its one kit in ` +
+  'slot 1 selected and the other slots empty';
 
 const UNSAVED_SAMPLE = `${OVERVIEW_BASE}; the unsaved notice on row 21 (could not save the input in SYNBLAST.CFG: SYNBLAST asks again next time)`;
 
@@ -86,6 +96,8 @@ export const SCREENS = [
   { name: 'setup-heard', views: ['vga', 'mono'], sample: SETUP_HEARD_SAMPLE },
   { name: 'sound-list', views: ['vga', 'mono'], sample: LIST_SAMPLE },
   { name: 'sound-list-channel', views: ['vga', 'mono'], sample: LIST_CHANNEL_SAMPLE },
+  { name: 'overview-drums', views: ['vga', 'mono'], sample: OVERVIEW_DRUMS_SAMPLE },
+  { name: 'kit-list', views: ['vga', 'mono'], sample: KIT_LIST_SAMPLE },
 ];
 
 /** The reference file's name for a screen in a view. */

@@ -19,8 +19,10 @@ const VOLUME_PRESSES = 5;
 const FADE_TICKS = 60;
 /** The BIOS ticks that outlast `CLAVINET`'s fade (3), and are far short of the one its silent carrier would give (55). */
 const SHORT_FADE_TICKS = 10;
-/** The drum the walk strikes last and lets die away by itself: DMXOPL3's closed hi-hat, a short one. */
+/** The drum the walk strikes last and lets die away by itself: the closed hi-hat, a short one. */
 const HI_HAT = 42;
+/** The key of the piano's Z on a drum channel: the kick. */
+const KICK = 36;
 /** The BIOS ticks the walk waits past a drum's ring time. */
 const RING_MARGIN = 5;
 /** F1 8: one of its carriers has attack rate 0 and a release rate that would take the longest fade. */
@@ -43,6 +45,8 @@ const FADER_HALF = 6;
 const TWO_CELLS_IN = 21;
 /** The overview's column for the mark of a muted layer, the last one drawn. */
 const MUTE_COLUMN = 78;
+/** The overview's column of a drum channel's `DRUM`, where the four-operator mark stands otherwise. */
+const DRUM_COLUMN = 31;
 /** The overview's column before BNK, where a focused BNK has a pointer. */
 const BANK_POINTER_COLUMN = 3;
 /** The channel view's column of the bank's label and name, where `topCells` starts on the top row. */
@@ -70,6 +74,9 @@ const LEFT_ON = {
   other: { bank: 0, number: 5 },
   listed: { bank: 2, number: 98 },
 };
+
+/** The kit slot (bank and number from 0) the walk leaves channel `WALK.layerNudged` on, on drums: F2's one kit. */
+const KIT_LEFT = { bank: 1, number: 0 };
 
 /** The program number (from 0) a `MIDI` step picks on channel `WALK.rolled` while the sound list is open on it. */
 const PICKED_UNDER_LIST = 100;
@@ -186,8 +193,18 @@ function restoredByWalk() {
  * a `MIDI` program change picks another (SHOT `list`, the view under it as it was); Esc, and a Right that must land on
  * layer 2's Detune; then F3 and Enter with no move, which keeps the edits.
  *
+ * Then channel 10, its normal side judged by the `overview` shot and left alone from here on. F5 from the overview puts it
+ * on drums, and Z plays the kick (SHOT `drums`: the row marked DRUM with the kit's name, the hint, the drum's name on the
+ * strip); a held F5 switches once, and a press switches back. The kit list takes a bank step, PgUp and PgDn, which find no
+ * other kit (SHOT `kits`), and is cancelled; then the step again, kept with Enter, and PgUp and PgDn in the overview. With
+ * the list open and moved, CC 83 over `MIDI` closes it as Enter does and switches to the normal side, and CC 83 again puts
+ * the drums back. F5 in the channel view switches to the normal side (SHOT `normal`, its mute mark still there), F5
+ * switches back, and one bank step down the list, kept, ends on F2's kit: so only if CC 83 kept F3's.
+ *
  * Then the fades are waited out, and the second AWAIT. What follows is judged by what still sounds at the end, so it
- * runs after the lab's load, whose all-notes-off would release a held note and whose notes would still be fading.
+ * runs after the lab's load, whose all-notes-off would release a held note and whose notes would still be fading. That
+ * all-notes-off does not stop a ringing drum, and the load strikes channel 10 while it is on drums, so the first step is
+ * CC 120 on channel 10.
  *
  * A pick of the program a channel is on is a change of program, and so are its undo and redo: on channel 1 an edit, the
  * pick, a note over `MIDI` and Ctrl+Z, then the edit's undo; on channel 2 an edit, the pick, its undo, a note and Ctrl+Y.
@@ -196,17 +213,17 @@ function restoredByWalk() {
  *
  * Then the interface on channels that are on drums, which must leave their normal side's slot, program and edited flag
  * alone. Channel 2, one drum of its kit edited by the test set: PgDn finds no other kit, and F3, a bank step and Esc put
- * that kit back, edit and all. Channel 1: F3, a switch to its normal side over `MIDI` and Esc with no move; then muted,
- * F3, Down, a switch to drums and Esc, which gives the normal side its program and mute back. Channel 5: a pick over
- * `MIDI`, then on drums undo and redo it in the channel view. Each is switched back, so its CHAN line names the normal
- * side's slot.
+ * that kit back, edit and all. Channel 1: F3 and a switch to its normal side over `MIDI`, which closes the list with
+ * nothing to keep; then F3, Down and a switch to drums and back, which keeps the move as one step, taken back by a Ctrl+Z
+ * in the channel view; then muted. Channel 5: a pick over `MIDI`, then on drums undo and redo it in the channel view. Each
+ * is switched back, so its CHAN line names the normal side's slot.
  *
  * Last, those notes' fades are waited out, and channel 6 picks `CLAVINET`, plays and releases a note, goes back to its
  * line-up program and waits `SHORT_FADE_TICKS`: its voices are free by the end only if the carrier that never sounds does
- * not lengthen the fade. Channel 10 then goes to drums over `MIDI` and strikes a closed hi-hat, with no note-off and nothing
- * sent to it after: the voices are free by the end only if the drum dies away by itself. It ends on drums, its CHAN line
- * naming its kit's slot, while its PROGRAM lines are still its normal side's. Also: channel 4 is on drums for the
- * `overview` shot, whose row shows the kit without the program's 4-OP mark. Then Esc (SHOT `prompt`) and Y to quit, still Deep, so the quit snapshot must show Shallow. A new voice is all the walk sees of F12 or F11, so it
+ * not lengthen the fade. Channel 10, on drums, then strikes a closed hi-hat, with no note-off and nothing sent to it
+ * after: the voices are free by the end only if the drum dies away by itself. It ends on drums, its CHAN line naming its
+ * kit's slot, while its PROGRAM lines are still its normal side's. Also: channel 4 is on drums for the `overview` shot,
+ * whose row shows the kit, marked DRUM without the program's 4-OP mark. Then Esc (SHOT `prompt`) and Y to quit, still Deep, so the quit snapshot must show Shallow. A new voice is all the walk sees of F12 or F11, so it
  * does not tell a roll from a nudge. It has no mouse.
  *
  * `expect`: `shots` (each shot's `rows`: a row number and the text it must hold, `includes`, or must not, `lacks`,
@@ -323,16 +340,28 @@ export function interfaceScript() {
   add('TAP F3', 'TAP DOWN', 'TAP RIGHT', programChange(WALK.rolled, PICKED_UNDER_LIST), 'WAIT 2', 'SHOT list');
   add('; Esc cancels all of it, so Right is still Detune on layer 2; Enter with no move keeps the edits.', 'TAP ESC', 'TAP RIGHT', 'TAP F3', 'TAP ENTER', 'TAP ESC');
 
-  add(`WAIT ${FADE_TICKS}`, 'AWAIT', '; A pick of the program channel 1 is on is a change of program, and so is its undo: the note gets no note-off.');
-  times(WALK.rolled - 1, 'TAP UP');
+  const drumChannel = WALK.layerNudged - 1;
+  const drumsOn = WALK.layerNudged;
+  add('; Channel 10, its normal side judged: F5 puts it on drums, where Z is the kick.', 'TAP DOWN', 'TAP F5', 'DOWN Z', 'SHOT drums', 'UP Z');
+  add('; A held F5 switches once, to the normal side; the next press is the drums again.', 'DOWN F5', 'DOWN F5', 'UP F5', 'TAP F5');
+  add("; The kit list: a bank step, PgUp and PgDn, which find no other kit, and Esc back to F1's.", 'TAP F3', 'TAP CTRL+PGDN', 'TAP PGUP', 'TAP PGDN', 'SHOT kits', 'TAP ESC');
+  add("; The step again, kept with Enter: F2's.", 'TAP F3', 'TAP CTRL+PGDN', 'TAP ENTER', 'TAP PGUP', 'TAP PGDN');
+  add("; CC 83 closes the moved list as Enter does, keeping F3's kit, and with the list closed puts the drums back.");
+  add('TAP F3', 'TAP CTRL+PGDN', drumsSetting(drumsOn, false), drumsSetting(drumsOn, true));
+  add('; F5 in the channel view: the normal side again.', 'TAP ENTER', 'TAP F5', 'TAP ESC', 'SHOT normal');
+  add("; Back on drums, one bank step down the list from F3's kit, kept: it ends on F2's.", 'TAP F5', 'TAP F3', 'TAP CTRL+PGUP', 'TAP ENTER');
+
+  add(`WAIT ${FADE_TICKS}`, 'AWAIT', "; The load's drums on channel 10 ring on past its all-notes-off.", midi(0xb0 | drumChannel, 120, 0));
+  add('; A pick of the program channel 1 is on is a change of program, and so is its undo: the note gets no note-off.');
+  times(drumsOn - 1, 'TAP UP');
   add('TAP ENTER', 'TAP CTRL+DOWN', programChange(1, LINEUP[0].number), midi(0x90, 60, 100), 'TAP CTRL+Z', 'TAP CTRL+Z');
   add('; The same on channel 2 for the redo.', 'TAP CTRL+RIGHT', 'TAP CTRL+DOWN', programChange(2, LINEUP[1].number), 'TAP CTRL+Z', midi(0x91, 60, 100), 'TAP CTRL+Y', 'TAP ESC');
 
   add('; Channel 2 on drums, one drum of its kit edited: PgDn finds no other kit; F3, a bank step and Esc put it back.');
   add(drumsSetting(WALK.bass, true), 'TAP PGDN', 'TAP F3', 'TAP CTRL+PGDN', 'TAP ESC', drumsSetting(WALK.bass, false));
-  add('; Channel 1: a switch to its normal side under the list, then Esc with no move.', 'TAP UP', drumsSetting(1, true), 'TAP F3', drumsSetting(1, false), 'TAP ESC');
-  add('; Muted, moved in the list and switched to drums under it: Esc gives the normal side its program and mute back.');
-  add(midi(0xb0, CC_MUTE1, 127), 'TAP F3', 'TAP DOWN', drumsSetting(1, true), 'TAP ESC', drumsSetting(1, false));
+  add('; Channel 1: a switch to its normal side closes the kit list, with no move and so nothing to keep.', 'TAP UP', drumsSetting(1, true), 'TAP F3', drumsSetting(1, false));
+  add('; Moved in the list and switched to drums under it: the move is kept as one step, which an undo takes back.');
+  add('TAP F3', 'TAP DOWN', drumsSetting(1, true), drumsSetting(1, false), 'TAP ENTER', 'TAP CTRL+Z', 'TAP ESC', midi(0xb0, CC_MUTE1, 127));
   add('; Channel 5: a pick, then on drums its undo and redo in the channel view.');
   times(WALK.panned - 1, 'TAP DOWN');
   add(programChange(WALK.panned, LEFT_ON.panned.number), drumsSetting(WALK.panned, true), 'TAP ENTER', 'TAP CTRL+Z', 'TAP CTRL+Y', 'TAP ESC', drumsSetting(WALK.panned, false));
@@ -341,9 +370,8 @@ export function interfaceScript() {
   const { quieter } = WALK;
   add(...select(quieter, CLAVINET), midi(0x90 | (quieter - 1), 60, 100), midi(0x80 | (quieter - 1), 60, 64));
   add(...select(quieter, LINEUP[quieter - 1]), `WAIT ${SHORT_FADE_TICKS}`);
-  const drumChannel = WALK.layerNudged - 1;
-  const hat = KITS[BANKS[0].kit].drums[HI_HAT - kitIn(0, 0).low];
-  add('; Channel 10 to drums, and a closed hi-hat that gets no note-off and nothing after: it must die away by itself.');
+  const hat = KITS[BANKS[KIT_LEFT.bank].kit].drums[HI_HAT - kitIn(KIT_LEFT.bank, KIT_LEFT.number).low];
+  add('; Channel 10, on drums: a closed hi-hat that gets no note-off and nothing after, so it must die away by itself.');
   add(midi(0xb0 | drumChannel, CC_DRUMS, 127), midi(0x90 | drumChannel, HI_HAT, 100), `WAIT ${programRingTicks(hat) + RING_MARGIN}`);
   add('; Quit on Deep: channels are edited, so the prompt asks.', 'TAP ESC', 'SHOT prompt', 'TAP Y');
 
@@ -406,8 +434,10 @@ export function interfaceScript() {
             { row: 1 + WALK.layerNudged, col: MUTE_COLUMN, includes: 'M' },
             { row: 1 + WALK.layered, col: MUTE_COLUMN, lacks: 'M' },
             { row: 1 + WALK.variant, includes: KITS[BANKS[LINEUP[WALK.variant - 1].bank].kit].name },
+            { row: 1 + WALK.variant, col: DRUM_COLUMN, includes: 'DRUM' },
             { row: 1 + WALK.variant, lacks: '4-OP' },
             { row: HINT_ROW, includes: 'Depth: Deep' },
+            { row: HINT_ROW, includes: 'F5 Drums: Off' },
           ],
         },
         {
@@ -443,6 +473,34 @@ export function interfaceScript() {
             { row: 4 + (PICKED_UNDER_LIST % 16), includes: `${PICKED_UNDER_LIST + 1} ${BANKS[LINEUP[WALK.rolled - 1].bank].programs[PICKED_UNDER_LIST].name}` },
           ],
         },
+        {
+          name: 'drums',
+          rows: [
+            { row: 1 + drumsOn, includes: KITS[BANKS[0].kit].name },
+            { row: 1 + drumsOn, col: DRUM_COLUMN, includes: 'DRUM' },
+            { row: HINT_ROW, includes: 'F5 Drums: On' },
+            { row: 24, includes: KITS[BANKS[0].kit].drums[KICK - kitIn(0, 0).low].name },
+          ],
+        },
+        {
+          name: 'kits',
+          rows: [
+            { row: 1, includes: `Kits . Channel ${drumsOn}` },
+            { row: 2, includes: `F2 ${BANKS[1].name}` },
+            { row: 4, includes: `1 ${KITS[BANKS[1].kit].name}` },
+            // The slot after it is empty: a program list would name its second program there.
+            { row: 5, lacks: BANKS[1].programs[1].name },
+          ],
+        },
+        {
+          name: 'normal',
+          rows: [
+            { row: 1 + drumsOn, includes: name(drumsOn) },
+            { row: 1 + drumsOn, lacks: 'DRUM' },
+            { row: 1 + drumsOn, col: MUTE_COLUMN, includes: 'M' },
+            { row: HINT_ROW, includes: 'F5 Drums: Off' },
+          ],
+        },
         { name: 'prompt', rows: [{ row: 10, includes: 'Quit? Your edits will be lost.' }, { row: HINT_ROW, includes: 'Depth: Deep' }] },
       ],
       programs: LINEUP.map((_, i) => {
@@ -459,7 +517,7 @@ export function interfaceScript() {
         if (ch === WALK.mutated) return { ch, is: 'edited', layers: [1, 2] };
         if (ch === WALK.layerRolled) return { ch, is: 'edited', layers: [2] };
         if (ch === WALK.rolled) return { ch, is: 'edited', layers: [1, 2], program: rolledByWalk() };
-        if (ch === WALK.layerNudged) return { ch, is: 'edited', layers: [1], program: withLayerAdded(ch), kit: { bank: 0, number: 0 } };
+        if (ch === WALK.layerNudged) return { ch, is: 'edited', layers: [1], program: withLayerAdded(ch), kit: KIT_LEFT };
         return { ch, is: 'lineup' };
       }),
       channels: [

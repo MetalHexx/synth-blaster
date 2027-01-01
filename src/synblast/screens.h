@@ -8,12 +8,14 @@
 
 #define OVW_CHANNELS 16
 #define OVW_VOLUME_MAX 127
+#define STRIP_DRUMS_W 27   /* the cells the piano strip has for a drum channel's names, columns 33 to 59 */
 
 typedef struct {
     unsigned char vol, pan, voices, active;   /* pan 'L' 'C' 'R'; active: the channel sounds (voices > 0) */
+    unsigned char drums;                      /* the channel plays a kit: the row is marked DRUM and names the kit */
     unsigned char four, layered;              /* the program: a layer of it is four-operator; it has two layers */
-    unsigned char muted;                      /* a layer of it is muted */
-    unsigned char bank, number, edited;       /* the program picked on it, both from 0; its program differs from that */
+    unsigned char muted;                      /* a layer of the side that plays is muted */
+    unsigned char bank, number, edited;       /* the program or kit picked on it, both from 0; it differs from that */
     char name[17];
 } ovw_chan_t;
 
@@ -36,13 +38,16 @@ typedef struct {
     int deep;                     /* the chip's tremolo and vibrato depth is Deep, which the hints row says */
     unsigned long piano;          /* the piano keys held on the selected channel (bit k is key k) */
     signed char octave;           /* the selected channel's own octave, which shifts the names of the held keys */
+    char drum_names[STRIP_DRUMS_W + 1];   /* the held keys' drums, while the selected channel plays a kit */
     ovw_chan_t chan[OVW_CHANNELS];
 } ovw_state_t;
 
 /* The overview, in 80x25 and never in the last column. Rows: 0 the header, 1 the column heads, 2 to 17 the channels, 19
-   the voices total, 21 the notice, 23 the key hints (in check mode, the mode) with the depth, 24 the piano strip. A channel's row starts with its marker cell (the
-   selection mark, or a space), then its number right-aligned in two cells, then a space; then its bank, program number,
-   name and `*`, the layer and four-operator marks, the activity light, its voices, volume, position and mute. */
+   the voices total, 21 the notice, 23 the key hints (in check mode, the mode) with the depth and the selected channel's
+   drums setting, 24 the piano strip. A channel's row starts with its marker cell (the selection mark, or a space), then
+   its number right-aligned in two cells, then a space; then its bank, program number, name and `*`, the layer and
+   four-operator marks (a drum channel's DRUM in place of both), the activity light, its voices, volume, position and
+   mute. */
 
 /* Starts the overview for input `route` (INPUT_MPU or INPUT_SB) at `port`, in check mode or not, with channel 1 selected
    and Program focused, and `notice` (OVW_NOTICE_*) on row 21. */
@@ -64,17 +69,17 @@ void ovw_set_focus(int focus);
 
 /* What a cell of the overview is, for the mouse. */
 enum { OVW_HIT_NONE, OVW_HIT_ROW, OVW_HIT_BAR, OVW_HIT_POSITION, OVW_HIT_BANK, OVW_HIT_PROGRAM, OVW_HIT_NAME,
-       OVW_HIT_DEPTH };
+       OVW_HIT_DEPTH, OVW_HIT_DRUMS };
 
 typedef struct {
     int kind;      /* OVW_HIT_* */
-    int chan;      /* the channel of the row hit; 0 for OVW_HIT_DEPTH, which is on no channel */
+    int chan;      /* the channel of the row hit; 0 for OVW_HIT_DEPTH and OVW_HIT_DRUMS, which are on no row */
     int column;    /* OVW_HIT_BAR: the cell of the bar, 0 to its last */
     int value;     /* OVW_HIT_BAR: the volume it sets, 0-127; OVW_HIT_POSITION: 'L', 'C' or 'R' */
 } ovw_hit_t;
 
 /* What lies at cell (x, y): a channel's bank, its program number, its program's name, its volume bar, its position
-   letters L, C and R, or anywhere else on its row; or the F4 depth hint of the hints row. */
+   letters L, C and R, or anywhere else on its row; or the F4 depth hint or the F5 drums hint of the hints row. */
 int ovw_hit(int x, int y, ovw_hit_t *hit);
 
 /* The bar's cell under column `x` (clamped to the bar's ends) and the volume that sets, rounded to the nearest. */
@@ -159,20 +164,23 @@ int chan_fader_cell(int xfade);
 int chan_fader_value(int cell);
 
 /* The channel view's row 24 under the sound list: the piano strip and Octave, lit and unfocused, and F1 Help dimmed,
-   F1 doing nothing there. */
-void chan_list_row(unsigned long held, int octave);
+   F1 doing nothing there. `drums` is piano_draw's. */
+void chan_list_row(unsigned long held, int octave, const char *drums);
 
 /* The sound list, a window over either view: the bank between two arrows, and 48 of its programs in three columns of
-   LIST_ROWS, the channel's own selected. Over row 24 it keeps the view's piano strip lit. */
+   LIST_ROWS, the channel's own selected. On a drum channel it holds the bank's kits, each at its slot's place, an empty
+   slot blank. Over row 24 it keeps the view's piano strip lit. */
 #define LIST_ROWS 16
 
 typedef struct {
     int part;                     /* the channel, 0-15 */
-    unsigned char bank, number;   /* the program picked on it, both from 0: the selection */
+    unsigned char bank, number;   /* the program or kit picked on it, both from 0: the selection */
     unsigned char first;          /* the first of the eight columns shown, 0 to 5 */
     unsigned long piano;          /* the piano keys held (bit k is key k) */
     signed char octave;           /* the octave of the channel's program, which shifts the names of the held keys */
     unsigned char channel_view;   /* the view underneath is the channel view */
+    unsigned char drums;          /* the channel plays a kit: the list is of kits */
+    char drum_names[STRIP_DRUMS_W + 1];   /* then, the held keys' drums */
 } list_state_t;
 
 /* Starts the list on channel `part` (0-15), over the channel view or the overview: the program's column as far right as
@@ -194,14 +202,20 @@ void list_draw(const list_state_t *st, const list_state_t *shown, void (*yield)(
 enum { LIST_HIT_NONE, LIST_HIT_PROGRAM, LIST_HIT_BANK_PREV, LIST_HIT_BANK_NEXT, LIST_HIT_LEFT, LIST_HIT_RIGHT,
        LIST_HIT_CANCEL };
 
-/* What lies at cell (x, y) of the list as `st` shows it; for LIST_HIT_PROGRAM, `*number` is the program (0-127). */
+/* What lies at cell (x, y) of the list as `st` shows it; for LIST_HIT_PROGRAM, `*number` is the program or the kit's slot
+   (0-127). An empty kit slot is LIST_HIT_NONE. */
 int list_hit(const list_state_t *st, int x, int y, int *number);
 
-/* The piano strip on row y of the back buffer, from column 1 to the held notes' names: 29 keys from C3, those in bit
-   order of `held` lit (a bullet on a mono view, so that colour is not what shows it), and the names of the held keys from
-   column 33, as the pitch heard with a sound of octave `octave` (-4 to +3). Writes only those cells; the caller clears
-   the row. */
-void piano_draw(int y, unsigned long held, int octave);
+/* The piano strip on row y of the back buffer, from column 1 to the held notes' names: 29 keys, those in bit order of
+   `held` lit (a bullet on a mono view, so that colour is not what shows it), and from column 33 what the held keys play.
+   With `drums` NULL that is their names, as the pitch heard with a sound of octave `octave` (-4 to +3); else `drums`, a
+   drum channel's names as piano_drum_names writes them. Writes only those cells; the caller clears the row. */
+void piano_draw(int y, unsigned long held, int octave, const char *drums);
+
+/* What the strip names on drum channel `part` for the keys `held` has down: the drum on the note each started, whole
+   names, two spaces apart, then +n for those that don't fit. A note with no drum is not named. Reads the engine, so it is
+   for filling a state, never for drawing. */
+void piano_drum_names(int part, unsigned long held, char out[STRIP_DRUMS_W + 1]);
 
 /* A pill: an operator's number `label` on the colour `col` between half blocks, at (x, y). Returns the column after it. */
 int pill_draw(int x, int y, const char *label, int col);

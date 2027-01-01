@@ -184,8 +184,12 @@ export function overviewRows({ version, route = 'mpu', port, parts, programs, de
     put(y, 12, p.drums ? KITS[BANKS[p.bank].kit].name : programs[i].name);
     if (i === 0) for (const [x, mark] of [[0, '.'], [7, '.'], [11, '.']]) put(y, x, mark);
     if (p.edited) put(y, 28, '*');
-    if (programs[i].layers.length > 1) put(y, 30, '.');
-    if (programs[i].layers.some((layer) => layer.ops === 4)) put(y, 31, '4-OP');
+    if (p.drums) {
+      put(y, 31, 'DRUM');
+    } else {
+      if (programs[i].layers.length > 1) put(y, 30, '.');
+      if (programs[i].layers.some((layer) => layer.ops === 4)) put(y, 31, '4-OP');
+    }
     put(y, 35, '.');
     put(y, 46, ' 0');
     put(y, 50, '.'.repeat(16));
@@ -198,6 +202,7 @@ export function overviewRows({ version, route = 'mpu', port, parts, programs, de
   put(19, 47, ' 0/18');
   put(23, 1, '/CHECK: reporting on COM1');
   put(23, 28, `F4 Depth: ${deep ? 'Deep' : 'Shallow'}`);
+  put(23, 47, `F5 Drums: ${parts[0].drums ? 'On' : 'Off'}`);
   return rows.map((cells) => cells.join('').trimEnd());
 }
 
@@ -392,7 +397,7 @@ const KEY_CODES = {
 const MODIFIERS = new Set(['CTRL', 'ALT', 'SHIFT']);
 const MAX_STEPS = 1024;
 const MAX_LINE = 127;
-const MAX_SHOTS = 16;
+const MAX_SHOTS = 24;
 /** The presses and releases one CHORD may send. */
 const MAX_EVENTS = 8;
 
@@ -471,7 +476,7 @@ export function parseKeyScript(text) {
       if (!arg) return bad('SHOT needs a name');
       if (!/^[a-z0-9]{1,8}$/.test(name)) return bad('a shot name is 1 to 8 of a-z and 0-9');
       if (shots.includes(name)) return bad('a shot name can be used once');
-      if (shots.length === MAX_SHOTS) return bad('at most 16 shots');
+      if (shots.length === MAX_SHOTS) return bad('at most 24 shots');
       shots.push(name);
       step = { kind: 'SHOT', name };
     } else if (verb === 'DOWN' || verb === 'UP') {

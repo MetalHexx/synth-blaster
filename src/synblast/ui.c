@@ -86,16 +86,21 @@ static void record_pick(int part, const program_t *before, slot_t from)
     if (view == VIEW_CHANNEL && part == ed.part) repicked = 1;
 }
 
-/* engine_on_kit, on the MIDI path too: the sound list keeps the first kit replaced under it; any other is freed. */
+/* engine_on_kit, on the MIDI path too: a change of kit is an undo step of its own, but for the sound list's channel, where
+   the list keeps the first kit replaced under it, the one it found, and frees those its later moves replace. */
 static void record_kit(int part, kit_ref_t before)
 {
-    if (list_up && part == found.part && !found.has_kit) {
+    if (!list_up || part != found.part) {
+        undo_kit(part, before);
+    } else if (found.has_kit) {
+        engine_free_kit(&before);
+    } else {
         found.kit = before;
         found.has_kit = 1;
-    } else {
-        engine_free_kit(&before);
     }
 }
+
+static void on_switch(int part);
 
 /* Brings the channel view up to a pick of its channel. A held button's drag ends: the bar under the pointer may be gone. */
 static void follow_pick(void)
@@ -119,6 +124,7 @@ void ui_open(int route, unsigned port, int check, int mouse, int notice)
     drag_hit.kind = SH_NONE;
     engine_on_pick = record_pick;
     engine_on_kit = record_kit;
+    engine_on_switch = on_switch;
     have_mouse = mouse;
     if (have_mouse) {
         buttons = mouse_read(&x, &y);
@@ -127,6 +133,13 @@ void ui_open(int route, unsigned port, int check, int mouse, int notice)
         video_set_pointer_hide(mouse_pause, mouse_resume);
         mouse_show();
     }
+}
+
+void ui_close(void)
+{
+    if (found.has_kit) engine_free_kit(&found.kit);
+    found.has_kit = 0;
+    list_up = 0;
 }
 
 void ui_allow_quit(int allowed)
@@ -198,16 +211,18 @@ static void step_fader(int part, int dir)
     set_fader(part, chan_fader_cell(cur.xfade) + dir);
 }
 
-/* The program `dir` along from channel `part`'s, or on drums the next filled kit slot that way. With none further the
-   channel keeps what it has: a pick of the slot it is on would put the factory sound back over its edits. */
+/* The program `dir` along from channel `part`'s. On drums a step of one goes to the next filled kit slot that way, and a
+   longer one only to a slot that is filled. With none there the channel keeps what it has: a pick of the slot it is on
+   would put the factory sound back over its edits. */
 static void step_program(int part, int dir)
 {
     engine_part_t cur;
     int number;
 
     engine_part_state(part, &cur);
-    number = cur.drums ? bank_kit_next(cur.bank, cur.number, dir) : (int)cur.number + dir;
-    if (number != cur.number && number >= 0 && number < BANK_PROGRAMS) engine_pick(part, cur.bank, number);
+    number = cur.drums && (dir == 1 || dir == -1) ? bank_kit_next(cur.bank, cur.number, dir) : (int)cur.number + dir;
+    if (number == cur.number || number < 0 || number >= BANK_PROGRAMS) return;
+    if (!cur.drums || bank_kit(cur.bank, number) != NULL) engine_pick(part, cur.bank, number);
 }
 
 /* The same number in the bank before or after on channel `part`, and nothing when there is none. */
@@ -268,6 +283,23 @@ static void depth_key(void)
     if (!repeat) toggle_depth();
 }
 
+/* F5, and a click on its hint: the other side of channel `part` plays, its drums or its program. The piano's held keys
+   are let go first, and the change goes as CC 83 does. */
+static void toggle_drums(int part)
+{
+    engine_part_t cur;
+
+    piano_release();
+    engine_part_state(part, &cur);
+    set_controller(part, CC_DRUMS, cur.drums ? 0 : 127);
+}
+
+/* The F5 key, in either view: a held key switches once. */
+static void drums_key(int part)
+{
+    if (!repeat) toggle_drums(part);
+}
+
 /* Opens the sound list on the selected channel, over the view showing. It changes nothing, and a held piano key keeps
    sounding. Any drag ends: a bar still held would edit the program under the list and write the old one back. */
 static void open_list(int by_click)
@@ -313,10 +345,20 @@ static void restore_mix(void)
     }
 }
 
-/* Closes the sound list. `keep` records one undo step when the normal side's program or slot is no longer the one found (a
-   change of kit is no step). Otherwise the list is cancelled: that program and slot return, and the kit a pick replaced,
-   then the crossfader and mutes, and nothing is touched when nothing changed. The view underneath then follows the program
-   once, and is drawn again. */
+/* Whether keeping the kit the list moved to loses the one it found: that one is in another slot than the channel's now, or
+   it was edited. Coming back to an unedited kit changes nothing. */
+static int kit_replaced(int part)
+{
+    engine_part_t cur;
+
+    engine_part_state(part, &cur);
+    return found.kit.own != NULL || cur.bank != found.kit.slot.bank || cur.number != found.kit.slot.number;
+}
+
+/* Closes the sound list. `keep` records one undo step for what is no longer as found: the normal side's program or slot, or
+   the drum side's kit, which the step takes over, edits included. Otherwise the list is cancelled: that program and slot
+   return, and the kit a pick replaced, then the crossfader and mutes; a kit list that never moved touches nothing. The
+   view underneath then follows the program once, and is drawn again. */
 static void close_list(int keep)
 {
     int part = found.part;
@@ -328,11 +370,15 @@ static void close_list(int keep)
             memcmp(engine_program(part), &found.program, sizeof found.program) != 0;
     if (keep) {
         if (moved) undo_pick(part, &found.program, found.slot);
+        if (found.has_kit && kit_replaced(part)) {
+            undo_kit(part, found.kit);
+            found.has_kit = 0;
+        }
     } else {
         /* The sounds first: they clear the mutes and centre the crossfader, and a one-layer one ignores some of them. */
         if (moved) engine_restore(part, &found.program, found.slot);
         if (found.has_kit) engine_restore_kit(part, &found.kit);
-        restore_mix();
+        if (!found.drums || found.has_kit) restore_mix();
     }
     if (found.has_kit) engine_free_kit(&found.kit);   /* after a restore, the kit the list had moved to */
     found.has_kit = 0;
@@ -345,6 +391,13 @@ static void close_list(int keep)
     }
 }
 
+/* engine_on_switch, on the MIDI path too: a switch of the sound list's channel closes the list as Enter does, while the
+   side it showed still plays. */
+static void on_switch(int part)
+{
+    if (list_up && part == found.part) close_list(1);
+}
+
 /* A key with the sound list open; every one but those of K_LIST does nothing. */
 static void list_key(unsigned event)
 {
@@ -353,6 +406,8 @@ static void list_key(unsigned event)
     case KID_DOWN: step_program(found.part, 1); break;
     case KID_LEFT: step_program(found.part, -LIST_ROWS); break;
     case KID_RIGHT: step_program(found.part, LIST_ROWS); break;
+    case KID_PGM_PREV: if (found.drums) step_program(found.part, -1); break;   /* the kit list's alone */
+    case KID_PGM_NEXT: if (found.drums) step_program(found.part, 1); break;
     case KID_BANK_PREV: step_bank(found.part, -1); break;
     case KID_BANK_NEXT: step_bank(found.part, 1); break;
     case KID_PICK: close_list(1); return;
@@ -381,8 +436,8 @@ static void press_list(int x, int y)
     }
     if (hit == LIST_HIT_PROGRAM) {
         engine_part_state(found.part, &cur);
-        /* On drums an empty slot is slot 1, which may be the one the channel is on. */
-        if (number != cur.number && (!cur.drums || bank_kit(cur.bank, number))) engine_pick(found.part, cur.bank, number);
+        /* MIDI may have changed the bank since the list was drawn, and a pick of an empty slot is one of slot 1. */
+        if (number != cur.number && (!cur.drums || bank_kit(cur.bank, number) != NULL)) engine_pick(found.part, cur.bank, number);
         if (number == list_click && !clock_elapsed(list_click_tick, DOUBLE_CLICK_TICKS)) {
             close_list(1);
             return;
@@ -454,6 +509,8 @@ static void channel_action(int act)
         open_list(0);
     } else if (act == EA_DEPTH) {
         depth_key();
+    } else if (act == EA_DRUMS) {
+        drums_key(ed.part);
     }
 }
 
@@ -528,6 +585,7 @@ static int run_binding(int id)
     case KID_VIEW: open_channel(at); break;
     case KID_LIST: open_list(0); break;
     case KID_DEPTH: depth_key(); break;
+    case KID_DRUMS: drums_key(at); break;
     case KID_HELP:
         piano_release();
         help_open = 1;
@@ -631,8 +689,9 @@ static int press_overview(int x, int y)
         return QUIT_NONE;
     }
     if (ovw_hit(x, y, &hit) == OVW_HIT_NONE) return QUIT_NONE;
-    if (hit.kind == OVW_HIT_DEPTH) {
-        toggle_depth();
+    if (hit.kind == OVW_HIT_DEPTH || hit.kind == OVW_HIT_DRUMS) {
+        if (hit.kind == OVW_HIT_DEPTH) toggle_depth();
+        else toggle_drums(ovw_selected());
         click_chan = -1;
         return QUIT_NONE;
     }

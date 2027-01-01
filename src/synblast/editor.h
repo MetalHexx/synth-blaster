@@ -40,9 +40,10 @@ typedef struct {
 
 /* What the keys and the mouse ask the caller for. EA_MUTE mutes or unmutes the selected layer; EA_FADE_LEFT and
    EA_FADE_RIGHT move the crossfader's handle one cell; EA_PGM_PREV to EA_BANK_NEXT step the channel's program or bank;
-   EA_LIST opens the sound list; EA_DEPTH switches the chip's tremolo and vibrato depth. */
+   EA_LIST opens the sound list; EA_DEPTH switches the chip's tremolo and vibrato depth; EA_DRUMS switches the channel's
+   drums on or off. */
 enum { EA_NONE, EA_OVERVIEW, EA_PREV, EA_NEXT, EA_MUTE, EA_FADE_LEFT, EA_FADE_RIGHT, EA_PGM_PREV, EA_PGM_NEXT, EA_BANK_PREV,
-       EA_BANK_NEXT, EA_LIST, EA_DEPTH };
+       EA_BANK_NEXT, EA_LIST, EA_DEPTH, EA_DRUMS };
 
 /* What a cell of the channel view is, from chan_hit. `k` is an operator (the layer for SH_LAYER), `key` a P_* or F_* row;
    a bar covers `bw` cells from column `bx`. SH_PREV and SH_NEXT are the top row's channel arrows, SH_BANK_PREV to
@@ -108,8 +109,8 @@ int editor_bar(Editor *e, int k, int key, int bx, int bw, int x, int repeat);
    Octave row's. Shift+Tab selects the other layer, Shift+Ins adds layer 2 and Shift+Del removes it.
    Returns an EA_*: EA_OVERVIEW for F2 and Esc, EA_PREV and EA_NEXT for Ctrl+Left and Ctrl+Right, EA_MUTE for Shift+Space
    (a repeat of it does nothing), EA_FADE_LEFT or EA_FADE_RIGHT for Left or Right on the focused crossfader, EA_PGM_PREV
-   and EA_PGM_NEXT for PgUp and PgDn, EA_BANK_PREV and EA_BANK_NEXT for Ctrl+PgUp and Ctrl+PgDn, EA_LIST for F3 and
-   EA_DEPTH for F4. */
+   and EA_PGM_NEXT for PgUp and PgDn, EA_BANK_PREV and EA_BANK_NEXT for Ctrl+PgUp and Ctrl+PgDn, EA_LIST for F3,
+   EA_DEPTH for F4 and EA_DRUMS for F5. */
 int editor_event(Editor *e, unsigned event);
 
 /* A click on the channel view: focus, set or step what is under it, or select, add or remove a layer. A second click on a
@@ -134,10 +135,11 @@ void editor_redo(Editor *e);
    Returns 1 when the sound changed. */
 int editor_dice(Editor *e, int mutate, int selected_only);
 
-/* The piano: 29 keys, from C3, that play through engine_message with velocity 100 and are held until released. A key
-   already down is ignored (typematic). Every note-off goes to the channel the key started on; a normal release, never
-   a cut. */
+/* The piano: 29 keys, from C3, or on a drum channel from key 36 (the kick), that play through engine_message with
+   velocity 100 and are held until released. A key already down is ignored (typematic). Every note-off goes to the channel
+   and the note the key started, whatever the channel is by then; a normal release, never a cut. */
 unsigned long piano_held(void);                 /* the keys down, bit k for key k */
+int piano_note(int key);                        /* the MIDI note that held key 0-28 started */
 void piano_down(int part, int key);             /* key 0-28 down on channel `part` */
 void piano_up(int key);                         /* key 0-28 up */
 void piano_release(void);                       /* every held key up: before the channel or view changes, or an overlay opens */

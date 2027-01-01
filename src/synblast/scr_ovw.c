@@ -46,6 +46,9 @@
 #define DEPTH_X 21          /* the F4 hint, after "F1 Help" and "F3 Sounds" */
 #define DEPTH_CHECK_X 28    /* and after the /CHECK line */
 #define DEPTH_CELLS 17      /* "F4 Depth: Shallow"; Deep is padded to it, so that what follows stays put */
+#define DRUMS_X (DEPTH_X + DEPTH_CELLS + 2)               /* the F5 hint, after F4's */
+#define DRUMS_CHECK_X (DEPTH_CHECK_X + DEPTH_CELLS + 2)
+#define DRUMS_CELLS 13      /* "F5 Drums: Off"; On is padded to it */
 
 #define BAR_CELLS 16
 #define VOLUME_MAX OVW_VOLUME_MAX
@@ -203,8 +206,12 @@ static void draw_channel(const ovw_state_t *st, int i)
         else if (st->focus == OVW_FOCUS_PROGRAM) draw_focused_field(COL_PROGRAM, y);
     }
     if (c->edited) put(COL_EDITED, y, "*", R_VALUE);
-    if (c->layered) put(COL_LAYERED, y, "\xF0", R_BODY);
-    if (c->four) put(COL_FOUR, y, "4-OP", R_BODY);
+    if (c->drums) {
+        put(COL_FOUR, y, "DRUM", R_BODY);
+    } else {
+        if (c->layered) put(COL_LAYERED, y, "\xF0", R_BODY);
+        if (c->four) put(COL_FOUR, y, "4-OP", R_BODY);
+    }
     if (c->active) scr_put(COL_LIGHT, y, "\x07", role(R_MIDI), role(R_GROUND));
     else scr_put(COL_LIGHT, y, "\x09", role(R_DIM), role(R_GROUND));
     draw_meter(y, voices);
@@ -251,27 +258,36 @@ static int hint(int x, const char *keys, const char *what)
     return x + (int)strlen(what) + 2;
 }
 
+/* Does the selected channel play a kit? */
+static int on_drums(const ovw_state_t *st)
+{
+    return st->chan[st->selected].drums;
+}
+
 static void draw_hints(const ovw_state_t *st)
 {
     const char *depth = st->deep ? "Depth: Deep   " : "Depth: Shallow";
+    const char *drums = on_drums(st) ? "Drums: On " : "Drums: Off";
     int x = 1;
 
     clear_row(ROW_HINTS);
     if (st->check) {
         put(x, ROW_HINTS, "/CHECK: reporting on COM1", R_TEXT);
-        hint(DEPTH_CHECK_X, "F4", depth);
+        x = hint(DEPTH_CHECK_X, "F4", depth);
+        hint(x, "F5", drums);
         return;
     }
     x = hint(x, "F1", "Help");
     x = hint(x, "F3", "Sounds");
     x = hint(x, "F4", depth);
+    x = hint(x, "F5", drums);
     hint(x, "Esc", "Quit");
 }
 
 static void draw_piano(const ovw_state_t *st)
 {
     clear_row(ROW_KEYS);
-    piano_draw(ROW_KEYS, st->piano, st->octave);
+    piano_draw(ROW_KEYS, st->piano, st->octave, on_drums(st) ? st->drum_names : NULL);
 }
 
 static void draw_row(const ovw_state_t *st, int y)
@@ -303,8 +319,11 @@ static int row_differs(const ovw_state_t *st, const ovw_state_t *was, int y)
     }
     if (y == ROW_VOICES) return st->voices != was->voices;
     if (y == ROW_NOTICE) return st->notice != was->notice;
-    if (y == ROW_HINTS) return st->check != was->check || st->deep != was->deep;
-    if (y == ROW_KEYS) return st->piano != was->piano || st->octave != was->octave;
+    if (y == ROW_HINTS) return st->check != was->check || st->deep != was->deep || on_drums(st) != on_drums(was);
+    if (y == ROW_KEYS) {
+        return st->piano != was->piano || st->octave != was->octave || on_drums(st) != on_drums(was) ||
+               strcmp(st->drum_names, was->drum_names) != 0;
+    }
     return 0;
 }
 
@@ -351,12 +370,14 @@ int ovw_hit(int x, int y, ovw_hit_t *hit)
 {
     int offset = x - (COL_POSITION + 1);
     int depth_x = check_mode ? DEPTH_CHECK_X : DEPTH_X;
+    int drums_x = check_mode ? DRUMS_CHECK_X : DRUMS_X;
 
     hit->kind = OVW_HIT_NONE;
     hit->chan = 0;
     hit->column = 0;
     hit->value = 0;
     if (y == ROW_HINTS && x >= depth_x && x < depth_x + DEPTH_CELLS) return hit->kind = OVW_HIT_DEPTH;
+    if (y == ROW_HINTS && x >= drums_x && x < drums_x + DRUMS_CELLS) return hit->kind = OVW_HIT_DRUMS;
     if (y < ROW_FIRST || y >= ROW_FIRST + OVW_CHANNELS || x < 0 || x >= WIDTH) return OVW_HIT_NONE;
     hit->chan = y - ROW_FIRST;
     hit->kind = OVW_HIT_ROW;
@@ -401,6 +422,7 @@ void ovw_fill(ovw_state_t *st)
         engine_part_state(i, &part);
         c->vol = part.vol;
         c->pan = part.pan;
+        c->drums = part.drums;
         c->muted = part.mute != 0;
         c->bank = part.bank;
         c->number = part.number;
@@ -413,6 +435,8 @@ void ovw_fill(ovw_state_t *st)
         strncpy(c->name, part.drums ? engine_kit(i)->name : engine_program(i)->name, sizeof c->name - 1);
         c->name[sizeof c->name - 1] = '\0';
     }
+    st->drum_names[0] = '\0';
+    if (on_drums(st)) piano_drum_names(selected, st->piano, st->drum_names);
 }
 
 int ovw_differs(const ovw_state_t *a, const ovw_state_t *b)

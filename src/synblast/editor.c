@@ -13,6 +13,7 @@
 #define WAVE_MAX 7
 
 #define PIANO_NOTE_LOW 48    /* piano key 0 is C3, MIDI note 48 */
+#define PIANO_DRUM_LOW 36    /* on a drum channel it is note 36, the kick */
 #define PIANO_VELOCITY 100
 #define DEFAULT_KEY 12       /* C4: what Random and Mutate play until a piano key has been struck */
 #define DICE_WAVMAX 7        /* the OPL3's 8 waveforms */
@@ -267,25 +268,40 @@ static void octave_step(Editor *e, int d, int repeat)
 
 static unsigned long held;      /* bit k: piano key k is down */
 static int held_part;           /* the channel the held keys started on: every note-off goes there */
+static unsigned char held_note[KEY_PIANO_KEYS];   /* the MIDI note each held key started */
 static int last_key = DEFAULT_KEY;   /* the piano key last struck, 0 to 28: what Random and Mutate play */
 static int audition;            /* the piano key plus 1 that Random or Mutate holds until their keys are up, 0 for none */
 static int dice_keys;           /* F12 (FKEY_RANDOM) and F11 (FKEY_MUTATE) down, as the event stream said */
 static unsigned piano_last;     /* the last make event with no break since: a repeat of it is typematic */
 
-static void note(int on, int part, int key)
+static void note(int on, int part, int number)
 {
     parse_msg_t m;
 
     m.kind = PARSE_CHANNEL;
     m.status = (unsigned char)((on ? 0x90 : 0x80) | part);
-    m.d0 = (unsigned char)(PIANO_NOTE_LOW + key);
+    m.d0 = (unsigned char)number;
     m.d1 = on ? PIANO_VELOCITY : 0;
     engine_message(&m);
+}
+
+/* The MIDI note piano key 0 plays on channel `part` as it is now. */
+static int piano_low(int part)
+{
+    engine_part_t cur;
+
+    engine_part_state(part, &cur);
+    return cur.drums ? PIANO_DRUM_LOW : PIANO_NOTE_LOW;
 }
 
 unsigned long piano_held(void)
 {
     return held;
+}
+
+int piano_note(int key)
+{
+    return held_note[key];
 }
 
 void piano_down(int part, int key)
@@ -294,7 +310,8 @@ void piano_down(int part, int key)
     last_key = key;
     held |= 1UL << key;
     held_part = part;
-    note(1, part, key);
+    held_note[key] = (unsigned char)(piano_low(part) + key);
+    note(1, part, held_note[key]);
 }
 
 void piano_up(int key)
@@ -302,7 +319,7 @@ void piano_up(int key)
     if (key < 0 || key >= KEY_PIANO_KEYS || !(held >> key & 1)) return;
     if (audition == key + 1) audition = 0;
     held &= ~(1UL << key);
-    note(0, held_part, key);
+    note(0, held_part, held_note[key]);
 }
 
 void piano_release(void)
@@ -394,8 +411,8 @@ int editor_dice(Editor *e, int mutate, int selected_only)
     }
     changed = commit_step(e, &before);
     if (held >> key & 1) {
-        note(0, held_part, key);
-        note(1, held_part, key);
+        note(0, held_part, held_note[key]);
+        note(1, held_part, held_note[key]);
     } else {
         piano_down(e->part, key);
         audition = key + 1;
@@ -460,6 +477,7 @@ int editor_event(Editor *e, unsigned event)
     case KID_BANK_NEXT: return EA_BANK_NEXT;
     case KID_LIST: return EA_LIST;
     case KID_DEPTH: return EA_DEPTH;
+    case KID_DRUMS: return EA_DRUMS;
     case KID_OCT_UP: octave_step(e, 1, repeat); break;
     case KID_OCT_DOWN: octave_step(e, -1, repeat); break;
     case KID_UNDO: editor_undo(e); break;

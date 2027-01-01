@@ -1,5 +1,5 @@
 # SynthBlaster reference screen: quit-prompt, vga
-# the overview with sample data: version X.Y.Z, Sound Blaster MIDI at 220h, Dropped 0, Errors 0; 16 channels, their programs from banks F1 to F3 with numbers from 1 to 128, channel 3 edited (*), some sounding with lit activity and voices (a full block for two, a half block for one), channels 4 and 9 four-op, channel 1 layered with a four-op layer and channel 11 layered with two two-op layers, channels 1 and 11 with a muted layer (M at the end of the row), volumes from 0 to 127 with partial tip cells, all three positions; channel 3 selected with focus on Program and its sound at octave 0; 11 of 18 voices in use; the piano's C4 and G4 held (names C4 G4); the unsaved notice on row 21 (could not save the input in SYNBLAST.CFG: SYNBLAST asks again next time); the quit prompt open over it, with Stay focused
+# the overview with sample data: version X.Y.Z, Sound Blaster MIDI at 220h, Dropped 0, Errors 0; 16 channels, their programs from banks F1 to F3 with numbers from 1 to 128, channel 3 edited (*), some sounding with lit activity and voices (a full block for two, a half block for one), channels 4 and 9 four-op, channel 1 layered with a four-op layer and channel 11 layered with two two-op layers, channels 1 and 11 with a muted layer (M at the end of the row), channel 10 on drums (DRUM, F1's kit), volumes from 0 to 127 with partial tip cells, all three positions; channel 3 selected with focus on Program and its sound at octave 0; 13 of 18 voices in use; the piano's C4 and G4 held (names C4 G4); the unsaved notice on row 21 (could not save the input in SYNBLAST.CFG: SYNBLAST asks again next time); the quit prompt open over it, with Stay focused
 glyphs
  SYNTH-BLASTER X.Y.Z  OPL3  Sound Blaster MIDI at 220h  Dropped 0  Errors 0     
  CH BNK PGM NAME                     VOICES       VOLUME              POSITION  
@@ -12,7 +12,7 @@ glyphs
   7 F2   81 Synth┌─ Unsaved edits ────────────────────────────┐░░░   0  L[C]R   
   8 F2   90 Warm │                                            │░░░  21 [L]C R   
   9 F3   53 Choir│       Quit? Your edits will be lost.       │░░░  90  L[C]R   
- 10 F1  128 Drums│                                            │░░░  77  L[C]R   
+ 10 F1    1 DMXOP│                                            │░░░ 100  L[C]R   
  11 F2   34 Bass │                Quit    Stay                │╒░░ 110  L C[R]M 
  12 F1   47 Harp │                                            │░░░  12 [L]C R   
  13 F1    8 Clavi└───────── Y quits   N or Esc stays ─────────┘░░░  54  L[C]R   
@@ -20,11 +20,11 @@ glyphs
  15 F3   15 Bells                  ○           0  ████████╒░░░░░░░  70 [L]C R   
  16 F1   96 Sweep                  ○           0  ███████████████░ 120  L[C]R   
                                                                                 
-    Voices                  ███████████░░░░░░░ 11/18                            
+    Voices                  █████████████░░░░░ 13/18                            
                                                                                 
  Could not save the input in SYNBLAST.CFG: SYNBLAST asks again next time.       
                                                                                 
- F1 Help  F3 Sounds  F4 Depth: Shallow  Esc Quit                                
+ F1 Help  F3 Sounds  F4 Depth: Shallow  F5 Drums: Off  Esc Quit                 
  ♫  ▀ ▀▌ ▀ ▀ ▀▌ ▀ ▀▌ ▀ ▀ ▀▌ ▀ ▀  C4 G4                                          
 fg
 88888888888888888888888888888888888888888888888888888888888888888888888888888887

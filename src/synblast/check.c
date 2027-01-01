@@ -43,7 +43,8 @@ extern unsigned machine_status_word(void);
 
 static unsigned char __far *event_log;
 static unsigned char __far *cells;       /* the back buffer, then the card's screen memory, VIDEO_BYTES each, taken together */
-static unsigned char __far *snapshots;   /* SNAP_MAX slots of a tag byte and the registers, then the quit snapshot's */
+static unsigned char __far *snapshots;   /* SNAP_MAX slots of a tag byte and the registers */
+static unsigned char __far *quit_snapshot;   /* one more slot, which phase B keeps */
 static unsigned snap_count;
 static unsigned char drum_key[PARTS];   /* the drum of each channel that a scripted edit works on */
 static unsigned log_len;
@@ -89,10 +90,9 @@ static void put_mark(int cause, int channel, unsigned char value)
     put_record((unsigned char)((MARK_KIND << 4) | cause), (unsigned char)channel, value, 0, NO_VOICE);
 }
 
-/* The register copy, tagged, into `slot`. */
-static void save_registers(unsigned slot, unsigned char tag)
+/* The register copy, tagged, into the slot at `at`. */
+static void save_registers(unsigned char __far *at, unsigned char tag)
 {
-    unsigned char __far *at = snapshots + slot * SNAP_BYTES;
     unsigned reg;
 
     at[0] = tag;
@@ -155,7 +155,7 @@ static void on_message(const parse_msg_t *m)
     if (m->kind != PARSE_CHANNEL || (m->status & 0xF0) != 0xB0) return;
     if (m->d0 == SNAP_CC) {
         put_mark(MARK_SNAPSHOT, m->status & 0x0F, m->d1);
-        if (snap_count < SNAP_MAX) save_registers(snap_count++, m->d1);
+        if (snap_count < SNAP_MAX) save_registers(snapshots + snap_count++ * SNAP_BYTES, m->d1);
     } else if (m->d0 == EDIT_CC) {
         scripted_edit(m->status & 0x0F, m->d1);
     } else if (m->d0 == DRUM_KEY_CC) {
@@ -171,8 +171,9 @@ int check_open(void)
         link_line("FAIL not enough memory for the event log");
         return 0;
     }
-    snapshots = (unsigned char __far *)_fmalloc((SNAP_MAX + 1u) * SNAP_BYTES);
-    if (!snapshots) {
+    snapshots = (unsigned char __far *)_fmalloc(SNAP_MAX * SNAP_BYTES);
+    quit_snapshot = (unsigned char __far *)_fmalloc(SNAP_BYTES);
+    if (!snapshots || !quit_snapshot) {
         link_line("FAIL not enough memory for the register snapshots");
         return 0;
     }
@@ -313,11 +314,10 @@ static void send_cells(const char *label, const unsigned char __far *from)
     }
 }
 
-/* `slot` as SNAP and 8 REGS lines. */
-static void send_snapshot(unsigned slot)
+/* The slot at `at` as SNAP and 8 REGS lines. */
+static void send_snapshot(const unsigned char __far *at)
 {
     unsigned char chunk[DATA_LINE];
-    const unsigned char __far *at = snapshots + slot * SNAP_BYTES;
     unsigned offset;
 
     sprintf(body, "SNAP tag=%u", at[0]);
@@ -421,14 +421,19 @@ void check_report(void)
         _fmemcpy(chunk, event_log + at, n);
         link_hex("DATA", chunk, n);
     }
-    for (slot = 0; slot < snap_count; slot++) send_snapshot(slot);
+    for (slot = 0; slot < snap_count; slot++) send_snapshot(snapshots + slot * SNAP_BYTES);
 }
 
 void check_begin_keys(void)
 {
     engine_on_event = NULL;
     input_on_message = NULL;
+    _ffree(event_log);
+    event_log = NULL;
     log_len = 0;
+    _ffree(snapshots);
+    snapshots = NULL;
+    snap_count = 0;
     keys_phase = 1;
 }
 
@@ -488,7 +493,7 @@ void check_end(void)
 
 void check_finish(void)
 {
-    save_registers(SNAP_MAX, QUIT_TAG);
-    send_snapshot(SNAP_MAX);
+    save_registers(quit_snapshot, QUIT_TAG);
+    send_snapshot(quit_snapshot);
     check_end();
 }

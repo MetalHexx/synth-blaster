@@ -11,10 +11,10 @@
  */
 
 /* The most shots a key script may take. */
-#define CHECK_MAX_SHOTS 16
+#define CHECK_MAX_SHOTS 24
 
-/* Opens COM1, allocates the 64,000-byte event log (12,800 records of 5 bytes), the store of 120 register snapshots and the
-   8,000 bytes for the screen read-back, and hooks the engine's events and the input's messages into them. A control change
+/* Opens COM1, allocates the 64,000-byte event log (12,800 records of 5 bytes), the store of 120 register snapshots, the
+   quit snapshot's slot and the 8,000 bytes for the screen read-back, and hooks the engine's events and the input's messages into them. A control change
    102 on any channel, value n, logs a MARK record (`5 << 4`, the channel, n, 0, FFh) and stores the register copy as
    snapshot tag n; a 121st marker still logs its MARK but stores nothing. A 103 applies scripted edit n to that channel's
    program, or on a drum channel to one drum, whose key a 104 names (36 until then). Returns 0, after sending FAIL, when
@@ -64,8 +64,9 @@ void check_finish(void);
    playing and no quit snapshot. */
 void check_end(void);
 
-/* Starts phase B: unhooks the engine's events and the input's messages, so that nothing more is logged, marked or
-   edited by script, and empties the event log. From now on check_poll counts S instead of reporting. */
+/* Starts phase B, once report A is sent: unhooks the engine's events and the input's messages, so that nothing more is
+   logged, marked or edited by script, and frees the event log and the snapshot store, all but the quit snapshot's slot,
+   for the shots. From now on check_poll counts S instead of reporting. */
 void check_begin_keys(void);
 
 /* One S the host sent in phase B, if one is waiting: takes it off the count and returns 1. An S that came before

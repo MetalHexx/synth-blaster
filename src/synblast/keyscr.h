@@ -12,7 +12,7 @@
  *                        (PGDN,CTRL+Z is 6)
  *   DOWN <key>, UP <key> press or release one key
  *   WAIT <ticks>         wait at least that many BIOS ticks (0 to 65535)
- *   SHOT <name>          capture the screen as shot <name> (1 to 8 of a-z and 0-9, at most 16 shots, each name once)
+ *   SHOT <name>          capture the screen as shot <name> (1 to 8 of a-z and 0-9, at most 24 shots, each name once)
  *   MIDI <hex>           give the engine a channel message, as if it had arrived: 2 or 3 bytes, no spaces (C230)
  *   AWAIT                wait for the host's next S, one S a use
  *

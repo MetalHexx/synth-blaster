@@ -66,6 +66,7 @@ static void cleanup(void)
         fm_on = 0;
     }
     input_close();
+    ui_close();
     setup_close();
     if (hooked) {
         isr_unhook_break();

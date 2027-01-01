@@ -17,13 +17,13 @@ glyphs
 │ │                                      Shift+Ins       add layer 2         ││ 
 │ │ CHANNELS                             Shift+Del       remove layer 2      ││ 
 │ │ Ctrl+Left Right previous / next      Shift+Space     mute this layer     ││ 
-│ │ Mouse           click top row ◄ ►    Mouse           click a tab or x    ││ 
-│ │                                      Right-click tab mute that layer     ││ 
-│ │ PLAYING                                                                  │┤ 
-│ │ Z to M          lower white keys     GENERAL                             ││ 
-│ │ Q to P          upper white keys     F2 or Esc       back to the overview││ 
-│ │ Black keys      S D G H J, digits    F1              this help           ││ 
-│ │                                      F4              depth: shallow/deep ││ 
+│ │ F5              drums on / off       Mouse           click a tab or x    ││ 
+│ │ Mouse           click top row ◄ ►    Right-click tab mute that layer     ││ 
+│ │                                                                          │┤ 
+│ │ PLAYING                              GENERAL                             ││ 
+│ │ Z to M          lower white keys     F2 or Esc       back to the overview││ 
+│ │ Q to P          upper white keys     F1              this help           ││ 
+│ │ Black keys      S D G H J, digits    F4              depth: shallow/deep ││ 
 │ └─────────────────────────── ◄ ► page   F1 or Esc closes ──────────────────┘│ 
  ♫  ▀ ▀▌ ▀ ▀ ▀▌ ▀ ▀▌ ▀ ▀ ▀▌ ▀ ▀  C3 G3                        Octave 3  F1 Help 
 fg
@@ -45,8 +45,8 @@ fg
 88FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF87
 88FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF87
 88FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF87
-88FFBBBBBBBFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF87
-88FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFBBBBBBBFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF87
+88FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF87
+88FFBBBBBBBFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFBBBBBBBFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF87
 88FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF87
 88FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF87
 88FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF87

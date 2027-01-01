@@ -9,11 +9,13 @@
 #define SAMPLE_VERSION "X.Y.Z"
 #define SAMPLE_SB_PORT 0x220
 #define SAMPLE_MPU_PORT 0x330
-#define SAMPLE_VOICES 11
+#define SAMPLE_VOICES 13
 #define SAMPLE_SELECTED 2
+#define SAMPLE_DRUM_PART 9   /* channel 10, which plays a kit */
+#define SAMPLE_DRUM_NAMES "Bass Drum 1  Snare 1"   /* the drums on the piano's first and third keys, 36 and 38 */
 #define KEY(k) (1UL << (k))
 
-/* The overview's channels. Some sound (lit activity, voices), channels 4 and 9 are four-op, the volumes run from 0 to
+/* The overview's channels. Channel 10 plays a kit, named here by F1's. Some sound (lit activity, voices), channels 4 and 9 are four-op, the volumes run from 0 to
    127 with every partial tip cell but one, all three positions appear, and the voices add up to SAMPLE_VOICES. Two
    programs are layered, each sounding one note: channel 1's has a four-op and a two-op layer (3 voices) and channel
    11's two two-op layers (2 voices); both have a muted layer. The programs come from the three factory banks, with
@@ -28,7 +30,7 @@ static const struct {
     {"Organ", 127, 'R', 1, 0, 0, 0, 16, 1},        {"Strings", 64, 'C', 2, 1, 0, 2, 48, 0},
     {"Brass", 45, 'L', 0, 0, 0, 1, 61, 0},         {"Flute", 33, 'R', 1, 0, 0, 0, 73, 0},
     {"Synth Lead", 0, 'C', 0, 0, 0, 1, 80, 0},     {"Warm Pad", 21, 'L', 0, 0, 0, 1, 89, 0},
-    {"Choir", 90, 'C', 2, 1, 0, 2, 52, 0},         {"Drums", 77, 'C', 0, 0, 0, 0, 127, 0},
+    {"Choir", 90, 'C', 2, 1, 0, 2, 52, 0},         {"DMXOPL3 Kit", 100, 'C', 2, 0, 0, 0, 0, 0},
     {"Bass", 110, 'R', 2, 0, 1, 1, 33, 0},         {"Harp", 12, 'L', 0, 0, 0, 0, 46, 0},
     {"Clavinet", 54, 'C', 0, 0, 0, 0, 7, 0},       {"Marimba", 3, 'R', 0, 0, 0, 1, 12, 0},
     {"Bells", 70, 'L', 0, 0, 0, 2, 14, 0},         {"Sweep", 120, 'C', 0, 0, 0, 0, 95, 0}
@@ -64,7 +66,8 @@ static const program_t layered = {"Glass Choir", 0, 0, 2, CURVE_FULL, 0, {{4, 0,
 
 static const char *const screens[] = {"overview", "overview-help", "quit-prompt", "channel-4op", "channel-2op",
                                         "channel-layer1", "channel-layer2", "channel-fader", "channel-help",
-                                        "channel-help-2", "setup", "setup-heard", "sound-list", "sound-list-channel"};
+                                        "channel-help-2", "setup", "setup-heard", "sound-list", "sound-list-channel",
+                                        "overview-drums", "kit-list"};
 
 /* The overview as `ovw_draw` takes it: Sound Blaster MIDI, with the passed-over notice, channel 3 selected with Program
    focused, 11 of 18 voices in use. */
@@ -88,6 +91,7 @@ static void sample_state(ovw_state_t *st)
         c->pan = chans[i].pan;
         c->voices = chans[i].voices;
         c->active = chans[i].voices > 0;
+        c->drums = i == SAMPLE_DRUM_PART;
         c->four = chans[i].four;
         c->layered = chans[i].layered;
         c->muted = i == 0 || i == 10;
@@ -96,6 +100,14 @@ static void sample_state(ovw_state_t *st)
         c->edited = chans[i].edited;
         strcpy(c->name, chans[i].name);
     }
+}
+
+/* The same overview with channel 10 selected, the piano's first and third keys held on it. */
+static void sample_drums(ovw_state_t *st)
+{
+    st->selected = SAMPLE_DRUM_PART;
+    st->piano = KEY(0) | KEY(2);
+    strcpy(st->drum_names, SAMPLE_DRUM_NAMES);
 }
 
 int sample_known(const char *screen)
@@ -192,6 +204,17 @@ static void sample_list(list_state_t *st, int channel_view)
     st->channel_view = (unsigned char)channel_view;
 }
 
+/* The kit list on channel 10 as list_draw takes it, over the overview: bank F1, its kit in slot 1, and the two drums
+   held. */
+static void sample_kits(list_state_t *st)
+{
+    memset(st, 0, sizeof *st);
+    st->part = SAMPLE_DRUM_PART;
+    st->piano = KEY(0) | KEY(2);
+    st->drums = 1;
+    strcpy(st->drum_names, SAMPLE_DRUM_NAMES);
+}
+
 int sample_draw(const char *screen)
 {
     ovw_state_t st;
@@ -221,6 +244,7 @@ int sample_draw(const char *screen)
     }
     sample_state(&st);
     if (stricmp(screen, "quit-prompt") == 0) st.notice = OVW_NOTICE_UNSAVED;
+    if (stricmp(screen, "overview-drums") == 0 || stricmp(screen, "kit-list") == 0) sample_drums(&st);
     ovw_draw(&st, NULL, NULL);
     if (stricmp(screen, "overview-help") == 0) {
         rows = key_help(K_OVERVIEW, &count);
@@ -229,6 +253,9 @@ int sample_draw(const char *screen)
         prompt_draw(PROMPT_STAY, NULL);
     } else if (stricmp(screen, "sound-list") == 0) {
         sample_list(&list, 0);
+        list_draw(&list, NULL, NULL);
+    } else if (stricmp(screen, "kit-list") == 0) {
+        sample_kits(&list);
         list_draw(&list, NULL, NULL);
     }
     return 1;
